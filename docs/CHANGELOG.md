@@ -5,6 +5,7 @@
 ### Added
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it
+- Map Only, under the Map's Click Through: draws just the map over the game, without its background, buttons and lists
 
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch

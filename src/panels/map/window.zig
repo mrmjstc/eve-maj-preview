@@ -1,6 +1,7 @@
 //! The Map Panel's window: its settings, the regions it shows, and drawing each frame.
 const std = @import("std");
 const clock = @import("../../platform/clock.zig");
+const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const panel_window = @import("../../platform/panel_window.zig");
 const text = @import("../../platform/text.zig");
 const window_id = @import("../../platform/window_id.zig");
@@ -48,6 +49,7 @@ const LabelSprites = label_sprites_mod.LabelSprites;
 const MapFonts = paint.MapFonts;
 const Writer = panel_chrome.Writer;
 const MapState = state_mod.MapState;
+const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 const Regions = layout.Regions;
 const RegionIndex = universe.RegionIndex;
@@ -57,8 +59,6 @@ const TitleBar = title_bar_mod.TitleBar;
 
 /// Granularity of ages baked into the render signature, so they don't redraw every tick.
 const AGE_BUCKET_MS: u64 = 15_000;
-/// The Forge.
-const DEFAULT_REGION_ID = 10000002;
 /// When the screen's refresh rate can't be read.
 const FALLBACK_REFRESH_HZ: u64 = 60;
 
@@ -102,7 +102,7 @@ pub const MapPanelWindow = struct {
     label_font: text.CachedFont = .{},
     /// The systems' names in label_font, each drawn once and blended into every frame after.
     label_sprites: LabelSprites,
-    /// The Painter's mask, made the first frame with a storm, incursion, sov timer or route.
+    /// The Painter's mask, made the first frame that has a storm, incursion, sov timer or route, or no background.
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
     title_font: text.CachedFont = .{},
@@ -230,6 +230,11 @@ pub const MapPanelWindow = struct {
     pub fn fillsScreen(self: *const MapPanelWindow) bool {
         const overlay = self.overlay orelse return self.panel.isMaximized();
         return overlay.restored_top_left != null;
+    }
+
+    /// Only what's on the map is drawn, over whatever is beneath the window.
+    fn isMapOnly(self: *const MapPanelWindow) bool {
+        return self.overlay != null and self.config.map_panel.map_only;
     }
 
     /// The area the map draws.
@@ -954,7 +959,8 @@ pub const MapPanelWindow = struct {
         const client_size = self.drawnSize();
         const panel_width: i32 = @max(1, client_size.width);
         const panel_height: i32 = @max(1, client_size.height);
-        const bitmap = try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);
+        const is_map_only = self.isMapOnly();
+        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);
         var writer: Writer = .init(bitmap);
         const areas = self.currentAreas();
 
@@ -969,6 +975,7 @@ pub const MapPanelWindow = struct {
             .config = self.config,
             .areas = areas,
             .has_eve_stars = self.hasEveStars(),
+            .is_map_only = is_map_only,
             .menu = if (self.state.menu) |*menu| .{ .menu = menu, .context = self.menuContext(scene.destinations, menu.system) } else null,
             .label_sprites = &self.label_sprites,
             .mask = &self.mask,
@@ -987,19 +994,23 @@ pub const MapPanelWindow = struct {
         self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
         var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
-        const covered = self.coveredBoxes(&painter, &writer, scene, fonts, &covered_buffer);
+        const covered = if (is_map_only) &.{} else self.coveredBoxes(&painter, &writer, scene, fonts, &covered_buffer);
         if (self.revealPing(areas, covered, now_ms)) {
             self.ensureLayout(areas);
             self.ensurePortals(scene);
         }
         self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
         painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
-        // Last, over any name the map lets overhang its top.
-        self.title_bar.draw(bitmap, &writer, &self.panel, self.title.slice());
-        // Rounded like the other panels where the OS draws no frame; filling the screen, it stays square.
-        if ((!panel_window.HAS_NATIVE_FRAME or self.overlay != null) and !self.fillsScreen()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
+        if (!is_map_only) self.drawFrame(bitmap, &writer);
 
         self.panel.present(map_settings.opacity, signature);
+    }
+
+    /// The title bar and the window's edge; last, over any name the map lets overhang its top.
+    fn drawFrame(self: *const MapPanelWindow, bitmap: *const OverlayBitmap, writer: *Writer) void {
+        self.title_bar.draw(bitmap, writer, &self.panel, self.title.slice());
+        // Rounded like the other panels where the OS draws no frame; filling the screen, it stays square.
+        if ((!panel_window.HAS_NATIVE_FRAME or self.overlay != null) and !self.fillsScreen()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
     }
 
     /// Pans a new ping out from under the cards, restarting its ripple there; whether the view moved.
@@ -1098,7 +1109,7 @@ fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer:
 }
 
 fn regionFromSettings(region_id: u32) RegionIndex {
-    return universe.findRegionById(region_id) orelse universe.findRegionById(DEFAULT_REGION_ID) orelse .fromInt(0);
+    return universe.findRegionById(region_id) orelse universe.findRegionById(config_mod.MapPanel.DEFAULT_REGION_ID) orelse .fromInt(0);
 }
 
 /// A saved region the map no longer has is left out, and a lost first one becomes The Forge.

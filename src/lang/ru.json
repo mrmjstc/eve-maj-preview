@@ -360,6 +360,8 @@
   "Opacity": "Прозрачность",
   "Lower lets you see through the panel.": "Чем меньше, тем прозрачнее панель.",
   "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.": "Клики попадают в окно под панелью, поэтому её кнопки и перетаскивание не работают. Чтобы снова ею пользоваться, нажмите горячую клавишу «Переключить клики сквозь панели» или снимите галочку «Включить клики сквозь панели» в меню в трее.",
+  "Map Only": "Только карта",
+  "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.": "Рисует поверх окна под панелью только системы, врата, названия, разведданные и ваших персонажей, без фона, кнопок и списков. Они вернутся, если приостановить клики сквозь панель.",
   "Lower lets you see through thumbnails.": "Чем меньше, тем прозрачнее миниатюры.",
   "Colors": "Цвета",
   "Active Border Color": "Цвет активной рамки",

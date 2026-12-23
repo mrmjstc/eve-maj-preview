@@ -466,6 +466,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
 | `opacity` | int | `255` | opacity | |
 | `clickThrough` | bool | `false` | | As `historyPanel.clickThrough`. Meanwhile the map is a borderless window with no taskbar button. |
+| `mapOnly` | bool | `false` | | While `clickThrough` is on and not paused, draws only what's on the map (systems, gates, names, intel, characters and whatever the show settings add), without the background, buttons, legends and lists. |
 | `fontName` | string | `"Geist"` | | Names on the map only. Its cards, buttons and tooltips use the configuration window's font, Geist, and its colours. |
 | `fontSize` | int | `12` | font size | Names on the map only. |
 | `fontWeight` | enum | `Bold` | weight | Names on the map only. |

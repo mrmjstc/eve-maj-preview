@@ -109,11 +109,13 @@ pub const Painter = struct {
     config: *const config_mod.Config,
     areas: look.Areas,
     has_eve_stars: bool,
+    /// Over a clear bitmap: only what's on the map, without the grid, controls, cards and tooltips.
+    is_map_only: bool,
     /// Null while the menu's closed.
     menu: ?popups.OpenMenu,
     /// The window's; draws the names on the map.
     label_sprites: *LabelSprites,
-    /// The window's; shapes the storms, incursions, sov timer zones and routes, kept between frames.
+    /// The window's; shapes the storms, incursions, sov timer zones, routes and lines' dark edges, kept between frames.
     mask: *?pixel_buffer.Mask,
 
     /// With `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
@@ -121,10 +123,10 @@ pub const Painter = struct {
         const canvas = bitmap.canvas();
         const areas = self.areas;
 
-        look.drawGrid(canvas, areas.body, if (self.state.is_picking_region) .{} else self.state.layout.view);
+        if (!self.is_map_only) look.drawGrid(canvas, areas.body, if (self.state.is_picking_region) .{} else self.state.layout.view);
         const paint = self.mapPaint(scene);
         if (self.state.is_picking_region) {
-            self.drawOverview(canvas, scene);
+            self.drawOverview(allocator, canvas, scene);
         } else {
             self.drawMap(allocator, canvas, scene, &paint, now_ms);
         }
@@ -137,6 +139,7 @@ pub const Painter = struct {
             self.drawLabels(bitmap, writer, scene, loaded.label_font, now_ms);
             self.drawClientTags(bitmap, writer, loaded.chrome, &paint);
         }
+        if (self.is_map_only) return;
         self.drawChrome(bitmap, writer, loaded);
         const shown_cards: cards.Cards = .{ .state = self.state, .config = self.config, .chrome = loaded.chrome, .semibold_font = loaded.semibold_font };
         if (self.state.intel_card) |*card| shown_cards.drawIntelCard(bitmap, writer, card, intel_entries, scene);
@@ -293,8 +296,9 @@ pub const Painter = struct {
     }
 
     /// Bubbles coloured by the traffic the map shows, by who holds most of each region under Sovereignty, or else by security.
-    fn drawOverview(self: *const Painter, canvas: pixel_buffer.Canvas, scene: Scene) void {
+    fn drawOverview(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene) void {
         const overview = &self.state.overview;
+        if (self.is_map_only) self.drawLinkEdges(allocator, canvas);
         const metric = self.config.map_panel.metric;
         for (overview.links[0..overview.link_count]) |link| {
             const first = overview.bubbles[link.first.toInt()];
@@ -531,7 +535,9 @@ pub const Painter = struct {
         // Under everything else, so a new halo doesn't hide the systems around it.
         for (layout.nodes[0..layout.node_count]) |node| {
             const pin = scene.pins.find(node.system, lifetime_ms, now_ms) orelse continue;
-            markers.drawIntelHalo(canvas, node.x, node.y, self.haloRadius(pin, now_ms), pin.is_clear, pin.freshnessPercent(lifetime_ms, now_ms));
+            const halo_radius = self.haloRadius(pin, now_ms);
+            if (self.is_map_only) look.drawPinEdge(canvas, node.x, node.y, halo_radius);
+            markers.drawIntelHalo(canvas, node.x, node.y, halo_radius, pin.is_clear, pin.freshnessPercent(lifetime_ms, now_ms));
             if (look.rippleAt(now_ms -| pin.seen_ms)) |ripple| look.drawRipple(canvas, node.x, node.y, ripple, scale, markers.intelColor(pin.is_clear));
         }
         if (self.state.ping) |ping| {
@@ -545,6 +551,7 @@ pub const Painter = struct {
         self.drawAreas(allocator, canvas, scene, scale);
         self.drawSovZones(allocator, canvas, scene, scale);
         self.drawRoutes(allocator, canvas, scene, scale);
+        if (self.is_map_only) self.drawLineEdges(allocator, canvas);
         const focus_node_index: ?NodeIndex = if (self.state.focus_system) |system| layout.nodeOf(system) else null;
         for (layout.edges[0..layout.edge_count]) |edge| {
             const first = layout.nodes[edge.first_index.toInt()];
@@ -728,6 +735,49 @@ pub const Painter = struct {
         look.drawRoute(canvas, mask, true);
     }
 
+    /// All together under the lines, so no gate's dark edge crosses another's line.
+    fn drawLineEdges(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas) void {
+        const layout = &self.state.layout;
+        const mask = self.lineEdgeMask(allocator, canvas) orelse return;
+        for (layout.edges[0..layout.edge_count]) |edge| self.addEdgeBand(mask, edge, look.LINE_EDGE_RADIUS);
+        for (layout.exits[0..layout.exit_count]) |exit| {
+            const node = layout.nodes[exit.from_index.toInt()];
+            mask.addBand(node.x, node.y, exit.x, exit.y, look.LINE_EDGE_RADIUS);
+        }
+        for (layout.portals[0..layout.portal_count]) |portal| {
+            const node = layout.nodes[portal.from_index.toInt()];
+            mask.addBand(node.x, node.y, portal.x, portal.y, look.LINE_EDGE_RADIUS);
+        }
+        look.drawLineEdges(canvas, mask);
+    }
+
+    /// drawLineEdges for New Eden's links between regions.
+    fn drawLinkEdges(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas) void {
+        const overview = &self.state.overview;
+        const mask = self.lineEdgeMask(allocator, canvas) orelse return;
+        for (overview.links[0..overview.link_count]) |link| {
+            const first = overview.bubbles[link.first.toInt()];
+            const second = overview.bubbles[link.second.toInt()];
+            mask.addBand(first.x, first.y, second.x, second.y, look.LINE_EDGE_RADIUS);
+        }
+        look.drawLineEdges(canvas, mask);
+    }
+
+    /// Empty and the canvas's size; logs its own failure.
+    fn lineEdgeMask(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas) ?*pixel_buffer.Mask {
+        return pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+            slog.warn("Failed to draw the gate lines' dark edges: {}", .{err});
+            return null;
+        };
+    }
+
+    /// Follows the gate's curve where it has one.
+    fn addEdgeBand(self: *const Painter, mask: *pixel_buffer.Mask, edge: layout_mod.Edge, radius: f32) void {
+        var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
+        const points = self.state.layout.edgePoints(edge, &point_buffer);
+        for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
+    }
+
     /// Replaces what `mask` held with the route's jumps between systems here, along a gate's curve where there's one, else straight.
     fn fillRouteMask(self: *const Painter, mask: *pixel_buffer.Mask, route: *const evestars.Route, radius: f32) void {
         const layout = &self.state.layout;
@@ -738,9 +788,7 @@ pub const Painter = struct {
             const first = layout.nodeOf(from) orelse continue;
             const second = layout.nodeOf(to) orelse continue;
             if (layout.edgeBetween(first, second)) |edge| {
-                var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
-                const points = layout.edgePoints(edge, &point_buffer);
-                for (points[0 .. points.len - 1], points[1..]) |start, end| mask.addBand(start.x, start.y, end.x, end.y, radius);
+                self.addEdgeBand(mask, edge, radius);
             } else {
                 const start = layout.nodes[first.toInt()];
                 const end = layout.nodes[second.toInt()];
@@ -762,9 +810,7 @@ pub const Painter = struct {
             if (!systems.isSet(first.system.toInt()) or !systems.isSet(second.system.toInt())) continue;
             has_band[edge.first_index.toInt()] = true;
             has_band[edge.second_index.toInt()] = true;
-            var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
-            const points = layout.edgePoints(edge, &point_buffer);
-            for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
+            self.addEdgeBand(mask, edge, radius);
         }
         for (layout.nodes[0..layout.node_count], has_band[0..layout.node_count]) |node, is_covered| {
             if (!is_covered and systems.isSet(node.system.toInt())) mask.addDisc(node.x, node.y, radius);

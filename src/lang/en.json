@@ -360,6 +360,8 @@
   "Opacity": "Opacity",
   "Lower lets you see through the panel.": "Lower lets you see through the panel.",
   "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.": "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.",
+  "Map Only": "Map Only",
+  "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.": "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.",
   "Lower lets you see through thumbnails.": "Lower lets you see through thumbnails.",
   "Colors": "Colors",
   "Active Border Color": "Active Border Color",

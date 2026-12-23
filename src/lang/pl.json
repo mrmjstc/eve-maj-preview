@@ -360,6 +360,8 @@
   "Opacity": "Krycie",
   "Lower lets you see through the panel.": "Niższa wartość sprawia, że panel prześwituje.",
   "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.": "Kliknięcia trafiają do okna pod panelem, więc jego przyciski i przeciąganie przestają działać. Aby znów go używać, naciśnij skrót 'Przełącz przeklikiwanie paneli' lub odznacz 'Włącz przeklikiwanie paneli' w menu zasobnika.",
+  "Map Only": "Tylko mapa",
+  "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.": "Rysuje na oknie pod spodem tylko systemy, bramy, nazwy, intel i twoje postacie, bez tła, przycisków i list. Wstrzymanie przeklikiwania je przywraca.",
   "Lower lets you see through thumbnails.": "Niższa wartość sprawia, że miniatury prześwitują.",
   "Colors": "Kolory",
   "Active Border Color": "Kolor aktywnej ramki",

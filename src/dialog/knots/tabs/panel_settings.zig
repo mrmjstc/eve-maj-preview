@@ -49,6 +49,12 @@ pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptim
         try window.bind.toggle(context, ref, "click_through", "Click Through");
         try window.widgets.hintText(context, ui.Key.str("knots.panel.click_through.hint").indexed(index), "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.");
     }
+    if (comptime @hasField(SettingsOf(@TypeOf(ref)), "map_only")) {
+        const group = try window.widgets.openGroup(context, .src(@src()), ref.get("click_through"));
+        try window.bind.toggle(context, ref, "map_only", "Map Only");
+        try window.widgets.hintText(context, .src(@src()), "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.");
+        try group.close(context);
+    }
     if (has_auto_hide) try autoHide(window, context, ref, panel);
 }
 

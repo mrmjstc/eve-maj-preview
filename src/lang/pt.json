@@ -360,6 +360,8 @@
   "Opacity": "Opacidade",
   "Lower lets you see through the panel.": "Mais baixo deixa o painel transparente.",
   "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.": "Os cliques vão para a janela abaixo do painel, então seus botões e o arrastamento param de funcionar. Para usá-lo de novo, pressione o atalho 'Alternar clique através dos painéis' ou desmarque 'Ativar Clique Através dos Painéis' no menu da bandeja.",
+  "Map Only": "Só o Mapa",
+  "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.": "Desenha só os sistemas, portões, nomes, intel e seus personagens sobre a janela abaixo, sem o fundo, os botões e as listas. Pausar o 'Clicar Através' os traz de volta.",
   "Lower lets you see through thumbnails.": "Mais baixo deixa as miniaturas transparentes.",
   "Colors": "Cores",
   "Active Border Color": "Cor da Borda Ativa",

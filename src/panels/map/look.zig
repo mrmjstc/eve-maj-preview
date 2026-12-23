@@ -94,6 +94,11 @@ pub const HEADER_GLYPH_ROOM: i32 = CHEVRON_SIZE + @divTrunc(glyphs.SIZE, 2) + IN
 pub const INTEL_PADDING_Y: i32 = 8;
 /// The dark edge that lifts a marker off the gates running into it.
 const MARKER_RIM: f32 = 1.5;
+/// How far the dark edge under a gate's line reaches either side of its middle.
+pub const LINE_EDGE_RADIUS: f32 = 1.5;
+const LINE_EDGE_ALPHA: u8 = 200;
+/// The dark edge's width either side of a pin's ring.
+const PIN_EDGE: f32 = 1;
 /// Markers grow more slowly than the map, and stop at this.
 const MAX_MARKER_SCALE: f32 = 1.8;
 /// From a system in jump range to its diamond's points, before the marker scale; clear of a hover's ring.
@@ -759,6 +764,16 @@ pub fn routeRadius(scale: f32) f32 {
 
 pub fn drawRoute(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, is_lit: bool) void {
     pixel_buffer.fillMask(canvas, mask, color.withAlpha(ROUTE, if (is_lit) ROUTE_LIT_ALPHA else ROUTE_ALPHA));
+}
+
+/// Under the gates' lines, which would fade into a bright view without a background; `mask` holds them LINE_EDGE_RADIUS wide.
+pub fn drawLineEdges(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask) void {
+    pixel_buffer.fillMask(canvas, mask, color.withAlpha(BACKGROUND, LINE_EDGE_ALPHA));
+}
+
+/// Under a pin's ring at `radius`, as drawLineEdges is under a line.
+pub fn drawPinEdge(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32) void {
+    pixel_buffer.drawRing(canvas, x, y, radius + PIN_EDGE, markers.RING_THICKNESS + 2 * PIN_EDGE, color.withAlpha(BACKGROUND, LINE_EDGE_ALPHA));
 }
 
 /// A flat tint with a hard rim, so a storm or incursion reads as one front rather than as Sov's soft patches.

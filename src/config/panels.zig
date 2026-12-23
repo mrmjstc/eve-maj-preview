@@ -153,12 +153,14 @@ pub const MapPanel = struct {
     opacity: u8 = 255,
     /// The mouse goes to whatever is beneath it, unless the panels' click-through is paused.
     click_through: bool = false,
+    /// While click-through: draws only what's on the map, with no background, buttons or cards.
+    map_only: bool = false,
     /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .bold,
     /// The first region shown, by CCP's ID, which outlasts a map update; The Forge by default.
-    region_id: u32 = 10000002,
+    region_id: u32 = DEFAULT_REGION_ID,
     /// A second region shown beside region_id, by CCP's ID; 0 for none.
     extra_region_id1: u32 = 0,
     /// A third region shown, by CCP's ID; 0 for none.
@@ -214,6 +216,8 @@ pub const MapPanel = struct {
     /// Systems just past a region, by CCP's ID, each showing MAX_BORDER_JUMPS past the region through it while a region it borders shows; earliest first.
     peered_system_ids: std.ArrayList(u32) = .empty,
 
+    /// The Forge.
+    pub const DEFAULT_REGION_ID = 10000002;
     /// The most the Pinned card lists.
     pub const MAX_PINNED_SYSTEMS = 32;
     /// As far as the map lays out border systems; a comptime check in its window holds the two together.
