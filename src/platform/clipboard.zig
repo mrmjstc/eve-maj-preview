@@ -1,10 +1,11 @@
-//! Copying text to the system clipboard and reading text from it: Win32's clipboard on Windows, the X CLIPBOARD selection on Linux.
+//! Copying text to the system clipboard and reading text from it: Win32's clipboard on Windows, the X CLIPBOARD selection on Linux, the general pasteboard on macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/clipboard.zig"),
     .linux => @import("x11/clipboard.zig"),
+    .macos => @import("macos/clipboard.zig"),
     else => @compileError("Unsupported OS"),
 };
 

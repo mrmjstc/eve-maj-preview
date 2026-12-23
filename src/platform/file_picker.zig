@@ -1,4 +1,4 @@
-//! Folder and file pickers: Windows' own dialogs, or the desktop's on Linux (kdialog or zenity).
+//! Folder and file pickers: Windows' own dialogs, the desktop's on Linux (kdialog or zenity), or macOS's open panel.
 const std = @import("std");
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
@@ -6,6 +6,7 @@ const window_id = @import("window_id.zig");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/file_picker.zig"),
     .linux => @import("linux/file_picker.zig"),
+    .macos => @import("macos/file_picker.zig"),
     else => @compileError("Unsupported OS"),
 };
 
@@ -25,7 +26,7 @@ pub const Filter = struct {
     spec: []const u8,
 };
 
-/// Always on Windows; on Linux, once kdialog or zenity is installed.
+/// Always on Windows and macOS; on Linux, once kdialog or zenity is installed.
 pub fn isAvailable() bool {
     return impl.isAvailable();
 }

@@ -1,10 +1,11 @@
-//! The files in a folder whose names match a wildcard pattern: filtered by Windows itself, or listed and matched on Linux.
+//! The files in a folder whose names match a wildcard pattern: filtered by Windows itself, or listed and matched on Linux and macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/matching_files.zig"),
     .linux => @import("linux/matching_files.zig"),
+    .macos => @import("macos/matching_files.zig"),
     else => @compileError("Unsupported OS"),
 };
 

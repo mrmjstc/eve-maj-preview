@@ -1,4 +1,4 @@
-//! How the Windows taskbar treats a window: whether it goes behind it and whether its preview peeks at it; Linux desktops have no counterpart.
+//! How the Windows taskbar treats a window: whether it goes behind it and whether its preview peeks at it; Linux and macOS have no counterpart.
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
 
@@ -7,6 +7,7 @@ const WindowId = window_id.WindowId;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/taskbar_list.zig"),
     .linux => @import("linux/taskbar_list.zig"),
+    .macos => @import("macos/taskbar_list.zig"),
     else => @compileError("Unsupported OS"),
 };
 

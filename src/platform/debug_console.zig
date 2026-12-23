@@ -1,9 +1,10 @@
-//! The window the debug log is mirrored to: a console Windows allocates, or on Linux a terminal window reading a pipe, unless the app already has a terminal.
+//! The window the debug log is mirrored to: a console Windows allocates, or on Linux a terminal window reading a pipe, unless the app already has a terminal; macOS has none.
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/debug_console.zig"),
     .linux => @import("linux/debug_console.zig"),
+    .macos => @import("macos/debug_console.zig"),
     else => @compileError("Unsupported OS"),
 };
 

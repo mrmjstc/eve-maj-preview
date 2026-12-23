@@ -1,14 +1,15 @@
-//! Which host each process is connected to over TCP: Windows' extended TCP table, or Linux's /proc/net/tcp matched to each process's sockets.
+//! Which host each process is connected to over TCP: Windows' extended TCP table, Linux's /proc/net/tcp matched to each process's sockets, or macOS's libproc.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/tcp_connections.zig"),
     .linux => @import("linux/tcp_connections.zig"),
+    .macos => @import("macos/tcp_connections.zig"),
     else => @compileError("Unsupported OS"),
 };
 
-/// IPv4, its bytes in network order in memory, as both OSes' tables hold it.
+/// IPv4, its bytes in network order in memory, as each OS's sockets hold it.
 pub const Ipv4Address = enum(u32) {
     _,
 
@@ -27,7 +28,7 @@ pub const Ipv4Address = enum(u32) {
     }
 };
 
-/// The IPv4 connections, as of the last `refresh`.
+/// The IPv4 connections, as of the last `refresh`; macOS reads a process's at each lookup instead.
 pub const Table = struct {
     impl: impl.Table,
 

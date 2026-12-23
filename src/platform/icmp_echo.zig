@@ -1,4 +1,4 @@
-//! Timing ICMP echoes to a host without privileges: IcmpSendEcho2 on Windows, a ping socket per host on Linux.
+//! Timing ICMP echoes to a host without privileges: IcmpSendEcho2 on Windows, a ping socket per host on Linux and macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 const tcp_connections = @import("tcp_connections.zig");
@@ -8,6 +8,7 @@ const Ipv4Address = tcp_connections.Ipv4Address;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/icmp_echo.zig"),
     .linux => @import("linux/icmp_echo.zig"),
+    .macos => @import("macos/icmp_echo.zig"),
     else => @compileError("Unsupported OS"),
 };
 

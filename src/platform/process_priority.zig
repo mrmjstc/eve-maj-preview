@@ -1,9 +1,10 @@
-//! Another process's CPU priority and efficiency mode: Windows' priority classes and power throttling; the Linux build has neither.
+//! Another process's CPU priority and efficiency mode: Windows' priority classes and power throttling; the Linux and macOS builds have neither.
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/process_priority.zig"),
     .linux => @import("linux/process_priority.zig"),
+    .macos => @import("macos/process_priority.zig"),
     else => @compileError("Unsupported OS"),
 };
 
