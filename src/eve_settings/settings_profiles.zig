@@ -8,6 +8,8 @@ const slog = log.Scoped("settings_profiles");
 /// EVE's graphics settings, which a settings folder has once EVE has run with it.
 const SETTINGS_FILE_NAME = "core_public__.yaml";
 const SETTINGS_DIR_PREFIX = "settings_";
+/// Before the number in the name EVE gives a folder it sets aside when asked to reset its settings, e.g. settings_Default_backup0.
+const SET_ASIDE_MARK = "_backup";
 
 pub const Profile = struct {
     /// From scanProfiles' allocator; the caller frees it.
@@ -93,7 +95,7 @@ fn scanEveFolder(io: std.Io, eve_root: []const u8, found: *Found) !void {
                 break;
             } orelse break;
             if (settings_entry.kind != .directory) continue;
-            if (!std.mem.startsWith(u8, settings_entry.name, "settings")) continue;
+            if (!std.mem.startsWith(u8, settings_entry.name, "settings") or isSetAside(settings_entry.name)) continue;
 
             const yaml_path = try std.Io.Dir.path.join(found.allocator, &[_][]const u8{ install_path, settings_entry.name, SETTINGS_FILE_NAME });
             // Not every settings folder has one.
@@ -112,6 +114,16 @@ fn scanEveFolder(io: std.Io, eve_root: []const u8, found: *Found) !void {
 fn profileName(settings_dir: []const u8) []const u8 {
     if (std.mem.startsWith(u8, settings_dir, SETTINGS_DIR_PREFIX) and settings_dir.len > SETTINGS_DIR_PREFIX.len) return settings_dir[SETTINGS_DIR_PREFIX.len..];
     return settings_dir;
+}
+
+/// Not a profile EVE runs with, but what the user could go back to.
+fn isSetAside(settings_dir: []const u8) bool {
+    const digits = settings_dir[(std.mem.findLast(u8, settings_dir, SET_ASIDE_MARK) orelse return false) + SET_ASIDE_MARK.len ..];
+    if (digits.len == 0) return false;
+    for (digits) |char| {
+        if (!std.ascii.isDigit(char)) return false;
+    }
+    return true;
 }
 
 /// `c_ccp_eve_online_tq_tranquility` reads `tranquility`.
@@ -142,6 +154,14 @@ const testing = std.testing;
 test "profileName drops the settings_ prefix but keeps a bare settings folder" {
     try testing.expectEqualStrings("Default - Copy", profileName("settings_Default - Copy"));
     try testing.expectEqualStrings("settings", profileName("settings"));
+}
+
+test "a folder EVE set aside isn't a profile, unlike one only named like it" {
+    try testing.expect(isSetAside("settings_Default_backup0"));
+    try testing.expect(isSetAside("settings_backup12"));
+    try testing.expect(!isSetAside("settings_Default"));
+    try testing.expect(!isSetAside("settings_My_backup"));
+    try testing.expect(!isSetAside("settings_backup0 old"));
 }
 
 test "profileLabels adds the server only to names two installs share" {
