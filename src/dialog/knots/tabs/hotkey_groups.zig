@@ -112,7 +112,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     const identity = try window.widgets.openSubsection(context, .str("knots.groups.identity"), "", "");
     const name_before = try context.arena().dupe(u8, group.get("name"));
     const removed = try window.bind.textWithRemove(context, group, "name", "Group Name", try lang.format(context.arena(), UNNAMED_GROUP_FORMAT, .{ .n = index + 1 }));
-    carryToSpaces(profile, name_before, group.get("name"));
+    carryToHolders(profile, name_before, group.get("name"));
     try identity.close(context);
 
     const is_simple_mode = window.session.global().get("simple_mode");
@@ -139,7 +139,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     if (removed) {
         const name = try context.arena().dupe(u8, group.get("name"));
         profile.remove("hotkey_groups", index);
-        carryToSpaces(profile, name, null);
+        carryToHolders(profile, name, null);
         window.kept.hotkey_groups.selected.afterRemove(index, profile.target.hotkey_groups.items.len);
     }
 }
@@ -176,22 +176,24 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     try row.close(context, try groupName(window, context, index), 0, .{ .text = badge });
 }
 
-/// Carries a group's rename to spaces holding it, or drops it (`new_name` null), unless another group shares the name.
-fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u8) void {
+/// Carries a group's rename to the spaces and copy rules holding it, or drops it (`new_name` null), unless another group shares the name.
+fn carryToHolders(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u8) void {
     if (old_name.len == 0 or profile.target.hasHotkeyGroupNamed(old_name)) return;
     // An emptied name box is mid-edit, not a removal.
     if (new_name) |name| if (name.len == 0) return;
-    for (0..profile.target.thumbnail_spaces.items.len) |space_index| {
-        const space = profile.item("thumbnail_spaces", space_index);
-        const at = space.target.groupIndex(old_name) orelse continue;
-        const renamed = new_name orelse {
-            space.remove("groups", at);
-            continue;
-        };
-        if (space.target.groupIndex(renamed) != null) {
-            space.remove("groups", at);
-        } else {
-            space.setStringAt("groups", at, renamed);
+    inline for (.{ "thumbnail_spaces", "copy_rules" }) |list| {
+        for (0..@field(profile.target, list).items.len) |index| {
+            const holder = profile.item(list, index);
+            const at = holder.target.groupIndex(old_name) orelse continue;
+            const renamed = new_name orelse {
+                holder.remove("groups", at);
+                continue;
+            };
+            if (holder.target.groupIndex(renamed) != null) {
+                holder.remove("groups", at);
+            } else {
+                holder.setStringAt("groups", at, renamed);
+            }
         }
     }
 }

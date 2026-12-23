@@ -12,13 +12,15 @@ const CharacterId = running_clients.CharacterId;
 const CharacterIds = character_ids_mod.CharacterIds;
 const slog = log.Scoped("eve_settings");
 
+pub const AccountMap = std.array_hash_map.Auto(CharacterId, AccountId);
+
 /// Written only by this module.
 const FILE_NAME = files.CHARACTER_ACCOUNTS_FILE;
 
 pub const CharacterAccounts = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
-    accounts: std.array_hash_map.Auto(CharacterId, AccountId) = .empty,
+    accounts: AccountMap = .empty,
     /// Each open client's account by process ID, null if it can't be told, so its arguments are read only once.
     clients: std.array_hash_map.Auto(u32, ?AccountId) = .empty,
 

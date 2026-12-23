@@ -47,7 +47,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Auto-Minimize**: Minimizes inactive clients if needed, with per-character exclusions
 - **CPU Priority**: Gives the client you're on more of the PC than the ones in the background (Windows only)
 - **Ultra Potato Mode**: Sets EVE's heaviest graphics options to their lowest quality
-- **Copy EVE Settings**: Gives one character's overview and in-game window layout to your others, with backups to restore
+- **Copy EVE Settings**: Keeps your other characters' overview and in-game window layout the same as your main's, by hotkey group or for everyone, with backups to restore
 - **Per-Character Customization**: Override colors, sizes, names, hotkeys, and more
 - **Log Monitoring**: Tracks system changes and combat/mining events from EVE logs
 - **Combat DPS Overlay**: Real-time incoming/outgoing DPS per character

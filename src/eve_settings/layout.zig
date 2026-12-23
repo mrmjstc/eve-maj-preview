@@ -1,8 +1,9 @@
-//! Which parts of EVE's settings files are the window layout and the overview, and copying them between files; no I/O.
+//! Which parts of EVE's settings files are the window layout and the overview: copying them between files, and telling when they changed; no I/O.
 const std = @import("std");
 const marshal = @import("marshal.zig");
 
 const Dict = marshal.Dict;
+const Sha256 = std.crypto.hash.sha2.Sha256;
 const Value = marshal.Value;
 
 /// Single settings, unlike the parts' whole sections, are picked out of this one.
@@ -35,6 +36,9 @@ pub const Part = enum {
     }
 };
 
+/// Equal for two files whose `part` is the same, whenever each was saved.
+pub const Fingerprint = [Sha256.digest_length]u8;
+
 /// `to` with its `part` replaced by `from`'s and everything else kept; what `from` lacks stays too. Made in `arena`, borrowing from both.
 pub fn copy(arena: std.mem.Allocator, part: Part, from: Dict, to: Dict) !Dict {
     var result = to;
@@ -52,6 +56,92 @@ pub fn copy(arena: std.mem.Allocator, part: Part, from: Dict, to: Dict) !Dict {
         if (part.hasUiSetting(name)) target_ui = try target_ui.with(arena, name, entry.value);
     }
     return result.with(arena, UI_SECTION, try withContents(arena, ui, target_ui));
+}
+
+/// `arena`: scratch.
+pub fn fingerprint(arena: std.mem.Allocator, part: Part, file: Dict) !Fingerprint {
+    var hasher: Sha256 = .init(.{});
+    for (part.sections()) |section| {
+        try addValue(arena, &hasher, .{ .bytes = section });
+        try addValue(arena, &hasher, file.get(section) orelse .none);
+    }
+    var settings: std.ArrayList(Dict.Entry) = .empty;
+    if (file.get(UI_SECTION)) |section| {
+        const ui: Dict = contents(section) orelse .{ .entries = &.{} };
+        for (ui.entries) |entry| {
+            const name = switch (entry.key) {
+                .bytes => |name| name,
+                else => continue,
+            };
+            if (part.hasUiSetting(name)) try settings.append(arena, entry);
+        }
+    }
+    try addValue(arena, &hasher, .{ .dict = .{ .entries = settings.items } });
+    return hasher.finalResult();
+}
+
+/// Every save dates each section and setting anew, and may reorder a dictionary, so neither counts.
+fn addValue(arena: std.mem.Allocator, hasher: *Sha256, value: Value) std.mem.Allocator.Error!void {
+    if (withoutTime(value)) |dated| return addValue(arena, hasher, dated);
+    hasher.update(&.{@backingInt(std.meta.activeTag(value))});
+    switch (value) {
+        .none => {},
+        .boolean => |boolean| hasher.update(&.{@intFromBool(boolean)}),
+        .int => |int| hasher.update(std.mem.asBytes(&std.mem.nativeToLittle(i64, int))),
+        .float => |bits| hasher.update(std.mem.asBytes(&std.mem.nativeToLittle(u64, bits))),
+        .var_int, .token, .bytes, .utf8, .utf16 => |content| {
+            addCount(hasher, content.len);
+            hasher.update(content);
+        },
+        .tuple, .list => |items| {
+            addCount(hasher, items.len);
+            for (items) |item| try addValue(arena, hasher, item);
+        },
+        .dict => |dict| {
+            const hashes = try arena.alloc(Fingerprint, dict.entries.len);
+            for (dict.entries, hashes) |entry, *hash| hash.* = try pairFingerprint(arena, entry.key, entry.value);
+            std.mem.sortUnstable(Fingerprint, hashes, {}, struct {
+                fn lessThan(_: void, first: Fingerprint, second: Fingerprint) bool {
+                    return std.mem.lessThan(u8, &first, &second);
+                }
+            }.lessThan);
+            addCount(hasher, hashes.len);
+            for (hashes) |*hash| hasher.update(hash);
+        },
+        .instance => |instance| {
+            try addValue(arena, hasher, instance.class);
+            try addValue(arena, hasher, instance.state);
+        },
+        .substructure => |inner| try addValue(arena, hasher, inner.*),
+        .reduce => |reduce| {
+            hasher.update(&.{@intFromBool(reduce.is_new_object)});
+            try addValue(arena, hasher, reduce.header);
+            try addValue(arena, hasher, .{ .list = reduce.items });
+            addCount(hasher, reduce.pairs.len);
+            for (reduce.pairs) |pair| {
+                for (pair) |item| try addValue(arena, hasher, item);
+            }
+        },
+    }
+}
+
+fn pairFingerprint(arena: std.mem.Allocator, key: Value, value: Value) !Fingerprint {
+    var hasher: Sha256 = .init(.{});
+    try addValue(arena, &hasher, key);
+    try addValue(arena, &hasher, value);
+    return hasher.finalResult();
+}
+
+fn addCount(hasher: *Sha256, count: usize) void {
+    hasher.update(std.mem.asBytes(&std.mem.nativeToLittle(u64, count)));
+}
+
+/// What a pair of a save time and a value holds; null for anything else.
+fn withoutTime(value: Value) ?Value {
+    return switch (value) {
+        .tuple => |pair| if (pair.len == 2 and pair[0] == .var_int) pair[1] else null,
+        else => null,
+    };
 }
 
 /// A section's settings: usually the second of a pair, after when it was saved.
@@ -134,4 +224,24 @@ test "a section saved without a time is copied into too" {
     const copied = try copy(arena.allocator(), .windows, from, to);
     try testing.expectEqual(5, contents(copied.get(UI_SECTION).?).?.get("neocomWidth").?.int);
     try testing.expectEqual(1, contents(copied.get(UI_SECTION).?).?.entries.len);
+}
+
+test "a fingerprint follows its own part, not when it was saved or in what order" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const file = try testFile(arena, 5, "main", "windows");
+    const saved_later = blk: {
+        var ui: Dict = .{ .entries = &.{} };
+        ui = try ui.with(arena, "notes", .{ .bytes = "other notes" });
+        ui = try ui.with(arena, "overviewProfileName", .{ .int = 9 });
+        ui = try ui.with(arena, "neocomWidth", .{ .tuple = &.{ .{ .var_int = &.{7} }, .{ .int = 5 } } });
+        var root: Dict = .{ .entries = &.{} };
+        root = try root.with(arena, UI_SECTION, .{ .tuple = try arena.dupe(Value, &.{ .{ .var_int = &.{99} }, .{ .dict = ui } }) });
+        break :blk try root.with(arena, "windows", .{ .tuple = &.{ .{ .var_int = &.{2} }, .{ .int = 5 } } });
+    };
+    const before = try fingerprint(arena, .windows, file);
+    try testing.expectEqual(before, try fingerprint(arena, .windows, saved_later));
+    try testing.expect(!std.mem.eql(u8, &before, &try fingerprint(arena, .windows, try testFile(arena, 6, "main", "windows"))));
+    try testing.expect(!std.mem.eql(u8, &try fingerprint(arena, .overview, file), &try fingerprint(arena, .overview, saved_later)));
 }

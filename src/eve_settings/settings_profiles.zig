@@ -1,7 +1,7 @@
 //! Finds EVE's settings profiles: the settings folders each of its installs keeps.
 const std = @import("std");
-const local_app_data = @import("../../platform/local_app_data.zig");
-const log = @import("../../log.zig");
+const local_app_data = @import("../platform/local_app_data.zig");
+const log = @import("../log.zig");
 
 const slog = log.Scoped("settings_profiles");
 
@@ -14,6 +14,8 @@ pub const Profile = struct {
     path: []const u8,
     /// From scanProfiles' allocator; the caller frees it.
     label: []const u8,
+    /// e.g. "tranquility"; from scanProfiles' allocator, and the caller frees it.
+    server: []const u8,
 };
 
 /// What a scan has found so far.
@@ -21,7 +23,7 @@ const Found = struct {
     allocator: std.mem.Allocator,
     /// Without their labels until every name is known.
     profiles: std.ArrayList(Profile) = .empty,
-    /// Holds `names` and `servers`.
+    /// Holds `names`, and the list of `servers`, which are the profiles'.
     scratch: std.mem.Allocator,
     names: std.ArrayList([]const u8) = .empty,
     servers: std.ArrayList([]const u8) = .empty,
@@ -29,9 +31,11 @@ const Found = struct {
     /// Takes `path`, even if it fails.
     fn add(self: *Found, path: []const u8, settings_dir: []const u8, install_dir: []const u8) !void {
         errdefer self.allocator.free(path);
+        const server = try self.allocator.dupe(u8, serverName(install_dir));
+        errdefer self.allocator.free(server);
         try self.names.append(self.scratch, try self.scratch.dupe(u8, profileName(settings_dir)));
-        try self.servers.append(self.scratch, try self.scratch.dupe(u8, serverName(install_dir)));
-        try self.profiles.append(self.allocator, .{ .path = path, .label = "" });
+        try self.servers.append(self.scratch, server);
+        try self.profiles.append(self.allocator, .{ .path = path, .label = "", .server = server });
     }
 };
 
@@ -44,6 +48,7 @@ pub fn scanProfiles(allocator: std.mem.Allocator, io: std.Io, environ_map: *cons
         for (found.profiles.items) |profile| {
             allocator.free(profile.path);
             allocator.free(profile.label);
+            allocator.free(profile.server);
         }
         found.profiles.deinit(allocator);
     }
