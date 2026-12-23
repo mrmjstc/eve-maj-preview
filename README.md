@@ -36,7 +36,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Multi-Application Support**: Configurable window filters to track any app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
 - **Chat Events**: Alerts on messages in the chat channels you choose
-- **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI Speech Dispatcher on Linux or the system voices on macOS, with per-type opt-in and adjustable volume/rate
+- **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI, Speech Dispatcher on Linux or the system voices on macOS, with per-type opt-in and adjustable volume/rate
 - **Profile System**: Multiple configs with hotkey-based cycling
 - **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
