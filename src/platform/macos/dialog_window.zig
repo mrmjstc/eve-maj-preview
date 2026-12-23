@@ -82,7 +82,9 @@ pub const DialogWindow = struct {
     }
 
     pub fn setAlwaysOnTop(_: *const DialogWindow, is_enabled: bool) void {
-        native.maj_dialog_set_topmost(is_enabled);
+        // Without the permissions it would cover the window asking for them, and System Settings.
+        const has_permissions = native.maj_permission_is_granted(.screen_recording) and native.maj_permission_is_granted(.accessibility);
+        native.maj_dialog_set_topmost(is_enabled and has_permissions);
     }
 
     /// Through the main loop and handleTimer.
