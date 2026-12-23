@@ -53,7 +53,11 @@ jobs:
 
   # Needs Apple's tools. Without the signing secrets it's signed ad-hoc, so a repository without a certificate still releases.
   macos-archive:
+    # Both build on Apple silicon.
     runs-on: macos-latest
+    strategy:
+      matrix:
+        arch: [arm64, x86_64]
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       HAS_CERTIFICATE: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
@@ -110,10 +114,10 @@ jobs:
         run: |
           printf '%s' "${TAG#v}" > VERSION
           if [ "$HAS_CERTIFICATE" = true ]; then
-            tools/release/package-macos.sh --require-signature
+            tools/release/package-macos.sh --arch=${{ matrix.arch }} --require-signature
           else
             echo "::warning::No MAC_CERT_P12_BASE64 secret, so the macOS app is signed ad-hoc and not notarized"
-            tools/release/package-macos.sh
+            tools/release/package-macos.sh --arch=${{ matrix.arch }}
           fi
 
       - name: Remove the keychain and certificate
@@ -124,10 +128,10 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: macos-archive
+          name: macos-archive-${{ matrix.arch }}
           path: |
-            dist/*-macos-arm64.dmg
-            dist/*-macos-arm64.tar.gz
+            dist/*-macos-${{ matrix.arch }}.dmg
+            dist/*-macos-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   release:
@@ -174,7 +178,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: macos-archive
+          pattern: macos-archive-*
+          merge-multiple: true
           path: macos-archive
 
       - name: Build and publish

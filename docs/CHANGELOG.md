@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- macOS version for Apple silicon, for EVE's own Mac client, with a window that walks through the permissions it needs
+- macOS version, for Apple silicon and Intel, for EVE's own Mac client, with a window that walks through the permissions it needs
 - Monitor Setups, on by default: thumbnails, panels, spaces and client windows keep separate places for each set of monitors, which come back by themselves when you connect it; name, copy and remove setups on the Placement tab
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Copy EVE Settings, on its own EVE Settings tab: rules that give one character's overview and in-game window layout to everyone, or to hotkey groups and characters you pick, automatically once its client closes. Characters still playing get theirs when their client closes, and every changed file is backed up first

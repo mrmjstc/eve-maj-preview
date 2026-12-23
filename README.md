@@ -83,7 +83,7 @@ Download the latest release, either:
 - **Installer** (`eve-maj-preview-vX.Y.Z-windows-x64-setup.exe`): installs per-user under `%LocalAppData%\Programs` (no admin) with Start Menu shortcuts for the app and its configuration window
 - **Portable** (`eve-maj-preview-vX.Y.Z-windows-x64-portable.zip`): extract anywhere and run `eve-maj-preview.exe`
 - **Linux**: run `curl -fsSL https://mrmjstc.github.io/eve-maj-preview/install.sh | sh`, which asks where to install, or extract `eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz` and run `./install.sh` (`--help` lists its options). Both install per-user, by default under `~/.local/share/eve-maj-preview` (no root), with a menu entry. A fresh install shows the privacy policy and asks about update checks, and both name any packages you still need, such as a Vulkan driver for the settings window. `uninstall.sh` there removes it, and asks whether to delete your settings too (`--delete-settings` or `--keep-settings` answer for it)
-- **macOS** (Apple silicon, macOS 14 or later): open `eve-maj-preview-vX.Y.Z-macos-arm64.dmg` and drag EVE-Maj Preview to Applications
+- **macOS** (14 or later): open `eve-maj-preview-vX.Y.Z-macos-arm64.dmg` (Apple silicon) or `-macos-x86_64.dmg` (Intel) and drag EVE-Maj Preview to Applications
 
 Everything, including the configuration window, runs from the single `eve-maj-preview.exe` (`eve-maj-preview` on Linux, linked into `~/.local/bin` by the installer). Double-click the tray icon (or run `eve-maj-preview.exe --config`) to open the configuration window.
 

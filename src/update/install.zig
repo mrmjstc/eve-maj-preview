@@ -237,7 +237,7 @@ fn handOver(install: *Install, job: *Job) ?Failure {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
             return .install;
         },
-        .portable, .linux_archive, .macos_archive => {
+        .portable, .linux_archive, .macos_arm64_archive, .macos_x86_64_archive => {
             swap.apply(io, arena, parent_dir, staging, asset.name, executable_path) catch |err| {
                 slog.err("Failed to put {s} in place: {}", .{ job.version, err });
                 return .install;

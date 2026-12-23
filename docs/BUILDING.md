@@ -78,7 +78,7 @@ The archive holds `installer/linux/install.sh`, which installs per-user into `~/
 
 ### macOS
 
-`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app for Apple silicon (`zig build macos --release=safe`, for macOS 14.0 and later; the WebGPU package has no Intel library) into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-arm64.dmg`, with a link to Applications, and `-macos-arm64.tar.gz`, the app alone, which the app's updater downloads. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
+`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app (`zig build macos --release=safe`, for macOS 14.0 and later) into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-<arch>.dmg`, with a link to Applications, and a `.tar.gz` of the same name, the app alone, which the app's updater downloads. `--arch=arm64` builds for Apple silicon and `--arch=x86_64` for Intel, on either kind of Mac; the default is the one it runs on. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
 
 With no environment variables the app is signed ad-hoc:
 
@@ -102,7 +102,7 @@ MACOS_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" ASC_KEY_ID=<id> 
 
 A Developer ID identity without the key fails, and `--require-signature` fails rather than packaging anything that isn't notarized. Any other identity, such as Apple Development, signs without notarizing.
 
-The release workflow builds these on a macOS runner and publishes both inside the signed checksums. It reads these repository secrets:
+The release workflow builds these on macOS runners, for both processors, and publishes them inside the signed checksums. It reads these repository secrets:
 
 | Secret | Holds |
 |---|---|
