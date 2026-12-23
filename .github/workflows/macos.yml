@@ -29,3 +29,6 @@ jobs:
 
       - name: Build the macOS app
         run: zig build macos -Dtarget=native
+
+      - name: Build the macOS app for Intel
+        run: zig build macos -Dtarget=x86_64-native

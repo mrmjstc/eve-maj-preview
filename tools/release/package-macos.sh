@@ -1,18 +1,20 @@
 #!/bin/sh
-# Builds the macOS app for Apple silicon as "EVE-Maj Preview.app" and packages it as
-# dist/eve-maj-preview-vX.Y.Z-macos-arm64.dmg, and as .tar.gz for the app's updater. Run on macOS with
-# Xcode or its command line tools. docs/BUILDING.md lists the environment variables that sign and notarize it;
-# without them it's signed ad-hoc. --require-signature fails rather than packaging anything but a notarized
-# Developer ID build. Other arguments go to zig build.
+# Builds the macOS app as "EVE-Maj Preview.app" and packages it as dist/eve-maj-preview-vX.Y.Z-macos-<arch>.dmg,
+# and as .tar.gz for the app's updater. Run on macOS with Xcode or its command line tools. --arch=arm64 builds for
+# Apple silicon and --arch=x86_64 for Intel, on either; the default is this Mac's. docs/BUILDING.md lists the
+# environment variables that sign and notarize it; without them it's signed ad-hoc. --require-signature fails
+# rather than packaging anything but a notarized Developer ID build. Other arguments go to zig build.
 set -eu
 
 require_signature=false
+arch=$(uname -m)
 argument_count=$#
 while [ "$argument_count" -gt 0 ]; do
     argument=$1
     shift
     case $argument in
         --require-signature) require_signature=true ;;
+        --arch=*) arch=${argument#--arch=} ;;
         *) set -- "$@" "$argument" ;;
     esac
     argument_count=$((argument_count - 1))
@@ -24,6 +26,11 @@ fail() {
 }
 
 [ "$(uname -s)" = Darwin ] || fail "package-macos.sh runs on macOS only"
+case $arch in
+    arm64) zig_arch=aarch64 ;;
+    x86_64) zig_arch=x86_64 ;;
+    *) fail "--arch must be arm64 or x86_64, not '$arch'" ;;
+esac
 
 # Kept out of the environment the build runs in.
 identity=${MACOS_SIGN_IDENTITY:-}
@@ -53,7 +60,7 @@ esac
 root=$(cd "$(dirname "$0")/../.." && pwd)
 version=$(tr -d '[:space:]' < "$root/VERSION")
 app_name="EVE-Maj Preview"
-package_name=eve-maj-preview-v$version-macos-arm64
+package_name=eve-maj-preview-v$version-macos-$arch
 dist_dir=$root/dist
 # Must match LSMinimumSystemVersion in installer/macos/Info.plist.
 MACOS_VERSION=14.0
@@ -67,8 +74,8 @@ rm -f "${dist_dir:?}/${package_name:?}.dmg" "${dist_dir:?}/${package_name:?}.tar
 
 # "native" with a version builds against the system's SDK while keeping that minimum; a "macos" target
 # takes Zig's own C headers, which the SDK's frameworks don't compile against.
-echo "Building v$version (zig build macos --release=safe, macOS $MACOS_VERSION)..."
-zig build macos --release=safe "-Dtarget=aarch64-native.$MACOS_VERSION" --prefix "$work_dir/build" "$@"
+echo "Building v$version (zig build macos --release=safe, macOS $MACOS_VERSION, $arch)..."
+zig build macos --release=safe "-Dtarget=$zig_arch-native.$MACOS_VERSION" --prefix "$work_dir/build" "$@"
 
 app=$work_dir/app/$app_name.app
 contents=$app/Contents
