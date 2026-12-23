@@ -19,8 +19,10 @@ pub const OverlayBitmap = struct {
     impl: impl.OverlayBitmap,
     /// What its window shows of it, so a frame sends only the rows that changed; from the page allocator.
     shown_rows: ShownRows,
+    /// The canvas's.
+    scale: u31 = 1,
 
-    /// Remade only when the size changes; leaves `slot.*` null, rather than a stale bitmap, if making it fails.
+    /// `width` and `height` are in pixels. Remade only when they change; leaves `slot.*` null, rather than a stale bitmap, if making it fails.
     pub fn ensureSize(slot: *?OverlayBitmap, width: i32, height: i32) !*OverlayBitmap {
         if (slot.*) |*existing| {
             if (existing.impl.hasSize(width, height)) return existing;
@@ -40,7 +42,9 @@ pub const OverlayBitmap = struct {
     }
 
     pub fn canvas(self: *const OverlayBitmap) Canvas {
-        return self.impl.canvas();
+        var scaled = self.impl.canvas();
+        scaled.scale = self.scale;
+        return scaled;
     }
 
     pub fn clear(self: *const OverlayBitmap) void {

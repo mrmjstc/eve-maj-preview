@@ -1,5 +1,6 @@
-//! macOS's panel window: a borderless popup or an ordinary window without a frame, with a registry that routes input and timers to the panel that owns each window.
+//! macOS's panel window: a borderless popup or an ordinary window whose title bar the panel draws, with a registry that routes input and timers to the panel that owns each window.
 const std = @import("std");
+const displays = @import("displays.zig");
 const native = @import("native.zig");
 const own_window = @import("own_window.zig");
 const window_input = @import("window_input.zig");
@@ -26,7 +27,10 @@ const TIMERS_PER_PANEL: usize = 1 << 8;
 /// The configuration window's timers start here.
 const TIMER_ID_END: usize = TIMER_ID_BASE + MAX_PANELS * TIMERS_PER_PANEL;
 
-pub const HAS_NATIVE_FRAME = false;
+/// A unit is a point, so a panel is the size its settings say on every screen and sharp on a Retina one.
+pub const CONTENT_SCALE = displays.PIXELS_PER_POINT;
+pub const HAS_NATIVE_FRAME = true;
+pub const HAS_SYSTEM_BUTTONS = true;
 pub const ABOVE_OVERLAYS_IS_SUPPORTED = false;
 pub const Instance = void;
 
@@ -68,7 +72,7 @@ pub const PanelWindow = struct {
         return .{ .window = window, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
-    /// Without a title bar; `client_rect` is the whole window.
+    /// The title bar holds only the system's buttons; `client_rect` is the whole window.
     pub fn initNative(_: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const window = try own_window.create(.{ .rect = client_rect, .title = title, .kind = .managed, .is_topmost = is_topmost, .input = onInput });
         return .{
@@ -127,6 +131,11 @@ pub const PanelWindow = struct {
 
     pub fn requestClose(self: *const PanelWindow) void {
         native.maj_window_request_close(self.window);
+    }
+
+    pub fn systemButtons(self: *const PanelWindow) ?geometry.Rect {
+        var found: geometry.Rect = undefined;
+        return if (native.maj_window_buttons(self.window, &found)) found else null;
     }
 
     pub fn setTitle(self: *const PanelWindow, title: [:0]const u8) void {

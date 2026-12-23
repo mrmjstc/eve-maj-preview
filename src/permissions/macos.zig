@@ -43,6 +43,7 @@ fn texts(arena: std.mem.Allocator) !native.PermissionTexts {
             try terminated(arena, lang.text("Shows live previews of your clients and reads their characters' names. Takes effect after a restart.")),
             try terminated(arena, lang.text("Switches between your clients and listens for your hotkeys.")),
         },
+        .stale = try terminated(arena, lang.text("Already switched on there? Remove EVE-Maj Preview from the list with the minus button, then click Open Settings again.")),
         .grant = try terminated(arena, lang.text("Open Settings")),
         .granted = try terminated(arena, lang.text("Granted")),
         .restart = try terminated(arena, lang.text("Restart EVE-Maj Preview")),

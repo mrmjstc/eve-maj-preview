@@ -146,6 +146,7 @@ test {
     _ = @import("panels/panel_menu_look.zig");
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
+    _ = @import("panels/title_bar.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/atomic_file.zig");
     _ = @import("platform/fonts.zig");
@@ -172,6 +173,7 @@ test {
     _ = @import("platform/macos/system_fonts.zig");
     _ = @import("platform/macos/window_choice.zig");
     _ = @import("platform/virtual_keys.zig");
+    _ = @import("platform/window_event.zig");
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/windows/handles.zig");
     _ = @import("platform/windows/keyboard_layout.zig");

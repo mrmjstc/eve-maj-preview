@@ -70,7 +70,7 @@ typedef void (*MajInput)(uintptr_t window, MajEvent event);
 typedef enum {
     // Borderless, never activated by a click.
     MajWindowPopup,
-    // An ordinary window without a frame, which its owner draws.
+    // An ordinary window with the system's frame and buttons, whose title bar its owner draws.
     MajWindowManaged,
     // Borderless, above everything, and takes the keyboard.
     MajWindowRegion,
@@ -122,6 +122,8 @@ bool maj_window_is_maximized(uintptr_t window);
 // Arrives as MajEventCloseRequested once the current event is done.
 void maj_window_request_close(uintptr_t window);
 uint32_t maj_window_refresh_hz(uintptr_t window);
+// The close, minimize and zoom buttons together, from the window's top-left corner; false without them.
+bool maj_window_buttons(uintptr_t window, MajRect *rect);
 // The window's picture, from its top-left corner.
 void maj_window_present(uintptr_t window, MajImage image, uint8_t opacity);
 void maj_window_show_overlay(uintptr_t window, bool is_shown);
@@ -250,7 +252,8 @@ uint32_t maj_held_modifiers(void);
 // `build` fills the menu each time it opens, with the calls below; `picked` hears the chosen item's ID.
 bool maj_tray_show(MajImage icon, void (*build)(void), void (*picked)(uint16_t id));
 void maj_tray_hide(void);
-void maj_tray_add_item(uint16_t id, const char *label, size_t length, bool is_checked, bool is_enabled);
+// Picking a switch leaves the menu open, and lists it again for what the switch changed.
+void maj_tray_add_item(uint16_t id, const char *label, size_t length, bool is_checked, bool is_switch, bool is_enabled);
 void maj_tray_add_rule(void);
 // Items go into the submenu until maj_tray_end_submenu.
 void maj_tray_begin_submenu(const char *label, size_t length);
@@ -288,7 +291,7 @@ typedef struct {
     const char *title, *introduction;
     const char *names[2];
     const char *reasons[2];
-    const char *grant, *granted, *restart, *close;
+    const char *stale, *grant, *granted, *restart, *close;
 } MajPermissionTexts;
 
 // The window listing both, in front; `restart` is what its button runs. The texts are copied.

@@ -69,7 +69,7 @@ fn addEntries(entries: []const Entry) void {
 }
 
 fn addItem(entry: Entry) void {
-    native.maj_tray_add_item(entry.id, entry.label.ptr, entry.label.len, entry.is_checked, entry.is_enabled);
+    native.maj_tray_add_item(entry.id, entry.label.ptr, entry.label.len, entry.is_checked, entry.is_switch, entry.is_enabled);
 }
 
 fn run(id: u16) callconv(.c) void {

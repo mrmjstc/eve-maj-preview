@@ -31,8 +31,10 @@ const MENU_WINDOW_CLASS = "EVE_PANEL_MENU_CLASS";
 const POLL_TIMER_ID: usize = 1;
 /// How often an open menu looks for a press outside it, which a window that never takes focus isn't told of.
 const POLL_INTERVAL_MS: u32 = 50;
-/// Between the button and the menu.
-const BUTTON_GAP: i32 = 2;
+/// The menu's, on the screen.
+const SCREEN_WIDTH = panel_menu_look.WIDTH * panel_window.CONTENT_SCALE;
+/// Between the button and the menu, on the screen.
+const BUTTON_GAP: i32 = 2 * panel_window.CONTENT_SCALE;
 
 const Class = panel_window.PanelClass(PanelMenu, MENU_WINDOW_CLASS, PanelMenu.handle);
 
@@ -57,10 +59,10 @@ pub const PanelMenu = struct {
     /// The slider's value while it's dragged, shown but not yet saved.
     dragged_opacity: ?u8 = null,
     is_tracking_leave: bool = false,
-    label_font: text.CachedFont = .{},
+    label_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// The picked order's label.
-    picked_font: text.CachedFont = .{},
-    small_font: text.CachedFont = .{},
+    picked_font: text.CachedFont = panel_window.UNMADE_FONT,
+    small_font: text.CachedFont = panel_window.UNMADE_FONT,
 
     fn isOpen(self: *const PanelMenu) bool {
         return self.window != null;
@@ -118,7 +120,7 @@ pub const PanelMenu = struct {
         try self.small_font.ensure(allocator, "panel menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
         self.owner = owner;
         self.button = button;
-        const left = button.right - panel_menu_look.WIDTH;
+        const left = button.right - SCREEN_WIDTH;
         const top = button.bottom + BUTTON_GAP;
         self.window = try .init(allocator, instance, MENU_WINDOW_CLASS, "EVE Panel Menu", .fromSized(.{
             .left = left,
@@ -156,7 +158,7 @@ pub const PanelMenu = struct {
         var segment_widths: [panel_menu_look.ORDER_COUNT]i32 = undefined;
         for (panel_menu_look.ORDER_OPTIONS, &segment_widths) |order, *width| width.* = writer.width(panel_menu_look.orderLabel(order));
         self.layout = panel_menu_look.layOut(self.rows(), segment_widths);
-        self.place(window, height);
+        self.place(window, height * panel_window.CONTENT_SCALE);
 
         popup_look.drawPopupBox(canvas, .{ .left = 0, .top = 0, .right = panel_menu_look.WIDTH, .bottom = height });
         for (self.rows(), self.layout.boxes[0..self.row_count], 0..) |row, row_box, index| {
@@ -168,15 +170,15 @@ pub const PanelMenu = struct {
         window.raiseTopmost();
     }
 
-    /// Under the button, or over it when there's no room below; kept on its monitor.
+    /// Under the button, or over it when there's no room below; kept on its monitor. `height` is the menu's on the screen.
     fn place(self: *const PanelMenu, window: *PanelWindow, height: i32) void {
-        var left = self.button.right - panel_menu_look.WIDTH;
+        var left = self.button.right - SCREEN_WIDTH;
         var top = self.button.bottom + BUTTON_GAP;
         const corner: geometry.Point = .{ .x = self.button.left, .y = self.button.bottom };
         const monitor = monitor_id.MonitorId.nearestTo(corner) orelse return window.followPosition(left, top);
         const work = monitor.workRect() orelse return window.followPosition(left, top);
         if (top + height > work.bottom) top = self.button.top - BUTTON_GAP - height;
-        left = std.math.clamp(left, work.left, @max(work.left, work.right - panel_menu_look.WIDTH));
+        left = std.math.clamp(left, work.left, @max(work.left, work.right - SCREEN_WIDTH));
         top = std.math.clamp(top, work.top, @max(work.top, work.bottom - height));
         window.followPosition(left, top);
     }
@@ -370,14 +372,15 @@ pub fn ownerFor(comptime Window: type, window: *Window) Owner {
     return .{ .context = window, .contents = Thunks.contents, .run = Thunks.run };
 }
 
-/// `button` is in the panel's own pixels; its screen box, or null if the panel's position can't be read.
+/// `button` is in the panel's own units; its screen box, or null if the panel's position can't be read.
 pub fn screenBox(panel: *const PanelWindow, button: Rect) ?Rect {
     const top_left = panel.topLeft() orelse return null;
+    const pixels = button.scaledUp(panel_window.CONTENT_SCALE);
     return .{
-        .left = top_left.x + button.left,
-        .top = top_left.y + button.top,
-        .right = top_left.x + button.right,
-        .bottom = top_left.y + button.bottom,
+        .left = top_left.x + pixels.left,
+        .top = top_left.y + pixels.top,
+        .right = top_left.x + pixels.right,
+        .bottom = top_left.y + pixels.bottom,
     };
 }
 

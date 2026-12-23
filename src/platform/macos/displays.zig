@@ -6,9 +6,9 @@ const geometry = @import("../../util/geometry.zig");
 
 pub const Screen = native.Screen;
 
-/// The native side counts the same.
+/// As native.h counts them.
 pub const PIXELS_PER_POINT = 2;
-/// A point is DEFAULT_DPI.
+/// Over the DEFAULT_DPI a point is.
 pub const DPI: u32 = PIXELS_PER_POINT * geometry.DEFAULT_DPI;
 
 /// The primary one first.

@@ -168,9 +168,9 @@ pub const ListWindow = struct {
     /// The client whose row is under the cursor.
     hovered_source: ?WindowId = null,
     /// The configured font in bold, for the rows' names.
-    bold_font: text_mod.CachedFont = .{},
+    bold_font: text_mod.CachedFont = panel_window.UNMADE_FONT,
     /// The small font in bold, for the rows' systems and notifications.
-    small_bold_font: text_mod.CachedFont = .{},
+    small_bold_font: text_mod.CachedFont = panel_window.UNMADE_FONT,
     header_fonts: panel_chrome.HeaderFonts = .{},
     header_input: header_panel.HeaderInput = .{},
     menu: panel_menu.PanelMenu = .{},

@@ -150,6 +150,12 @@ static void withoutAnimation(void (^change)(void)) {
     [view sendKind:MajEventResized x:(int32_t)(NSWidth(view.bounds) * MAJ_PIXELS_PER_POINT) y:(int32_t)(NSHeight(view.bounds) * MAJ_PIXELS_PER_POINT) value:0];
 }
 
+// The owner hides the window instead.
+- (BOOL)windowShouldClose:(NSWindow *)window {
+    maj_window_request_close((uintptr_t)window.windowNumber);
+    return NO;
+}
+
 - (void)windowDidEndLiveResize:(NSNotification *)notification { [[self view:notification] sendKind:MajEventMoveEnded x:0 y:0 value:0]; }
 
 @end
@@ -191,6 +197,8 @@ static void applyLevel(NSWindow *window, bool is_topmost) {
     NSWindowCollectionBehavior behavior = NSWindowCollectionBehaviorDefault;
     if (is_topmost || is_popup) behavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     if (is_popup) behavior |= NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
+    // The green button zooms, as full screen would take the window to a space of its own.
+    if (!is_popup) behavior |= is_topmost ? 0 : NSWindowCollectionBehaviorFullScreenNone;
     window.collectionBehavior = behavior;
 }
 
@@ -206,8 +214,13 @@ uintptr_t maj_window_create(MajWindowOptions options) {
     NSRect frame = maj_rect_to_appkit(rect);
     NSWindow *window;
     if (options.kind == MajWindowManaged) {
-        NSWindowStyleMask style = NSWindowStyleMaskBorderless | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskClosable;
+        NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskClosable;
         window = [[MajManagedWindow alloc] initWithContentRect:frame styleMask:style backing:NSBackingStoreBuffered defer:NO];
+        window.titlebarAppearsTransparent = YES;
+        window.titleVisibility = NSWindowTitleHidden;
+        window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        // The app moves it, so it snaps and can be locked.
+        window.movable = NO;
     } else {
         MajPopup *popup = [[MajPopup alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
         popup.takesKeyboard = options.kind == MajWindowRegion;
@@ -219,7 +232,7 @@ uintptr_t maj_window_create(MajWindowOptions options) {
     window.releasedWhenClosed = NO;
     window.opaque = NO;
     window.backgroundColor = NSColor.clearColor;
-    window.hasShadow = NO;
+    window.hasShadow = options.kind == MajWindowManaged;
     window.animationBehavior = NSWindowAnimationBehaviorNone;
     window.title = (options.title != NULL ? [NSString stringWithUTF8String:options.title] : nil) ?: @"";
     [window disableCursorRects];
@@ -327,6 +340,20 @@ void maj_window_request_close(uintptr_t window) {
         [viewOf(window) sendKind:MajEventCloseRequested x:0 y:0 value:0];
     });
     CFRunLoopWakeUp(CFRunLoopGetMain());
+}
+
+bool maj_window_buttons(uintptr_t number, MajRect *rect) {
+    NSWindow *window = g_windows[@(number)];
+    NSButton *close = [window standardWindowButton:NSWindowCloseButton];
+    NSButton *zoom = [window standardWindowButton:NSWindowZoomButton];
+    if (close == nil || zoom == nil) return false;
+    NSRect both = NSUnionRect([close convertRect:close.bounds toView:nil], [zoom convertRect:zoom.bounds toView:nil]);
+    CGFloat height = NSHeight(window.frame);
+    rect->left = (int32_t)floor(NSMinX(both) * MAJ_PIXELS_PER_POINT);
+    rect->top = (int32_t)floor((height - NSMaxY(both)) * MAJ_PIXELS_PER_POINT);
+    rect->right = (int32_t)ceil(NSMaxX(both) * MAJ_PIXELS_PER_POINT);
+    rect->bottom = (int32_t)ceil((height - NSMinY(both)) * MAJ_PIXELS_PER_POINT);
+    return true;
 }
 
 uint32_t maj_window_refresh_hz(uintptr_t window) { return (uint32_t)g_windows[@(window)].screen.maximumFramesPerSecond; }
