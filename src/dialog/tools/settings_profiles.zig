@@ -1,10 +1,11 @@
 //! Finds EVE's settings profiles: the settings folders each of its installs keeps.
 const std = @import("std");
+const local_app_data = @import("../../platform/local_app_data.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("settings_profiles");
 
-/// Every settings folder EVE has used has one; it holds the graphics settings.
+/// EVE's graphics settings, which a settings folder has once EVE has run with it.
 const SETTINGS_FILE_NAME = "core_public__.yaml";
 const SETTINGS_DIR_PREFIX = "settings_";
 
@@ -15,32 +16,53 @@ pub const Profile = struct {
     label: []const u8,
 };
 
+/// What a scan has found so far.
+const Found = struct {
+    allocator: std.mem.Allocator,
+    /// Without their labels until every name is known.
+    profiles: std.ArrayList(Profile) = .empty,
+    /// Holds `names` and `servers`.
+    scratch: std.mem.Allocator,
+    names: std.ArrayList([]const u8) = .empty,
+    servers: std.ArrayList([]const u8) = .empty,
+
+    /// Takes `path`, even if it fails.
+    fn add(self: *Found, path: []const u8, settings_dir: []const u8, install_dir: []const u8) !void {
+        errdefer self.allocator.free(path);
+        try self.names.append(self.scratch, try self.scratch.dupe(u8, profileName(settings_dir)));
+        try self.servers.append(self.scratch, try self.scratch.dupe(u8, serverName(install_dir)));
+        try self.profiles.append(self.allocator, .{ .path = path, .label = "" });
+    }
+};
+
 /// One core_public__.yaml per install and settings profile; multiboxers keep several.
 pub fn scanProfiles(allocator: std.mem.Allocator, io: std.Io, environ_map: *const std.process.Environ.Map) ![]Profile {
-    var profiles: std.ArrayList(Profile) = .empty;
+    var scratch: std.heap.ArenaAllocator = .init(allocator);
+    defer scratch.deinit();
+    var found: Found = .{ .allocator = allocator, .scratch = scratch.allocator() };
     errdefer {
-        for (profiles.items) |profile| {
+        for (found.profiles.items) |profile| {
             allocator.free(profile.path);
             allocator.free(profile.label);
         }
-        profiles.deinit(allocator);
+        found.profiles.deinit(allocator);
     }
-    var scratch: std.heap.ArenaAllocator = .init(allocator);
-    defer scratch.deinit();
-    var names: std.ArrayList([]const u8) = .empty;
-    var servers: std.ArrayList([]const u8) = .empty;
+    for (try local_app_data.find(scratch.allocator(), environ_map)) |folder| {
+        const eve_root = try std.Io.Dir.path.join(scratch.allocator(), &[_][]const u8{ folder, "CCP", "EVE" });
+        try scanEveFolder(io, eve_root, &found);
+    }
 
-    const local_app_data = environ_map.get("LOCALAPPDATA") orelse {
-        slog.warn("Failed to read LOCALAPPDATA", .{});
-        return try profiles.toOwnedSlice(allocator);
-    };
+    const labels = try profileLabels(allocator, found.names.items, found.servers.items);
+    defer allocator.free(labels);
+    for (found.profiles.items, labels) |*profile, label| profile.label = label;
+    return try found.profiles.toOwnedSlice(allocator);
+}
 
-    const eve_root = try std.Io.Dir.path.join(allocator, &[_][]const u8{ local_app_data, "CCP", "EVE" });
-    defer allocator.free(eve_root);
-
+/// `eve_root` holds a folder per install, which holds one per settings profile.
+fn scanEveFolder(io: std.Io, eve_root: []const u8, found: *Found) !void {
     var eve_dir = std.Io.Dir.cwd().openDir(io, eve_root, .{ .iterate = true }) catch |err| {
         slog.info("No EVE settings directory found at '{s}': {}", .{ eve_root, err });
-        return try profiles.toOwnedSlice(allocator);
+        return;
     };
     defer eve_dir.close(io);
 
@@ -52,9 +74,7 @@ pub fn scanProfiles(allocator: std.mem.Allocator, io: std.Io, environ_map: *cons
         } orelse break;
         if (install_entry.kind != .directory) continue;
 
-        const install_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ eve_root, install_entry.name });
-        defer allocator.free(install_path);
-
+        const install_path = try std.Io.Dir.path.join(found.scratch, &[_][]const u8{ eve_root, install_entry.name });
         var install_dir = std.Io.Dir.cwd().openDir(io, install_path, .{ .iterate = true }) catch |err| {
             slog.warn("Failed to open EVE install directory '{s}': {}", .{ install_path, err });
             continue;
@@ -70,27 +90,17 @@ pub fn scanProfiles(allocator: std.mem.Allocator, io: std.Io, environ_map: *cons
             if (settings_entry.kind != .directory) continue;
             if (!std.mem.startsWith(u8, settings_entry.name, "settings")) continue;
 
-            const yaml_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ install_path, settings_entry.name, SETTINGS_FILE_NAME });
-            errdefer allocator.free(yaml_path);
-
+            const yaml_path = try std.Io.Dir.path.join(found.allocator, &[_][]const u8{ install_path, settings_entry.name, SETTINGS_FILE_NAME });
             // Not every settings folder has one.
             const probe = std.Io.Dir.cwd().openFile(io, yaml_path, .{}) catch |err| {
                 if (err != error.FileNotFound) slog.warn("Failed to open '{s}': {}", .{ yaml_path, err });
-                allocator.free(yaml_path);
+                found.allocator.free(yaml_path);
                 continue;
             };
             probe.close(io);
-
-            try names.append(scratch.allocator(), try scratch.allocator().dupe(u8, profileName(settings_entry.name)));
-            try servers.append(scratch.allocator(), try scratch.allocator().dupe(u8, serverName(install_entry.name)));
-            try profiles.append(allocator, .{ .path = yaml_path, .label = "" });
+            try found.add(yaml_path, settings_entry.name, install_entry.name);
         }
     }
-
-    const labels = try profileLabels(allocator, names.items, servers.items);
-    defer allocator.free(labels);
-    for (profiles.items, labels) |*profile, label| profile.label = label;
-    return try profiles.toOwnedSlice(allocator);
 }
 
 /// Drops SETTINGS_DIR_PREFIX, unless that's all there is.
