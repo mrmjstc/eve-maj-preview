@@ -23,8 +23,8 @@ pub const Display = struct {
     const SPACING = .{ 0, 200 };
 
     pub const ranges = .{
-        .start_x = ranges_mod.SCREEN_X,
-        .start_y = ranges_mod.SCREEN_Y,
+        .start_x = ranges_mod.SCREEN_POSITION,
+        .start_y = ranges_mod.SCREEN_POSITION,
         .new_thumbnail_spacing = SPACING,
         .monitor_index = .{ 0, 9 },
     };

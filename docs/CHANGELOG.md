@@ -10,6 +10,9 @@
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 
+### Fixed
+- Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
+
 ## [1.0.12] - 2026-12-22
 
 ### Fixed

@@ -5,8 +5,7 @@ const activity = @import("activity.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
-const SCREEN_X = ranges_mod.SCREEN_X;
-const SCREEN_Y = ranges_mod.SCREEN_Y;
+const SCREEN_POSITION = ranges_mod.SCREEN_POSITION;
 const HIDE_DEBOUNCE_MS = .{ 0, 5000 };
 const MERGE_WINDOW_SEC = .{ 1, 300 };
 
@@ -63,8 +62,8 @@ pub const ListView = struct {
     hide_debounce_ms: u32 = 500,
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .columns = .{ 1, 6 },
         .column_width = .{ 120, 500 },
         .font_size = ranges_mod.FONT_SIZE,
@@ -116,8 +115,8 @@ pub const HistoryPanel = struct {
     pub const MAX_ROWS = .{ 1, 30 };
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .width = .{ 100, ranges_mod.MAX_WINDOW_WIDTH },
         .height = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
         .max_rows = MAX_ROWS,
@@ -230,8 +229,8 @@ pub const MapPanel = struct {
     pub const MIN_HEIGHT = 374;
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .width = .{ MIN_WIDTH, ranges_mod.MAX_WINDOW_WIDTH },
         .height = .{ MIN_HEIGHT, ranges_mod.MAX_WINDOW_HEIGHT },
         .font_size = ranges_mod.FONT_SIZE,
@@ -294,8 +293,8 @@ pub const IntelPanel = struct {
     mute_sounds: bool = false,
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .width = .{ 160, ranges_mod.MAX_WINDOW_WIDTH },
         .height = .{ 120, ranges_mod.MAX_WINDOW_HEIGHT },
         .merge_window_sec = MERGE_WINDOW_SEC,
@@ -318,5 +317,14 @@ test "every panel section's defaults sit inside its ranges" {
         var section: Section = .{};
         section.validate();
         try testing.expectEqualDeep(Section{}, section);
+    }
+}
+
+test "a panel several monitors from the primary keeps its place" {
+    inline for (.{ ListView, HistoryPanel, MapPanel, IntelPanel }) |Section| {
+        var section: Section = .{ .x = -11_000, .y = 9_000 };
+        section.validate();
+        try testing.expectEqual(-11_000, section.x);
+        try testing.expectEqual(9_000, section.y);
     }
 }

@@ -7,6 +7,7 @@ const strings = @import("../util/strings.zig");
 
 pub const LOGIN_SCREEN_NAME = "Login Screen";
 const UNASSIGNED_NAME = "Unassigned";
+const EXTENT = .{ 1, ranges_mod.SCREEN_POSITION[1] - ranges_mod.SCREEN_POSITION[0] };
 
 pub const ThumbnailSpace = struct {
     name: []const u8 = "",
@@ -36,10 +37,10 @@ pub const ThumbnailSpace = struct {
     pub const runtime_fields = .{"id"};
 
     pub const ranges = .{
-        .x = ranges_mod.SCREEN_X,
-        .y = ranges_mod.SCREEN_Y,
-        .width = .{ 1, ranges_mod.SCREEN_X[1] - ranges_mod.SCREEN_X[0] },
-        .height = .{ 1, ranges_mod.SCREEN_Y[1] - ranges_mod.SCREEN_Y[0] },
+        .x = ranges_mod.SCREEN_POSITION,
+        .y = ranges_mod.SCREEN_POSITION,
+        .width = EXTENT,
+        .height = EXTENT,
         .spacing = .{ 0, 200 },
     };
 
