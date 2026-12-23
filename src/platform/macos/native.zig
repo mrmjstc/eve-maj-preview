@@ -208,6 +208,7 @@ pub const PermissionTexts = extern struct {
     /// By Permission, as `reasons` is.
     names: [2][*:0]const u8,
     reasons: [2][*:0]const u8,
+    stale: [*:0]const u8,
     grant: [*:0]const u8,
     granted: [*:0]const u8,
     restart: [*:0]const u8,

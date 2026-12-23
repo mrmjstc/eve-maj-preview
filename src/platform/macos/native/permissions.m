@@ -5,6 +5,8 @@
 #define PERMISSION_COUNT 2
 #define WINDOW_WIDTH 480
 #define CHECK_SECONDS 1
+// Set in the app's defaults once a permission has been asked for.
+#define ASKED_KEY @"HasAskedForPermissions"
 
 static NSString *const PAGES[PERMISSION_COUNT] = {
     @"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
@@ -37,6 +39,7 @@ static void (*g_restart)(void);
 - (void)ask:(NSButton *)button {
     // Out of System Settings' way.
     self.window.level = NSNormalWindowLevel;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:ASKED_KEY];
     request((uint32_t)button.tag);
 }
 
@@ -102,6 +105,12 @@ void maj_permissions_show(MajPermissionTexts texts, void (*restart)(void)) {
         [views addObject:createRow(textOf(texts.names[index]), textOf(texts.reasons[index]), button)];
     }
     shown.buttons = buttons;
+    // macOS keeps a switch on for an earlier build that it no longer counts for, as after an update that isn't signed.
+    if ([NSUserDefaults.standardUserDefaults boolForKey:ASKED_KEY]) {
+        NSTextField *stale = [NSTextField wrappingLabelWithString:textOf(texts.stale)];
+        stale.textColor = NSColor.secondaryLabelColor;
+        [views addObject:stale];
+    }
     NSButton *close = [NSButton buttonWithTitle:textOf(texts.close) target:nil action:@selector(performClose:)];
     shown.restart = [NSButton buttonWithTitle:textOf(texts.restart) target:shown action:@selector(runRestart:)];
     shown.restart.keyEquivalent = @"\r";

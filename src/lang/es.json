@@ -1400,6 +1400,7 @@
   "Accessibility": "Accesibilidad",
   "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Muestra vistas previas en vivo de tus clientes y lee los nombres de sus personajes. Surte efecto tras reiniciar.",
   "Switches between your clients and listens for your hotkeys.": "Cambia entre tus clientes y detecta tus teclas rápidas.",
+  "Already switched on there? Remove EVE-Maj Preview from the list with the minus button, then click Open Settings again.": "¿Ya está activado ahí? Quita EVE-Maj Preview de la lista con el botón menos y vuelve a hacer clic en «Abrir Ajustes».",
   "Open Settings": "Abrir Ajustes",
   "Granted": "Concedido",
   "Restart EVE-Maj Preview": "Reiniciar EVE-Maj Preview",
