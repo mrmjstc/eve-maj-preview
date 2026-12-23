@@ -1,4 +1,4 @@
-//! Where EVE running under Wine or Proton keeps Documents, the folder its logs go in.
+//! Where EVE running under Wine or Proton keeps Documents, the folder its logs go in, and local app data, its settings'.
 const std = @import("std");
 const proc = @import("proc.zig");
 
@@ -43,6 +43,24 @@ pub fn findForProcess(allocator: std.mem.Allocator, process_id: u32, home: []con
     const entries = try proc.environment(arena, process_id) orelse return null;
     const documents_dir = try documentsWithLogs(arena, try processPrefix(arena, entries, home)) orelse return null;
     return try allocator.dupe(u8, documents_dir);
+}
+
+/// Every prefix's local app data that holds EVE's settings, once each, in `arena`.
+pub fn findLocalAppData(arena: std.mem.Allocator, environment: Environment) ![]const []const u8 {
+    var folders: std.array_hash_map.String(void) = .empty;
+    for (try searchedPrefixes(arena, environment)) |prefix| {
+        const users_dir = try arena.print("{s}/drive_c/users", .{prefix});
+        for (try entryNames(arena, users_dir)) |user| {
+            const folder = try arena.printSentinel("{s}/{s}/AppData/Local", .{ users_dir, user }, 0);
+            const settings_dir = try arena.printSentinel("{s}/CCP/EVE", .{folder}, 0);
+            if (std.c.access(settings_dir.ptr, std.c.F_OK) != 0) continue;
+            // Steam's folder is reached through its older link too.
+            var path_buffer: [std.c.PATH_MAX]u8 = undefined;
+            const resolved = std.c.realpath(folder.ptr, &path_buffer) orelse continue;
+            try folders.put(arena, try arena.dupe(u8, std.mem.span(resolved)), {});
+        }
+    }
+    return folders.keys();
 }
 
 /// In find's order: WINEPREFIX, each Steam library's Proton prefix, each Lutris or Bottles prefix, then Wine's default.
