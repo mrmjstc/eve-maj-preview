@@ -108,7 +108,7 @@ pub const Layout = struct {
     pub fn spaceCells(self: Layout, counts: *const spaces.SpaceCounts) SpaceCells {
         var cells: SpaceCells = @splat(null);
         for (spaces.listed(self.config), 0..) |*space, i| {
-            const region = spaces.activeRect(space) orelse continue;
+            const region = shownRegion(spaces.activeRect(space) orelse continue, self.screens.slice());
             const grid = region_grid.calculateRegionFitGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limit_to_thumbnail_size));
             cells[i] = .{ .region = region, .grid = grid, .direction = space.direction, .spacing = space.spacing };
         }
@@ -197,6 +197,13 @@ pub fn pulledOnScreen(rect: geometry.Rect, screens: []const geometry.Rect) ?conf
     }
     const target = nearestScreen(rect.center(), screens);
     return .{ .x = startOnScreen(rect.left, rect.width(), target.left, target.right), .y = startOnScreen(rect.top, rect.height(), target.top, target.bottom) };
+}
+
+/// A space off every monitor is shown on the nearest, cut to fit; not saved, so its place comes back once its monitor does.
+fn shownRegion(region: geometry.Rect, screens: []const geometry.Rect) geometry.Rect {
+    const position = pulledOnScreen(region, screens) orelse return region;
+    const moved: geometry.Rect = .fromSized(.{ .left = position.x, .top = position.y, .width = region.width(), .height = region.height() });
+    return moved.clampTo(nearestScreen(region.center(), screens));
 }
 
 /// `screens` is non-empty.
@@ -367,6 +374,19 @@ test "a saved position off every monitor is shown on one, without changing what'
     const position = layout.calculateThumbnailPosition("Saved", TEST_WIDTH, TEST_HEIGHT, 0, null, 1.0);
     try testing.expectEqual(3840 - TEST_WIDTH, position.x);
     try testing.expectEqual(5000, config.characterPosition("Saved").?.x);
+}
+
+test "a space off every monitor is shown on the nearest one, cut to fit" {
+    const left_out: geometry.Rect = .fromSized(.{ .left = 9000, .top = 200, .width = 300, .height = 5000 });
+    const shown = shownRegion(left_out, &TEST_SCREENS);
+    const nearest = nearestScreen(left_out.center(), &TEST_SCREENS);
+    try testing.expectEqual(nearest.right, shown.right);
+    try testing.expectEqual(300, shown.width());
+    try testing.expectEqual(nearest.top, shown.top);
+    try testing.expectEqual(nearest.bottom, shown.bottom);
+
+    const on_screen: geometry.Rect = .fromSized(.{ .left = 10, .top = 10, .width = 300, .height = 300 });
+    try testing.expectEqual(on_screen, shownRegion(on_screen, &TEST_SCREENS));
 }
 
 test "two monitor lists are the same only with the same monitors at the same places" {

@@ -559,6 +559,7 @@ Rules:
 - Characters no space holds go to the Unassigned space if usable, else the first space with `takesUnassigned`, else are placed by hand.
 - Login-screen clients go to Login Screen if usable, else the first space with `takesLoginScreen`, else are placed by hand.
 - Cells keep the thumbnail aspect ratio. The grid adds a row or column, whichever gives the bigger cell. Slack collects at the far edge.
+- A space off every monitor is shown on the nearest, cut to fit, until its monitor is back.
 - Spaces reflow on login, logout, thumbnail open/close and group membership change.
 
 ### setupPlaces
