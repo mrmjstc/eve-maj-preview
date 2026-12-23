@@ -50,7 +50,8 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `data/colors.json` | Generated system and character colours | `clients/auto_colors.zig` |
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
 | `data/character_accounts.json` | Character ID → ID of the EVE account it's on, as seen on its running client | `eve_settings/character_accounts.zig` |
-| `data/copied_settings.json` | What the copy rules last gave each EVE settings file, and what each source held when it was last read | `eve_settings/copy_memory.zig` |
+| `data/copied_settings.json` | What the copy rules last gave each EVE settings file, and what each source held when it was last read and for which monitor setup | `eve_settings/copy_memory.zig` |
+| `data/setup_layouts/<server>-<character id>-<setup>.dat` | The window layout of each automatic copy rule's source on each monitor setup | `eve_settings/setup_layouts.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
 | `data/installer_settings.json` | The installer's update choices (Setup on Windows, `install.sh` on Linux), read as `config.Global` only while `global.settings.json` is missing, so the run stays a first run | `config/global.zig` |
 | `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
@@ -567,12 +568,16 @@ Copy EVE Settings, and what it needs to know about the files EVE keeps in its `s
 **Copy rules** (`copyRules` in the profile, `config/copy_rules.zig`) say who gets whose files:
 
 - `layout_copier.zig` (`LayoutCopier`, in `App.persistent`): on the main thread, looks up the saved rules' names as IDs and starts one pass at a time.
-  - A check runs at startup, right after a Save or a profile switch, every minute, and every 5 seconds for a minute after a client's window closes, as its process saves its settings and exits some seconds later. Without an enabled rule that has a source, none runs.
+  - A check runs at startup, right after a Save, a profile switch or a change of monitor setup, every minute, and every 5 seconds for a minute after a client's window closes, as its process saves its settings and exits some seconds later. Without an enabled rule that has a source, none runs.
   - Copy Now and Restore wait for the pass going, and run on the next tick.
 - `copy_pass.zig`: one pass, on a thread of its own, from the profiles on disk to a `Report` of how each rule stands, which the EVE Settings tab shows. It copies what's due to every file that's free, and leaves the rest due.
 - `copy_plan.zig` *(pure, tested)*: which files each rule covers. The first rule in the list to cover a file has it, a source's own files are nobody's target, and an account shared with a character left out isn't copied to.
 - `copy_source.zig`: the source's side, apart from the copying. A file whose size and time are as they were isn't read again; a changed one is read only once its client can't be writing it. So while the source plays, its last whole save can still go to a character whose client closes.
 - `copy_memory.zig`: the fingerprint each file was last given. A copy is due when the source's differs, so a character changed by hand, or restored, is left alone until the source changes. It's saved in `data/copied_settings.json`, so a restart copies nothing again.
+- `setup_layouts.zig`: a source's window layout per monitor setup, with `keeps_layout_per_setup`. Before a rule's windows are copied, `Pass.followSetup` does what `decide` (pure, tested) says, and the copying then spreads it like any change of the source.
+  - A changed layout is kept for the setup the last one was made on, as a client that ran there may close after the switch; on a setup with none kept yet, it's that setup's first.
+  - On another setup, its kept layout goes into the source's file, or with none kept, the one there counts as the setup's from then on. Both wait until no client may write the file.
+  - `copy_plan.zig` leaves out a source that an earlier rule copies to.
 - `layout_copy.zig`: writes one part into one file, after backing it up, and restores and lists the backups. A pass's backups share one time, so they're restored together. The newest 20 automatic ones in each EVE settings profile are kept; the user's stay until deleted.
 
 ## Notifications
@@ -623,7 +628,7 @@ Copy EVE Settings, and what it needs to know about the files EVE keeps in its `s
 With `Global.remember_places_per_setup` on, each profile keeps its places per set of connected monitors.
 
 - **Identity:** `config/monitor_setups.zig` (pure, tested): a setup is its monitors' names and resolutions as a set, hashed to a `SetupId`; how they're arranged doesn't matter. `Global.monitor_setups` lists those seen, with the user's names for them.
-- **The one in use:** `Global.currentSetup` on the running settings gives its stable `setup` and its `name`, for anything else kept per setup.
+- **The one in use:** `Global.currentSetup` on the running settings gives its stable `setup` and its `name`, for anything else kept per setup, as the copy rules' window layouts are (`eve_settings/setup_layouts.zig`).
 - **Places:** the profile's own fields always belong to the setup in `Config.places_setup`, so nothing that reads or writes a place knows about setups. The others' are put away beside them: `Config.setup_places` for the sections (`config/setup_places.zig`), and `setup_places` on each character and thumbnail space, which thus follow renames, reorders and removals. A new place or size on screen belongs in one of these.
 - **Switching:** `config/setup_switch.zig` (pure, tested) puts one setup's places away and takes the other's out. `ProfileStore.useSetup` does so in `live` and `saved` each by itself, so unsaved edits stay with the setup they were made on, and unsaved.
 - **When:** `control/monitor_setups.zig`.

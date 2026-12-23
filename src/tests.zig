@@ -90,6 +90,7 @@ test {
     _ = @import("eve_settings/running_clients.zig");
     _ = @import("eve_settings/settings_file.zig");
     _ = @import("eve_settings/settings_profiles.zig");
+    _ = @import("eve_settings/setup_layouts.zig");
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");

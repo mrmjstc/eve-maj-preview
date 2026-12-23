@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Abas, predefinições, colunas e cores. O EVE guarda um overview por conta, então ele muda para todos os personagens dela.",
   "Copy Window Layout": "Copiar layout das janelas",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "Onde ficam as janelas dentro do EVE e como estão empilhadas, com a largura do Neocom e a posição do HUD da nave.",
+  "Keep a Layout per Monitor Setup": "Guardar um layout por configuração de monitores",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Organize as janelas uma vez em cada configuração de monitores. Ao conectá-la de novo, este personagem recebe esse layout de volta quando o cliente dele fecha, e os outros o recebem dele. Requer \"Lembrar Disposição por Configuração de Monitores\" na aba Posicionamento.",
   "Copy From": "Copiar de",
   "Look Up Names": "Buscar nomes",
   "Failed to look up names: {err}": "Falha ao buscar os nomes: {err}",
@@ -1491,5 +1493,5 @@
   "Places copied": "Disposição copiada",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Substitui a disposição deste perfil na configuração em uso pela que ele guarda para a escolhida.",
   "Other Setup": "Outra Configuração",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Volta a ser usada quando os monitores dela são conectados. Removê-la apaga a disposição que todos os perfis guardam para ela."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Volta a ser usada quando os monitores dela são conectados. Removê-la apaga a disposição que todos os perfis guardam para ela e os layouts das janelas do EVE guardados pelas regras de cópia."
 }

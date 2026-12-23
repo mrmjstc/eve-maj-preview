@@ -8,6 +8,7 @@ const character_accounts = @import("character_accounts.zig");
 const copy_pass = @import("copy_pass.zig");
 const copy_plan = @import("copy_plan.zig");
 const running_clients = @import("running_clients.zig");
+const setup_layouts = @import("setup_layouts.zig");
 const log = @import("../log.zig");
 
 const CharacterAccounts = character_accounts.CharacterAccounts;
@@ -30,6 +31,8 @@ const CLOSING_CHECK_MS = 60 * 1000;
 pub const Tick = struct {
     /// The saved profile, since files outlive an edit that's never saved.
     config: *const Config,
+    /// The running ones, which know the monitor setup in use.
+    global_settings: *const config_mod.Global,
     accounts: *const CharacterAccounts,
     character_ids: *CharacterIds,
     start: clock.Ticks,
@@ -60,6 +63,8 @@ pub const LayoutCopier = struct {
     /// The pass going now works from rules since replaced, so its report is dropped; it's still waited for, as two at once would write the same files.
     is_pass_outdated: bool = false,
     checked_at: clock.Ticks = .{},
+    /// The monitors when it last started a pass.
+    checked_setup: setup_layouts.Current = .unknown,
     /// When a client last closed.
     closed_at: clock.Ticks = .{},
 
@@ -112,13 +117,14 @@ pub const LayoutCopier = struct {
         if (self.request == null and !self.isCheckDueOn(tick)) return;
         self.is_check_due = false;
         self.checked_at = tick.start;
+        self.checked_setup = currentSetup(tick.global_settings);
         self.start(tick) catch |err| slog.err("Failed to start copying EVE settings: {}", .{err});
         self.dropRequest();
     }
 
     fn isCheckDueOn(self: *const LayoutCopier, tick: *const Tick) bool {
         if (!hasActiveRule(tick.config)) return false;
-        if (self.is_check_due) return true;
+        if (self.is_check_due or !std.meta.eql(self.checked_setup, currentSetup(tick.global_settings))) return true;
         const is_closing = !self.closed_at.isZero() and tick.start.elapsedSince(self.closed_at) <= CLOSING_CHECK_MS;
         return schedule.isDue(tick.start.elapsedSince(self.checked_at), if (is_closing) CLOSING_CHECK_INTERVAL_MS else CHECK_INTERVAL_MS, tick.interval_ms);
     }
@@ -134,7 +140,7 @@ pub const LayoutCopier = struct {
         } else .check;
         const rules = try planRules(arena, tick.config, tick.character_ids);
         const accounts = try tick.accounts.accounts.clone(arena);
-        const order: Order = .{ .arena = arena_state, .io = self.io, .environ_map = environ_map, .task = task, .rules = rules, .accounts = accounts };
+        const order: Order = .{ .arena = arena_state, .io = self.io, .environ_map = environ_map, .task = task, .rules = rules, .accounts = accounts, .setup = self.checked_setup };
         try self.job.start(self.allocator, copy_pass.run, .{order});
     }
 
@@ -163,6 +169,12 @@ pub fn lookUp(allocator: std.mem.Allocator, character_ids: *CharacterIds, name: 
     const id = try character_ids.findTyped(allocator, name) orelse return running_clients.parseId(CharacterId, name);
     defer allocator.free(id);
     return running_clients.parseId(CharacterId, id);
+}
+
+fn currentSetup(global_settings: *const config_mod.Global) setup_layouts.Current {
+    if (!global_settings.remember_places_per_setup) return .off;
+    const setup = global_settings.currentSetup() orelse return .unknown;
+    return .{ .known = setup.setup };
 }
 
 /// Whether there's anything to check, so a profile without rules costs nothing.
@@ -197,6 +209,7 @@ fn planRules(arena: std.mem.Allocator, config: *const Config, character_ids: *Ch
             .has_unknown_left_out = left_out.has_unknown,
             .parts = .init(.{ .windows = rule.copies_window_layout, .overview = rule.copies_overview }),
             .covers_all_profiles = rule.copies_to_all_profiles,
+            .keeps_layout_per_setup = rule.keeps_layout_per_setup,
         });
     }
     return rules.items;
@@ -246,7 +259,10 @@ test "checks come often just after a client closed, and seldom otherwise" {
     defer config.deinit();
     var copier: LayoutCopier = .init(testing.allocator, testing.io);
     defer copier.deinit();
-    var tick: Tick = .{ .config = &config, .accounts = undefined, .character_ids = undefined, .start = .{ .ms = 1_000_000 }, .interval_ms = 1000, .has_closed_client = false };
+    var global_settings: config_mod.Global = .{ .allocator = testing.allocator };
+    defer global_settings.deinit();
+    try testing.expect(try global_settings.addSetup(.{ .setup = .{ .value = 1 }, .name = "Desk", .monitors = &.{} }));
+    var tick: Tick = .{ .config = &config, .global_settings = &global_settings, .accounts = undefined, .character_ids = undefined, .start = .{ .ms = 1_000_000 }, .interval_ms = 1000, .has_closed_client = false };
     try testing.expect(copier.isCheckDueOn(&tick));
 
     copier.is_check_due = false;
@@ -256,6 +272,11 @@ test "checks come often just after a client closed, and seldom otherwise" {
     try testing.expect(copier.isCheckDueOn(&tick));
     tick.start = .{ .ms = 1_000_000 + 60_000 };
     copier.checked_at = .{ .ms = 1_000_000 + 40_000 };
+    try testing.expect(!copier.isCheckDueOn(&tick));
+
+    global_settings.setup_in_use = .{ .value = 1 };
+    try testing.expect(copier.isCheckDueOn(&tick));
+    copier.checked_setup = .{ .known = .{ .value = 1 } };
     try testing.expect(!copier.isCheckDueOn(&tick));
 
     config.copy_rules.items[0].enabled = false;

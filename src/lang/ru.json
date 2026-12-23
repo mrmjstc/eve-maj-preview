@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Вкладки, пресеты, столбцы и цвета. EVE хранит одно овервью на аккаунт, поэтому оно изменится у всех его персонажей.",
   "Copy Window Layout": "Копировать расположение окон",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "Где находятся окна внутри EVE и как они сгруппированы, а также ширина Neocom и положение HUD корабля.",
+  "Keep a Layout per Monitor Setup": "Хранить расположение для каждого набора мониторов",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Расставьте окна один раз на каждом наборе мониторов. Когда вы снова подключите его, этот персонаж получит прежнее расположение после закрытия своего клиента, а остальные — от него. Требуется «Запоминать расположение для каждого набора мониторов» на вкладке «Размещение».",
   "Copy From": "Копировать от",
   "Look Up Names": "Узнать имена",
   "Failed to look up names: {err}": "Не удалось узнать имена: {err}",
@@ -1491,5 +1493,5 @@
   "Places copied": "Расположение скопировано",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Заменяет расположение этого профиля на текущем наборе тем, что он хранит для выбранного.",
   "Other Setup": "Другой набор",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Снова используется, когда подключены его мониторы. Удаление стирает расположение, которое хранят для него все профили."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Снова используется, когда подключены его мониторы. Удаление стирает расположение, которое хранят для него все профили, и расположения окон EVE, сохранённые правилами копирования."
 }

@@ -23,6 +23,8 @@ pub const CopyRule = struct {
     left_out_characters: std.ArrayList([]const u8) = .empty,
     copies_overview: bool = true,
     copies_window_layout: bool = true,
+    /// An automatic rule's source gets back the window layout it had on the monitors now connected, which the rule then copies.
+    keeps_layout_per_setup: bool = true,
     /// In each of the server's EVE settings profiles, rather than only the one the source last played with.
     copies_to_all_profiles: bool = false,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).

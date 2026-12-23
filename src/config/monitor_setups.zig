@@ -19,6 +19,10 @@ pub const SetupId = struct {
         try json_writer.write(text);
     }
 
+    pub fn jsonParse(allocator: std.mem.Allocator, source: anytype, options: std.json.ParseOptions) !SetupId {
+        return jsonParseFromValue(allocator, try std.json.innerParse(std.json.Value, allocator, source, options), options);
+    }
+
     pub fn jsonParseFromValue(_: std.mem.Allocator, source: std.json.Value, _: std.json.ParseOptions) !SetupId {
         if (source != .string) return error.UnexpectedToken;
         return .{ .value = std.fmt.parseInt(u64, source.string, 16) catch return error.UnexpectedToken };

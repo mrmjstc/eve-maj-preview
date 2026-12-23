@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Onglets, préréglages, colonnes et couleurs. EVE garde un overview par compte : il change donc pour tous ses personnages.",
   "Copy Window Layout": "Copier la disposition des fenêtres",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "La position des fenêtres dans EVE et leur empilement, avec la largeur du Neocom et la position du HUD du vaisseau.",
+  "Keep a Layout per Monitor Setup": "Garder une disposition par configuration d'écrans",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Disposez les fenêtres une fois sur chaque configuration d'écrans. Quand vous la rebranchez, ce personnage retrouve cette disposition une fois son client fermé, et les autres la reçoivent de lui. Nécessite « Mémoriser la disposition par configuration d'écrans » dans l'onglet Placement.",
   "Copy From": "Copier depuis",
   "Look Up Names": "Rechercher les noms",
   "Failed to look up names: {err}": "Échec de la recherche des noms : {err}",
@@ -1491,5 +1493,5 @@
   "Places copied": "Disposition copiée",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Remplace la disposition de ce profil sur la configuration utilisée par celle qu'il garde pour la configuration choisie.",
   "Other Setup": "Autre configuration",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Réutilisée dès que ses écrans sont branchés. La supprimer efface la disposition que tous les profils gardent pour elle."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Réutilisée dès que ses écrans sont branchés. La supprimer efface la disposition que tous les profils gardent pour elle, ainsi que les dispositions des fenêtres d'EVE gardées par les règles de copie."
 }

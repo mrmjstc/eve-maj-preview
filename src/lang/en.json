@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.",
   "Copy Window Layout": "Copy Window Layout",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.",
+  "Keep a Layout per Monitor Setup": "Keep a Layout per Monitor Setup",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.",
   "Copy From": "Copy From",
   "Look Up Names": "Look Up Names",
   "Failed to look up names: {err}": "Failed to look up names: {err}",
@@ -1491,5 +1493,5 @@
   "Places copied": "Places copied",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Replaces this profile's places on the setup in use with the ones it keeps for that setup.",
   "Other Setup": "Other Setup",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Used again once its monitors are connected. Removing it drops the places every profile keeps for it."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep."
 }

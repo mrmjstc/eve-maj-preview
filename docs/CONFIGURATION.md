@@ -23,7 +23,8 @@ Paths are relative to the executable's folder on Windows, and to `~/.config/eve-
 | `profiles\global.settings.json.<unix time>.bak` | Global settings file that failed to read (after a few retries) or parse. One that can't be moved aside stays in place, and nothing saves over it until the next start. |
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
-| `data\copied_settings.json` | What the [copy rules](#copyrules) last gave each EVE settings file. If deleted, automatic rules copy again. |
+| `data\copied_settings.json` | What the [copy rules](#copyrules) last gave each EVE settings file, and which monitor setup each source's window layout was made on. If deleted, automatic rules copy again, and the layout a source has then counts as made on the monitors connected. |
+| `data\setup_layouts\<server>-<character id>-<setup>.dat` | The EVE window layout a [copy rule](#copyrules)'s source has on each monitor setup, for `keepsLayoutPerSetup`. One that can't be read is set aside with `.bak` added. Deleted with its setup. |
 | `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
 | `data\installer_settings.json` | The installer's Check for Updates and Auto-Update choices (Setup on Windows, `install.sh` on Linux), written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
 | `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
@@ -591,6 +592,7 @@ Which characters get another's EVE overview and in-game window layout.
 | `leftOutCharacters` | string[] | `[]` | Names or IDs of characters never copied to, even as a group's member. |
 | `copiesOverview` | bool | `true` | EVE keeps one overview per account, so it changes for every character on it. |
 | `copiesWindowLayout` | bool | `true` | |
+| `keepsLayoutPerSetup` | bool | `true` | Give the source back the window layout it had on the monitors now connected, which the rule then copies on. Only for an `automatic` rule with `copiesWindowLayout`, and only while [`rememberPlacesPerSetup`](#global-settings) is on. |
 | `copiesToAllProfiles` | bool | `false` | Copy into each of that server's EVE settings profiles. Off: only the one the source last played with. |
 
 Rules:
@@ -599,6 +601,8 @@ Rules:
 - A character changed since the last copy is left alone until the source changes again. So is a restored backup.
 - The overview needs the source's account, and that of each character picked by group or name; an account is learned as a character logs in while the app runs. While a character left out has no known account, nobody gets the overview.
 - Read-only files (Lock EVE Settings) are skipped until they're unlocked.
+- With `keepsLayoutPerSetup`, the source's window layout is kept for the monitor setup in use each time it changes. On a setup that has one kept, that one goes into the source's file once no running client may write it, after a backup; what a client saves between the monitors changing and that moment is kept for the old setup. A setup with none kept starts from the layout the source has. The overview is the same on every setup.
+- `keepsLayoutPerSetup` does nothing for a source that a higher rule copies the window layout to, and is on for a source if any rule copying from it has it on.
 - Each copy backs up the files it changes. The newest 20 automatic backups are kept in each EVE settings profile.
 
 ### snapping

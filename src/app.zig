@@ -457,6 +457,7 @@ pub const App = struct {
         });
         self.persistent.layout_copier.follow(&.{
             .config = &self.store.saved,
+            .global_settings = &self.global_settings,
             .accounts = &self.persistent.character_accounts,
             .character_ids = &self.character_ids,
             .start = tick_start,
