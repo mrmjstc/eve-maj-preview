@@ -82,22 +82,22 @@ const ChromeShown = struct {
 pub const MapPanelWindow = struct {
     panel: PanelWindow,
     /// For the names on the map, smaller than the panel's own fonts so more of them fit.
-    label_font: text.CachedFont = .{},
+    label_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// The systems' names in label_font, each drawn once and blended into every frame after.
     label_sprites: LabelSprites,
     /// The Painter's mask, made the first frame with a storm, incursion, sov timer or route.
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
-    title_font: text.CachedFont = .{},
+    title_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// The cards' and controls' text, in the configuration window's font so they match it.
-    ui_font: text.CachedFont = .{},
-    ui_small_font: text.CachedFont = .{},
+    ui_font: text.CachedFont = panel_window.UNMADE_FONT,
+    ui_small_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// A picked segment's label and the cards' headings.
-    ui_semibold_font: text.CachedFont = .{},
+    ui_semibold_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// A menu's headings.
-    ui_small_semibold_font: text.CachedFont = .{},
+    ui_small_semibold_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// The title card's heading.
-    ui_heading_font: text.CachedFont = .{},
+    ui_heading_font: text.CachedFont = panel_window.UNMADE_FONT,
     /// Borrowed; outlives the window.
     store: *config_mod.ProfileStore,
     /// Borrowed; outlives the window.

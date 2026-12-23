@@ -22,6 +22,9 @@ const slog = log.Scoped("title_bar");
 
 pub const HEIGHT = palette.TITLE_BAR_HEIGHT;
 const MARK_SIZE = app_mark.SIZE;
+/// Drawn from the full-size art where a unit is two pixels.
+const HAS_FULL_MARK = panel_window.CONTENT_SCALE == app_mark.FULL_SIZE / app_mark.SIZE;
+const Mark = if (HAS_FULL_MARK) app_mark.FullMark else app_mark.Mark;
 /// Between the mark and the title, and between the title and the buttons.
 const GAP = 8;
 /// The configuration window's brand name's size.
@@ -39,9 +42,9 @@ pub const Reaction = struct {
 };
 
 pub const TitleBar = struct {
-    font: text.CachedFont = .{},
+    font: text.CachedFont = panel_window.UNMADE_FONT,
     /// Straight 0xAARRGGBB; null if it couldn't be unpacked, which the bar survives without.
-    mark: ?app_mark.Mark,
+    mark: ?Mark,
     hovered: ?Button = null,
     /// Held down; the window has the mouse captured until it's let go.
     pressed: ?Button = null,
@@ -51,7 +54,7 @@ pub const TitleBar = struct {
     double_click: double_click_mod.DoubleClick = .{},
 
     pub fn init() TitleBar {
-        const mark = app_mark.unpack() catch |err| blk: {
+        const mark = (if (HAS_FULL_MARK) app_mark.unpackFull() else app_mark.unpack()) catch |err| blk: {
             slog.warn("Failed to unpack the app's mark, so the title bar goes without: {}", .{err});
             break :blk null;
         };
@@ -108,10 +111,10 @@ pub const TitleBar = struct {
     /// Over the top HEIGHT rows of `bitmap`, with `title` cut short to clear the buttons.
     pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, panel: *const PanelWindow, title: []const u8) void {
         const canvas = bitmap.canvas();
-        const width: i32 = @intCast(canvas.width);
+        const width = canvas.size().width;
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = HEIGHT - 1, .right = width, .bottom = HEIGHT }, palette.DIVIDER);
-        if (self.mark) |*mark| pixel_buffer.blendImage(canvas, palette.PADDING_X, @divTrunc(HEIGHT - MARK_SIZE, 2), mark, MARK_SIZE);
+        if (self.mark) |*mark| pixel_buffer.blendImage(canvas, palette.PADDING_X, @divTrunc(HEIGHT - MARK_SIZE, 2), mark, MARK_SIZE * panel_window.CONTENT_SCALE);
         const is_maximized = panel.isMaximized();
         for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
 

@@ -41,6 +41,7 @@ const MOTIF_HINTS_DECORATIONS = 1 << 1;
 /// Fits a key press's text.
 const KEY_TEXT_MAX = 16;
 
+pub const CONTENT_SCALE = 1;
 pub const HAS_NATIVE_FRAME = false;
 pub const ABOVE_OVERLAYS_IS_SUPPORTED = false;
 pub const Instance = void;

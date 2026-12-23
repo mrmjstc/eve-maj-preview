@@ -187,6 +187,7 @@ test {
     _ = @import("platform/macos/system_fonts.zig");
     _ = @import("platform/macos/window_choice.zig");
     _ = @import("platform/virtual_keys.zig");
+    _ = @import("platform/window_event.zig");
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/windows/handles.zig");
     _ = @import("platform/windows/keyboard_layout.zig");

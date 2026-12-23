@@ -1,4 +1,5 @@
 //! A window's input as panels and thumbnails handle it, which each OS's event_decoder.zig decodes.
+const std = @import("std");
 const geometry = @import("../util/geometry.zig");
 
 const Point = geometry.Point;
@@ -46,4 +47,27 @@ pub const WindowEvent = union(enum) {
     move_ended,
     /// A double click on the part the window is dragged by.
     caption_double_click,
+
+    /// With the window's own positions and sizes in units of `scale` pixels.
+    pub fn scaledDown(self: WindowEvent, scale: u31) WindowEvent {
+        return switch (self) {
+            .pointer_move => |point| .{ .pointer_move = point.scaledDown(scale) },
+            .left_press => |point| .{ .left_press = point.scaledDown(scale) },
+            .left_release => |point| .{ .left_release = point.scaledDown(scale) },
+            .right_press => |point| .{ .right_press = point.scaledDown(scale) },
+            .right_release => |point| .{ .right_release = point.scaledDown(scale) },
+            .resized => |size| .{ .resized = size.scaledDown(scale) },
+            .pointer_leave, .wheel, .key_press, .text_input, .focus_lost, .paint, .close_requested, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click => self,
+        };
+    }
 };
+
+const testing = std.testing;
+
+test "scaling an event down moves its point in the window, not a wheel's on the screen" {
+    const press: WindowEvent = .{ .left_press = .{ .x = 41, .y = 20 } };
+    try testing.expectEqual(Point{ .x = 20, .y = 10 }, press.scaledDown(2).left_press);
+    try testing.expectEqual(press, press.scaledDown(1));
+    const wheel: WindowEvent = .{ .wheel = .{ .screen = .{ .x = 41, .y = 20 }, .delta = WHEEL_NOTCH } };
+    try testing.expectEqual(wheel, wheel.scaledDown(2));
+}

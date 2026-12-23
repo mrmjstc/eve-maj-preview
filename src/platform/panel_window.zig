@@ -26,6 +26,10 @@ const impl = switch (builtin.target.os.tag) {
 pub const HAS_NATIVE_FRAME: bool = impl.HAS_NATIVE_FRAME;
 /// Whether followAboveOverlays can keep a panel over the thumbnails and other panels; X11's window managers keep those on top.
 pub const ABOVE_OVERLAYS_IS_SUPPORTED: bool = impl.ABOVE_OVERLAYS_IS_SUPPORTED;
+/// Pixels to a unit, which panels measure and draw themselves in; a panel's place, like all else on the screen, is in pixels.
+pub const CONTENT_SCALE: u31 = impl.CONTENT_SCALE;
+/// A panel's font before its first ensure.
+pub const UNMADE_FONT: text.CachedFont = .{ .scale = CONTENT_SCALE };
 /// What panels make their windows with: Windows' module handle, nothing on X11.
 pub const Instance = impl.Instance;
 
@@ -34,9 +38,9 @@ pub const PanelWindow = struct {
     impl: impl.PanelWindow,
     allocator: std.mem.Allocator,
     /// Made by ensureFont.
-    regular_font: text.CachedFont = .{},
+    regular_font: text.CachedFont = UNMADE_FONT,
     /// Made by ensureSmallFont.
-    small_font: text.CachedFont = .{},
+    small_font: text.CachedFont = UNMADE_FONT,
     /// The frame present last showed, for isUnchanged; null before the first.
     last_signature: ?u64 = null,
     /// Where the settings or the user last put it, which showAt doesn't change.
@@ -46,14 +50,14 @@ pub const PanelWindow = struct {
     /// Its home is new, or the monitors changed, and panels/panel_place.zig hasn't checked one against the other since.
     is_place_unchecked: bool = true,
 
-    /// A borderless overlay at `rect`, hidden until its first present.
+    /// A borderless overlay at `rect`, its corner in pixels and its size in units; hidden until its first present.
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        return .{ .impl = try .init(instance, class_name, title, rect, is_topmost), .allocator = allocator, .home = rect.topLeft() };
+        return .{ .impl = try .init(instance, class_name, title, pixelRect(rect), is_topmost), .allocator = allocator, .home = rect.topLeft() };
     }
 
-    /// A normal window on the taskbar that draws its own title bar; `client_rect` is the area the panel draws.
+    /// A normal window on the taskbar that draws its own title bar; `client_rect` is the area the panel draws, like init's `rect`.
     pub fn initNative(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        return .{ .impl = try .initNative(instance, class_name, title, client_rect, is_topmost), .allocator = allocator, .home = client_rect.topLeft() };
+        return .{ .impl = try .initNative(instance, class_name, title, pixelRect(client_rect), is_topmost), .allocator = allocator, .home = client_rect.topLeft() };
     }
 
     pub fn deinit(self: *PanelWindow) void {
@@ -72,16 +76,18 @@ pub const PanelWindow = struct {
         return self.allocator;
     }
 
-    /// The client area's; negative before an overlay's first frame.
+    /// The client area's, in units; negative before an overlay's first frame.
     pub fn clientSize(self: *const PanelWindow) Size {
-        return .{ .width = self.impl.width, .height = self.impl.height };
+        const pixels: Size = .{ .width = self.impl.width, .height = self.impl.height };
+        return pixels.scaledDown(CONTENT_SCALE);
     }
 
     /// For a normal window's resized event, which its owner hands back; false if the size didn't change.
     pub fn setClientSize(self: *PanelWindow, new_size: Size) bool {
-        if (new_size.width == self.impl.width and new_size.height == self.impl.height) return false;
-        self.impl.width = new_size.width;
-        self.impl.height = new_size.height;
+        const pixels = new_size.scaledUp(CONTENT_SCALE);
+        if (pixels.width == self.impl.width and pixels.height == self.impl.height) return false;
+        self.impl.width = pixels.width;
+        self.impl.height = pixels.height;
         return true;
     }
 
@@ -140,7 +146,8 @@ pub const PanelWindow = struct {
 
     /// Resizes a normal window when its configured client size changes; a maximized one waits until it's restored.
     pub fn followSize(self: *PanelWindow, width: i32, height: i32) void {
-        self.impl.followSize(width, height);
+        const pixels = pixelSize(width, height);
+        self.impl.followSize(pixels.width, pixels.height);
     }
 
     /// Only touches the window when `is_topmost` changes, so it can be called every frame.
@@ -197,17 +204,24 @@ pub const PanelWindow = struct {
         return true;
     }
 
-    /// Sizes the window and its bitmap to `width`×`height`, and returns the bitmap cleared for drawing.
+    /// Sizes the window and its bitmap to `width`×`height` units, and returns the bitmap cleared for drawing.
     pub fn beginFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
-        const bitmap = try self.impl.sizeFrame(width, height);
+        const bitmap = try self.sizeFrame(width, height);
         bitmap.clear();
         return bitmap;
     }
 
     /// Like beginFrame, filled with `argb` rather than cleared, for a panel whose background covers it all anyway.
     pub fn beginFrameFilled(self: *PanelWindow, width: i32, height: i32, argb: u32) !*OverlayBitmap {
-        const bitmap = try self.impl.sizeFrame(width, height);
+        const bitmap = try self.sizeFrame(width, height);
         bitmap.fill(argb);
+        return bitmap;
+    }
+
+    fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
+        const pixels = pixelSize(width, height);
+        const bitmap = try self.impl.sizeFrame(pixels.width, pixels.height);
+        bitmap.scale = CONTENT_SCALE;
         return bitmap;
     }
 
@@ -226,7 +240,7 @@ pub const PanelWindow = struct {
         self.impl.hide();
     }
 
-    /// On the screen; null, logged, if the window's position can't be read.
+    /// On the screen, in pixels; null, logged, if the window's position can't be read.
     pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
         return self.impl.bounds();
     }
@@ -250,9 +264,9 @@ pub const PanelWindow = struct {
         self.impl.setClickThrough(is_click_through);
     }
 
-    /// `screen` in the window's client pixels.
+    /// `screen` in the window's client area, in units.
     pub fn clientPoint(self: *const PanelWindow, screen: Point) Point {
-        return self.impl.clientPoint(screen);
+        return self.impl.clientPoint(screen).scaledDown(CONTENT_SCALE);
     }
 
     /// Asks for one pointer_leave when the pointer next leaves; false if it couldn't be armed.
@@ -281,7 +295,8 @@ pub const PanelWindow = struct {
 
     /// The client area a normal window keeps to while the user resizes it.
     pub fn setMinimumSize(self: *PanelWindow, width: i32, height: i32) void {
-        self.impl.setMinimumSize(width, height);
+        const pixels = pixelSize(width, height);
+        self.impl.setMinimumSize(pixels.width, pixels.height);
     }
 
     /// setMinimumSize's size with Windows' frame around it, for WM_GETMINMAXINFO; null without a native frame.
@@ -295,12 +310,27 @@ pub const PanelWindow = struct {
     }
 };
 
-/// Hands its panels' input to `handle` on their attached owners; `register(instance)` once, before the first panel.
+/// Hands its panels' input, its points and sizes in units, to `handle` on their attached owners; `register(instance)` once, before the first panel.
 pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comptime handle: fn (*Owner, WindowEvent) bool) type {
-    return impl.PanelClass(Owner, class_name, handle);
+    const Scaled = struct {
+        fn handleScaled(owner: *Owner, event: WindowEvent) bool {
+            return handle(owner, event.scaledDown(CONTENT_SCALE));
+        }
+    };
+    return impl.PanelClass(Owner, class_name, Scaled.handleScaled);
 }
 
 /// The shown panels' rects, but `except`'s, for snapping to them; as many as `buffer` holds.
 pub fn shownBounds(except: OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
     return impl.shownBounds(except, buffer);
+}
+
+fn pixelSize(width: i32, height: i32) Size {
+    const units: Size = .{ .width = width, .height = height };
+    return units.scaledUp(CONTENT_SCALE);
+}
+
+fn pixelRect(rect: geometry.Rect) geometry.Rect {
+    const pixels = rect.size().scaledUp(CONTENT_SCALE);
+    return .fromSized(.{ .left = rect.left, .top = rect.top, .width = pixels.width, .height = pixels.height });
 }

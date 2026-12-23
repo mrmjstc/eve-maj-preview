@@ -1,5 +1,6 @@
 //! The Map Panel's names with their halos, each drawn once and kept as coverage to blend into later frames.
 const std = @import("std");
+const panel_window = @import("../../platform/panel_window.zig");
 const text = @import("../../platform/text.zig");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const look = @import("look.zig");
@@ -14,16 +15,18 @@ const slog = log.Scoped("map_panel");
 
 /// Room round the text for its halo, and for a glyph reaching a pixel past its advance.
 const MARGIN = 2;
+/// Pixels to a unit in the sprites, as in the frames they're blended into.
+const SCALE = panel_window.CONTENT_SCALE;
 /// Past this many names all are dropped and drawn again as needed; twice what the most regions shown can label.
 const MAX_SPRITES = 2 * (layout.MAX_NODES + layout.MAX_EXITS + layout.MAX_PORTALS);
-/// The scratch bitmap's least size; it grows to fit the widest name.
+/// The scratch bitmap's least size, in pixels; it grows to fit the widest name.
 const SCRATCH_WIDTH = 256;
 const SCRATCH_HEIGHT = 32;
 
 /// A sprite's coverage of the text, then of its halo.
 const Plane = enum { text, halo };
 
-/// One name's coverage, a MARGIN wider than the text all round.
+/// One name's coverage in pixels, a MARGIN wider than the text all round.
 const Sprite = struct {
     width: usize,
     /// Owned; one plane of the sprite's size per Plane, in its order.
@@ -100,14 +103,14 @@ pub const LabelSprites = struct {
     fn rasterize(self: *LabelSprites, name: []const u8) !Sprite {
         const font = self.font orelse return error.MissingFont;
         const extent = font.measure(name);
-        const width: usize = @intCast(extent.width + 2 * MARGIN);
-        const height: usize = @intCast(extent.height + 2 * MARGIN);
+        const width: usize = @intCast((extent.width + 2 * MARGIN) * SCALE);
+        const height: usize = @intCast((extent.height + 2 * MARGIN) * SCALE);
         const scratch = try self.scratchOfAtLeast(width, height);
 
         const coverage = try self.allocator.alloc(u8, std.enums.values(Plane).len * width * height);
         errdefer self.allocator.free(coverage);
         drawCoverage(scratch, font, name, width, height, planeOf(coverage, .text));
-        pixel_buffer.haloCoverage(planeOf(coverage, .text), width, planeOf(coverage, .halo));
+        pixel_buffer.haloCoverage(planeOf(coverage, .text), width, SCALE, planeOf(coverage, .halo));
         return .{ .width = width, .coverage = coverage };
     }
 
@@ -121,7 +124,9 @@ pub const LabelSprites = struct {
             current_width = pixels.width;
             current_height = pixels.height;
         }
-        return OverlayBitmap.ensureSize(&self.scratch, @intCast(@max(width, current_width)), @intCast(@max(height, current_height)));
+        const scratch = try OverlayBitmap.ensureSize(&self.scratch, @intCast(@max(width, current_width)), @intCast(@max(height, current_height)));
+        scratch.scale = SCALE;
+        return scratch;
     }
 
     fn clear(self: *LabelSprites) void {

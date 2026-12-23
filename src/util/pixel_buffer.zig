@@ -23,6 +23,18 @@ pub const Canvas = struct {
     pixels: [*]u32,
     width: usize,
     height: usize,
+    /// Pixels to a unit, which every function here takes its positions and sizes in, so a larger scale draws the same picture finer.
+    scale: u31 = 1,
+
+    /// In units.
+    pub fn size(self: Canvas) geometry.Size {
+        return .{ .width = @intCast(self.width / self.scale), .height = @intCast(self.height / self.scale) };
+    }
+
+    /// For drawing at single pixels.
+    pub fn byPixel(self: Canvas) Canvas {
+        return .{ .pixels = self.pixels, .width = self.width, .height = self.height };
+    }
 };
 
 /// A shape built up from discs and bands and then painted as one, so its overlaps don't darken as separate fills would.
@@ -32,6 +44,8 @@ pub const Mask = struct {
     depth: []u8,
     width: usize,
     height: usize,
+    /// The canvas's it's painted on.
+    scale: u31 = 1,
     /// The rows touched, so clearing and painting skip the rest.
     top: usize,
     bottom: usize = 0,
@@ -54,17 +68,18 @@ pub const Mask = struct {
         self.allocator.free(self.row_spans);
     }
 
-    /// Keeps the mask while its size is unchanged, so a frame needn't make and zero a new one; returns it empty.
-    pub fn ensureSize(mask: *?Mask, allocator: std.mem.Allocator, width: usize, height: usize) !*Mask {
+    /// Keeps the mask while it fits `canvas`, so a frame needn't make and zero a new one; returns it empty.
+    pub fn ensureFits(mask: *?Mask, allocator: std.mem.Allocator, canvas: Canvas) !*Mask {
         if (mask.*) |*kept| {
-            if (kept.width == width and kept.height == height) {
+            if (kept.width == canvas.width and kept.height == canvas.height and kept.scale == canvas.scale) {
                 kept.clear();
                 return kept;
             }
             kept.deinit();
             mask.* = null;
         }
-        mask.* = try .init(allocator, width, height);
+        mask.* = try .init(allocator, canvas.width, canvas.height);
+        mask.*.?.scale = canvas.scale;
         return &mask.*.?;
     }
 
@@ -93,17 +108,20 @@ pub const Mask = struct {
     /// Everything within `radius` of the line, measured to it so a straight side stays straight.
     pub fn addBand(self: *Mask, from_x: i32, from_y: i32, to_x: i32, to_y: i32, radius: f32) void {
         const line: BandLine = .{
-            .start_x = @floatFromInt(from_x),
-            .start_y = @floatFromInt(from_y),
-            .delta_x = @floatFromInt(to_x - from_x),
-            .delta_y = @floatFromInt(to_y - from_y),
+            .start_x = middleOf(from_x, self.scale),
+            .start_y = middleOf(from_y, self.scale),
+            .delta_x = @floatFromInt((to_x - from_x) * self.scale),
+            .delta_y = @floatFromInt((to_y - from_y) * self.scale),
         };
+        const pixel_radius = radius * @as(f32, @floatFromInt(self.scale));
         const length_squared = line.delta_x * line.delta_x + line.delta_y * line.delta_y;
-        const reach: i32 = @intFromFloat(@ceil(radius + 1));
+        const reach: i32 = @intFromFloat(@ceil(pixel_radius + 1));
         // From here out a pixel's depth is 0, so it needn't be measured.
-        const outside_squared = (radius + 0.5) * (radius + 0.5);
+        const outside_squared = (pixel_radius + 0.5) * (pixel_radius + 0.5);
+        const first_y = @min(from_y, to_y) * self.scale - reach;
+        const end_y = (@max(from_y, to_y) + 1) * self.scale + reach;
 
-        for (clampedTo(@min(from_y, to_y) - reach, self.height)..clampedTo(@max(from_y, to_y) + reach + 1, self.height)) |pixel_y| {
+        for (clampedTo(first_y, self.height)..clampedTo(end_y, self.height)) |pixel_y| {
             const y: f32 = @floatFromInt(pixel_y);
             const span = self.rowSpan(line, y, reach);
             if (span.end <= span.start) continue;
@@ -116,7 +134,7 @@ pub const Mask = struct {
                 const offset_y = y - (line.start_y + along * line.delta_y);
                 const distance_squared = offset_x * offset_x + offset_y * offset_y;
                 if (distance_squared >= outside_squared) continue;
-                const steps = std.math.clamp((radius + 0.5 - @sqrt(distance_squared)) * MASK_DEPTH_STEPS, 0, 255);
+                const steps = std.math.clamp((pixel_radius + 0.5 - @sqrt(distance_squared)) * MASK_DEPTH_STEPS, 0, 255);
                 depth.* = @max(depth.*, @as(u8, @intFromFloat(steps)));
             }
             self.includeRow(pixel_y, span);
@@ -283,80 +301,88 @@ const ClippedBox = struct {
 /// No-ops if the rect would overrun the buffer's row width or its height.
 pub fn fillRect(canvas: Canvas, x: usize, y: usize, rect_width: usize, rect_height: usize, argb: u32) void {
     const width = canvas.width;
-    const end_y = y + rect_height;
-    const end_x = x + rect_width;
+    const start_x = x * canvas.scale;
+    const end_y = (y + rect_height) * canvas.scale;
+    const end_x = (x + rect_width) * canvas.scale;
     if (end_x > width or end_y > canvas.height) return;
-    for (y..end_y) |pixel_y| {
-        @memset(canvas.pixels[pixel_y * width + x .. pixel_y * width + end_x], argb);
+    for (y * canvas.scale..end_y) |pixel_y| {
+        @memset(canvas.pixels[pixel_y * width + start_x .. pixel_y * width + end_x], argb);
     }
 }
 
 /// Clipped to the canvas; an empty box draws nothing.
 pub fn fillBox(canvas: Canvas, box: Rect, argb: u32) void {
-    const clipped = clippedBox(canvas, box) orelse return;
-    fillRect(canvas, clipped.left, clipped.top, clipped.width(), clipped.height(), argb);
+    const clipped = clippedBox(canvas, box.scaledUp(canvas.scale)) orelse return;
+    fillRect(canvas.byPixel(), clipped.left, clipped.top, clipped.width(), clipped.height(), argb);
 }
 
 /// Corners anti-aliased as fillCircle; clipped to the canvas, keeping the corners that fall on it.
 pub fn fillRoundedBox(canvas: Canvas, box: Rect, radius: usize, argb: u32) void {
-    fillRoundedBoxWith(canvas, box, radius, .full, argb, argb);
+    fillRoundedBoxWith(canvas.byPixel(), box.scaledUp(canvas.scale), radius * canvas.scale, .full, argb, argb);
 }
 
 /// Like fillRoundedBox, rounding only `corners`, for a translucent `argb` over a premultiplied canvas.
 pub fn fillCornersRounded(canvas: Canvas, box: Rect, radius: usize, corners: Corners, argb: u32) void {
-    fillRoundedBoxWith(canvas, box, radius, corners, color_mod.premultiplyAlpha(argb), argb);
+    fillRoundedBoxWith(canvas.byPixel(), box.scaledUp(canvas.scale), radius * canvas.scale, corners, color_mod.premultiplyAlpha(argb), argb);
 }
 
 /// A rect starting off the canvas is moved onto its edge, not clipped.
 pub fn drawRectOutline(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize, color: u32) void {
     const clipped = clipToCanvas(canvas, x, y, rect_width, rect_height, thickness) orelse return;
     const line = clipped.thickness;
-    fillRect(canvas, clipped.left, clipped.top, clipped.width(), line, color);
-    fillRect(canvas, clipped.left, clipped.bottom - line, clipped.width(), line, color);
-    fillRect(canvas, clipped.left, clipped.top, line, clipped.height(), color);
-    fillRect(canvas, clipped.right - line, clipped.top, line, clipped.height(), color);
+    const by_pixel = canvas.byPixel();
+    fillRect(by_pixel, clipped.left, clipped.top, clipped.width(), line, color);
+    fillRect(by_pixel, clipped.left, clipped.bottom - line, clipped.width(), line, color);
+    fillRect(by_pixel, clipped.left, clipped.top, line, clipped.height(), color);
+    fillRect(by_pixel, clipped.right - line, clipped.top, line, clipped.height(), color);
 }
 
-/// Like drawRectOutline, in `dash`-px dashes with gaps as long, each side starting from its top or left corner.
+/// Like drawRectOutline, in dashes `dash` long with gaps as long, each side starting from its top or left corner.
 pub fn drawDashedRectOutline(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize, dash: usize, color: u32) void {
     if (dash == 0) return;
     const clipped = clipToCanvas(canvas, x, y, rect_width, rect_height, thickness) orelse return;
     const line = clipped.thickness;
+    const by_pixel = canvas.byPixel();
+    const pixel_dash = dash * canvas.scale;
     var pixel_x = clipped.left;
-    while (pixel_x < clipped.right) : (pixel_x += 2 * dash) {
-        const run = @min(dash, clipped.right - pixel_x);
-        fillRect(canvas, pixel_x, clipped.top, run, line, color);
-        fillRect(canvas, pixel_x, clipped.bottom - line, run, line, color);
+    while (pixel_x < clipped.right) : (pixel_x += 2 * pixel_dash) {
+        const run = @min(pixel_dash, clipped.right - pixel_x);
+        fillRect(by_pixel, pixel_x, clipped.top, run, line, color);
+        fillRect(by_pixel, pixel_x, clipped.bottom - line, run, line, color);
     }
     var pixel_y = clipped.top;
-    while (pixel_y < clipped.bottom) : (pixel_y += 2 * dash) {
-        const run = @min(dash, clipped.bottom - pixel_y);
-        fillRect(canvas, clipped.left, pixel_y, line, run, color);
-        fillRect(canvas, clipped.right - line, pixel_y, line, run, color);
+    while (pixel_y < clipped.bottom) : (pixel_y += 2 * pixel_dash) {
+        const run = @min(pixel_dash, clipped.bottom - pixel_y);
+        fillRect(by_pixel, clipped.left, pixel_y, line, run, color);
+        fillRect(by_pixel, clipped.right - line, pixel_y, line, run, color);
     }
 }
 
-/// A 1px border round the whole canvas with `radius` rounded, anti-aliased corners; outside them the desktop shows through.
+/// A border one unit wide round the whole canvas with `radius` rounded, anti-aliased corners; outside them the desktop shows through.
 pub fn drawRoundedFrame(canvas: Canvas, radius: usize, argb: u32) void {
     const pixels = canvas.pixels;
     const width = canvas.width;
     const height = canvas.height;
-    const corner = if (width < 2 * radius or height < 2 * radius) 0 else radius;
-    fillRect(canvas, corner, 0, width - 2 * corner, 1, argb);
-    fillRect(canvas, corner, height - 1, width - 2 * corner, 1, argb);
-    fillRect(canvas, 0, corner, 1, height - 2 * corner, argb);
-    fillRect(canvas, width - 1, corner, 1, height - 2 * corner, argb);
+    const line: usize = canvas.scale;
+    const pixel_radius = radius * canvas.scale;
+    const corner = if (width < 2 * pixel_radius or height < 2 * pixel_radius) 0 else pixel_radius;
+    const by_pixel = canvas.byPixel();
+    fillRect(by_pixel, corner, 0, width - 2 * corner, line, argb);
+    fillRect(by_pixel, corner, height - line, width - 2 * corner, line, argb);
+    fillRect(by_pixel, 0, corner, line, height - 2 * corner, argb);
+    fillRect(by_pixel, width - line, corner, line, height - 2 * corner, argb);
     if (corner == 0) return;
 
-    const arc_radius: f32 = @floatFromInt(radius);
-    for (0..radius) |row| {
-        for (0..radius) |column| {
+    const arc_radius: f32 = @floatFromInt(corner);
+    const inner_radius: f32 = @floatFromInt(corner - line);
+    for (0..corner) |row| {
+        for (0..corner) |column| {
             // From the corner arc's centre to this pixel's centre.
             const offset_x = arc_radius - @as(f32, @floatFromInt(column)) - 0.5;
             const offset_y = arc_radius - @as(f32, @floatFromInt(row)) - 0.5;
             const distance = @sqrt(offset_x * offset_x + offset_y * offset_y);
             const inside_frame = std.math.clamp(arc_radius + 0.5 - distance, 0, 1);
-            const inside_border = std.math.clamp(arc_radius - 0.5 - distance, 0, 1);
+            const inside_border = std.math.clamp(inner_radius + 0.5 - distance, 0, 1);
             for ([_]usize{ row * width + column, row * width + width - 1 - column, (height - 1 - row) * width + column, (height - 1 - row) * width + width - 1 - column }) |index| {
                 pixels[index] = framedPixel(pixels[index], argb, inside_border, inside_frame - inside_border);
             }
@@ -380,11 +406,15 @@ pub fn drawLine(canvas: Canvas, from_x: i32, from_y: i32, to_x: i32, to_y: i32, 
 
 /// drawLine between sub-pixel ends, so short pieces of a curve keep its slope.
 pub fn drawLineExact(canvas: Canvas, from_x: f32, from_y: f32, to_x: f32, to_y: f32, argb: u32) void {
+    const scale: f32 = @floatFromInt(canvas.scale);
+    // From the middle of an end's unit to its first and last pixels.
+    const overhang = (scale - 1) / 2;
     const is_steep = @abs(to_y - from_y) > @abs(to_x - from_x);
-    var start_major = if (is_steep) from_y else from_x;
-    var start_minor = if (is_steep) from_x else from_y;
-    var end_major = if (is_steep) to_y else to_x;
-    var end_minor = if (is_steep) to_x else to_y;
+    // Along the line, the middles of its ends; across it, its first pixel of the `scale` it's wide.
+    var start_major = (if (is_steep) from_y else from_x) * scale + overhang;
+    var start_minor = (if (is_steep) from_x else from_y) * scale;
+    var end_major = (if (is_steep) to_y else to_x) * scale + overhang;
+    var end_minor = (if (is_steep) to_x else to_y) * scale;
     if (start_major > end_major) {
         std.mem.swap(f32, &start_major, &end_major);
         std.mem.swap(f32, &start_minor, &end_minor);
@@ -392,20 +422,24 @@ pub fn drawLineExact(canvas: Canvas, from_x: f32, from_y: f32, to_x: f32, to_y: 
     const major_limit: f32 = @floatFromInt(if (is_steep) canvas.height else canvas.width);
     const minor_limit: f32 = @floatFromInt(if (is_steep) canvas.width else canvas.height);
     // Each step also touches the pixel after its own, so a line one short of the edge still shows.
-    if (@max(start_minor, end_minor) < -1 or @min(start_minor, end_minor) >= minor_limit) return;
-    if (end_major < 0 or start_major >= major_limit) return;
+    if (@max(start_minor, end_minor) < -scale or @min(start_minor, end_minor) >= minor_limit) return;
+    if (end_major + overhang < 0 or start_major - overhang >= major_limit) return;
 
     const length = end_major - start_major;
     const gradient: f32 = if (length == 0) 0 else (end_minor - start_minor) / length;
-    var major: i32 = @intFromFloat(@max(@ceil(start_major), 0));
-    const last_major: i32 = @intFromFloat(@min(@floor(end_major), major_limit - 1));
+    var major: i32 = @intFromFloat(@max(@ceil(start_major - overhang), 0));
+    const last_major: i32 = @intFromFloat(@min(@floor(end_major + overhang), major_limit - 1));
     while (major <= last_major) : (major += 1) {
         const minor = start_minor + gradient * (@as(f32, @floatFromInt(major)) - start_major);
         const floor = @floor(minor);
-        const whole: i32 = @intFromFloat(floor);
         const fraction = minor - floor;
-        blendPixel(canvas, if (is_steep) whole else major, if (is_steep) major else whole, argb, 1 - fraction);
-        blendPixel(canvas, if (is_steep) whole + 1 else major, if (is_steep) major else whole + 1, argb, fraction);
+        const first: i32 = @intFromFloat(floor);
+        const last = first + canvas.scale;
+        var across = first;
+        while (across <= last) : (across += 1) {
+            const coverage = if (across == first) 1 - fraction else if (across == last) fraction else 1;
+            blendPixel(canvas, if (is_steep) across else major, if (is_steep) major else across, argb, coverage);
+        }
     }
 }
 
@@ -416,22 +450,27 @@ pub fn fillCircle(canvas: Canvas, center_x: i32, center_y: i32, radius: f32, arg
 
 /// A band `thickness` wide inside `radius`, anti-aliased as fillCircle.
 pub fn drawRing(canvas: Canvas, center_x: i32, center_y: i32, radius: f32, thickness: f32, argb: u32) void {
-    const reach: i32 = @intFromFloat(@ceil(radius + 1));
-    const last_x: i32 = @as(i32, @intCast(canvas.width)) - 1 - center_x;
-    const last_y: i32 = @as(i32, @intCast(canvas.height)) - 1 - center_y;
-    var delta_y: i32 = @max(-reach, -center_y);
-    while (delta_y <= @min(reach, last_y)) : (delta_y += 1) {
-        var delta_x: i32 = @max(-reach, -center_x);
-        while (delta_x <= @min(reach, last_x)) : (delta_x += 1) {
-            const distance = @sqrt(@as(f32, @floatFromInt(delta_x * delta_x + delta_y * delta_y)));
-            const outer = std.math.clamp(radius + 0.5 - distance, 0, 1);
-            const inner = std.math.clamp(distance - (radius - thickness) + 0.5, 0, 1);
-            blendPixel(canvas, center_x + delta_x, center_y + delta_y, argb, outer * inner);
+    const scale: f32 = @floatFromInt(canvas.scale);
+    const middle_x = middleOf(center_x, canvas.scale);
+    const middle_y = middleOf(center_y, canvas.scale);
+    const outer_radius = radius * scale;
+    const inner_radius = (radius - thickness) * scale;
+    const reach: i32 = @intFromFloat(@ceil(outer_radius + 1));
+    const end_x = clampedTo((center_x + 1) * canvas.scale + reach, canvas.width);
+    const end_y = clampedTo((center_y + 1) * canvas.scale + reach, canvas.height);
+    for (clampedTo(center_y * canvas.scale - reach, canvas.height)..end_y) |pixel_y| {
+        const offset_y = @as(f32, @floatFromInt(pixel_y)) - middle_y;
+        for (clampedTo(center_x * canvas.scale - reach, canvas.width)..end_x) |pixel_x| {
+            const offset_x = @as(f32, @floatFromInt(pixel_x)) - middle_x;
+            const distance = @sqrt(offset_x * offset_x + offset_y * offset_y);
+            const outer = std.math.clamp(outer_radius + 0.5 - distance, 0, 1);
+            const inner = std.math.clamp(distance - inner_radius + 0.5, 0, 1);
+            blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, outer * inner);
         }
     }
 }
 
-/// `mask` must be the canvas's size.
+/// `mask` must fit the canvas.
 pub fn fillMask(canvas: Canvas, mask: *const Mask, argb: u32) void {
     if (mask.isEmpty()) return;
     for (mask.top..mask.bottom) |pixel_y| {
@@ -445,32 +484,33 @@ pub fn fillMask(canvas: Canvas, mask: *const Mask, argb: u32) void {
     }
 }
 
-/// A band `thickness` wide inside the shape's edge, anti-aliased both sides, not drawn where the canvas cuts it off; `mask` is the canvas's size.
+/// A band `thickness` wide inside the shape's edge, anti-aliased both sides, not drawn where the canvas cuts it off; `mask` must fit the canvas.
 pub fn outlineMask(canvas: Canvas, mask: *const Mask, thickness: f32, argb: u32) void {
     if (mask.isEmpty()) return;
+    const pixel_thickness = thickness * @as(f32, @floatFromInt(canvas.scale));
     for (mask.top..mask.bottom) |pixel_y| {
         const row = mask.row_spans[pixel_y];
         for (row.start..row.end) |pixel_x| {
             const steps = mask.depth[pixel_y * mask.width + pixel_x];
             if (steps == 0) continue;
             const depth: f32 = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
-            const band = @min(depth, 1) * std.math.clamp(thickness + 1 - depth, 0, 1);
+            const band = @min(depth, 1) * std.math.clamp(pixel_thickness + 1 - depth, 0, 1);
             if (band > 0) blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, band);
         }
     }
 }
 
-/// Diagonal stripes every `spacing` pixels, through `origin` so they move with what's under them; `mask` is the canvas's size.
+/// Diagonal stripes every `spacing`, through `origin` so they move with what's under them; `mask` must fit the canvas.
 pub fn hatchMask(canvas: Canvas, mask: *const Mask, spacing: usize, stripe_width: usize, origin: geometry.Point, argb: u32) void {
     if (mask.isEmpty() or spacing == 0) return;
-    const period_pixels: i32 = @intCast(spacing);
-    const stripe_pixels: i32 = @intCast(stripe_width);
+    const period_pixels: i32 = @intCast(spacing * canvas.scale);
+    const stripe_pixels: i32 = @intCast(stripe_width * canvas.scale);
     for (mask.top..mask.bottom) |pixel_y| {
         const row = mask.row_spans[pixel_y];
         for (row.start..row.end) |pixel_x| {
             const steps = mask.depth[pixel_y * mask.width + pixel_x];
             if (steps == 0) continue;
-            const diagonal = @as(i32, @intCast(pixel_x + pixel_y)) - origin.x - origin.y;
+            const diagonal = @as(i32, @intCast(pixel_x + pixel_y)) - (origin.x + origin.y) * canvas.scale;
             if (@mod(diagonal, period_pixels) >= stripe_pixels) continue;
             const depth: f32 = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
             blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, @min(depth, 1));
@@ -478,12 +518,12 @@ pub fn hatchMask(canvas: Canvas, mask: *const Mask, spacing: usize, stripe_width
     }
 }
 
-/// `coverage` is rows `width` wide of 0 for none up to 255 for all of `argb`, its corner at `left` and `top`; clipped to the canvas.
+/// `coverage` is pixels, rows `width` wide of 0 for none up to 255 for all of `argb`, its corner at `left` and `top`; clipped to the canvas.
 pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, width: i32, argb: u32) void {
     for (coverage, 0..) |value, index| {
         if (value == 0) continue;
         const offset: i32 = @intCast(index);
-        blendPixel(canvas, left + @mod(offset, width), top + @divTrunc(offset, width), argb, @as(f32, @floatFromInt(value)) / 255);
+        blendPixel(canvas, left * canvas.scale + @mod(offset, width), top * canvas.scale + @divTrunc(offset, width), argb, @as(f32, @floatFromInt(value)) / 255);
     }
 }
 
@@ -491,20 +531,20 @@ pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, w
 pub fn blendImage(canvas: Canvas, left: i32, top: i32, pixels: []const u32, width: i32) void {
     for (pixels, 0..) |pixel, index| {
         const offset: i32 = @intCast(index);
-        blendPixel(canvas, left + @mod(offset, width), top + @divTrunc(offset, width), pixel, 1);
+        blendPixel(canvas, left * canvas.scale + @mod(offset, width), top * canvas.scale + @divTrunc(offset, width), pixel, 1);
     }
 }
 
-/// What four copies of `coverage` cover together, each shifted one pixel in a different direction; `halo` is `coverage`'s size, rows `width` wide.
-pub fn haloCoverage(coverage: []const u8, width: usize, halo: []u8) void {
+/// What four copies of `coverage` cover together, each shifted `reach` pixels in a different direction; `halo` is `coverage`'s size, rows `width` wide.
+pub fn haloCoverage(coverage: []const u8, width: usize, reach: usize, halo: []u8) void {
     const height = coverage.len / width;
     for (0..height) |y| {
         for (0..width) |x| {
             var uncovered: u32 = 255;
-            if (x > 0) uncovered = stillUncovered(uncovered, coverage[y * width + x - 1]);
-            if (x + 1 < width) uncovered = stillUncovered(uncovered, coverage[y * width + x + 1]);
-            if (y > 0) uncovered = stillUncovered(uncovered, coverage[(y - 1) * width + x]);
-            if (y + 1 < height) uncovered = stillUncovered(uncovered, coverage[(y + 1) * width + x]);
+            if (x >= reach) uncovered = stillUncovered(uncovered, coverage[y * width + x - reach]);
+            if (x + reach < width) uncovered = stillUncovered(uncovered, coverage[y * width + x + reach]);
+            if (y >= reach) uncovered = stillUncovered(uncovered, coverage[(y - reach) * width + x]);
+            if (y + reach < height) uncovered = stillUncovered(uncovered, coverage[(y + reach) * width + x]);
             halo[y * width + x] = @intCast(255 - uncovered);
         }
     }
@@ -514,7 +554,7 @@ fn stillUncovered(uncovered: u32, coverage: u8) u32 {
     return (uncovered * (255 - coverage) + 127) / 255;
 }
 
-/// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
+/// `canvas` must have a scale of 1.
 /// `fill_argb`: whole pixels.
 /// `edge_argb`: blended into the arcs' partly covered pixels.
 fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
@@ -551,6 +591,7 @@ fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners
     }
 }
 
+/// At a pixel, whatever the scale, and over a premultiplied one, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
 fn blendPixel(canvas: Canvas, x: i32, y: i32, argb: u32, coverage: f32) void {
     if (x < 0 or y < 0) return;
     const pixel_x: usize = @intCast(x);
@@ -593,11 +634,16 @@ fn stepped(from: GridPoint, side: Side, columns: usize, rows: usize) ?GridPoint 
     };
 }
 
+/// The pixel position of the middle of a unit's pixels.
+fn middleOf(unit: i32, scale: u31) f32 {
+    return @as(f32, @floatFromInt(unit * scale)) + @as(f32, @floatFromInt(scale - 1)) / 2;
+}
+
 fn clampedTo(value: i32, limit: usize) usize {
     return @intCast(std.math.clamp(value, 0, @as(i32, @intCast(limit))));
 }
 
-/// Null when nothing of the box is inside the canvas.
+/// `box` in pixels; null when nothing of it is inside the canvas.
 fn clippedBox(canvas: Canvas, box: Rect) ?ClippedBox {
     const left = @max(box.left, 0);
     const top = @max(box.top, 0);
@@ -607,14 +653,14 @@ fn clippedBox(canvas: Canvas, box: Rect) ?ClippedBox {
     return .{ .left = @intCast(left), .top = @intCast(top), .right = @intCast(right), .bottom = @intCast(bottom) };
 }
 
-/// Null when nothing of the rect is inside the canvas.
+/// In pixels; null when nothing of the rect is inside the canvas.
 fn clipToCanvas(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize) ?ClippedRect {
-    const left: usize = @intCast(std.math.clamp(x, 0, @as(i32, @intCast(canvas.width))));
-    const top: usize = @intCast(std.math.clamp(y, 0, @as(i32, @intCast(canvas.height))));
-    const right = @min(canvas.width, left + rect_width);
-    const bottom = @min(canvas.height, top + rect_height);
+    const left: usize = @intCast(std.math.clamp(x * canvas.scale, 0, @as(i32, @intCast(canvas.width))));
+    const top: usize = @intCast(std.math.clamp(y * canvas.scale, 0, @as(i32, @intCast(canvas.height))));
+    const right = @min(canvas.width, left + rect_width * canvas.scale);
+    const bottom = @min(canvas.height, top + rect_height * canvas.scale);
     if (right <= left or bottom <= top) return null;
-    return .{ .left = left, .top = top, .right = right, .bottom = bottom, .thickness = @min(thickness, @min(right - left, bottom - top)) };
+    return .{ .left = left, .top = top, .right = right, .bottom = bottom, .thickness = @min(thickness * canvas.scale, @min(right - left, bottom - top)) };
 }
 
 const testing = std.testing;
@@ -648,14 +694,14 @@ test "a halo covers a pixel's four neighbours but not the pixel or its corners" 
     var coverage: [3 * 3]u8 = @splat(0);
     coverage[4] = 255;
     var halo: [3 * 3]u8 = undefined;
-    haloCoverage(&coverage, 3, &halo);
+    haloCoverage(&coverage, 3, 1, &halo);
     try testing.expectEqualSlices(u8, &.{ 0, 255, 0, 255, 0, 255, 0, 255, 0 }, &halo);
 }
 
 test "halo copies overlapping a pixel cover it as draws stacked on one another do" {
     const coverage = [_]u8{ 128, 0, 128 };
     var halo: [3]u8 = undefined;
-    haloCoverage(&coverage, 3, &halo);
+    haloCoverage(&coverage, 3, 1, &halo);
     try testing.expectEqual(192, halo[1]);
 }
 
@@ -825,16 +871,18 @@ test "clearing a mask empties all it touched, and a disc off it touches nothing"
     try testing.expectEqual(0, mask.right);
 }
 
-test "ensureSize keeps a mask of the same size, emptied, and remakes one of another" {
+test "ensureFits keeps a mask of the same size, emptied, and remakes one of another" {
+    var buffer: [8 * 8]u32 = undefined;
+    const canvas: Canvas = .{ .pixels = &buffer, .width = 8, .height = 8 };
     var kept: ?Mask = null;
     defer if (kept) |*mask| mask.deinit();
-    const first = try Mask.ensureSize(&kept, testing.allocator, 8, 8);
+    const first = try Mask.ensureFits(&kept, testing.allocator, canvas);
     first.addDisc(3, 3, 2);
     const depth = first.depth.ptr;
-    const second = try Mask.ensureSize(&kept, testing.allocator, 8, 8);
+    const second = try Mask.ensureFits(&kept, testing.allocator, canvas);
     try testing.expectEqual(depth, second.depth.ptr);
     for (second.depth) |value| try testing.expectEqual(0, value);
-    const resized = try Mask.ensureSize(&kept, testing.allocator, 6, 4);
+    const resized = try Mask.ensureFits(&kept, testing.allocator, .{ .pixels = &buffer, .width = 6, .height = 4 });
     try testing.expectEqual(6 * 4, resized.depth.len);
 }
 
@@ -916,4 +964,61 @@ test "cornerRowInset leaves out the most at the edge row and nothing past the ra
     const insets = [_]usize{ 5, 3, 2, 1, 1, 0, 0, 0, 0 };
     for (insets, 0..) |inset, row| try testing.expectEqual(inset, cornerRowInset(8, row));
     try testing.expectEqual(0, cornerRowInset(0, 0));
+}
+
+test "at twice the scale straight edges land on the same units, two pixels to each" {
+    const size = 12;
+    var single: [size * size]u32 = @splat(0);
+    var double: [4 * size * size]u32 = @splat(0);
+    const canvases = [_]Canvas{
+        .{ .pixels = &single, .width = size, .height = size },
+        .{ .pixels = &double, .width = 2 * size, .height = 2 * size, .scale = 2 },
+    };
+    for (canvases) |canvas| {
+        try testing.expectEqual(geometry.Size{ .width = size, .height = size }, canvas.size());
+        fillRect(canvas, 0, 0, size, 2, 0xFF000001);
+        fillBox(canvas, .{ .left = -3, .top = 3, .right = 2, .bottom = 5 }, 0xFF000002);
+        drawRectOutline(canvas, 3, 3, 5, 4, 1, 0xFF000003);
+        drawDashedRectOutline(canvas, 2, 8, 10, 4, 1, 2, 0xFF000004);
+        drawLine(canvas, 10, 3, 10, 6, 0xFF000005);
+    }
+    for (double, 0..) |pixel, index| {
+        const x = index % (2 * size);
+        const y = index / (2 * size);
+        try testing.expectEqual(single[y / 2 * size + x / 2], pixel);
+    }
+}
+
+test "at twice the scale a disc and a mask cover four times the pixels round the same unit" {
+    const size = 24;
+    var single: [size * size]u32 = @splat(0);
+    var double: [4 * size * size]u32 = @splat(0);
+    const canvases = [_]Canvas{
+        .{ .pixels = &single, .width = size, .height = size },
+        .{ .pixels = &double, .width = 2 * size, .height = 2 * size, .scale = 2 },
+    };
+    var kept: ?Mask = null;
+    defer if (kept) |*mask| mask.deinit();
+    var inks: [2]f32 = undefined;
+    for (canvases, &inks) |canvas, *ink| {
+        fillCircle(canvas, 6, 6, 4, 0xFFFFFFFF);
+        const mask = try Mask.ensureFits(&kept, testing.allocator, canvas);
+        mask.addBand(6, 17, 17, 17, 3);
+        fillMask(canvas, mask, 0xFFFFFFFF);
+        ink.* = 0;
+        for (canvas.pixels[0 .. canvas.width * canvas.height]) |pixel| ink.* += @floatFromInt(pixel >> 24);
+    }
+    try testing.expectApproxEqRel(4 * inks[0], inks[1], 0.02);
+    // The middle's two pixels each way are as far from either edge.
+    const row = double[12 * 2 * size ..][0 .. 2 * size];
+    try testing.expectEqual(row[12 - 8], row[13 + 8]);
+    try testing.expectEqual(0xFFFFFFFF, row[12]);
+}
+
+test "at twice the scale a rounded frame's border is two pixels wide" {
+    var buffer: [16 * 16]u32 = @splat(0xFFFFFFFF);
+    drawRoundedFrame(.{ .pixels = &buffer, .width = 16, .height = 16, .scale = 2 }, 3, 0xFF000000);
+    try testing.expectEqual(0, buffer[0]);
+    try testing.expectEqual(0xFF000000, buffer[16 + 8]);
+    try testing.expectEqual(0xFFFFFFFF, buffer[2 * 16 + 8]);
 }
