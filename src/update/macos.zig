@@ -1,5 +1,6 @@
 //! macOS's release: the gzipped tar holding the app bundle, which an update exchanges whole.
 const std = @import("std");
+const builtin = @import("builtin");
 const app_bundle = @import("../platform/macos/app_bundle.zig");
 const linux = @import("linux.zig");
 const release = @import("release.zig");
@@ -25,7 +26,7 @@ pub fn stagingParent(executable_path: []const u8) ?[]const u8 {
 }
 
 pub fn detectKind() release.Kind {
-    return .macos_archive;
+    return if (builtin.target.cpu.arch == .x86_64) .macos_x86_64_archive else .macos_arm64_archive;
 }
 
 /// The bundle's folder is kept, unlike other systems' top folder.

@@ -68,11 +68,18 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 
 - An image's style `radius` rounds its corners: the decoration carries it, and the Vulkan and WebGPU fragment shaders mask image instances with the rounded-box SDF a rect's fill uses, placed by the image's 0-to-1 UV. An image with no radius draws as before.
 
+## `build.zig`
+
+**Upstream:** better fixed in wgpu-zig, by adding the library there.
+
+- `intelMacWgpu` puts the WebGPU module together for an Intel Mac, since wgpu-zig ships only the Apple silicon library.
+
 ## `build.zig.zon`, `lib/*/build.zig.zon`
 
 **Upstream:** local.
 
 - `minimum_zig_version` is 0.17.1, matching the app.
+- `wgpu_macos_x86_64_debug` and `_release` are wgpu-native's Intel Mac libraries, of the version `wgpu` uses; update them with it.
 
 ## `build.zig`, `src/window/root.zig`, `src/window/backend/x11/root.zig`, `src/window/backend/x11/xlib.zig`
 

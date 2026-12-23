@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- macOS version for Apple silicon, for EVE's own Mac client, with a window that walks through the permissions it needs
+- macOS version, for Apple silicon and Intel, for EVE's own Mac client, with a window that walks through the permissions it needs
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 
 ### Changed

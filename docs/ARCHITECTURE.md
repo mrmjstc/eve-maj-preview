@@ -676,7 +676,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 - `install.zig`: downloads, verifies and hands over: an installed copy runs the new setup silently with `/relaunch=1`, any other starts the new exe with `--after-update`.
 - `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) `linux.zig` (the gzipped tar) or `macos.zig` (the gzipped tar holding the app bundle, exchanged whole so its signature stays valid).
 - `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out. On macOS the update is unpacked in a hidden folder beside the app, which holds the replaced bundle until the next start.
-- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`), and the macOS app's `-macos-arm64.tar.gz` and disk image on macOS (`tools/release/package-macos.sh`), and hands them to the Windows job, which lists them in the signed `SHA256SUMS.txt`.
+- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`), and the macOS app's `-macos-arm64.tar.gz` and `-macos-x86_64.tar.gz` with their disk images on macOS (`tools/release/package-macos.sh`), and hands them to the Windows job, which lists them in the signed `SHA256SUMS.txt`.
 
 ### Tray (`tray.zig`, `tray/`)
 

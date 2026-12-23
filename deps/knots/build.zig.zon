@@ -14,6 +14,17 @@
             .hash = "wgpu-0.0.4-Z1CB1huNAQBfdBXaeUJFc2-LgHPf_lgvwUn-zpwxbDXC",
             .lazy = true,
         },
+        // EVE-Maj patch: wgpu-zig ships no Intel Mac library, so build.zig puts its module together for one.
+        .wgpu_macos_x86_64_debug = .{
+            .url = "https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-macos-x86_64-debug.zip",
+            .hash = "N-V-__8AAPXszwm_v8qVE5x9R-TS_eVy3niTj_BWuuHTL9K4",
+            .lazy = true,
+        },
+        .wgpu_macos_x86_64_release = .{
+            .url = "https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-macos-x86_64-release.zip",
+            .hash = "N-V-__8AAFWheQIu8DV1xiTixrDsCJ0xr7-Ssy-XhEIkgx5u",
+            .lazy = true,
+        },
         .vulkan = .{
             .url = "git+https://github.com/Snektron/vulkan-zig.git#f9688c6f4ebcb930f67044698ddd1322442e714b",
             .hash = "vulkan-0.0.0-r7Ytx4yGAwDZf0XsT6_L1ol_XUAkyOgOyBqamf8begA0",
