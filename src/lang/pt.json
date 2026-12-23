@@ -1394,5 +1394,14 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Ainda sem miniaturas: abra seus clientes do EVE e arraste uma",
   "Waiting for a thumbnail to be dragged…": "Aguardando você arrastar uma miniatura…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Ou organize-as em grade com Espaços de Miniaturas, na aba Posicionamento.",
-  "The Overview tab shows anything left to set up.": "A aba Visão Geral mostra o que falta configurar."
+  "The Overview tab shows anything left to set up.": "A aba Visão Geral mostra o que falta configurar.",
+  "EVE-Maj Preview needs both of these, which you turn on in System Settings.": "O EVE-Maj Preview precisa de ambos; ative-os nos Ajustes do Sistema.",
+  "Screen Recording": "Gravação de Tela",
+  "Accessibility": "Acessibilidade",
+  "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Mostra prévias ao vivo dos seus clientes e lê os nomes dos personagens. Entra em vigor após reiniciar.",
+  "Switches between your clients and listens for your hotkeys.": "Alterna entre seus clientes e detecta suas teclas de atalho.",
+  "Open Settings": "Abrir Ajustes",
+  "Granted": "Concedido",
+  "Restart EVE-Maj Preview": "Reiniciar o EVE-Maj Preview",
+  "Grant Permissions…": "Conceder permissões…"
 }

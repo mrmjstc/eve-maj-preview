@@ -1,5 +1,6 @@
 //! Which windows count as game clients.
 const std = @import("std");
+const window_scan = @import("../platform/window_scan.zig");
 const wire = @import("wire.zig");
 
 pub const WindowFilter = struct {
@@ -14,7 +15,7 @@ pub const WindowFilter = struct {
     pub const DEFAULT: Wire = .{
         .name = "EVE Online",
         .classNames = &.{"trinityWindow"},
-        .executableNames = &.{"exefile.exe"},
+        .executableNames = &.{window_scan.EVE_EXECUTABLE_NAME},
     };
 
     pub fn matchesClass(self: *const WindowFilter, class_name: []const u8) bool {

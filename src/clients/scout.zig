@@ -16,8 +16,6 @@ const GENERIC_CHARACTER_NAME = "EVE";
 
 /// An EVE client's window class; windows of any other class come from user-added window filters.
 const EVE_WINDOW_CLASS = "trinityWindow";
-/// What tells an EVE client apart where windows have no class name.
-const EVE_EXECUTABLE_NAME = "exefile.exe";
 
 /// Long enough for "EVE - " plus any character name.
 const MAX_TITLE_LENGTH = 64;
@@ -550,7 +548,7 @@ fn isEveClient(window: WindowId, process_id: u32) bool {
     }
     var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
     const executable_path = window_scan.executablePath(process_id, &executable_path_buffer) orelse return false;
-    return std.ascii.endsWithIgnoreCase(executable_path, EVE_EXECUTABLE_NAME);
+    return std.ascii.endsWithIgnoreCase(executable_path, window_scan.EVE_EXECUTABLE_NAME);
 }
 
 fn visitWindow(context: *anyopaque, window: WindowId) void {

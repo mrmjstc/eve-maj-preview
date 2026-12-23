@@ -1394,5 +1394,14 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Noch keine Thumbnails: Starte deine EVE-Clients und ziehe dann eines",
   "Waiting for a thumbnail to be dragged…": "Warte darauf, dass ein Thumbnail gezogen wird…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Oder lass sie mit Thumbnail-Bereichen im Tab Platzierung in einem Raster anordnen.",
-  "The Overview tab shows anything left to set up.": "Der Tab Übersicht zeigt, was noch einzurichten ist."
+  "The Overview tab shows anything left to set up.": "Der Tab Übersicht zeigt, was noch einzurichten ist.",
+  "EVE-Maj Preview needs both of these, which you turn on in System Settings.": "EVE-Maj Preview benötigt beides; aktiviere es in den Systemeinstellungen.",
+  "Screen Recording": "Bildschirmaufnahme",
+  "Accessibility": "Bedienungshilfen",
+  "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Zeigt Live-Vorschauen deiner Clients und liest die Namen ihrer Charaktere. Wirkt nach einem Neustart.",
+  "Switches between your clients and listens for your hotkeys.": "Wechselt zwischen deinen Clients und reagiert auf deine Hotkeys.",
+  "Open Settings": "Einstellungen öffnen",
+  "Granted": "Erteilt",
+  "Restart EVE-Maj Preview": "EVE-Maj Preview neu starten",
+  "Grant Permissions…": "Berechtigungen erteilen…"
 }

@@ -77,6 +77,7 @@ test {
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
+    _ = @import("hotkeys/macos.zig");
     _ = @import("hotkeys/plan.zig");
     _ = @import("hotkeys/press_rules.zig");
     _ = @import("lang/wording.zig");
@@ -154,6 +155,18 @@ test {
     _ = @import("platform/linux/vulkan_packages.zig");
     _ = @import("platform/linux/wine_documents.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
+    _ = @import("platform/macos/detached_start.zig");
+    _ = @import("platform/macos/displays.zig");
+    _ = @import("platform/macos/event_decoder.zig");
+    _ = @import("platform/macos/file_picker.zig");
+    _ = @import("platform/macos/icmp_echo.zig");
+    _ = @import("platform/macos/key_codes.zig");
+    _ = @import("platform/macos/keyboard_layout.zig");
+    _ = @import("platform/macos/process_usage.zig");
+    _ = @import("platform/macos/sound_player.zig");
+    _ = @import("platform/macos/speech.zig");
+    _ = @import("platform/macos/system_fonts.zig");
+    _ = @import("platform/macos/window_choice.zig");
     _ = @import("platform/virtual_keys.zig");
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/windows/handles.zig");
@@ -200,9 +213,9 @@ test {
     }
 }
 
-// Modules only the other systems use, such as the main loop that stands in for Windows' message loop.
+// Modules only Linux builds use, such as the main loop that stands in for Windows' message loop.
 test {
-    if (builtin.target.os.tag != .windows) {
+    if (builtin.target.os.tag == .linux) {
         _ = @import("platform/linux/event_loop.zig");
         _ = @import("platform/linux/http_client.zig");
         _ = @import("platform/linux/proc.zig");

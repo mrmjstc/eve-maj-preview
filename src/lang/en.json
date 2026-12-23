@@ -1394,5 +1394,14 @@
   "No thumbnails yet: start your EVE clients, then drag one": "No thumbnails yet: start your EVE clients, then drag one",
   "Waiting for a thumbnail to be dragged…": "Waiting for a thumbnail to be dragged…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.",
-  "The Overview tab shows anything left to set up.": "The Overview tab shows anything left to set up."
+  "The Overview tab shows anything left to set up.": "The Overview tab shows anything left to set up.",
+  "EVE-Maj Preview needs both of these, which you turn on in System Settings.": "EVE-Maj Preview needs both of these, which you turn on in System Settings.",
+  "Screen Recording": "Screen Recording",
+  "Accessibility": "Accessibility",
+  "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.",
+  "Switches between your clients and listens for your hotkeys.": "Switches between your clients and listens for your hotkeys.",
+  "Open Settings": "Open Settings",
+  "Granted": "Granted",
+  "Restart EVE-Maj Preview": "Restart EVE-Maj Preview",
+  "Grant Permissions…": "Grant Permissions…"
 }

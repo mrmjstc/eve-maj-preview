@@ -21,7 +21,7 @@ const FREETYPE_SOURCES = [_][]const u8{
 };
 
 /// AppKit and ScreenCaptureKit code, called from platform/macos/ through native.h.
-const MACOS_SOURCES = [_][]const u8{ "windows.m", "clients.m", "services.m" };
+const MACOS_SOURCES = [_][]const u8{ "app.m", "capture.m", "clients.m", "dialog.m", "input.m", "loop.m", "permissions.m", "screens.m", "services.m", "tray.m", "windows.m" };
 const MACOS_FRAMEWORKS = [_][]const u8{ "AppKit", "ApplicationServices", "AVFoundation", "Carbon", "CoreMedia", "CoreText", "CoreVideo", "IOSurface", "QuartzCore", "ScreenCaptureKit", "ServiceManagement", "UniformTypeIdentifiers" };
 
 pub fn build(b: *std.Build) void {
@@ -190,6 +190,7 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
         }),
     });
     tests.root_module.addImport("ui", knots.module("ui"));
+    if (target.result.os.tag == .macos) addMacSources(b, tests.root_module);
     const test_step = b.step("test", "Run the unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
 }
@@ -245,6 +246,11 @@ fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
     return module;
 }
 
+fn addMacSources(b: *std.Build, module: *std.Build.Module) void {
+    module.addCSourceFiles(.{ .root = b.path("src/platform/macos/native"), .files = &MACOS_SOURCES, .flags = &.{ "-fobjc-arc", "-Wall", "-Wextra" } });
+    for (MACOS_FRAMEWORKS) |framework| module.linkFramework(framework, .{});
+}
+
 /// Built on macOS alone, as it links the system's frameworks; `-Dtarget=native` lets Zig find them.
 fn addMacApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, version: []const u8) void {
     const knots = b.dependency("knots", .{ .target = target, .optimize = optimize });
@@ -262,8 +268,7 @@ fn addMacApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     module.addImport("ui", knots.module("ui"));
     // Portraits and alliance logos, which WIC decodes on Windows.
     module.addCSourceFile(.{ .file = b.path("deps/stb/stb_image.c"), .flags = &.{"-std=c99"} });
-    module.addCSourceFiles(.{ .root = b.path("src/platform/macos/native"), .files = &MACOS_SOURCES, .flags = &.{ "-fobjc-arc", "-Wall", "-Wextra" } });
-    for (MACOS_FRAMEWORKS) |framework| module.linkFramework(framework, .{});
+    addMacSources(b, module);
     module.linkSystemLibrary("curl", .{});
     if (addFreetype(b, target, optimize)) |freetype| module.linkLibrary(freetype);
 

@@ -18,6 +18,7 @@ const WindowId = window_id.WindowId;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/panel_window.zig"),
     .linux => @import("x11/panel_window.zig"),
+    .macos => @import("macos/panel_window.zig"),
     else => @compileError("Unsupported OS"),
 };
 

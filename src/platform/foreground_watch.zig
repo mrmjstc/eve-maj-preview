@@ -7,6 +7,7 @@ const WindowId = window_id.WindowId;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/foreground_watch.zig"),
     .linux => @import("x11/foreground_watch.zig"),
+    .macos => @import("macos/foreground_watch.zig"),
     else => @compileError("Unsupported OS"),
 };
 

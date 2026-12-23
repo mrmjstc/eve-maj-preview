@@ -6,6 +6,7 @@ const geometry = @import("../util/geometry.zig");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/input_state.zig"),
     .linux => @import("x11/input_state.zig"),
+    .macos => @import("macos/input_state.zig"),
     else => @compileError("Unsupported OS"),
 };
 

@@ -7,6 +7,7 @@ const Canvas = pixel_buffer.Canvas;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/splash.zig"),
     .linux => @import("x11/splash.zig"),
+    .macos => @import("macos/splash.zig"),
     else => @compileError("Unsupported OS"),
 };
 

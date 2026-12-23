@@ -14,6 +14,7 @@ const Window = window_mod.Window;
 
 const BAR_KEY: ui.Key = .str("knots.header");
 const CAPTION_KEY: ui.Key = .str("knots.header.caption");
+const NATIVE_CONTROLS_KEY: ui.Key = .str("knots.header.native");
 const SEARCH_KEY: ui.Key = .str("knots.search");
 
 const CaptionButton = enum { minimize, maximize, close };
@@ -26,10 +27,16 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     // Windows drags by any of it that isn't a control, and chrome keeps it usable while a prompt is open.
     try ui_state.beginInputScope(bar_id, .chrome);
     try ui_state.markHitRegion(bar_id, .caption);
+    // macOS draws the window's own buttons over the bar's left end.
+    const native_controls_width = context.nativeControlsWidth();
+    if (native_controls_width > 0) {
+        _ = try ui_state.open(NATIVE_CONTROLS_KEY, .{ .width = .fixed(native_controls_width) }, .none);
+        ui_state.close();
+    }
     try brand(window, context);
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
     // The settings search is hidden for now; searchBox draws it here.
-    try captionButtons(window, context);
+    if (native_controls_width == 0) try captionButtons(window, context);
     ui_state.endInputScope(bar_id);
     try bar.close(context);
 }

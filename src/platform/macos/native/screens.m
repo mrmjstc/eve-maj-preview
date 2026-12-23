@@ -1,0 +1,44 @@
+// Screens, the pointer and the change between AppKit's coordinates and the app's.
+#import "internal.h"
+
+static CGFloat primaryHeight(void) { return CGDisplayBounds(CGMainDisplayID()).size.height; }
+
+static int32_t pixels(CGFloat points) { return (int32_t)lround(points * MAJ_PIXELS_PER_POINT); }
+
+MajRect maj_rect_from_global(CGRect rect) {
+    return (MajRect){pixels(CGRectGetMinX(rect)), pixels(CGRectGetMinY(rect)), pixels(CGRectGetMaxX(rect)), pixels(CGRectGetMaxY(rect))};
+}
+
+MajRect maj_rect_from_appkit(NSRect rect) {
+    CGFloat top = primaryHeight() - NSMaxY(rect);
+    return maj_rect_from_global(CGRectMake(NSMinX(rect), top, NSWidth(rect), NSHeight(rect)));
+}
+
+NSRect maj_rect_to_appkit(MajRect rect) {
+    CGFloat scale = MAJ_PIXELS_PER_POINT;
+    CGFloat height = (rect.bottom - rect.top) / scale;
+    return NSMakeRect(rect.left / scale, primaryHeight() - rect.top / scale - height, (rect.right - rect.left) / scale, height);
+}
+
+MajPoint maj_point_from_appkit(NSPoint point) { return (MajPoint){pixels(point.x), pixels(primaryHeight() - point.y)}; }
+
+size_t maj_screens(MajScreen *screens, size_t capacity) {
+    size_t count = 0;
+    for (NSScreen *screen in NSScreen.screens) {
+        if (count == capacity) break;
+        NSNumber *number = screen.deviceDescription[@"NSScreenNumber"];
+        screens[count++] = (MajScreen){number.unsignedIntValue, maj_rect_from_appkit(screen.frame), maj_rect_from_appkit(screen.visibleFrame)};
+    }
+    return count;
+}
+
+bool maj_cursor_position(MajPoint *point) {
+    CGEventRef event = CGEventCreate(NULL);
+    if (event == NULL) return false;
+    CGPoint location = CGEventGetLocation(event);
+    CFRelease(event);
+    *point = (MajPoint){pixels(location.x), pixels(location.y)};
+    return true;
+}
+
+uint32_t maj_double_click_ms(void) { return (uint32_t)(NSEvent.doubleClickInterval * 1000); }

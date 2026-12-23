@@ -1394,5 +1394,14 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Миниатюр пока нет: запустите клиенты EVE, затем перетащите одну",
   "Waiting for a thumbnail to be dragged…": "Ждём, пока вы перетащите миниатюру…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Или расставьте их сеткой с помощью пространств миниатюр на вкладке «Размещение».",
-  "The Overview tab shows anything left to set up.": "Вкладка «Обзор» показывает, что ещё осталось настроить."
+  "The Overview tab shows anything left to set up.": "Вкладка «Обзор» показывает, что ещё осталось настроить.",
+  "EVE-Maj Preview needs both of these, which you turn on in System Settings.": "EVE-Maj Preview нужны оба; включите их в Системных настройках.",
+  "Screen Recording": "Запись экрана",
+  "Accessibility": "Универсальный доступ",
+  "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Показывает живые превью ваших клиентов и читает имена их персонажей. Вступает в силу после перезапуска.",
+  "Switches between your clients and listens for your hotkeys.": "Переключает клиенты и реагирует на горячие клавиши.",
+  "Open Settings": "Открыть настройки",
+  "Granted": "Предоставлено",
+  "Restart EVE-Maj Preview": "Перезапустить EVE-Maj Preview",
+  "Grant Permissions…": "Предоставить разрешения…"
 }

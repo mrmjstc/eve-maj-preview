@@ -8,11 +8,14 @@ const WindowId = window_id.WindowId;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/window_scan.zig"),
     .linux => @import("x11/window_scan.zig"),
+    .macos => @import("macos/window_scan.zig"),
     else => @compileError("Unsupported OS"),
 };
 
 /// Whether windows have a class name to match filters by; X11 shows a Wine window's program, not its Windows class.
 pub const HAS_CLASS_NAMES = impl.HAS_CLASS_NAMES;
+/// How the EVE client's executable path ends; on Linux it's the Windows client, run by Wine.
+pub const EVE_EXECUTABLE_NAME: []const u8 = impl.EVE_EXECUTABLE_NAME;
 pub const MAX_CLASS_NAME_LENGTH = impl.MAX_CLASS_NAME_LENGTH;
 pub const MAX_PATH_LENGTH = impl.MAX_PATH_LENGTH;
 pub const MAX_DISPLAY_TITLE_LENGTH = impl.MAX_DISPLAY_TITLE_LENGTH;

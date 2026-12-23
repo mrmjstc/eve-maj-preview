@@ -1394,5 +1394,14 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Brak miniatur: uruchom klienty EVE, a potem przeciągnij jedną",
   "Waiting for a thumbnail to be dragged…": "Czekam na przeciągnięcie miniatury…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Albo ułóż je w siatce za pomocą przestrzeni miniatur na karcie Rozmieszczenie.",
-  "The Overview tab shows anything left to set up.": "Karta Przegląd pokazuje, co zostało do skonfigurowania."
+  "The Overview tab shows anything left to set up.": "Karta Przegląd pokazuje, co zostało do skonfigurowania.",
+  "EVE-Maj Preview needs both of these, which you turn on in System Settings.": "EVE-Maj Preview potrzebuje obu; włącz je w Ustawieniach systemowych.",
+  "Screen Recording": "Nagrywanie ekranu",
+  "Accessibility": "Dostępność",
+  "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Pokazuje podgląd klientów na żywo i odczytuje nazwy ich postaci. Działa po ponownym uruchomieniu.",
+  "Switches between your clients and listens for your hotkeys.": "Przełącza między klientami i reaguje na skróty klawiszowe.",
+  "Open Settings": "Otwórz ustawienia",
+  "Granted": "Przyznano",
+  "Restart EVE-Maj Preview": "Uruchom ponownie EVE-Maj Preview",
+  "Grant Permissions…": "Przyznaj uprawnienia…"
 }

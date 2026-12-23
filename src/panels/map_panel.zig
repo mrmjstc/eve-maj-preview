@@ -51,6 +51,7 @@ const NO_PINS: intel_pins.IntelPins = .{};
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("map_panel/windows.zig"),
     .linux => @import("map_panel/x11.zig"),
+    .macos => @import("map_panel/macos.zig"),
     else => @compileError("Unsupported OS"),
 };
 

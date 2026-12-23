@@ -8,6 +8,7 @@ const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/overlay_window.zig"),
     .linux => @import("x11/overlay_window.zig"),
+    .macos => @import("macos/overlay_window.zig"),
     else => @compileError("Unsupported OS"),
 };
 

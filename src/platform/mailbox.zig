@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/mailbox.zig"),
     .linux => @import("linux/event_loop.zig"),
+    .macos => @import("macos/mailbox.zig"),
     else => @compileError("Unsupported OS"),
 };
 
