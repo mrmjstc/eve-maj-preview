@@ -1472,6 +1472,7 @@
   "Accessibility": "Универсальный доступ",
   "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Показывает живые превью ваших клиентов и читает имена их персонажей. Вступает в силу после перезапуска.",
   "Switches between your clients and listens for your hotkeys.": "Переключает клиенты и реагирует на горячие клавиши.",
+  "Already switched on there? Remove EVE-Maj Preview from the list with the minus button, then click Open Settings again.": "Переключатель там уже включён? Удалите EVE-Maj Preview из списка кнопкой «минус» и снова нажмите «Открыть настройки».",
   "Open Settings": "Открыть настройки",
   "Granted": "Предоставлено",
   "Restart EVE-Maj Preview": "Перезапустить EVE-Maj Preview",

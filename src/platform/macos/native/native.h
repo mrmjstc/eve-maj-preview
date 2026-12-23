@@ -288,7 +288,7 @@ typedef struct {
     const char *title, *introduction;
     const char *names[2];
     const char *reasons[2];
-    const char *grant, *granted, *restart, *close;
+    const char *stale, *grant, *granted, *restart, *close;
 } MajPermissionTexts;
 
 // The window listing both, in front; `restart` is what its button runs. The texts are copied.
