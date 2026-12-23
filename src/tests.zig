@@ -180,6 +180,7 @@ test {
     _ = @import("platform/macos/key_codes.zig");
     _ = @import("platform/macos/keyboard_layout.zig");
     _ = @import("platform/macos/native.zig");
+    _ = @import("platform/macos/process_arguments.zig");
     _ = @import("platform/macos/process_usage.zig");
     _ = @import("platform/macos/sound_player.zig");
     _ = @import("platform/macos/speech.zig");

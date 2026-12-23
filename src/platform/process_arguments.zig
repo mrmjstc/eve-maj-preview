@@ -1,10 +1,11 @@
-//! The arguments other running programs were started with: from Windows' record of each process, or /proc on Linux.
+//! The arguments other running programs were started with: from Windows' record of each process, /proc on Linux or the kernel's on macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/process_arguments.zig"),
     .linux => @import("linux/process_arguments.zig"),
+    .macos => @import("macos/process_arguments.zig"),
     else => @compileError("Unsupported OS"),
 };
 
@@ -27,7 +28,7 @@ pub const Arguments = struct {
     }
 };
 
-/// Every process running a program of this file name, in any case, whether or not it has a window; caller frees. Doesn't log.
+/// Every process running a program of this file name (its path's last parts, on macOS), in any case, whether or not it has a window; caller frees. Doesn't log.
 pub fn findProcesses(allocator: std.mem.Allocator, executable_name: []const u8) ![]u32 {
     return impl.findProcesses(allocator, executable_name);
 }

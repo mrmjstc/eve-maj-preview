@@ -1,12 +1,11 @@
 //! Which account and character each running EVE client was started for, from its launcher's arguments, and which settings files it may write as it closes.
 const std = @import("std");
 const process_arguments = @import("../platform/process_arguments.zig");
+const window_scan = @import("../platform/window_scan.zig");
 const log = @import("../log.zig");
 
 const slog = log.Scoped("eve_settings");
 
-/// The client itself, which outlives its window by a few seconds.
-const EXECUTABLE_NAME = "exefile.exe";
 /// Base64 of text ending in `:<account>:<character>`, the character left out if the launcher didn't choose one.
 const LAUNCHER_DATA_ARGUMENT = "/LauncherData=";
 /// Far past the launcher's, which is under 100 bytes.
@@ -54,7 +53,7 @@ pub const Snapshot = struct {
 
 /// Every client still running, with or without a window (it outlives its window by a few seconds), in `arena`; logs its own failure.
 pub fn list(arena: std.mem.Allocator) ![]const RunningClient {
-    const process_ids = process_arguments.findProcesses(arena, EXECUTABLE_NAME) catch |err| {
+    const process_ids = process_arguments.findProcesses(arena, window_scan.EVE_EXECUTABLE_NAME) catch |err| {
         slog.err("Failed to list the running EVE clients: {}", .{err});
         return err;
     };
