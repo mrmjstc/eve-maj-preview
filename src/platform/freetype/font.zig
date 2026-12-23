@@ -1,4 +1,4 @@
-//! A font at one pixel size through FreeType: measuring a line of text, and drawing it antialiased into a pixel buffer.
+//! A font at one size through FreeType: measuring a line of text, and drawing it antialiased into a pixel buffer.
 const std = @import("std");
 const freetype = @import("freetype.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -30,6 +30,7 @@ pub const Library = struct {
     }
 };
 
+/// In units of the font's scale.
 pub const TextSize = struct {
     width: i32,
     /// The font's line height, the same for any text.
@@ -69,21 +70,25 @@ pub const Font = struct {
     face: *freetype.FT_FaceRec,
     /// Owned, and shared by copies.
     glyphs: *Glyphs,
+    /// Pixels to a unit, as the canvases it's drawn on have.
+    scale: u31,
     should_embolden: bool,
     should_slant: bool,
 
     /// Borrows `data`, which must outlive the Font.
     /// `face_index`: which face of a font collection, or 0.
-    pub fn init(allocator: std.mem.Allocator, library: *const Library, data: []const u8, face_index: u32, pixel_size: u32, style: Style) !Font {
+    /// `size`: in units of `scale` pixels.
+    pub fn init(allocator: std.mem.Allocator, library: *const Library, data: []const u8, face_index: u32, size: u32, scale: u31, style: Style) !Font {
         var face: *freetype.FT_FaceRec = undefined;
         if (freetype.FT_New_Memory_Face(library.handle, data.ptr, @intCast(data.len), @intCast(face_index), &face) != 0) return error.FontLoadFailed;
         errdefer _ = freetype.FT_Done_Face(face);
-        if (freetype.FT_Set_Pixel_Sizes(face, 0, pixel_size) != 0) return error.FontSizeFailed;
+        if (freetype.FT_Set_Pixel_Sizes(face, 0, size * scale) != 0) return error.FontSizeFailed;
         const glyphs = try allocator.create(Glyphs);
         glyphs.* = .{ .allocator = allocator };
         return .{
             .face = face,
             .glyphs = glyphs,
+            .scale = scale,
             .should_embolden = style.is_bold and face.style_flags & freetype.FT_STYLE_FLAG_BOLD == 0,
             .should_slant = style.is_italic and face.style_flags & freetype.FT_STYLE_FLAG_ITALIC == 0,
         };
@@ -104,19 +109,21 @@ pub const Font = struct {
             const glyph = self.cachedGlyph(codepoint) orelse continue;
             width += glyph.advance;
         }
-        return .{ .width = pixelsOf(width), .height = self.lineHeight() };
+        return .{ .width = unitsOf(width, self.scale), .height = self.lineHeight() };
     }
 
-    /// `top` is the line's top, as measure's height counts down from it; clipped to the canvas.
+    /// `top` is the line's top, as measure's height counts down from it; clipped to the canvas, whose scale must be the font's.
     pub fn draw(self: *const Font, canvas: Canvas, left: i32, top: i32, text: []const u8, argb: u32) void {
-        const baseline = top + pixelsOf(self.face.size.metrics.ascender);
+        const by_pixel = canvas.byPixel();
+        const pixel_left = left * self.scale;
+        const baseline = top * self.scale + pixelsOf(self.face.size.metrics.ascender);
         var pen: freetype.FT_Pos = 0;
         var it = codepoints(text);
         while (it.next()) |codepoint| {
             const glyph = self.cachedGlyph(codepoint) orelse continue;
             if (glyph.length > 0) {
                 const coverage = self.glyphs.coverage.items[glyph.start..][0..glyph.length];
-                pixel_buffer.fillCoverage(canvas, left + pixelsOf(pen) + glyph.left, baseline - glyph.top, coverage, @intCast(glyph.width), argb);
+                pixel_buffer.fillCoverage(by_pixel, pixel_left + pixelsOf(pen) + glyph.left, baseline - glyph.top, coverage, @intCast(glyph.width), argb);
             }
             pen += glyph.advance;
         }
@@ -124,7 +131,7 @@ pub const Font = struct {
 
     /// Without the line gap, as the layouts' spacing was set by GDI's text height, which leaves it out.
     pub fn lineHeight(self: *const Font) i32 {
-        return pixelsOf(self.face.size.metrics.ascender - self.face.size.metrics.descender);
+        return unitsOf(self.face.size.metrics.ascender - self.face.size.metrics.descender, self.scale);
     }
 
     /// Null, logged once, if it can't be kept.
@@ -215,6 +222,11 @@ fn pixelsOf(value: freetype.FT_Pos) i32 {
     return @intCast((value + 32) >> 6);
 }
 
+/// The same, rounded to whole units of `scale` pixels.
+fn unitsOf(value: freetype.FT_Pos, scale: u31) i32 {
+    return pixelsOf(@divFloor(value, scale));
+}
+
 /// Each codepoint of `text`, with REPLACEMENT_CHARACTER for each byte that isn't UTF-8.
 fn codepoints(text: []const u8) Codepoints {
     return .{ .text = text };
@@ -235,4 +247,10 @@ test "pixelsOf rounds 26.6 fixed point to whole pixels" {
     try testing.expectEqual(2, pixelsOf(2 * 64));
     try testing.expectEqual(3, pixelsOf(2 * 64 + 32));
     try testing.expectEqual(2, pixelsOf(2 * 64 + 31));
+}
+
+test "unitsOf rounds to whole units of the scale's pixels" {
+    try testing.expectEqual(2, unitsOf(2 * 64 + 31, 1));
+    try testing.expectEqual(2, unitsOf(5 * 64 - 1, 2));
+    try testing.expectEqual(3, unitsOf(5 * 64, 2));
 }

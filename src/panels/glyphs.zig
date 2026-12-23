@@ -1,5 +1,6 @@
-//! The one icon set the dialog, map and panels all draw: strokes on a 16-unit grid, built at any size with the same 1.5px line.
+//! The one icon set the dialog, map and panels all draw: strokes on a 16-unit grid, built at any size with the same 1.5px line, which only a panel's scale thickens.
 const std = @import("std");
+const panel_window = @import("../platform/panel_window.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 /// The panels' and menus' size, and the grid every glyph is drawn on.
@@ -338,30 +339,32 @@ const Stroke = struct {
     points: []const Point,
 };
 
-/// At SIZE pixels, `left` and `top` its corner; clipped to the canvas.
+/// SIZE units square, `left` and `top` its corner; for a panel's canvas, and clipped to it.
 pub fn draw(canvas: pixel_buffer.Canvas, glyph: Glyph, left: i32, top: i32, argb: u32) void {
     drawSized(canvas, glyph, @intCast(SIZE), left, top, argb);
 }
 
-/// At `size` pixels square, its line as thick as at any other size.
+/// Like draw, at `size` units square, its line as thick as at any other size.
 pub fn drawSized(canvas: pixel_buffer.Canvas, glyph: Glyph, comptime size: usize, left: i32, top: i32, argb: u32) void {
-    pixel_buffer.fillCoverage(canvas, left, top, mask(glyph, size), @intCast(size), argb);
+    const scale = panel_window.CONTENT_SCALE;
+    pixel_buffer.fillCoverage(canvas, left, top, Masks(size, scale).all.getPtrConst(glyph), @intCast(size * scale), argb);
 }
 
 /// `size` by `size` coverage, row by row, for drawing a glyph outside a panel.
 pub fn mask(glyph: Glyph, comptime size: usize) *const [size * size]u8 {
-    return Masks(size).all.getPtrConst(glyph);
+    return Masks(size, 1).all.getPtrConst(glyph);
 }
 
-/// Every glyph at `size`, built once at compile time.
-fn Masks(comptime size: usize) type {
+/// Every glyph at `size` units of `scale` pixels, built once at compile time.
+fn Masks(comptime size: usize, comptime scale: usize) type {
+    const Mask = [size * scale * size * scale]u8;
     return struct {
         const all = build();
 
-        fn build() std.EnumArray(Glyph, [size * size]u8) {
+        fn build() std.EnumArray(Glyph, Mask) {
             @setEvalBranchQuota(100_000_000);
-            var masks: std.EnumArray(Glyph, [size * size]u8) = .initUndefined();
-            for (std.enums.values(Glyph)) |glyph| masks.set(glyph, strokedMask(size, strokesOf(glyph)));
+            var masks: std.EnumArray(Glyph, Mask) = .initUndefined();
+            for (std.enums.values(Glyph)) |glyph| masks.set(glyph, strokedMask(size, scale, strokesOf(glyph)));
             return masks;
         }
     };
@@ -450,26 +453,27 @@ fn gear() [8]Stroke {
     return strokes;
 }
 
-/// Measured from each pixel's centre on the grid scaled to `size`, so a line on a whole number covers the two pixels beside it.
-fn strokedMask(comptime size: usize, comptime strokes: []const Stroke) [size * size]u8 {
+/// Measured from each pixel's centre on the grid scaled to `size` units of `line_scale` pixels, so a line on a whole number covers the two pixels beside it.
+fn strokedMask(comptime size: usize, comptime line_scale: usize, comptime strokes: []const Stroke) [size * line_scale * size * line_scale]u8 {
     @setEvalBranchQuota(10_000_000);
-    const scale = @as(f32, @floatFromInt(size)) / GRID;
-    var coverage_mask: [size * size]u8 = @splat(0);
+    const width = size * line_scale;
+    const scale = @as(f32, @floatFromInt(width)) / GRID;
+    var coverage_mask: [width * width]u8 = @splat(0);
     for (&coverage_mask, 0..) |*pixel, index| {
         // Back onto the grid, where the strokes are.
-        const center: Point = .{ (@as(f32, @floatFromInt(index % size)) + 0.5) / scale, (@as(f32, @floatFromInt(index / size)) + 0.5) / scale };
+        const center: Point = .{ (@as(f32, @floatFromInt(index % width)) + 0.5) / scale, (@as(f32, @floatFromInt(index / width)) + 0.5) / scale };
         var coverage: f32 = 0;
-        for (strokes) |stroke| coverage = @max(coverage, strokeCoverage(stroke, center, scale));
+        for (strokes) |stroke| coverage = @max(coverage, strokeCoverage(stroke, center, scale, line_scale));
         pixel.* = @intFromFloat(@round(coverage * 255));
     }
     return coverage_mask;
 }
 
-/// In pixels: a line keeps its width at any `scale`, and a dot scales with the glyph.
-fn strokeCoverage(stroke: Stroke, point: Point, scale: f32) f32 {
+/// In pixels: a line is as wide at any `scale`, `line_scale` times its half_width each side, and a dot scales with the glyph.
+fn strokeCoverage(stroke: Stroke, point: Point, scale: f32, line_scale: f32) f32 {
     var distance = distanceToSegment(point, stroke.points[0], stroke.points[0]);
     for (stroke.points[0 .. stroke.points.len - 1], stroke.points[1..]) |from, to| distance = @min(distance, distanceToSegment(point, from, to));
-    const half_width = if (stroke.points.len == 1) @max(MIN_DOT_RADIUS, stroke.half_width * scale) else stroke.half_width;
+    const half_width = if (stroke.points.len == 1) @max(MIN_DOT_RADIUS * line_scale, stroke.half_width * scale) else stroke.half_width * line_scale;
     return std.math.clamp(half_width + 0.5 - distance * scale, 0, 1);
 }
 
@@ -511,24 +515,35 @@ fn onCircle(center: Point, radius: f32, degrees: f32) Point {
 const testing = std.testing;
 
 test "a stroke is solid along its line and empty away from it" {
-    const across = comptime strokedMask(16, &.{line(&.{ .{ 2, 8.5 }, .{ 14, 8.5 } })});
+    const across = comptime strokedMask(16, 1, &.{line(&.{ .{ 2, 8.5 }, .{ 14, 8.5 } })});
     try testing.expectEqual(255, across[8 * 16 + 8]);
     try testing.expectEqual(0, across[4 * 16 + 8]);
     try testing.expectEqual(0, across[8 * 16 + 15]);
 }
 
 test "a stroke of one point is a dot" {
-    const disc = comptime strokedMask(16, &.{dot(CENTER, 2)});
+    const disc = comptime strokedMask(16, 1, &.{dot(CENTER, 2)});
     try testing.expectEqual(255, disc[7 * 16 + 7]);
     try testing.expectEqual(0, disc[2 * 16 + 2]);
 }
 
 test "a line keeps its weight in a smaller glyph" {
-    const full = comptime strokedMask(16, &.{line(&.{ .{ 8.5, 2 }, .{ 8.5, 14 } })});
-    const small = comptime strokedMask(12, &.{line(&.{ .{ 8.5, 2 }, .{ 8.5, 14 } })});
+    const full = comptime strokedMask(16, 1, &.{line(&.{ .{ 8.5, 2 }, .{ 8.5, 14 } })});
+    const small = comptime strokedMask(12, 1, &.{line(&.{ .{ 8.5, 2 }, .{ 8.5, 14 } })});
     var full_ink: u32 = 0;
     for (full[8 * 16 ..][0..16]) |coverage| full_ink += coverage;
     var small_ink: u32 = 0;
     for (small[6 * 12 ..][0..12]) |coverage| small_ink += coverage;
     try testing.expect(small_ink * 10 >= full_ink * 9);
+}
+
+test "a mask at twice the scale is the same glyph with finer edges" {
+    const single = comptime strokedMask(16, 1, &.{line(&.{ .{ 3, 3 }, .{ 13, 8 } })});
+    const double = comptime strokedMask(16, 2, &.{line(&.{ .{ 3, 3 }, .{ 13, 8 } })});
+    var single_ink: u32 = 0;
+    for (single) |coverage| single_ink += coverage;
+    var double_ink: u32 = 0;
+    for (double) |coverage| double_ink += coverage;
+    // Four pixels for each one, so four times the ink.
+    try testing.expectApproxEqRel(@as(f32, @floatFromInt(4 * single_ink)), @as(f32, @floatFromInt(double_ink)), 0.05);
 }

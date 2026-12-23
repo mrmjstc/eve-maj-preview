@@ -1005,6 +1005,7 @@
   "Credits": "Crédits",
   "Made by Mr Majestic for the APM special interest group in Goonswarm.": "Créé par Mr Majestic pour le groupe d'intérêt spécial APM de Goonswarm.",
   "Heavily inspired by the original EVE-O Preview and related tools.": "Fortement inspiré de l'EVE-O Preview original et des outils associés.",
+  "The macOS version is released by ZanReal.": "La version macOS est publiée par ZanReal.",
   "Thanks": "Remerciements",
   "Everyone in the APM special interest group for their feedback": "Tout le groupe d'intérêt spécial APM pour ses retours",
   "License": "Licence",
@@ -1394,5 +1395,15 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Pas encore de miniatures : lancez vos clients EVE, puis faites-en glisser une",
   "Waiting for a thumbnail to be dragged…": "En attente du déplacement d'une miniature…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Ou faites-les ranger en grille avec les espaces de miniatures, dans l'onglet Placement.",
-  "The Overview tab shows anything left to set up.": "L'onglet Aperçu montre ce qu'il reste à configurer."
+  "The Overview tab shows anything left to set up.": "L'onglet Aperçu montre ce qu'il reste à configurer.",
+  "EVE-Maj Preview needs both of these, which you turn on in System Settings.": "EVE-Maj Preview a besoin des deux ; activez-les dans Réglages Système.",
+  "Screen Recording": "Enregistrement de l’écran",
+  "Accessibility": "Accessibilité",
+  "Shows live previews of your clients and reads their characters' names. Takes effect after a restart.": "Affiche des aperçus en direct de vos clients et lit les noms de leurs personnages. Prend effet après un redémarrage.",
+  "Switches between your clients and listens for your hotkeys.": "Bascule entre vos clients et détecte vos raccourcis.",
+  "Already switched on there? Remove EVE-Maj Preview from the list with the minus button, then click Open Settings again.": "Déjà activé dans cette liste ? Retirez-en EVE-Maj Preview avec le bouton moins, puis cliquez de nouveau sur « Ouvrir les réglages ».",
+  "Open Settings": "Ouvrir les réglages",
+  "Granted": "Accordé",
+  "Restart EVE-Maj Preview": "Redémarrer EVE-Maj Preview",
+  "Grant Permissions…": "Accorder les autorisations…"
 }

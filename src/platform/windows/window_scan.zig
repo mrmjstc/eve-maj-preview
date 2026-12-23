@@ -10,6 +10,7 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("window_scan");
 
 pub const HAS_CLASS_NAMES = true;
+pub const EVE_EXECUTABLE_NAME = "exefile.exe";
 pub const MAX_CLASS_NAME_LENGTH = 64;
 pub const MAX_PATH_LENGTH = win32.MAX_PATH;
 pub const MAX_DISPLAY_TITLE_LENGTH = win32.WINDOW_TITLE_MAX_UNITS * 3;

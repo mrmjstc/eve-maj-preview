@@ -1,10 +1,11 @@
-//! Keeping a secret the app saves readable only by the user: encrypted to the Windows account, or in owner-only files on Linux, which has no DPAPI.
+//! Keeping a secret the app saves readable only by the user: encrypted to the Windows account, or in owner-only files on Linux and macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/secrets.zig"),
     .linux => @import("linux/secrets.zig"),
+    .macos => @import("macos/secrets.zig"),
     else => @compileError("Unsupported OS"),
 };
 

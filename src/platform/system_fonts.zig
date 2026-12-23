@@ -6,6 +6,7 @@ const fonts = @import("fonts.zig");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/system_fonts.zig"),
     .linux => @import("linux/system_fonts.zig"),
+    .macos => @import("macos/system_fonts.zig"),
     else => @compileError("Unsupported OS"),
 };
 

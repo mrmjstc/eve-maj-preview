@@ -840,7 +840,7 @@ fn isOnMonitor(point: geometry.Point) bool {
     return rect.containsPoint(point);
 }
 
-/// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux.
+/// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux, an NSWindow on macOS.
 fn rawWindow(app: *knots.App) !usize {
     return switch (app.main_viewport.window.getWindowHandle()) {
         .windows => |handle| @intFromPtr(handle.hwnd),
@@ -848,6 +848,7 @@ fn rawWindow(app: *knots.App) !usize {
             .x11 => |x11| x11.window,
             .wayland => error.UnsupportedWindow,
         },
-        .macos, .web => error.UnsupportedWindow,
+        .macos => |handle| @intFromPtr(handle.ns_window),
+        .web => error.UnsupportedWindow,
     };
 }

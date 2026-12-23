@@ -6,6 +6,7 @@ const strings = @import("../util/strings.zig");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/shell.zig"),
     .linux => @import("linux/shell.zig"),
+    .macos => @import("macos/shell.zig"),
     else => @compileError("Unsupported OS"),
 };
 

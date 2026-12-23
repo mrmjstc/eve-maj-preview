@@ -3,9 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- macOS version, for Apple silicon and Intel, for EVE's own Mac client, with a window that walks through the permissions it needs
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 
 ### Changed
+- Saved positions reach three 4K monitors past the primary each way, up from one
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 
 ## [1.0.12] - 2026-12-22

@@ -29,7 +29,7 @@ util/, log.zig, log/      shared helpers, the log
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`, and `util/` only `log.zig`; `import_cycles.py` fails on any other import from either.
-- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
+- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) `linux/` (the rest of Linux) or `macos/`; `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 
 ## Overview
 
@@ -71,7 +71,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 4. **Protocol forwarding:** With `--protocol`, forward the URL to the running instance over `WM_COPYDATA` and exit. Runs before the single-instance check, so links work while the app is running.
 5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, and exit.
    - A copy started with `--after-update` instead waits for the version it replaced to exit.
-   - Once the mutex is held, `update/swap.zig` deletes what the last update left beside the exe.
+   - Once the mutex is held, `update/swap.zig` deletes what the last update left.
    - Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
@@ -119,6 +119,15 @@ All paths are relative to the app's folder, which each entry point makes the wor
   - the panels (`panel_window.handleXEvent`, and `handleTimer` for their timers) and the region select's window (`region_window.handleXEvent`);
   - the tray icon, the clipboard (`x11/clipboard.zig`) and the configuration window's timers (`dialog_window.handleTimer`).
 - **Windows-only features:** CPU Priority and the taskbar marks do nothing where their facade's `IS_SUPPORTED` is false, and the configuration window hides their settings.
+
+### macOS entry point (`main_macos.zig`)
+
+- **Building:** `zig build macos -Dtarget=native`, on a Mac, as it needs Apple's SDK.
+- **Folder:** settings, profiles and logs are in `~/Library/Application Support/eve-maj-preview`, never in the app bundle, whose signature a written file would break.
+- **Single instance:** a lock on `instance.lock` there. A later launch sends its `--protocol` URL, or `evemajpreview://config`, as a distributed notification, and exits; `--after-update` waits for the lock instead. macOS opens `evemajpreview://` links in the running app itself.
+- **Loop:** `maj_loop_turn` turns AppKit's event loop. Posts and timers share one queue (`macos/native/loop.m`), which also runs while a menu is open or a window is resized, and call `deliver`. The configuration window's own loop runs the same queue.
+- **Permissions:** `permissions/macos.zig` shows which of Screen Recording and Accessibility is missing. macOS applies Screen Recording to the next start, so its Restart button ends the loop and the app starts a new copy of itself.
+- **Quit:** the menu, SIGINT and SIGTERM end the loop; a logout saves the state first.
 
 ## `App` and lifecycle (`app.zig`)
 
@@ -328,13 +337,14 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 
 ### Panels and shared chrome
 
-- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage, and masks of discs and bands, filled, outlined or striped).
+- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage, and masks of discs and bands, filled, outlined or striped). A `Canvas` has a `scale`, its pixels to a unit, and every function takes units; it's 1 for all but the panels on macOS.
 - `platform/panel_window.zig` (`PanelWindow`): the window shared by the client list, the History, Intel and Map panels, and their ⋯ menus.
   - **Facade:** holds what both OSes share (the allocator, the fonts and the last frame's signature) and builds `beginFrame` on each backend's `sizeFrame`. Shared code reaches the window only through its methods (`clientSize`, `font`, `ownWindow`).
   - **Input:** `PanelClass(Owner, class_name, handle)` routes a class's input to `handle` on each window's owner. `shownBounds` lists the other shown panels for snapping to them.
-  - **Sizes:** `setMinimumSize` holds a normal window to a least size on both OSes (the Map Panel's window procedure answers Windows' `WM_GETMINMAXINFO` with `minimumOuterSize`). `refreshHz` reads the screen's refresh rate (none on X11), and `HAS_NATIVE_FRAME` says whether the OS draws the frame and its rounded corners.
+  - **Units:** panels lay out, draw and save their sizes in units of `CONTENT_SCALE` pixels: 1 on Windows and X11, a point's 2 on macOS, where a panel is then the size its settings say and sharp on a Retina screen. `PanelWindow` and `PanelClass` turn window sizes, frames and pointer positions into units, and the canvas, the fonts (`UNMADE_FONT`), the icons and the map's name sprites draw at the scale. Places on the screen (`bounds`, saved positions, snapping, where a ⋯ menu opens) stay in pixels.
+  - **Sizes:** `setMinimumSize` holds a normal window to a least size on both OSes (the Map Panel's window procedure answers Windows' `WM_GETMINMAXINFO` with `minimumOuterSize`). `refreshHz` reads the screen's refresh rate (none on X11), and `HAS_NATIVE_FRAME` says whether the OS draws the frame and its rounded corners, and `HAS_SYSTEM_BUTTONS` whether it puts its own buttons on the title bar.
   - **Windows** (`windows/panel_window.zig`): the client list, History and Intel panels are borderless layered overlays presented through `UpdateLayeredWindowIndirect`. `initNative` makes the Map Panel a normal window painted on `WM_PAINT`, whose caption's room goes to its client area (`calcClientArea`).
-  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop.
+  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop. On macOS the bar has no buttons of its own: the window keeps the system's close, minimize and zoom buttons, and the mark and title line up beside them (`systemButtons`).
   - **X11** (`x11/panel_window.zig`): a panel is an override-redirect ARGB window. The Map Panel is a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`. Its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do.
   - **X11 events:** a registry maps each window to its owner. The main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`. A resize counts as ended once the size has settled (`move_ended`).
 - `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. Toggling an attached Intel Panel shows the map too.
@@ -664,9 +674,9 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 - `signature.zig` *(pure)*: checks `SHA256SUMS.txt` against the Ed25519 key built into the app.
 - `startup.zig`: what each entry point runs before starting the App: the update check thread, and Auto-Update's install, waiting through the wait the entry point hands it.
 - `install.zig`: downloads, verifies and hands over: an installed copy runs the new setup silently with `/relaunch=1`, any other starts the new exe with `--after-update`.
-- `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) or `linux.zig` (the gzipped tar).
-- `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out.
-- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`) and hands it to the Windows job, which lists it in the signed `SHA256SUMS.txt`.
+- `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) `linux.zig` (the gzipped tar) or `macos.zig` (the gzipped tar holding the app bundle, exchanged whole so its signature stays valid).
+- `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out. On macOS the update is unpacked in a hidden folder beside the app, which holds the replaced bundle until the next start.
+- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`), and the macOS app's `-macos-arm64.tar.gz` and `-macos-x86_64.tar.gz` with their disk images on macOS (`tools/release/package-macos.sh`), and hands them to the Windows job, which lists them in the signed `SHA256SUMS.txt`.
 
 ### Tray (`tray.zig`, `tray/`)
 
@@ -687,7 +697,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 ## Platform layer (`platform/`)
 
-Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/` (the rest of the OS); see [Structure](#structure).
+Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/` (the rest of the OS), or on macOS `macos/`; see [Structure](#structure).
 
 ### Facades
 
@@ -696,7 +706,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or libc's `localtime_r` (`linux/clock.zig`), which stamps the log and Ultra Potato's backups; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist: `bundledFace`, the face a font setting naming one draws in, and `fallbackFace`, Geist, for a font that can't be found. |
 | `platform/system_fonts.zig` | The installed font a font setting names, as its file's bytes. On Windows (`windows/system_fonts.zig`) GDI matches the face, substituting as it always has, and `GetFontData` reads it, with `util/font_collection.zig` picking a font collection's face; Linux looks none up. |
-| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
+| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes, rendered at its canvases' `scale`) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
 | `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`) and blocking peeks at them from its previews (`DWMWA_DISALLOW_PEEK`); Linux desktops have no counterpart. |
@@ -755,7 +765,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - **Windows:** two layered popups, whose window procedures call the `Handler`, placed with `DeferWindowPos`.
   - **X11:** override-redirect windows, the overlay an ARGB one, with opacity through `_NET_WM_WINDOW_OPACITY`, click-through as an empty XFixes input shape, and the source client in a window property. `handleNativeEvent` decodes X events for the `Handler`.
 - **`platform/overlay_bitmap.zig` (`OverlayBitmap`):** the premultiplied pixels a layered window shows, which thumbnails, panels, the region select, the drag ghosts and the tray icon draw into, with `pen()` for their text.
-  - A DIB section in its own memory DC on Windows (`windows/gdi_overlay.zig`); plain memory on X11 (`x11/overlay_bitmap.zig`), which `argb_window.zig` uploads.
+  - A DIB section in its own memory DC on Windows (`windows/gdi_overlay.zig`); plain memory on X11 (`plain_bitmap.zig`), which `argb_window.zig` uploads.
   - Each bitmap keeps its rows' hashes as last shown (`util/dirty_rows.zig`, pure), so a thumbnail's overlay sends only the band of rows that changed: `UpdateLayeredWindowIndirect`'s dirty rectangle on Windows, part of the image through `XPutImage` on X11.
 
 ### X11 backend (`platform/x11/`)
@@ -785,8 +795,18 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 - `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed.
 - `vulkan_packages.zig` *(pure, tested)*: the distribution's family from `os-release`'s `ID` and `ID_LIKE`, and its package manager's command and Vulkan packages, the same ones `install.sh` names.
 
+### macOS backend (`platform/macos/`)
+
+- **Native code:** `native/*.m` is Objective-C on AppKit, Accessibility and ScreenCaptureKit, behind the C functions in `native.h`, which `native.zig` declares. Zig holds the state and decides; the native side holds AppKit's objects.
+- **Coordinates:** every position is in pixels from the primary screen's top left, two per point on every screen, so sizes don't change between a Retina screen and an ordinary one. Panels count in points inside their windows (`panel_window.zig`'s `CONTENT_SCALE`).
+- **Windows:** a window's ID is its window server number, for the app's own and the clients' alike. Overlays are non-activating panels above the menu bar's level and on every Space, so clicking one leaves the client focused.
+- **Tray menu:** AppKit closes a menu on any click on an ordinary item, so those that switch something (`menu.Entry.is_switch`) are drawn by a view of their own (`tray.m`), which runs the item and lists the open menu again in place.
+- **Live previews** (`live_preview.zig`, `native/capture.m`): one ScreenCaptureKit stream per client, sized to its thumbnail, whose frames go straight into a layer.
+- **Clients** (`window_scan.zig`, `window_id.zig`, `native/clients.m`): found by their executable, as windows have no class. Switching, moving and minimizing go through Accessibility.
+- **Hotkeys** (`hotkeys/macos.zig`, `native/input.m`): an event tap on its own thread, which owns the bindings. It starts once Accessibility is granted, without a restart.
+
 ### FreeType (`platform/freetype/`)
 
 - Compiled from source into the Windows build (`deps/freetype/README.md`); Linux links the system's.
 - `freetype.zig`: FreeType's declarations.
-- `font.zig`: `Font`, a face at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas. Each glyph is rendered once a font and its coverage kept, so a draw only blends, which is faster than GDI's text.
+- `font.zig`: `Font`, a face at a size and scale, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas. Each glyph is rendered once a font and its coverage kept, so a draw only blends, which is faster than GDI's text.

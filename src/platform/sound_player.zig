@@ -1,10 +1,11 @@
-//! Playing one alert sound file to its end: Media Foundation and winmm on Windows, PulseAudio's paplay on Linux.
+//! Playing one alert sound file to its end: Media Foundation and winmm on Windows, PulseAudio's paplay on Linux, AVAudioPlayer on macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/sound_player.zig"),
     .linux => @import("linux/sound_player.zig"),
+    .macos => @import("macos/sound_player.zig"),
     else => @compileError("Unsupported OS"),
 };
 

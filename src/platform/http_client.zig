@@ -1,4 +1,4 @@
-//! One-shot HTTPS requests, each bounded by timeouts so none can hang its thread: WinHTTP on Windows, libcurl on Linux.
+//! One-shot HTTPS requests, each bounded by timeouts so none can hang its thread: WinHTTP on Windows, libcurl on Linux and macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 const strings = @import("../util/strings.zig");
@@ -17,6 +17,7 @@ const MAX_LOGGED_BODY_BYTES = 200;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/http_client.zig"),
     .linux => @import("linux/http_client.zig"),
+    .macos => @import("macos/http_client.zig"),
     else => @compileError("Unsupported OS"),
 };
 
@@ -107,7 +108,7 @@ pub const Session = struct {
     }
 };
 
-/// Once, before any thread sends a request; Linux's libcurl sets itself up here, as its first request otherwise would, unsafely.
+/// Once, before any thread sends a request; libcurl sets itself up here on Linux and macOS, as its first request otherwise would, unsafely.
 pub fn startProcess() void {
     impl.startProcess();
 }
