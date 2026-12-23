@@ -104,7 +104,7 @@ function renderTable() {
 }
 
 function setupMetricTabs() {
-  const buttons = document.querySelectorAll(".segmented button");
+  const buttons = document.querySelectorAll(".metric-tabs button");
   for (const button of buttons) {
     button.addEventListener("click", () => {
       for (const other of buttons) other.setAttribute("aria-selected", String(other === button));
