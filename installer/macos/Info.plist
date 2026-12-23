@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- tools/release/package-macos.sh fills in @BUNDLE_VERSION@ (VERSION without any -dev.N); its MACOS_VERSION must match LSMinimumSystemVersion. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>EVE-Maj Preview</string>
+    <key>CFBundleExecutable</key>
+    <string>eve-maj-preview</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.mrmjstc.eve-maj-preview</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>EVE-Maj Preview</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@BUNDLE_VERSION@</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>io.github.mrmjstc.eve-maj-preview</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>evemajpreview</string>
+            </array>
+        </dict>
+    </array>
+    <key>CFBundleVersion</key>
+    <string>@BUNDLE_VERSION@</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>EVE-Maj Preview reads EVE's game and chat logs in your Documents folder for alerts and system tracking.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>
