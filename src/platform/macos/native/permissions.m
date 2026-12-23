@@ -34,7 +34,11 @@ static void (*g_restart)(void);
 
 @implementation MajPermissions
 
-- (void)ask:(NSButton *)button { request((uint32_t)button.tag); }
+- (void)ask:(NSButton *)button {
+    // Out of System Settings' way.
+    self.window.level = NSNormalWindowLevel;
+    request((uint32_t)button.tag);
+}
 
 - (void)runRestart:(id)sender {
     (void)sender;
@@ -101,7 +105,9 @@ void maj_permissions_show(MajPermissionTexts texts, void (*restart)(void)) {
     NSButton *close = [NSButton buttonWithTitle:textOf(texts.close) target:nil action:@selector(performClose:)];
     shown.restart = [NSButton buttonWithTitle:textOf(texts.restart) target:shown action:@selector(runRestart:)];
     shown.restart.keyEquivalent = @"\r";
-    NSStackView *footer = [NSStackView stackViewWithViews:@[ close, shown.restart ]];
+    NSStackView *footer = [NSStackView new];
+    [footer addView:close inGravity:NSStackViewGravityTrailing];
+    [footer addView:shown.restart inGravity:NSStackViewGravityTrailing];
     [views addObject:footer];
 
     NSStackView *content = [NSStackView stackViewWithViews:views];
@@ -109,11 +115,12 @@ void maj_permissions_show(MajPermissionTexts texts, void (*restart)(void)) {
     content.alignment = NSLayoutAttributeLeading;
     content.spacing = 16;
     content.edgeInsets = NSEdgeInsetsMake(20, 20, 20, 20);
-    for (NSView *view in [views subarrayWithRange:NSMakeRange(0, views.count - 1)]) [view.widthAnchor constraintEqualToConstant:WINDOW_WIDTH - 40].active = YES;
-    [footer.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-20].active = YES;
+    for (NSView *view in views) [view.widthAnchor constraintEqualToConstant:WINDOW_WIDTH - 40].active = YES;
 
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, WINDOW_WIDTH, 100) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     window.releasedWhenClosed = NO;
+    // Above the configuration window, which a first start opens too.
+    window.level = NSFloatingWindowLevel;
     window.title = textOf(texts.title);
     window.contentView = content;
     [window setContentSize:content.fittingSize];
