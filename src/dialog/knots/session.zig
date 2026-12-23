@@ -497,6 +497,7 @@ fn applyLogSettings(settings: *const config.Global) void {
 const testing = std.testing;
 const Scout = std.meta.Child(@FieldType(dialog_host.Context, "scout"));
 const CharacterIds = std.meta.Child(@FieldType(dialog_host.Context, "character_ids"));
+const CharacterAccounts = std.meta.Child(@FieldType(dialog_host.Context, "character_accounts"));
 const Fetcher = std.meta.Child(@FieldType(dialog_host.Context, "ore_prices"));
 const Install = std.meta.Child(@FieldType(dialog_host.Context, "update_install"));
 
@@ -549,6 +550,7 @@ const TestApp = struct {
     global_settings: config.Global,
     scout: Scout,
     character_ids: CharacterIds,
+    character_accounts: CharacterAccounts,
     ore_prices: Fetcher,
     update_install: Install = .{},
     session: Session = undefined,
@@ -560,6 +562,7 @@ const TestApp = struct {
             .global_settings = try .fromWire(.{}, testing.allocator),
             .scout = .init(testing.allocator),
             .character_ids = .{ .allocator = testing.allocator, .io = testing.io },
+            .character_accounts = .{ .allocator = testing.allocator, .io = testing.io },
             .ore_prices = .init(testing.allocator),
         };
         self.session = .init(.{
@@ -569,6 +572,7 @@ const TestApp = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .character_accounts = &self.character_accounts,
             .ore_prices = &self.ore_prices,
             .update_install = &self.update_install,
         }, app_host);
@@ -579,6 +583,7 @@ const TestApp = struct {
         self.session.end();
         self.ore_prices.deinit();
         self.character_ids.deinit();
+        self.character_accounts.deinit();
         // Not scout.deinit, which links X11 into the test build; the scout is never scanned, so holds nothing.
         self.global_settings.deinit();
         self.store.deinit();

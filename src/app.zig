@@ -44,6 +44,7 @@ const runtime = @import("activity/runtime.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
 const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
+const character_accounts_mod = @import("eve_settings/character_accounts.zig");
 const tray = @import("tray.zig");
 const install = @import("update/install.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
@@ -109,6 +110,8 @@ pub const Persistent = struct {
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     cpu_priority: cpu_priority_mod.CpuPriority,
+    /// Learned as clients run, for copying EVE's settings between characters.
+    character_accounts: character_accounts_mod.CharacterAccounts,
     left_behind: left_behind_mod.Checker = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
@@ -175,6 +178,7 @@ pub const App = struct {
                 .panels = .init(PANEL_HOST),
                 .auto_minimizer = .init(allocator),
                 .cpu_priority = .init(allocator),
+                .character_accounts = .load(allocator, io),
                 .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
@@ -219,6 +223,7 @@ pub const App = struct {
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
         self.persistent.cpu_priority.deinit();
+        self.persistent.character_accounts.deinit();
         self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
@@ -285,6 +290,7 @@ pub const App = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .character_accounts = &self.persistent.character_accounts,
             .ore_prices = &self.persistent.ore_prices,
             .update_install = &self.persistent.update_install,
         };
@@ -429,6 +435,7 @@ pub const App = struct {
                 thumbnail_set.repairLivePreviews();
             }
             self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
+            self.persistent.character_accounts.follow(scout_result.windows, &self.character_ids);
         }
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);

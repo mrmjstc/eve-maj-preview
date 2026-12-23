@@ -81,6 +81,17 @@ pub const CharacterIds = struct {
         return try allocator.dupe(u8, id);
     }
 
+    /// Either name of a renamed character; caller owns the result.
+    pub fn nameOf(self: *CharacterIds, allocator: std.mem.Allocator, id: []const u8) !?[]const u8 {
+        try self.mutex.lock(self.io);
+        defer self.mutex.unlock(self.io);
+        var it = self.map.iterator();
+        while (it.next()) |entry| {
+            if (std.mem.eql(u8, entry.value_ptr.*, id)) return try allocator.dupe(u8, entry.key_ptr.*);
+        }
+        return null;
+    }
+
     /// Saves the file when `id` is new for `name`.
     pub fn put(self: *CharacterIds, name: []const u8, id: []const u8) !void {
         const json = blk: {
@@ -148,6 +159,16 @@ test "an unknown character has no ID" {
     try testing.expect(try ids.contains("Pilot One"));
     try testing.expect(!try ids.contains("Pilot Two"));
     try testing.expect(try ids.get(testing.allocator, "Pilot Two") == null);
+}
+
+test "a character is found by its ID" {
+    var ids = testIds();
+    defer ids.deinit();
+    try ids.putOwned("Pilot One", "90000001");
+    const name = (try ids.nameOf(testing.allocator, "90000001")).?;
+    defer testing.allocator.free(name);
+    try testing.expectEqualStrings("Pilot One", name);
+    try testing.expectEqual(null, try ids.nameOf(testing.allocator, "90000002"));
 }
 
 test "the IDs are written as one object of names to IDs" {
