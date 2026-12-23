@@ -1,4 +1,4 @@
-//! The pixels a layered window shows, drawn between presents: a DIB section on Windows, plain memory on X11.
+//! The pixels a layered window shows, drawn between presents: a DIB section on Windows, plain memory elsewhere.
 const std = @import("std");
 const builtin = @import("builtin");
 const text = @import("text.zig");
@@ -10,7 +10,7 @@ const ShownRows = dirty_rows.ShownRows;
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/gdi_overlay.zig"),
-    .linux => @import("x11/overlay_bitmap.zig"),
+    .linux, .macos => @import("plain_bitmap.zig"),
     else => @compileError("Unsupported OS"),
 };
 
