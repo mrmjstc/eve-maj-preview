@@ -70,6 +70,7 @@ test {
     _ = @import("dialog/knots/selection.zig");
     _ = @import("dialog/knots/session.zig");
     _ = @import("dialog/tools/dated_backup.zig");
+    _ = @import("dialog/tools/layout_copy.zig");
     _ = @import("dialog/tools/region_math.zig");
     _ = @import("dialog/tools/settings_lock.zig");
     _ = @import("dialog/tools/settings_profiles.zig");

@@ -24,14 +24,16 @@ pub const RunningClient = struct {
     /// The one the launcher chose; another may have logged in since.
     character: ?CharacterId = null,
 
-    /// Whether it may write the settings of `character` or its account as it closes; true whenever that can't be ruled out.
-    /// `account`: the character's, null if not known.
-    pub fn mayWrite(self: *const RunningClient, character: CharacterId, account: ?AccountId) bool {
-        const own_account = self.account orelse return true;
-        if (self.character == character) return true;
+    /// Whether it may write `character`'s file as it closes; true whenever that can't be ruled out, as with a null `account`, not known.
+    pub fn mayWriteCharacter(self: *const RunningClient, character: CharacterId, account: ?AccountId) bool {
         // Any of the account's characters may be logged in by now.
-        const character_account = account orelse return true;
-        return character_account == own_account;
+        return self.character == character or self.mayWriteAccount(account orelse return true);
+    }
+
+    /// Whether it may write `account`'s file as it closes; true whenever that can't be ruled out.
+    pub fn mayWriteAccount(self: *const RunningClient, account: AccountId) bool {
+        const own_account = self.account orelse return true;
+        return own_account == account;
     }
 };
 
@@ -122,10 +124,16 @@ test "a client may write its account's files, and any it can't be told apart fro
     const own: AccountId = @fromBackingInt(77);
     const other: AccountId = @fromBackingInt(88);
     const client: RunningClient = .{ .process_id = 9, .account = own, .character = @fromBackingInt(43) };
-    try testing.expect(client.mayWrite(character, own));
-    try testing.expect(client.mayWrite(character, null));
-    try testing.expect(!client.mayWrite(character, other));
-    try testing.expect(client.mayWrite(@fromBackingInt(43), other));
+    try testing.expect(client.mayWriteAccount(own));
+    try testing.expect(!client.mayWriteAccount(other));
+    try testing.expect(client.mayWriteCharacter(character, own));
+    try testing.expect(client.mayWriteCharacter(character, null));
+    try testing.expect(!client.mayWriteCharacter(character, other));
+    try testing.expect(client.mayWriteCharacter(@fromBackingInt(43), other));
+}
+
+test "a client whose account isn't known may write every file" {
     const unknown: RunningClient = .{ .process_id = 9 };
-    try testing.expect(unknown.mayWrite(character, other));
+    try testing.expect(unknown.mayWriteAccount(@fromBackingInt(88)));
+    try testing.expect(unknown.mayWriteCharacter(@fromBackingInt(42), @fromBackingInt(88)));
 }
