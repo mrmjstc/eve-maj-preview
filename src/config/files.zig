@@ -22,6 +22,8 @@ pub const CHARACTER_IDS_FILE = DATA_DIR ++ "/character_ids.json";
 pub const CHARACTER_ACCOUNTS_FILE = DATA_DIR ++ "/character_accounts.json";
 /// What the copy rules last gave each EVE settings file, so a restart doesn't copy it again.
 pub const COPIED_SETTINGS_FILE = DATA_DIR ++ "/copied_settings.json";
+/// The window layout of each automatic copy rule's source on each monitor setup, a file each.
+pub const SETUP_LAYOUTS_DIR = DATA_DIR ++ "/setup_layouts";
 /// Downloaded character portraits, one `{id}.jpg` each, kept for good.
 pub const PORTRAITS_DIR = DATA_DIR ++ "/portraits";
 /// The colour picked from each sovereignty-holding alliance's logo, so a logo is fetched once.
@@ -29,9 +31,9 @@ pub const LOGO_COLORS_FILE = DATA_DIR ++ "/logo_colors.json";
 /// Global settings the installer chose, in GLOBAL_SETTINGS_FILE's format; read only while that file is missing.
 pub const INSTALLER_SETTINGS_FILE = DATA_DIR ++ "/installer_settings.json";
 /// The folders the app's own files are written into; their subfolders aren't swept.
-const TEMP_FILE_DIRS = [_][]const u8{ PROFILES_DIR, DATA_DIR, PORTRAITS_DIR };
+const TEMP_FILE_DIRS = [_][]const u8{ PROFILES_DIR, DATA_DIR, PORTRAITS_DIR, SETUP_LAYOUTS_DIR };
 /// What the app writes in TEMP_FILE_DIRS, so a temp file for anything else isn't the app's.
-const TEMP_FILE_TARGET_EXTENSIONS = [_][]const u8{ ".json", ".jpg" };
+const TEMP_FILE_TARGET_EXTENSIONS = [_][]const u8{ ".json", ".jpg", ".dat" };
 
 const LEGACY_FILES = [_]struct { from: []const u8, to: []const u8 }{
     .{ .from = "eve-maj.log", .to = log.LOG_FILE_NAME },

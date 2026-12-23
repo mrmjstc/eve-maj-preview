@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Tabs, Voreinstellungen, Spalten und Farben. EVE speichert ein Overview pro Account, es ändert sich also für alle Charaktere darauf.",
   "Copy Window Layout": "Fensterlayout kopieren",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "Wo die Fenster in EVE liegen und wie sie gestapelt sind, dazu die Breite des Neocom und die Position der Schiffsanzeige.",
+  "Keep a Layout per Monitor Setup": "Layout pro Monitor-Setup merken",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Ordne die Fenster auf jedem Monitor-Setup einmal an. Schließt du es wieder an, bekommt dieser Charakter das Layout zurück, sobald sein Client geschlossen ist, und die anderen bekommen es von ihm. Benötigt „Anordnung pro Monitor-Setup merken“ im Tab „Platzierung“.",
   "Copy From": "Kopieren von",
   "Look Up Names": "Namen abrufen",
   "Failed to look up names: {err}": "Namen konnten nicht abgerufen werden: {err}",
@@ -1490,5 +1492,5 @@
   "Places copied": "Anordnung kopiert",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Ersetzt die Anordnung dieses Profils auf dem aktuellen Setup durch die, die es für das gewählte Setup behält.",
   "Other Setup": "Anderes Setup",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Wird wieder verwendet, sobald seine Monitore angeschlossen sind. Entfernen löscht die Anordnung, die alle Profile dafür behalten."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Wird wieder verwendet, sobald seine Monitore angeschlossen sind. Entfernen löscht die Anordnung, die alle Profile dafür behalten, und die EVE-Fensterlayouts der Kopierregeln."
 }

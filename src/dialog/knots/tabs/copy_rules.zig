@@ -93,7 +93,7 @@ pub fn takeNews(window: *Window) bool {
     state.seen_report_count = copier.report_count;
     if (seen_count == copier.report_count) return has_names;
     if (copier.report) |report| {
-        if (report.outcome.written_count > 0) state.backups.is_rescan_due = true;
+        if (report.outcome.written_count + report.outcome.switched_count > 0) state.backups.is_rescan_due = true;
         copy_state.showOutcome(window, &report.outcome);
     }
     return true;
@@ -228,6 +228,10 @@ fn sourceCard(window: *Window, context: *ui.Frame, rule: RuleRef) !void {
     try window.widgets.hintText(context, .src(@src()), "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.");
     try window.bind.toggle(context, rule, "copies_window_layout", "Copy Window Layout");
     try window.widgets.hintText(context, .src(@src()), "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.");
+    const setups = try window.widgets.openGroup(context, .src(@src()), rule.get("copies_window_layout") and rule.get("automatic"));
+    try window.bind.toggle(context, rule, "keeps_layout_per_setup", "Keep a Layout per Monitor Setup");
+    try window.widgets.hintText(context, .src(@src()), "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.");
+    try setups.close(context);
     try window.bind.toggle(context, rule, "copies_to_all_profiles", "Copy to All EVE Settings Profiles");
     try window.widgets.hintText(context, .src(@src()), "When off, only the profile the source last played with gets the copy.");
     try card.close(context);

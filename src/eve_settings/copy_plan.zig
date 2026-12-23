@@ -23,6 +23,12 @@ pub const Rule = struct {
     has_unknown_left_out: bool,
     parts: std.enums.EnumSet(layout.Part),
     covers_all_profiles: bool,
+    /// Asked for, though only an automatic rule for the window layout does it.
+    keeps_layout_per_setup: bool,
+
+    fn keepsLayoutOf(self: *const Rule, source: CharacterId) bool {
+        return self.source == source and self.keeps_layout_per_setup and self.is_automatic and self.parts.contains(.windows);
+    }
 };
 
 /// One EVE settings profile's folder.
@@ -84,6 +90,8 @@ pub const RulePlan = struct {
     missing: std.ArrayList(CharacterId) = .empty,
     /// Files left to an earlier rule.
     covered_count: usize = 0,
+    /// Whether the source's window layout follows the monitors, as any rule that copies from it may ask.
+    keeps_source_layout: bool = false,
 };
 
 const FileKey = struct { folder_index: usize, owner: Owner };
@@ -202,8 +210,20 @@ pub fn make(arena: std.mem.Allocator, rules: []const Rule, folders: []const Fold
         plan.* = .{ .source_folder_index = newestFolder(folders, rule.source) };
         var planner: Planner = .{ .arena = arena, .rule = rule, .rule_index = rule_index, .folders = folders, .accounts = accounts, .holders = &holders, .plan = plan };
         try planner.run();
+        plan.keeps_source_layout = keepsSourceLayout(rules, &holders, plan.source_folder_index, rule.source);
     }
     return plans;
+}
+
+/// Never of a source that itself gets another's layout, which would undo what's put back.
+fn keepsSourceLayout(rules: []const Rule, holders: *const Holders, source_folder_index: ?usize, source: CharacterId) bool {
+    const folder_index = source_folder_index orelse return false;
+    const holder = holders.get(.{ .folder_index = folder_index, .owner = .{ .character = source } }) orelse return false;
+    if (rules[holder].source != source) return false;
+    for (rules) |*rule| {
+        if (rule.keepsLayoutOf(source)) return true;
+    }
+    return false;
 }
 
 /// The folder whose file for `character` is the newest, as EVE saves it whenever its client closes.
@@ -253,7 +273,7 @@ fn ids(comptime numbers: []const u64) []const CharacterId {
 }
 
 fn testRule(source: u64) Rule {
-    return .{ .id = 1, .is_automatic = true, .source = @fromBackingInt(source), .covers_everyone = true, .targets = &.{}, .left_out = &.{}, .has_unknown_left_out = false, .parts = .full, .covers_all_profiles = false };
+    return .{ .id = 1, .is_automatic = true, .source = @fromBackingInt(source), .covers_everyone = true, .targets = &.{}, .left_out = &.{}, .has_unknown_left_out = false, .parts = .full, .covers_all_profiles = false, .keeps_layout_per_setup = true };
 }
 
 /// The IDs of the files `plan` covers for `part`, in one folder.
@@ -333,6 +353,28 @@ test "the first rule in the list gets a file two cover, and keeps its own source
     try expectTargets(&plans[1], .windows, 0, &.{ 2, 5 });
     try expectTargets(&plans[1], .overview, 0, &.{15});
     try testing.expectEqual(4, plans[1].covered_count);
+}
+
+test "a source's layout follows the monitors if any of its automatic rules asks" {
+    var fixture: TestPlan = .{};
+    defer fixture.arena.deinit();
+    var off = testRule(1);
+    off.keeps_layout_per_setup = false;
+    var by_hand = testRule(1);
+    by_hand.is_automatic = false;
+    var overview_only = testRule(1);
+    overview_only.parts = .initOne(.overview);
+    for (try fixture.plan(&.{ off, by_hand, overview_only })) |plan| try testing.expect(!plan.keeps_source_layout);
+    for (try fixture.plan(&.{ off, testRule(1) })) |plan| try testing.expect(plan.keeps_source_layout);
+    try testing.expect(!(try fixture.plan(&.{testRule(9)}))[0].keeps_source_layout);
+}
+
+test "a source that gets its layout from an earlier rule doesn't follow the monitors by itself" {
+    var fixture: TestPlan = .{};
+    defer fixture.arena.deinit();
+    const chained = try fixture.plan(&.{ testRule(1), testRule(3) });
+    try testing.expect(chained[0].keeps_source_layout);
+    try testing.expect(!chained[1].keeps_source_layout);
 }
 
 test "copying to all profiles stays on the server, from the one last played with" {

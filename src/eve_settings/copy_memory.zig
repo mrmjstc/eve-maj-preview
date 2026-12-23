@@ -1,11 +1,13 @@
-//! What each EVE settings file was last given by a copy, and what each source last held, kept in copied_settings.json; one copy job at a time.
+//! What each EVE settings file was last given by a copy, and what each source last held and for which monitors, kept in copied_settings.json; one copy job at a time.
 const std = @import("std");
 const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("../config/files.zig");
+const monitor_setups = @import("../config/monitor_setups.zig");
 const layout = @import("layout.zig");
 const log = @import("../log.zig");
 
 const Fingerprint = layout.Fingerprint;
+const SetupId = monitor_setups.SetupId;
 const slog = log.Scoped("layout_copy");
 
 /// Written only by this module.
@@ -55,10 +57,18 @@ pub const Seen = struct {
     fingerprint: Fingerprint,
 };
 
-/// The two maps as saved, by the files' paths.
+/// The window layout a source's file held when it was last looked at.
+pub const HeldLayout = struct {
+    /// The monitor setup it was made on.
+    setup: SetupId,
+    fingerprint: Fingerprint,
+};
+
+/// The maps as saved.
 const Saved = struct {
     copied: std.json.ArrayHashMap(SavedCopy) = .{},
     sources: std.json.ArrayHashMap(SavedSource) = .{},
+    layouts: std.json.ArrayHashMap(SavedLayout) = .{},
 };
 
 const SavedCopy = struct {
@@ -74,11 +84,20 @@ const SavedSource = struct {
     fingerprint: []const u8,
 };
 
+const SavedLayout = struct {
+    setup: SetupId,
+    fingerprint: []const u8,
+};
+
 pub const Memory = struct {
-    /// Holds both maps and their keys.
+    /// Holds the maps and their keys.
     arena: std.mem.Allocator,
+    /// By the files' paths.
     copied: std.array_hash_map.String(Copied) = .empty,
+    /// By the files' paths.
     sources: std.array_hash_map.String(Seen) = .empty,
+    /// By setup_layouts.sourceKey; only of sources whose layouts are kept per monitor setup.
+    layouts: std.array_hash_map.String(HeldLayout) = .empty,
     has_changed: bool = false,
 
     /// Empty if the file is missing or unreadable, so automatic rules copy again.
@@ -116,6 +135,17 @@ pub const Memory = struct {
         self.has_changed = true;
     }
 
+    /// `key` must outlive the arena's next reset.
+    pub fn setLayout(self: *Memory, key: []const u8, held: HeldLayout) !void {
+        try self.layouts.put(self.arena, key, held);
+        self.has_changed = true;
+    }
+
+    /// So what the source's file holds next counts as made on the monitors connected then.
+    pub fn forgetLayout(self: *Memory, key: []const u8) void {
+        if (self.layouts.swapRemove(key)) self.has_changed = true;
+    }
+
     /// Still to come with its state as asked_for, keeping what's known of its last copy.
     pub fn ask(self: *Memory, path: []const u8) !void {
         var copied: Copied = self.copied.get(path) orelse .{ .state = .asked_for };
@@ -145,6 +175,9 @@ pub const Memory = struct {
         for (saved.sources.map.keys(), saved.sources.map.values()) |path, source| {
             try self.sources.put(arena, path, .{ .stamp = .{ .modified_at = source.modified_at, .size = source.size }, .fingerprint = try parseFingerprint(source.fingerprint) });
         }
+        for (saved.layouts.map.keys(), saved.layouts.map.values()) |key, held| {
+            try self.layouts.put(arena, key, .{ .setup = held.setup, .fingerprint = try parseFingerprint(held.fingerprint) });
+        }
         return self;
     }
 
@@ -156,6 +189,9 @@ pub const Memory = struct {
         }
         for (self.sources.keys(), self.sources.values()) |path, seen| {
             try saved.sources.map.put(self.arena, path, .{ .modified_at = seen.stamp.modified_at, .size = seen.stamp.size, .fingerprint = try hexOf(self.arena, seen.fingerprint) });
+        }
+        for (self.layouts.keys(), self.layouts.values()) |key, held| {
+            try saved.layouts.map.put(self.arena, key, .{ .setup = held.setup, .fingerprint = try hexOf(self.arena, held.fingerprint) });
         }
         return std.json.Stringify.valueAlloc(self.arena, saved, .{ .whitespace = .indent_2 });
     }
@@ -204,11 +240,13 @@ test "what's remembered is written and read back" {
     try memory.setCopied("C:\\EVE\\core_char_1.dat", .{ .state = .copied, .fingerprint = testFingerprint(7), .copied_at = 20261201143005 });
     try memory.ask("core_char_2.dat");
     try memory.setSource("core_char_3.dat", .{ .stamp = .{ .modified_at = -5, .size = 9 }, .fingerprint = testFingerprint(8) });
+    try memory.setLayout("tranquility-3", .{ .setup = .{ .value = 0xAB }, .fingerprint = testFingerprint(9) });
 
     const read_back: Memory = try .parse(arena, try memory.toJson());
     try testing.expectEqualDeep(memory.copied.get("C:\\EVE\\core_char_1.dat"), read_back.copied.get("C:\\EVE\\core_char_1.dat"));
     try testing.expectEqual(null, read_back.copied.get("core_char_2.dat").?.fingerprint);
     try testing.expectEqualDeep(memory.sources.get("core_char_3.dat"), read_back.sources.get("core_char_3.dat"));
+    try testing.expectEqualDeep(memory.layouts.get("tranquility-3"), read_back.layouts.get("tranquility-3"));
 }
 
 test "what was asked for is dropped once no rule covers it" {
