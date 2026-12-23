@@ -46,6 +46,7 @@ const ore_prices_mod = @import("activity/ore_prices.zig");
 const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const character_accounts_mod = @import("eve_settings/character_accounts.zig");
+const layout_copier_mod = @import("eve_settings/layout_copier.zig");
 const tray = @import("tray.zig");
 const install = @import("update/install.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
@@ -113,6 +114,8 @@ pub const Persistent = struct {
     cpu_priority: cpu_priority_mod.CpuPriority,
     /// Learned as clients run, for copying EVE's settings between characters.
     character_accounts: character_accounts_mod.CharacterAccounts,
+    /// Its thread can outlive a profile switch, whose rules it then forgets.
+    layout_copier: layout_copier_mod.LayoutCopier,
     left_behind: left_behind_mod.Checker = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
@@ -181,6 +184,7 @@ pub const App = struct {
                 .auto_minimizer = .init(allocator),
                 .cpu_priority = .init(allocator),
                 .character_accounts = .load(allocator, io),
+                .layout_copier = .init(allocator, io),
                 .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
@@ -226,6 +230,7 @@ pub const App = struct {
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
         self.persistent.cpu_priority.deinit();
+        self.persistent.layout_copier.deinit();
         self.persistent.character_accounts.deinit();
         self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
@@ -294,6 +299,7 @@ pub const App = struct {
             .scout = &self.scout,
             .character_ids = &self.character_ids,
             .character_accounts = &self.persistent.character_accounts,
+            .layout_copier = &self.persistent.layout_copier,
             .ore_prices = &self.persistent.ore_prices,
             .update_install = &self.persistent.update_install,
         };
@@ -448,6 +454,14 @@ pub const App = struct {
             .start = tick_start,
             .interval_ms = self.tick_interval_ms,
             .has_eve_client = scout_mod.anyEveClient(scout_result.windows),
+        });
+        self.persistent.layout_copier.follow(&.{
+            .config = &self.store.saved,
+            .accounts = &self.persistent.character_accounts,
+            .character_ids = &self.character_ids,
+            .start = tick_start,
+            .interval_ms = self.tick_interval_ms,
+            .has_closed_client = scout_result.closed_windows.items.len > 0,
         });
         if (has_client_changes) self.followClientLogFolders(scout_result.windows);
         self.scheduleNextTick(scout_result.windows.len);

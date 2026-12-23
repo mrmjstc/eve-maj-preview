@@ -21,11 +21,11 @@ const characters_mod = @import("tabs/characters.zig");
 const chat_alerts_mod = @import("tabs/chat_alerts.zig");
 const client_list_mod = @import("tabs/client_list.zig");
 const client_windows_mod = @import("tabs/client_windows.zig");
+const copy_rules_mod = @import("tabs/copy_rules.zig");
 const display_mod = @import("tabs/display.zig");
 const event_alerts_mod = @import("tabs/event_alerts.zig");
 const hotkeys_mod = @import("tabs/hotkeys.zig");
 const hotkey_groups_mod = @import("tabs/hotkey_groups.zig");
-const layout_copy_mod = @import("tabs/layout_copy.zig");
 const mining_mod = @import("tabs/mining.zig");
 const monitor_setups_mod = @import("tabs/monitor_setups.zig");
 const notification_history_mod = @import("tabs/notification_history.zig");
@@ -43,6 +43,7 @@ pub const Kept = struct {
     form: form_mod.Kept = .{},
     characters: characters_mod.Kept = .{},
     chat_alerts: chat_alerts_mod.Kept = .{},
+    copy_rules: copy_rules_mod.Kept = .{},
     display: display_mod.Kept = .{},
     event_alerts: event_alerts_mod.Kept = .{},
     hotkey_groups: hotkey_groups_mod.Kept = .{},
@@ -77,9 +78,9 @@ pub const Window = struct {
     backups: backups_mod.State = .{},
     client_list: client_list_mod.State = .{},
     client_windows: client_windows_mod.State = .{},
+    copy_rules: copy_rules_mod.State = .{},
     hotkeys: hotkeys_mod.State = .{},
     hotkey_groups: hotkey_groups_mod.State = .{},
-    layout_copy: layout_copy_mod.State = .{},
     mining: mining_mod.State = .{},
     monitor_setups: monitor_setups_mod.State = .{},
     notification_history: notification_history_mod.State = .{},
@@ -109,7 +110,7 @@ pub const Window = struct {
         self.hotkey_groups.deinit(self.allocator);
         self.hotkeys.deinit();
         self.performance.deinit();
-        self.layout_copy.deinit();
+        self.copy_rules.deinit();
         self.client_windows.deinit();
         self.backups.deinit();
         self.update_notice.deinit();

@@ -54,6 +54,8 @@ catch-fallback clients/name_book.zig catch return cut(&writer);  # NameBook.reda
 # §4: the callee logs its own failures, or the caller does.
 bare-catch dialog/knots/portraits.zig atomic_file.write(allocator, io, path, body) catch return;  # atomic_file.write logs every failure itself
 bare-catch eve_settings/character_accounts.zig atomic_file.write(self.allocator, self.io, FILE_NAME, json) catch return;  # atomic_file.write logs every failure itself
+bare-catch eve_settings/copy_memory.zig atomic_file.write(self.arena, io, FILE_NAME, json) catch return;  # atomic_file.write logs every failure itself
+bare-catch eve_settings/layout_copy.zig deleteBackup(arena, io, profile_dir, backup) catch return;  # deleteBackup logs every failure itself
 bare-catch map/stats_feed.zig atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;  # atomic_file.write logs every failure itself
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
 bare-catch protocol/run.zig const command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself

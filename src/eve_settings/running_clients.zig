@@ -36,6 +36,21 @@ pub const RunningClient = struct {
     }
 };
 
+/// The clients running when first asked for, so a pass with nothing to copy never lists them.
+pub const Snapshot = struct {
+    /// Holds the list.
+    arena: std.mem.Allocator,
+    clients: ?[]const RunningClient = null,
+
+    /// Logs its own failure.
+    pub fn get(self: *Snapshot) ![]const RunningClient {
+        if (self.clients) |clients| return clients;
+        const clients = try list(self.arena);
+        self.clients = clients;
+        return clients;
+    }
+};
+
 /// Every client still running, with or without a window (it outlives its window by a few seconds), in `arena`; logs its own failure.
 pub fn list(arena: std.mem.Allocator) ![]const RunningClient {
     const process_ids = process_arguments.findProcesses(arena, window_scan.EVE_EXECUTABLE_NAME) catch |err| {

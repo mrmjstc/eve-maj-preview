@@ -2,7 +2,7 @@
 const std = @import("std");
 const read_only_file = @import("../../platform/read_only_file.zig");
 const atomic_file = @import("../../platform/atomic_file.zig");
-const dated_backup = @import("dated_backup.zig");
+const dated_backup = @import("../../eve_settings/dated_backup.zig");
 const log = @import("../../log.zig");
 
 const Stamp = dated_backup.Stamp;
@@ -76,7 +76,7 @@ pub fn backUp(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool 
         slog.err("Failed to date the backup of '{s}': {}", .{ path, err });
         return err;
     };
-    return dated_backup.make(allocator, io, path, now);
+    return dated_backup.make(allocator, io, path, now, .user);
 }
 
 /// Keeps a locked file locked; logs its own failures.

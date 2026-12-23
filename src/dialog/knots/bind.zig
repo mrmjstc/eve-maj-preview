@@ -603,6 +603,28 @@ pub const Bind = struct {
         return std.math.clamp(raw, range.min, range.max);
     }
 
+    /// A dropdown for a choice that isn't a setting by itself, returning the index picked this frame; `option_labels` isn't empty.
+    pub fn indexSelect(self: *Bind, context: *ui.Frame, key: ui.Key, option_labels: []const []const u8, selected_index: usize) !?usize {
+        const values = try context.arena().alloc(u32, option_labels.len);
+        for (values, 0..) |*value, index| value.* = @intCast(index);
+        self.claimRowClickForSelect(context, key);
+        // As in dropdown: while closed it follows the caller, whose list may have changed.
+        if (context.ui().state.get(.select_input, key.hash())) |state| {
+            if (!state.open) state.selected = @intCast(selected_index);
+        }
+        const response = try context.interact(SelectInput(u32){
+            .key = key,
+            .labels = option_labels,
+            .values = values,
+            .initial_selected = @intCast(selected_index),
+            .style = try widgets_mod.fittedSelect(context, option_labels),
+            .parts = .{ .popup = &style.select_popup },
+        });
+        try self.widgets.nameSelect(context, key, option_labels[selected_index]);
+        const picked = response.selected orelse return null;
+        return if (picked.value == selected_index) null else picked.value;
+    }
+
     /// `is_row_only` widens it to widgets.rowSelect's floor.
     fn dropdown(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, is_row_only: bool) !void {
         const F = FieldOf(@TypeOf(ref), field);

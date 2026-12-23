@@ -9,6 +9,7 @@ const characters_mod = @import("config/characters.zig");
 const system_colors_mod = @import("config/system_colors.zig");
 const hotkeys_mod = @import("config/hotkeys.zig");
 const spaces = @import("config/spaces.zig");
+const copy_rules_mod = @import("config/copy_rules.zig");
 const migrate = @import("config/migrate.zig");
 const legacy_dpi = @import("config/legacy_dpi.zig");
 const chatlog = @import("config/chatlog.zig");
@@ -76,6 +77,7 @@ pub const orderMapLessThan = characters_mod.orderMapLessThan;
 pub const SystemColor = system_colors_mod.SystemColor;
 pub const HotkeyGroup = hotkeys_mod.HotkeyGroup;
 pub const ThumbnailSpace = spaces.ThumbnailSpace;
+pub const CopyRule = copy_rules_mod.CopyRule;
 pub const migrateProfileJson = migrate.profile;
 pub const migrateProfileChatlog = migrate.profileChatlog;
 pub const Chatlog = chatlog.Chatlog;
@@ -183,6 +185,7 @@ pub const Config = struct {
     system_colors: std.ArrayList(SystemColor) = .empty,
     hotkey_groups: std.ArrayList(HotkeyGroup) = .empty,
     thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
+    copy_rules: std.ArrayList(CopyRule) = .empty,
     chat_alerts: std.ArrayList(ChatAlert) = .empty,
     hotkeys: Hotkeys = .{},
     /// Whose places the sections above, characters and spaces hold; null while places aren't kept per monitor setup.
@@ -385,6 +388,11 @@ pub const Config = struct {
         return !self.is_simple_mode;
     }
 
+    /// Copying EVE's settings between characters.
+    pub fn allowsCopyRules(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
     pub fn groupsBySystem(self: *const Config) bool {
         return self.list_view.group_by_system and self.allowsGroupBySystem();
     }
@@ -526,6 +534,11 @@ pub const Config = struct {
         for (self.characters.items) |character| log.hideName(.character, character.name);
         for (self.hotkey_groups.items) |group| {
             for (group.characters.items) |name| log.hideName(.character, name);
+        }
+        for (self.copy_rules.items) |rule| {
+            log.hideName(.character, rule.source);
+            for (rule.characters.items) |name| log.hideName(.character, name);
+            for (rule.left_out_characters.items) |name| log.hideName(.character, name);
         }
     }
 

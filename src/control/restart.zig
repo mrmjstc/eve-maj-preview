@@ -64,6 +64,7 @@ pub fn run(app: *App, replacement: ?config.ProfileStore, global_draft: ?*config.
             return err;
         };
     }
+    app.persistent.layout_copier.followRules();
 }
 
 /// Logs its own failures.

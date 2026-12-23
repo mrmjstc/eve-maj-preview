@@ -38,6 +38,7 @@ const SECTIONS: std.StaticStringMap(SectionWords) = .initComptime(.{
     .{ "thumbnail", SectionWords{ .title = "Thumbnail Appearance", .hint = "Border/text styling, per-state visuals" } },
     .{ "notifications", SectionWords{ .title = "Alert Options", .hint = "Game event alerts and speech" } },
     .{ "thumbnailSpaces", SectionWords{ .title = "Thumbnail Spaces", .hint = "Screen regions hotkey groups fill ({n})" } },
+    .{ "copyRules", SectionWords{ .title = "Copy EVE Settings", .hint = "Which characters get another's overview and window layout ({n})" } },
     .{ "timer", SectionWords{ .title = "Scan Timer", .hint = "Window scan interval" } },
     .{ "windowFilters", SectionWords{ .title = "Window Filters", .hint = "Window matching rules for other apps ({n})" } },
     .{ "autoMovePosition", SectionWords{ .title = "Auto-Move Windows", .hint = "Moving game windows to their saved positions" } },
