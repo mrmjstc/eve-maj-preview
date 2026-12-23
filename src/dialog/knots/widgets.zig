@@ -7,6 +7,7 @@ const tab = @import("tab.zig");
 const search_mod = @import("search.zig");
 const color_convert = @import("color_convert.zig");
 const reorder_math = @import("reorder_math.zig");
+const section_math = @import("section_math.zig");
 const lang = @import("../../lang/lang.zig");
 const log = @import("../../log.zig");
 
@@ -46,6 +47,8 @@ const MAX_PENDING_SCROLLS = 4;
 const SCROLL_TO_END: f32 = 1e9;
 /// Most sections the sidebar lists under the open tab; a tab's later ones go unlisted.
 const MAX_SECTION_LINKS = 16;
+/// Above a scrolling tab's first section.
+const TAB_TOP_PADDING = style.content_scroll.content.padding.?.top();
 /// How long a heading scrollTabToSection jumped to stays in the accent colour.
 const SECTION_FLASH_HOLD_MS = 500;
 /// How long it then takes to fade back to its own colour.
@@ -474,6 +477,15 @@ const Pending = struct {
     /// The section scrollTabToSection jumped to, whose heading flashes the accent colour.
     flash_section: ?u64 = null,
     flash_start_ms: i64 = 0,
+    /// Marked in the sidebar until the tab scrolls on, as a section near the tab's end can't reach its top.
+    jump: ?Jump = null,
+};
+
+/// A section scrollTabToSection went to.
+const Jump = struct {
+    section: u64,
+    /// Where that left the tab.
+    offset: f32,
 };
 
 pub const Widgets = struct {
@@ -509,6 +521,32 @@ pub const Widgets = struct {
     /// Last frame's listed sections; borrows from self until the next beginFrame.
     pub fn sectionLinks(self: *const Widgets) []const SectionLink {
         return self.carried.sections_before.links[0..self.carried.sections_before.count];
+    }
+
+    /// Which of sectionLinks the sidebar marks: the one last jumped to until the tab scrolls on, then the one being read.
+    pub fn activeSection(self: *Widgets, ui_state: *ui.UI) ?u64 {
+        const links = self.sectionLinks();
+        const offset: f32 = if (ui_state.state.get(.scroll, TAB_CONTENT_KEY.hash())) |scroll| scroll.offset[1] else 0;
+        if (self.pending.jump) |jump| {
+            const is_listed = for (links) |section| {
+                if (section.id == jump.section) break true;
+            } else false;
+            if (is_listed and @abs(jump.offset - offset) < 1) return jump.section;
+            self.pending.jump = null;
+        }
+        const content = measuredBox(ui_state, TAB_CONTENT_KEY.indexed(1));
+        var tops: [MAX_SECTION_LINKS]f32 = undefined;
+        for (links, tops[0..links.len]) |section, *top| {
+            const measured = ui_state.state.get(.measured, section.id);
+            top.* = if (measured) |found| found.box.y() - content.y() - TAB_TOP_PADDING else 0;
+        }
+        const index = section_math.sectionAt(tops[0..links.len], offset, content.h() - measuredBox(ui_state, TAB_CONTENT_KEY).h()) orelse return null;
+        return links[index].id;
+    }
+
+    /// For when another tab opens, which starts on its first section.
+    pub fn forgetJump(self: *Widgets) void {
+        self.pending.jump = null;
     }
 
     /// After the frame has drawn: logs a mode a caller didn't put back, or a section or row it didn't close.
@@ -829,9 +867,9 @@ pub const Widgets = struct {
         const section = ui_state.state.get(.measured, id) orelse return;
         const pane = measuredBox(ui_state, TAB_CONTENT_KEY);
         const content = measuredBox(ui_state, TAB_CONTENT_KEY.indexed(1));
-        const top_padding = comptime style.content_scroll.content.padding.?.top();
-        const offset = std.math.clamp(section.box.y() - content.y() - top_padding, 0, @max(0, content.h() - pane.h()));
+        const offset = std.math.clamp(section.box.y() - content.y() - TAB_TOP_PADDING, 0, @max(0, content.h() - pane.h()));
         (try ui_state.state.getOrCreate(.scroll, ui_state.allocator, TAB_CONTENT_KEY.hash())).offset = .{ 0, offset };
+        self.pending.jump = .{ .section = id, .offset = offset };
     }
 
     /// Keeps a scrollbar gutter only while scrolling, so rows otherwise reach the edge.

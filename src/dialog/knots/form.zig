@@ -307,6 +307,7 @@ fn modeSwitch(window: *Window, context: *ui.Frame, offered: Offered) !void {
 fn sectionLinks(window: *Window, context: *ui.Frame) !void {
     const links = window.widgets.sectionLinks();
     if (links.len < 2) return;
+    const active = window.widgets.activeSection(context.ui());
     for (links, 0..) |link, index| {
         const item = Button{ .key = ui.Key.str("knots.tab.section").indexed(index), .style = &style.tab_section };
         const response = try item.openResponse(context);
@@ -316,7 +317,7 @@ fn sectionLinks(window: *Window, context: *ui.Frame) !void {
             .selectable = false,
             .key = ui.Key.str("knots.tab.section.label").indexed(index),
             .content = shown,
-            .style = if (response.hovered) &style.tab_section_label_lit else &style.tab_section_label,
+            .style = if (link.id == active) &style.tab_section_label_active else if (response.hovered) &style.tab_section_label_lit else &style.tab_section_label,
         });
         try item.close(context);
         if (response.clicked) try window.widgets.scrollTabToSection(context, link.id);
@@ -326,6 +327,7 @@ fn sectionLinks(window: *Window, context: *ui.Frame) !void {
 /// The new tab starts at its top.
 fn selectTab(window: *Window, context: *ui.Frame, tab: Tab) void {
     window.kept.form.tab = tab;
+    window.widgets.forgetJump();
     const ui_state = context.ui();
     if (ui_state.state.get(.scroll, widgets.TAB_CONTENT_KEY.hash())) |scroll| scroll.offset = .{ 0, 0 };
     context.requestRedraw();

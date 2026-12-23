@@ -9,6 +9,7 @@
 - Linux: Ultra Potato Mode and Lock EVE Settings find EVE's settings profiles in Wine and Proton prefixes
 
 ### Changed
+- The settings window's sidebar marks the section you're reading
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 
 ## [1.0.12] - 2026-12-22
