@@ -58,6 +58,12 @@ pub fn copy(arena: std.mem.Allocator, part: Part, from: Dict, to: Dict) !Dict {
     return result.with(arena, UI_SECTION, try withContents(arena, ui, target_ui));
 }
 
+/// `from`'s `part` alone, to copy into a file later. Made in `arena`, borrowing from `from`.
+pub fn extract(arena: std.mem.Allocator, part: Part, from: Dict) !Dict {
+    // copy fills a section of single settings only where there is one.
+    return copy(arena, part, from, .{ .entries = &.{.{ .value = .{ .dict = .{ .entries = &.{} } }, .key = .{ .bytes = UI_SECTION } }} });
+}
+
 /// `arena`: scratch.
 pub fn fingerprint(arena: std.mem.Allocator, part: Part, file: Dict) !Fingerprint {
     var hasher: Sha256 = .init(.{});
@@ -207,6 +213,18 @@ test "copying the overview takes the overview's sections and profile name" {
     const ui = contents(copied.get(UI_SECTION).?).?;
     try testing.expectEqual(5, ui.get("overviewProfileName").?.int);
     try testing.expectEqual(1, ui.get("neocomWidth").?.int);
+}
+
+test "an extracted part holds nothing else, and counts as the same" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const from = try testFile(arena, 5, "main", "windows");
+    const extracted = try extract(arena, .windows, from);
+    try testing.expectEqual(try fingerprint(arena, .windows, from), try fingerprint(arena, .windows, extracted));
+    try testing.expectEqual(1, contents(extracted.get(UI_SECTION).?).?.entries.len);
+    const to = try testFile(arena, 1, "alt", "windows");
+    try testing.expectEqualDeep(try copy(arena, .windows, from, to), try copy(arena, .windows, extracted, to));
 }
 
 test "a file with nothing to copy changes nothing" {

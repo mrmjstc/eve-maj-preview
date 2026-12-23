@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Pestañas, ajustes predefinidos, columnas y colores. EVE guarda un overview por cuenta, así que cambia para todos sus personajes.",
   "Copy Window Layout": "Copiar disposición de ventanas",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "Dónde están las ventanas dentro de EVE y cómo se apilan, con el ancho del Neocom y la posición del HUD de la nave.",
+  "Keep a Layout per Monitor Setup": "Guardar una disposición por configuración de monitores",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Coloca las ventanas una vez en cada configuración de monitores. Al volver a conectarla, este personaje recupera esa disposición cuando se cierra su cliente, y los demás la reciben de él. Requiere «Recordar la disposición por configuración de monitores» en la pestaña Ubicación.",
   "Copy From": "Copiar de",
   "Look Up Names": "Buscar nombres",
   "Failed to look up names: {err}": "Error al buscar los nombres: {err}",
@@ -1490,5 +1492,5 @@
   "Places copied": "Disposición copiada",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Sustituye la disposición de este perfil en la configuración en uso por la que guarda para la elegida.",
   "Other Setup": "Otra configuración",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Vuelve a usarse al conectar sus monitores. Al quitarla se borra la disposición que todos los perfiles guardan para ella."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Vuelve a usarse al conectar sus monitores. Al quitarla se borra la disposición que todos los perfiles guardan para ella, y las disposiciones de ventanas de EVE que guardan las reglas de copia."
 }

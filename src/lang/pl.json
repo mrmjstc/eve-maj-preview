@@ -835,6 +835,8 @@
   "Tabs, presets, columns and colors. EVE keeps one overview per account, so it changes for every character on it.": "Zakładki, presety, kolumny i kolory. EVE trzyma jeden overview na konto, więc zmieni się dla każdej postaci na nim.",
   "Copy Window Layout": "Kopiuj układ okien",
   "Where the windows inside EVE are and how they're stacked, with the Neocom's width and the ship HUD's position.": "Położenie okien w EVE i ich grupowanie, szerokość Neocomu oraz położenie HUD-u statku.",
+  "Keep a Layout per Monitor Setup": "Pamiętaj układ dla każdego zestawu monitorów",
+  "Arrange the windows once on each set of monitors. When you connect it again, this character gets that layout back once its client is closed, and the others get it from there. Needs Remember Places per Monitor Setup on the Placement tab.": "Ułóż okna raz na każdym zestawie monitorów. Gdy podłączysz go ponownie, ta postać odzyska tamten układ po zamknięciu jej klienta, a pozostałe dostaną go od niej. Wymaga opcji „Pamiętaj rozmieszczenie dla każdego zestawu monitorów” na karcie Rozmieszczenie.",
   "Copy From": "Kopiuj z",
   "Look Up Names": "Sprawdź nazwy",
   "Failed to look up names: {err}": "Nie udało się sprawdzić nazw: {err}",
@@ -1490,5 +1492,5 @@
   "Places copied": "Skopiowano rozmieszczenie",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Zastępuje rozmieszczenie tego profilu na używanym zestawie tym, które profil ma dla wybranego zestawu.",
   "Other Setup": "Inny zestaw",
-  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Wróci do użycia po podłączeniu jego monitorów. Usunięcie go kasuje jego rozmieszczenie we wszystkich profilach."
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.": "Wróci do użycia po podłączeniu jego monitorów. Usunięcie go kasuje jego rozmieszczenie we wszystkich profilach oraz układy okien EVE zapamiętane przez reguły kopiowania."
 }

@@ -6,6 +6,7 @@ const vk = @import("../platform/virtual_keys.zig");
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const monitor_setups = @import("../config/monitor_setups.zig");
+const setup_layouts = @import("../eve_settings/setup_layouts.zig");
 const monitor_setup = @import("../layout/monitor_setup.zig");
 const placement = @import("../layout/placement.zig");
 const setup_watch = @import("setup_watch.zig");
@@ -72,7 +73,7 @@ pub fn follow(app: *App) bool {
     return false;
 }
 
-/// After a Save: drops the places every profile keeps for the setups of `before` the user deleted.
+/// After a Save: drops the places every profile keeps, and the copy rules' window layouts, for the setups of `before` the user deleted.
 pub fn forgetDeleted(app: *App, before: []const config.MonitorSetup) void {
     for (before) |known| {
         if (monitor_setups.indexOf(app.global_settings.monitor_setups.items, known.setup) != null) continue;
@@ -81,6 +82,7 @@ pub fn forgetDeleted(app: *App, before: []const config.MonitorSetup) void {
         config.forgetSetupInProfiles(app.allocator, app.io, known.setup, app.store.saved.profile_name) catch |err| {
             slog.err("Failed to drop the deleted monitor setup's places from every profile: {}", .{err});
         };
+        setup_layouts.forgetSetup(app.io, known.setup);
     }
 }
 

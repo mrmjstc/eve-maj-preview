@@ -69,7 +69,11 @@ pub const Owner = union(enum) {
 
 /// In `arena`.
 pub fn read(arena: std.mem.Allocator, io: std.Io, path: []const u8) !marshal.Dict {
-    const content = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(MAX_SIZE));
+    return parse(arena, try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(MAX_SIZE)));
+}
+
+/// In `arena`, borrowing from `content`.
+pub fn parse(arena: std.mem.Allocator, content: []const u8) !marshal.Dict {
     return switch (try marshal.decode(arena, content)) {
         .dict => |dict| dict,
         else => error.InvalidSettings,

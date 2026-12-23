@@ -7,6 +7,7 @@
 - Monitor Setups, on by default: thumbnails, panels, spaces and client windows keep separate places for each set of monitors, which come back by themselves when you connect it; name, copy and remove setups on the Placement tab
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Copy EVE Settings, on its own EVE Settings tab: rules that give one character's overview and in-game window layout to everyone, or to hotkey groups and characters you pick, automatically once its client closes. Characters still playing get theirs when their client closes, and every changed file is backed up first
+- Copy EVE Settings: Keep a Layout per Monitor Setup, on by default for automatic rules: arrange the windows inside EVE once on each set of monitors, and every character gets that layout back once its client closes after you connect it again
 - Linux: Ultra Potato Mode and Lock EVE Settings find EVE's settings profiles in Wine and Proton prefixes
 
 ### Changed

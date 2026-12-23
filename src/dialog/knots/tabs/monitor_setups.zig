@@ -98,7 +98,7 @@ fn otherSetups(window: *Window, context: *ui.Frame, settings: GlobalRef, in_use:
         try nameBox(window, context, settings, index);
         const is_removed = try window.widgets.removeButton(context, key.indexed(1).indexed(1));
         try row.close(context);
-        try window.widgets.hintText(context, key.indexed(1).indexed(2), "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.");
+        try window.widgets.hintText(context, key.indexed(1).indexed(2), "Used again once its monitors are connected. Removing it drops the places every profile keeps for it, and the EVE window layouts copy rules keep.");
         if (!is_removed) continue;
         settings.remove("monitor_setups", index);
         // The rest move up, and draw on the next frame.

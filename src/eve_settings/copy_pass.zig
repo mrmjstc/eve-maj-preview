@@ -6,10 +6,13 @@ const copy_memory = @import("copy_memory.zig");
 const copy_plan = @import("copy_plan.zig");
 const copy_source = @import("copy_source.zig");
 const dated_backup = @import("dated_backup.zig");
+const layout = @import("layout.zig");
 const layout_copy = @import("layout_copy.zig");
+const marshal = @import("marshal.zig");
 const running_clients = @import("running_clients.zig");
 const settings_file = @import("settings_file.zig");
 const settings_profiles = @import("settings_profiles.zig");
+const setup_layouts = @import("setup_layouts.zig");
 const log = @import("../log.zig");
 
 const AccountId = running_clients.AccountId;
@@ -45,6 +48,7 @@ pub const Order = struct {
     task: Task,
     rules: []const copy_plan.Rule,
     accounts: AccountMap,
+    setup: setup_layouts.Current,
 };
 
 /// Files left alone, and why.
@@ -88,6 +92,8 @@ pub const RuleReport = struct {
 pub const Outcome = struct {
     task: std.meta.Tag(Task),
     written_count: usize = 0,
+    /// Sources given back the window layout they had on the monitors connected now.
+    switched_count: usize = 0,
     /// For a copy: files that needed none, or got it; 0 if its source couldn't be read.
     settled_count: usize = 0,
     skipped: Skipped = .{},
@@ -128,10 +134,11 @@ const Pass = struct {
     /// One for the whole pass, so what it changed is restored together.
     taken_at: Stamp,
     covered: std.array_hash_map.String(void) = .empty,
+    /// Indices of those with new automatic backups.
+    folders_backed_up: std.array_hash_map.Auto(usize, void) = .empty,
 
     fn copyDue(self: *Pass) ![]const RuleReport {
         const reports = try self.report_arena.alloc(RuleReport, self.plans.len);
-        var folders_backed_up: std.array_hash_map.Auto(usize, void) = .empty;
         for (self.order.rules, self.plans, reports) |*rule, *plan, *report| {
             report.* = .{
                 .id = rule.id,
@@ -143,7 +150,11 @@ const Pass = struct {
                 .covered_count = plan.covered_count,
             };
             for (plan.coverages.items) |*coverage| {
-                self.copyCoverage(rule, plan.source_folder_index.?, coverage, report, &folders_backed_up) catch |err| {
+                if (coverage.part == .windows) self.followSetup(plan, coverage.source, rule.source, report) catch |err| {
+                    slog.err("Failed to switch a source's window layout with the monitors: {}", .{err});
+                    report.has_source_failed = true;
+                };
+                self.copyCoverage(rule, plan.source_folder_index.?, coverage, report) catch |err| {
                     slog.err("Failed to copy a rule's {s}: {}", .{ @tagName(coverage.part), err });
                     report.has_source_failed = true;
                 };
@@ -154,7 +165,7 @@ const Pass = struct {
             }
         }
         self.memory.forgetUncovered(&self.covered);
-        for (folders_backed_up.keys()) |folder_index| layout_copy.pruneBackups(self.arena, self.order.io, self.folders[folder_index].path);
+        for (self.folders_backed_up.keys()) |folder_index| layout_copy.pruneBackups(self.arena, self.order.io, self.folders[folder_index].path);
         if (self.outcome.task == .check and self.outcome.written_count > 0) slog.info("Copied EVE settings to {d} file(s)", .{self.outcome.written_count});
         return reports;
     }
@@ -166,8 +177,67 @@ const Pass = struct {
         };
     }
 
-    /// `folders_backed_up`: gains those with new automatic backups.
-    fn copyCoverage(self: *Pass, rule: *const copy_plan.Rule, source_folder_index: usize, coverage: *const copy_plan.Coverage, report: *RuleReport, folders_backed_up: *std.array_hash_map.Auto(usize, void)) !void {
+    /// Keeps the source's window layout for the monitors it was made on, and puts back the one it had on those connected now.
+    fn followSetup(self: *Pass, plan: *const copy_plan.RulePlan, owner: Owner, source_character: CharacterId, report: *RuleReport) !void {
+        const folder_index = plan.source_folder_index orelse return;
+        const folder = &self.folders[folder_index];
+        const key = try setup_layouts.sourceKey(self.arena, folder.server, source_character);
+        const setup = switch (self.order.setup) {
+            .off => return self.memory.forgetLayout(key),
+            .unknown => return,
+            .known => |setup| if (plan.keeps_source_layout) setup else return self.memory.forgetLayout(key),
+        };
+        const io = self.order.io;
+        const path = try owner.path(self.arena, folder.path);
+        var source = switch (try self.finder().find(.windows, owner, path, false)) {
+            .known => |source| source,
+            // copyCoverage reports it.
+            .in_use, .missing => return,
+        };
+        const has_kept = try setup_layouts.isKept(self.arena, io, key, setup);
+        const step = setup_layouts.decide(self.memory.layouts.get(key), source.fingerprint, setup, has_kept);
+        if (step.keep_for) |made_on| {
+            const settings = source.load(self.arena, io) catch |err| switch (err) {
+                // EVE saved it just now, so the next pass finds it.
+                error.SourceChanged => return,
+                else => return err,
+            };
+            try setup_layouts.keep(self.arena, io, key, made_on, settings);
+            try self.memory.setLayout(key, .{ .setup = made_on, .fingerprint = source.fingerprint });
+            slog.info("Kept a changed window layout for monitor setup {x:0>16}", .{made_on.value});
+        }
+        if (step.next == .done or try self.noteSourceClients(report, owner)) return;
+        const kept = if (step.next == .restore) try setup_layouts.read(self.arena, io, key, setup) else null;
+        const fingerprint = if (kept) |kept_layout| try self.switchLayout(&source, kept_layout, folder_index, owner, report) orelse return else source.fingerprint;
+        try self.memory.setLayout(key, .{ .setup = setup, .fingerprint = fingerprint });
+        // Before the copies, as a run cut short among them would take the layout for the old monitors'.
+        self.memory.save(io);
+    }
+
+    /// Puts `kept` in the source's file and returns the fingerprint it then has, or null if the file was left alone.
+    fn switchLayout(self: *Pass, source: *copy_source.Source, kept: marshal.Dict, folder_index: usize, owner: Owner, report: *RuleReport) !?layout.Fingerprint {
+        const settings = source.load(self.arena, self.order.io) catch |err| switch (err) {
+            error.SourceChanged => return null,
+            else => return err,
+        };
+        switch (try layout_copy.copyInto(self.arena, self.order.io, .windows, kept, source.path, .{ .taken_at = self.taken_at, .kind = .automatic })) {
+            .written => {
+                self.outcome.switched_count += 1;
+                try self.folders_backed_up.put(self.arena, folder_index, {});
+                slog.info("Put back the window layout of the monitors connected now", .{});
+            },
+            .unchanged => {},
+            .locked => {
+                try report.skipped.locked.put(self.report_arena, owner, {});
+                return null;
+            },
+            .missing => return null,
+        }
+        // What the kept layout lacks stayed as it was in the file.
+        return try layout.fingerprint(self.arena, .windows, try layout.copy(self.arena, .windows, kept, settings));
+    }
+
+    fn copyCoverage(self: *Pass, rule: *const copy_plan.Rule, source_folder_index: usize, coverage: *const copy_plan.Coverage, report: *RuleReport) !void {
         const is_asked_for = self.isAskedFor(rule);
         var newest_copy: u64 = if (report.copied_at) |stamp| stamp.order() else 0;
         const paths = try self.arena.alloc([]const u8, coverage.targets.items.len);
@@ -209,7 +279,7 @@ const Pass = struct {
                     .written, .unchanged => {
                         if (outcome == .written) {
                             self.outcome.written_count += 1;
-                            if (kind == .automatic) try folders_backed_up.put(self.arena, target.folder_index, {});
+                            if (kind == .automatic) try self.folders_backed_up.put(self.arena, target.folder_index, {});
                         }
                         const previous_copy = if (copied) |previous| previous.copied_at else 0;
                         try self.memory.setCopied(path, .{ .state = .copied, .fingerprint = source.fingerprint, .copied_at = if (outcome == .written) self.taken_at.order() else previous_copy });
@@ -233,6 +303,7 @@ const Pass = struct {
     /// Puts the files back, and leaves them so until the source they'd be copied from changes.
     fn restore(self: *Pass, request: *const Restore) !void {
         const skipped = &self.outcome.skipped;
+        var restored: std.ArrayList(Owner) = .empty;
         for (try layout_copy.backupsIn(self.arena, self.order.io, request.profile_dir, request.set)) |*backup| {
             if (try self.noteClients(skipped, backup.owner)) continue;
             const path = try backup.owner.path(self.arena, request.profile_dir);
@@ -244,12 +315,14 @@ const Pass = struct {
             switch (outcome) {
                 .written, .unchanged => {
                     self.outcome.written_count += 1;
-                    try self.settle(request.profile_dir, backup.owner, path);
+                    try restored.append(self.arena, backup.owner);
                 },
                 .locked => try skipped.locked.put(self.report_arena, backup.owner, {}),
                 .missing => {},
             }
         }
+        // Only once all are back, as one may be another's source.
+        for (restored.items) |owner| try self.settle(request.profile_dir, owner, try owner.path(self.arena, request.profile_dir));
     }
 
     /// Counts the file at `path` as already given what its rule's source holds now.
@@ -288,10 +361,15 @@ const Pass = struct {
         return is_in_use;
     }
 
-    fn noteSourceClients(self: *Pass, report: *RuleReport, source: Owner) !void {
+    /// Whether a running client may write `source`'s file, noting each that may.
+    fn noteSourceClients(self: *Pass, report: *RuleReport, source: Owner) !bool {
+        var is_in_use = false;
         for (try self.clients.get()) |*client| {
-            if (source.mayBeWrittenBy(client, &self.order.accounts)) try report.source_clients.put(self.report_arena, client.process_id, {});
+            if (!source.mayBeWrittenBy(client, &self.order.accounts)) continue;
+            is_in_use = true;
+            try report.source_clients.put(self.report_arena, client.process_id, {});
         }
+        return is_in_use;
     }
 };
 
