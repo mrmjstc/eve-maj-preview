@@ -4,7 +4,8 @@ const types = @import("types.zig");
 const wire = @import("wire.zig");
 const key_list = @import("key_list.zig");
 const ranges_mod = @import("ranges.zig");
-const thumbnail = @import("thumbnail.zig");
+const thumbnail_mod = @import("thumbnail.zig");
+const monitor_setups = @import("monitor_setups.zig");
 const geometry = @import("../util/geometry.zig");
 
 const KeyList = key_list.KeyList;
@@ -27,12 +28,25 @@ pub const CharacterThumbnailSize = struct {
     height: ?i32 = null,
 
     pub const ranges = .{
-        .width = thumbnail.Thumbnail.WIDTH,
-        .height = thumbnail.Thumbnail.HEIGHT,
+        .width = thumbnail_mod.Thumbnail.WIDTH,
+        .height = thumbnail_mod.Thumbnail.HEIGHT,
     };
 
     pub fn validate(self: *CharacterThumbnailSize) void {
         ranges_mod.clamp(CharacterThumbnailSize, self);
+    }
+};
+
+/// What a character has on a monitor setup that isn't in use, under names of one word since a list's items save as they are.
+pub const CharacterPlaces = struct {
+    setup: monitor_setups.SetupId = .{},
+    /// Character.position and thumbnail_size.
+    thumbnail: struct { position: ?Position = null, size: ?CharacterThumbnailSize = null } = .{},
+    /// Character.window_position and window_size.
+    window: struct { position: ?Position = null, size: ?WindowSize = null } = .{},
+
+    pub fn validate(self: *CharacterPlaces) void {
+        if (self.thumbnail.size) |*size| size.validate();
     }
 };
 
@@ -58,6 +72,8 @@ pub const Character = struct {
     opacity: ?u8 = null,
     preview: types.PreviewOverride = .default,
     blank_thumbnail_color: ?u32 = null,
+    /// Its places on the other monitor setups; the fields above hold those of the one in use, see Config.places_setup.
+    setup_places: std.ArrayList(CharacterPlaces) = .empty,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
@@ -75,6 +91,7 @@ pub const Character = struct {
     /// thumbnail.Thumbnail.validate() skips these overrides, and a negative size would panic as a usize.
     pub fn validate(self: *Character) void {
         ranges_mod.clamp(Character, self);
+        for (self.setup_places.items) |*places| places.validate();
     }
 
     pub const Wire = wire.Wire(Character);

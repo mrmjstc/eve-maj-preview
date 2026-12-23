@@ -1477,5 +1477,19 @@
   "Open Settings": "Открыть настройки",
   "Granted": "Предоставлено",
   "Restart EVE-Maj Preview": "Перезапустить EVE-Maj Preview",
-  "Grant Permissions…": "Предоставить разрешения…"
+  "Grant Permissions…": "Предоставить разрешения…",
+  "Monitor Setups": "Наборы мониторов",
+  "Each set of monitors keeps its own places, which come back by themselves when you connect it.": "Каждый набор мониторов хранит своё расположение, и оно возвращается само, когда вы его подключаете.",
+  "Remember Places per Monitor Setup": "Запоминать расположение для каждого набора мониторов",
+  "Puts thumbnails and panels back where they were on the monitors now connected, and client windows too if their position is restored on login. Applies to every profile.": "Возвращает миниатюры и панели туда, где они были на подключённых сейчас мониторах, а окна клиентов — если их позиция восстанавливается при входе. Действует для всех профилей.",
+  "Setup in Use": "Текущий набор",
+  "Known once you save": "Появится после сохранения",
+  "Recognized by its monitors. Give it any name, e.g. Desk.": "Распознаётся по мониторам. Дайте ему любое имя, например «Стол».",
+  "Unnamed Setup": "Набор без названия",
+  "Copy Places From": "Копировать расположение из",
+  "No places kept for another setup": "Нет расположения для другого набора",
+  "Places copied": "Расположение скопировано",
+  "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Заменяет расположение этого профиля на текущем наборе тем, что он хранит для выбранного.",
+  "Other Setup": "Другой набор",
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Снова используется, когда подключены его мониторы. Удаление стирает расположение, которое хранят для него все профили."
 }

@@ -126,12 +126,31 @@ pub const Bind = struct {
     text_states: std.AutoHashMapUnmanaged(u64, TextState) = .empty,
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
+    /// Set by dropTyping until the next frame, which alone can take a box's focus.
+    should_drop_typing: bool = false,
 
     /// Forgets every box's text.
     pub fn deinit(self: *Bind) void {
         var it = self.text_states.valueIterator();
         while (it.next()) |state| state.text.deinit(self.allocator);
         self.text_states.deinit(self.allocator);
+    }
+
+    /// Before each frame's boxes.
+    pub fn beginFrame(self: *Bind, context: *ui.Frame) void {
+        if (!self.should_drop_typing) return;
+        self.should_drop_typing = false;
+        var it = self.text_states.valueIterator();
+        while (it.next()) |state| {
+            if (!state.is_editing) continue;
+            state.is_editing = false;
+            context.ui().state.focused = ui.UI.INVALID_ID;
+        }
+    }
+
+    /// What's typed in a box and not applied yet is for a value since replaced, so the box shows the new one.
+    pub fn dropTyping(self: *Bind) void {
+        self.should_drop_typing = true;
     }
 
     pub fn toggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {

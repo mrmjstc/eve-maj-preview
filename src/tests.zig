@@ -45,12 +45,14 @@ test {
     _ = @import("config/import/values.zig");
     _ = @import("config/key_list.zig");
     _ = @import("config/migrate.zig");
+    _ = @import("config/monitor_setups.zig");
     _ = @import("config/notifications.zig");
     _ = @import("config/panels.zig");
     _ = @import("config/patch.zig");
     _ = @import("config/profiles.zig");
     _ = @import("config/ranges.zig");
     _ = @import("config/readable.zig");
+    _ = @import("config/setup_switch.zig");
     _ = @import("config/spaces.zig");
     _ = @import("config/store.zig");
     _ = @import("config/system_colors.zig");
@@ -60,6 +62,7 @@ test {
     _ = @import("control/client_history.zig");
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
+    _ = @import("control/setup_watch.zig");
     _ = @import("control/tick_pace.zig");
     _ = @import("control/windows/waking_messages.zig");
     _ = @import("control/x11/waking_events.zig");
@@ -193,6 +196,7 @@ test {
     _ = @import("platform/windows/win32.zig");
     _ = @import("platform/x11/client_process.zig");
     _ = @import("platform/x11/cut_out.zig");
+    _ = @import("platform/x11/edid.zig");
     _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");

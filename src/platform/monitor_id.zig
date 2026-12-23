@@ -14,6 +14,8 @@ const impl = switch (builtin.target.os.tag) {
 
 /// Far past any desk.
 pub const MAX_COUNT = 16;
+/// Bytes that hold any monitor's name; a longer one is cut.
+pub const NAME_CAPACITY = 256;
 /// The OS scales a DPI-unaware process's coordinates, so positions one saved need scaling into this app's.
 pub const VIRTUALIZES_DPI: bool = impl.VIRTUALIZES_DPI;
 
@@ -67,6 +69,17 @@ pub const MonitorId = enum(usize) {
     /// Without the taskbar or panels; null if the lookup fails.
     pub fn workRect(self: MonitorId) ?geometry.Rect {
         return impl.workRect(self);
+    }
+
+    /// Its size as its owner knows it, e.g. 1920x1200, rather than in this app's pixels; null if the lookup fails.
+    pub fn resolution(self: MonitorId) ?geometry.Size {
+        const size = (self.rect() orelse return null).size();
+        return .{ .width = @divTrunc(size.width, impl.PIXELS_PER_POINT), .height = @divTrunc(size.height, impl.PIXELS_PER_POINT) };
+    }
+
+    /// What its maker calls it, e.g. "NEC EA244WMi", the same whichever port it's on; empty if it doesn't say, and null if the OS won't tell now, as on Windows' lock screen. Slower than the other lookups.
+    pub fn name(self: MonitorId, buffer: *[NAME_CAPACITY]u8) ?[]const u8 {
+        return impl.name(self, buffer);
     }
 
     /// Effective DPI, or geometry.DEFAULT_DPI if the query fails; X11's is the desktop's, the same on every monitor.

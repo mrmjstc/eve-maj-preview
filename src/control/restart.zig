@@ -9,6 +9,7 @@ const chatlog = @import("../chatlog.zig");
 const exclusions = @import("../clients/exclusions.zig");
 const restart_plan = @import("restart_plan.zig");
 const focus = @import("focus.zig");
+const monitor_setups = @import("monitor_setups.zig");
 const log = @import("../log.zig");
 
 const App = app_mod.App;
@@ -81,6 +82,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
         .adopt_global_draft => if (restart.global_draft) |draft| {
             app.global_settings.adopt(draft);
             syncSimpleMode(app);
+            monitor_setups.sync(app);
             app.syncPanels();
         },
         .destroy_hotkey_manager => {
@@ -95,6 +97,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
             app.store = store;
             restart.pending.* = null;
             syncSimpleMode(app);
+            monitor_setups.sync(app);
             // At once, as a kept set's caches borrow from the store just freed.
             if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.refreshAllThumbnailConfigCaches();
             app.persistent.roster.clearAlerts();

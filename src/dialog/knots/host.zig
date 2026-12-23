@@ -640,6 +640,8 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .live_global = liveGlobal,
         .open_at = openAt,
         .use_fetched_ore_prices = useFetchedOrePrices,
+        .add_setup = addSetup,
+        .follow_setup_switch = followSetupSwitch,
         .run_command = runCommand,
     };
 }
@@ -699,6 +701,21 @@ fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
         .button => useFetched(window, fetched),
         .stale => mirrorRefreshed(window, fetched),
     }
+    host.redraw();
+}
+
+fn addSetup(setup: *const config.MonitorSetup) void {
+    const host = currentHost() orelse return;
+    host.session.addSetup(setup);
+    host.redraw();
+}
+
+fn followSetupSwitch() void {
+    const host = currentHost() orelse return;
+    const window = host.window orelse return;
+    window.bind.dropTyping();
+    host.region.cancel();
+    host.session.profileReplaced();
     host.redraw();
 }
 

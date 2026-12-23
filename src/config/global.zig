@@ -10,10 +10,13 @@ const readable = @import("readable.zig");
 const migrate = @import("migrate.zig");
 const types = @import("types.zig");
 const chatlog_mod = @import("chatlog.zig");
+const monitor_setups_mod = @import("monitor_setups.zig");
 const ores = @import("../activity/ores.zig");
 const log = @import("../log.zig");
 
 const KeyList = key_list.KeyList;
+const SetupId = monitor_setups_mod.SetupId;
+const MonitorSetup = monitor_setups_mod.MonitorSetup;
 const slog = log.Scoped("config");
 
 /// An unreadable file is kept as `<file>.<unix seconds>.bak`: not ".json", which would list it as a profile.
@@ -152,6 +155,10 @@ pub const Global = struct {
     ore_price_refresh: types.OrePriceRefresh = .never,
     /// Unix seconds of the last successful price fetch, or 0 if never.
     ore_prices_fetched_at_seconds: i64 = 0,
+    /// Every profile then keeps its places per monitor setup, and they switch with the monitors; see control/monitor_setups.zig.
+    remember_places_per_setup: bool = true,
+    /// Those seen so far, in that order; never logged, as a monitor's name can hold its owner's.
+    monitor_setups: std.ArrayList(MonitorSetup) = .empty,
     evestars_enabled: bool = true,
     /// Here rather than in a profile, since profiles get shared; never logged, and saved only as evestars_token_protected where secrets.IS_ENCRYPTED.
     evestars_token: []const u8 = "",
@@ -166,8 +173,10 @@ pub const Global = struct {
     /// The release tag Auto-Update last restarted into; if it's offered again, the install didn't take, so it isn't retried at startup.
     last_auto_update_version: []const u8 = "",
     load_report: LoadReport = .{},
+    /// Set by the app; read it through currentSetup.
+    setup_in_use: ?SetupId = null,
 
-    pub const runtime_fields = .{ "allocator", "load_report" };
+    pub const runtime_fields = .{ "allocator", "load_report", "setup_in_use" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
     pub const running_fields = .{ "last_used_profile", "log_name_key", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
@@ -218,6 +227,24 @@ pub const Global = struct {
         };
         settings.load_report.needs_profile_chatlog = !has_chatlog;
         return settings;
+    }
+
+    /// The monitor setup in use, whose `setup` stays the same across starts and renames; null while places aren't kept per setup, or before any monitor was found. On the running settings only, as the configuration window's draft doesn't know.
+    pub fn currentSetup(self: *const Global) ?*const MonitorSetup {
+        const index = monitor_setups_mod.indexOf(self.monitor_setups.items, self.setup_in_use orelse return null) orelse return null;
+        return &self.monitor_setups.items[index];
+    }
+
+    /// Adds a setup seen for the first time, named after its monitors; false if it's known.
+    pub fn addSetup(self: *Global, description: monitor_setups_mod.Description) !bool {
+        if (monitor_setups_mod.indexOf(self.monitor_setups.items, description.setup) != null) return false;
+        var arena: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena.deinit();
+        const name = try monitor_setups_mod.freeName(arena.allocator(), self.monitor_setups.items, description.name);
+        var added = try wire.decode(MonitorSetup, .{ .setup = description.setup, .name = name, .monitors = description.monitors }, self.allocator);
+        errdefer wire.free(MonitorSetup, &added, self.allocator);
+        try self.monitor_setups.append(self.allocator, added);
+        return true;
     }
 
     /// All off in Simple Mode, which hides it, though cpu_priority stays saved.
@@ -422,6 +449,7 @@ pub const Global = struct {
         var shown = self.*;
         shown.evestars_token = "";
         shown.log_name_key = "";
+        shown.monitor_setups = .empty;
         wire.logJson(self.allocator, &shown);
     }
 
@@ -617,6 +645,18 @@ test "the installer's settings file sets its two update choices and leaves the r
     try testing.expect(settings.auto_update);
     try testing.expect(!settings.show_portraits);
     try testing.expectEqual(types.UpdateChannel.stable, settings.update_channel);
+}
+
+test "a monitor setup is added once, under a free name, and found while in use" {
+    var settings: Global = try .loadFromJson(testing.allocator, "{\"monitorSetups\": [{\"setup\": \"0000000000000001\", \"name\": \"Desk\"}]}");
+    defer settings.deinit();
+    const seen: monitor_setups_mod.Description = .{ .setup = .{ .value = 2 }, .name = "Desk", .monitors = &.{"NEC 1920x1200"} };
+    try testing.expect(try settings.addSetup(seen));
+    try testing.expect(!try settings.addSetup(seen));
+    try testing.expectEqual(null, settings.currentSetup());
+    settings.setup_in_use = seen.setup;
+    try testing.expectEqualStrings("Desk 2", settings.currentSetup().?.name);
+    try testing.expectEqualStrings("NEC 1920x1200", settings.currentSetup().?.monitors.items[0]);
 }
 
 test "saved JSON without some fields is the saved JSON less those fields" {

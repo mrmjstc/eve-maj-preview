@@ -16,6 +16,8 @@ const RANDR_CHANGE_MASK = xlib.RRScreenChangeNotifyMask | xlib.RRCrtcChangeNotif
 pub const Monitor = struct {
     /// XRandR's name for it, stable while it stays connected.
     name: xlib.Atom,
+    /// The first of the outputs it spans; null for a virtual monitor without any.
+    output: ?xlib.RROutput,
     rect: geometry.Rect,
 };
 
@@ -139,7 +141,8 @@ fn read(connection: *const connection_mod.Connection, buffer: *[MAX_MONITORS]Mon
     var count: usize = 0;
     for (monitors[0..@intCast(monitor_count)]) |info| {
         if (count == buffer.len) break;
-        buffer[count] = .{ .name = info.name, .rect = .fromSized(.{ .left = info.x, .top = info.y, .width = info.width, .height = info.height }) };
+        const output = if (info.outputs) |outputs| if (info.noutput > 0) outputs[0] else null else null;
+        buffer[count] = .{ .name = info.name, .output = output, .rect = .fromSized(.{ .left = info.x, .top = info.y, .width = info.width, .height = info.height }) };
         if (info.primary != 0) std.mem.swap(Monitor, &buffer[0], &buffer[count]);
         count += 1;
     }
