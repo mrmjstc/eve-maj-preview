@@ -13,6 +13,7 @@ const slog = log.Scoped("monitor_id");
 
 pub const VIRTUALIZES_DPI = true;
 pub const PIXELS_PER_POINT = 1;
+pub const LISTS_IN_EVE_ORDER = false;
 
 const ListContext = struct {
     buffer: []MonitorId,
@@ -29,6 +30,10 @@ pub fn nearestTo(point: geometry.Point) ?MonitorId {
 
 pub fn rect(monitor: MonitorId) ?geometry.Rect {
     return win32.monitorRect(handles.hmonitorOf(monitor));
+}
+
+pub fn pixelSize(monitor: MonitorId) ?geometry.Size {
+    return (rect(monitor) orelse return null).size();
 }
 
 pub fn workRect(monitor: MonitorId) ?geometry.Rect {

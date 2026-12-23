@@ -83,6 +83,7 @@ test {
     _ = @import("eve_settings/copy_memory.zig");
     _ = @import("eve_settings/copy_plan.zig");
     _ = @import("eve_settings/dated_backup.zig");
+    _ = @import("eve_settings/game_window.zig");
     _ = @import("eve_settings/layout.zig");
     _ = @import("eve_settings/layout_copier.zig");
     _ = @import("eve_settings/layout_copy.zig");
@@ -91,6 +92,7 @@ test {
     _ = @import("eve_settings/settings_file.zig");
     _ = @import("eve_settings/settings_profiles.zig");
     _ = @import("eve_settings/setup_layouts.zig");
+    _ = @import("eve_settings/shared_settings.zig");
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
@@ -98,6 +100,7 @@ test {
     _ = @import("hotkeys/plan.zig");
     _ = @import("hotkeys/press_rules.zig");
     _ = @import("lang/wording.zig");
+    _ = @import("layout/game_monitors.zig");
     _ = @import("layout/placement.zig");
     _ = @import("layout/region_grid.zig");
     _ = @import("layout/spaces.zig");

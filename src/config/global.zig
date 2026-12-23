@@ -184,6 +184,7 @@ pub const Global = struct {
     pub fn validate(self: *Global) void {
         ranges_mod.clamp(Global, self);
         for (self.ore_table.items) |*entry| entry.validate();
+        for (self.monitor_setups.items) |*setup| setup.validate();
     }
 
     pub fn deinit(self: *Global) void {
@@ -235,13 +236,20 @@ pub const Global = struct {
         return &self.monitor_setups.items[index];
     }
 
-    /// Adds a setup seen for the first time, named after its monitors; false if it's known.
+    /// Adds a setup seen for the first time, named after its monitors, with the game's monitor of the known one closest to it; false if it's known.
     pub fn addSetup(self: *Global, description: monitor_setups_mod.Description) !bool {
         if (monitor_setups_mod.indexOf(self.monitor_setups.items, description.setup) != null) return false;
         var arena: std.heap.ArenaAllocator = .init(self.allocator);
         defer arena.deinit();
         const name = try monitor_setups_mod.freeName(arena.allocator(), self.monitor_setups.items, description.name);
-        var added = try wire.decode(MonitorSetup, .{ .setup = description.setup, .name = name, .monitors = description.monitors }, self.allocator);
+        const like = try monitor_setups_mod.gameSetupLike(arena.allocator(), self.monitor_setups.items, description.monitors);
+        var added = try wire.decode(MonitorSetup, .{
+            .setup = description.setup,
+            .name = name,
+            .monitors = description.monitors,
+            .gameMonitor = if (like) |known| known.game_monitor else "",
+            .gameUiScalePercent = if (like) |known| known.game_ui_scale_percent else 0,
+        }, self.allocator);
         errdefer wire.free(MonitorSetup, &added, self.allocator);
         try self.monitor_setups.append(self.allocator, added);
         return true;

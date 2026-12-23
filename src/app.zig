@@ -46,6 +46,7 @@ const ore_prices_mod = @import("activity/ore_prices.zig");
 const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const character_accounts_mod = @import("eve_settings/character_accounts.zig");
+const game_window_mod = @import("eve_settings/game_window.zig");
 const layout_copier_mod = @import("eve_settings/layout_copier.zig");
 const tray = @import("tray.zig");
 const install = @import("update/install.zig");
@@ -116,6 +117,7 @@ pub const Persistent = struct {
     character_accounts: character_accounts_mod.CharacterAccounts,
     /// Its thread can outlive a profile switch, whose rules it then forgets.
     layout_copier: layout_copier_mod.LayoutCopier,
+    game_window: game_window_mod.GameWindow,
     left_behind: left_behind_mod.Checker = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
@@ -185,6 +187,7 @@ pub const App = struct {
                 .cpu_priority = .init(allocator),
                 .character_accounts = .load(allocator, io),
                 .layout_copier = .init(allocator, io),
+                .game_window = .init(allocator, io),
                 .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
@@ -462,6 +465,13 @@ pub const App = struct {
             .character_ids = &self.character_ids,
             .start = tick_start,
             .interval_ms = self.tick_interval_ms,
+            .has_closed_client = scout_result.closed_windows.items.len > 0,
+        });
+        self.persistent.game_window.follow(&.{
+            .global_settings = &self.global_settings,
+            .start = tick_start,
+            .interval_ms = self.tick_interval_ms,
+            .is_full_scan = should_force_scan,
             .has_closed_client = scout_result.closed_windows.items.len > 0,
         });
         if (has_client_changes) self.followClientLogFolders(scout_result.windows);

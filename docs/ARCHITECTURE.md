@@ -245,11 +245,12 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 25. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
 26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
 27. LayoutCopier.follow             run what's asked for or due of the copy rules
-28. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-29. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+28. GameWindow.follow               on full-scan ticks, macOS only: keep the monitor and UI scale EVE starts with as the setup in use has them
+29. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+30. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `LayoutCopier.follow`, 28 `followClientLogFolders` and 29 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `LayoutCopier.follow`, 28 `GameWindow.follow`, 29 `followClientLogFolders` and 30 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -578,6 +579,7 @@ Copy EVE Settings, and what it needs to know about the files EVE keeps in its `s
   - A changed layout is kept for the setup the last one was made on, as a client that ran there may close after the switch; on a setup with none kept yet, it's that setup's first.
   - On another setup, its kept layout goes into the source's file, or with none kept, the one there counts as the setup's from then on. Both wait until no client may write the file.
   - `copy_plan.zig` leaves out a source that an earlier rule copies to.
+- `game_window.zig` (`GameWindow`, in `App.persistent`): not a copy rule, but the other thing written to EVE's files by itself: the monitor and UI scale the setup in use has (`MonitorSetup.game_monitor`), in every settings profile's `core_public__.yaml`. It checks when the monitors or the setting change, every minute, and every 5 seconds for a minute after a client's window closes, as a client writes its own window back as it exits. The file is backed up before the first change. Only where `monitor_id.LISTS_IN_EVE_ORDER`, as EVE knows a monitor by its index. `shared_settings.zig` *(pure, tested)* changes the lines, and `layout/game_monitors.zig` lists the monitors as EVE numbers them.
 - `layout_copy.zig`: writes one part into one file, after backing it up, and restores and lists the backups. A pass's backups share one time, so they're restored together. The newest 20 automatic ones in each EVE settings profile are kept; the user's stay until deleted.
 
 ## Notifications

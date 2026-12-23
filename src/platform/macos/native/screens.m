@@ -44,6 +44,16 @@ size_t maj_screen_name(uint32_t id, char *buffer, size_t capacity) {
     return 0;
 }
 
+bool maj_screen_pixels(uint32_t id, MajPoint *size) {
+    for (NSScreen *screen in NSScreen.screens) {
+        if (displayOf(screen) != id) continue;
+        NSSize pixel_size = [screen convertRectToBacking:screen.frame].size;
+        *size = (MajPoint){(int32_t)lround(pixel_size.width), (int32_t)lround(pixel_size.height)};
+        return true;
+    }
+    return false;
+}
+
 bool maj_cursor_position(MajPoint *point) {
     CGEventRef event = CGEventCreate(NULL);
     if (event == NULL) return false;

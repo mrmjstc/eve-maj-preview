@@ -49,7 +49,6 @@ MultiPreview  # a predecessor app
 ZoomAnchor  # EVE-O Preview's setting
 ClientsOrder  # EVE-O Preview's setting
 connectionId  # EVE's core_public__.yaml key shape
-device  # EVE's core_public__.yaml section
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
 stb_image  # the image decoder the Linux build uses for portraits and logos

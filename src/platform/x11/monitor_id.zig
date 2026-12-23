@@ -13,6 +13,7 @@ const WindowId = window_id.WindowId;
 
 pub const VIRTUALIZES_DPI = false;
 pub const PIXELS_PER_POINT = 1;
+pub const LISTS_IN_EVE_ORDER = false;
 
 pub fn forWindow(window: WindowId) ?MonitorId {
     return idOf(displays.forRect(displays.windowRect(window.toInt()) orelse return null) orelse return null);
@@ -24,6 +25,10 @@ pub fn nearestTo(point: geometry.Point) ?MonitorId {
 
 pub fn rect(monitor: MonitorId) ?geometry.Rect {
     return (displays.find(monitor.toInt()) orelse return null).rect;
+}
+
+pub fn pixelSize(monitor: MonitorId) ?geometry.Size {
+    return (rect(monitor) orelse return null).size();
 }
 
 pub fn workRect(monitor: MonitorId) ?geometry.Rect {

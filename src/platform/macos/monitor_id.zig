@@ -11,6 +11,7 @@ const WindowId = window_id.WindowId;
 
 pub const VIRTUALIZES_DPI = false;
 pub const PIXELS_PER_POINT = displays.PIXELS_PER_POINT;
+pub const LISTS_IN_EVE_ORDER = true;
 
 pub fn forWindow(window: WindowId) ?MonitorId {
     return idOf(displays.forRect(window.frameRect() orelse return null));
@@ -27,6 +28,13 @@ pub fn rect(monitor: MonitorId) ?geometry.Rect {
 /// Without the menu bar and the Dock.
 pub fn workRect(monitor: MonitorId) ?geometry.Rect {
     return (displays.find(monitor.toInt()) orelse return null).work;
+}
+
+/// With the scale the screen has itself, unlike every other size here.
+pub fn pixelSize(monitor: MonitorId) ?geometry.Size {
+    var size: geometry.Point = undefined;
+    if (!native.maj_screen_pixels(@intCast(monitor.toInt()), &size)) return null;
+    return .{ .width = size.x, .height = size.y };
 }
 
 /// The one System Settings shows.

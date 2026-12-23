@@ -144,6 +144,8 @@ typedef struct {
 size_t maj_screens(MajScreen *screens, size_t capacity);
 // The length written, or 0 without a name.
 size_t maj_screen_name(uint32_t id, char *buffer, size_t capacity);
+// In the screen's own pixels rather than MAJ_PIXELS_PER_POINT; false once it's gone.
+bool maj_screen_pixels(uint32_t id, MajPoint *size);
 bool maj_cursor_position(MajPoint *point);
 uint32_t maj_double_click_ms(void);
 

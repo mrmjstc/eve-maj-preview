@@ -1,9 +1,11 @@
 //! The Placement tab's Monitor Setups section: whether places follow the monitors, the setup in use, and the others seen so far; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const monitor_id = @import("../../../platform/monitor_id.zig");
 const config = @import("../../../config.zig");
 const monitor_setups = @import("../../../config/monitor_setups.zig");
 const setup_switch = @import("../../../config/setup_switch.zig");
+const game_monitors = @import("../../../layout/game_monitors.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -18,6 +20,8 @@ const Window = window_mod.Window;
 
 const ROW_KEY: ui.Key = .str("knots.setups.row");
 const UNNAMED = "Unnamed Setup";
+/// Those EVE's UI Scaling offers.
+const UI_SCALE_PERCENTS = [_]u16{ 90, 100, 110, 125, 150, 175, 200 };
 
 pub const State = struct {
     /// The setup Copy takes places from; the first offered while it's null or not offered.
@@ -33,6 +37,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     // The draft doesn't know which one is in use.
     const in_use: ?config.SetupId = if (window.session.appContext().global_settings.currentSetup()) |setup| setup.setup else null;
     try setupInUse(window, context, settings, in_use);
+    if (monitor_id.LISTS_IN_EVE_ORDER) try gameWindow(window, context, settings, in_use);
     if (in_use != null) try copyPlaces(window, context, settings, in_use);
     try otherSetups(window, context, settings, in_use);
     try group.close(context);
@@ -51,6 +56,65 @@ fn setupInUse(window: *Window, context: *ui.Frame, settings: GlobalRef, in_use: 
     try nameBox(window, context, settings, index);
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "Recognized by its monitors. Give it any name, e.g. Desk.");
+}
+
+/// Offers the monitors connected now, and the chosen one even while it isn't.
+fn gameWindow(window: *Window, context: *ui.Frame, settings: GlobalRef, in_use: ?config.SetupId) !void {
+    const index = monitor_setups.indexOf(settings.target.monitor_setups.items, in_use orelse return) orelse return;
+    const setup = settings.item("monitor_setups", index);
+    const arena = context.arena();
+
+    const chosen: []const u8 = setup.get("game_monitor");
+    var monitors: std.ArrayList([]const u8) = .empty;
+    try monitors.append(arena, "");
+    var chosen_index: usize = 0;
+    for (try game_monitors.connected(arena)) |monitor| {
+        if (std.mem.eql(u8, monitor.label, chosen)) chosen_index = monitors.items.len;
+        try monitors.append(arena, monitor.label);
+    }
+    if (chosen.len > 0 and chosen_index == 0) {
+        chosen_index = monitors.items.len;
+        try monitors.append(arena, chosen);
+    }
+    const monitor_names = try arena.dupe([]const u8, monitors.items);
+    monitor_names[0] = lang.text("Leave to EVE");
+    const monitor_row = try window.widgets.openWrappingBinding(context, .src(@src()), "Start EVE On");
+    if (try dropdown(window, context, .str("knots.setups.game_monitor"), monitor_names, chosen_index)) |picked| setup.set("game_monitor", monitors.items[picked]);
+    try monitor_row.close(context);
+    try window.widgets.hintText(context, .src(@src()), "Clients you start with these monitors connected fill this one. Applies to every EVE settings profile, once a client is started again.");
+    if (chosen.len == 0) return;
+
+    const percent: u16 = setup.get("game_ui_scale_percent");
+    var percents: std.ArrayList(u16) = .empty;
+    try percents.append(arena, 0);
+    try percents.appendSlice(arena, &UI_SCALE_PERCENTS);
+    if (std.mem.findScalar(u16, percents.items, percent) == null) try percents.append(arena, percent);
+    const scale_names = try arena.alloc([]const u8, percents.items.len);
+    for (percents.items, scale_names) |value, *name| name.* = if (value == 0) lang.text("Leave to EVE") else try arena.print("{d}%", .{value});
+    const scale_row = try window.widgets.openBinding(context, .src(@src()), "EVE UI Scaling");
+    if (try dropdown(window, context, .str("knots.setups.game_scale"), scale_names, std.mem.findScalar(u16, percents.items, percent).?)) |picked| setup.set("game_ui_scale_percent", percents.items[picked]);
+    try scale_row.close(context);
+}
+
+/// Returns the index of another name just picked.
+fn dropdown(window: *Window, context: *ui.Frame, key: ui.Key, names: []const []const u8, selected: usize) !?usize {
+    // While closed it follows the setting, which another setup, Discard or a change of monitors can replace.
+    if (context.ui().state.get(.select_input, key.hash())) |state| {
+        if (!state.open) state.selected = @intCast(selected);
+    }
+    const values = try context.arena().alloc(u32, names.len);
+    for (values, 0..) |*value, index| value.* = @intCast(index);
+    const response = try context.interact(SelectInput(u32){
+        .key = key,
+        .labels = names,
+        .values = values,
+        .initial_selected = @intCast(selected),
+        .style = try widgets.fittedSelect(context, names),
+        .parts = .{ .popup = &style.select_popup },
+    });
+    try window.widgets.nameSelect(context, key, names[selected]);
+    const picked = response.selected orelse return null;
+    return if (picked.value == selected) null else picked.value;
 }
 
 /// Offers only the setups this profile has places for.

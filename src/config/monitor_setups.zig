@@ -1,5 +1,6 @@
 //! Which set of monitors is connected, whatever their order or arrangement, and the name it's known by.
 const std = @import("std");
+const ranges_mod = @import("ranges.zig");
 const wire = @import("wire.zig");
 const geometry = @import("../util/geometry.zig");
 
@@ -35,6 +36,18 @@ pub const MonitorSetup = struct {
     name: []const u8 = "",
     /// Each monitor's name and resolution, sorted, e.g. "NEC EA244WMi 1920x1200"; only to show.
     monitors: std.ArrayList([]const u8) = .empty,
+    /// The monitor EVE starts on, as a fixed window filling it, e.g. "EA244WMi 1920x1200"; "#2" after it means the second from the left of those alike. Empty leaves it to EVE.
+    game_monitor: []const u8 = "",
+    /// EVE's UI Scaling there; 0 leaves it to EVE.
+    game_ui_scale_percent: u16 = 0,
+
+    pub const ranges = .{
+        .game_ui_scale_percent = .{ 0, 500 },
+    };
+
+    pub fn validate(self: *MonitorSetup) void {
+        ranges_mod.clamp(MonitorSetup, self);
+    }
 
     pub const Wire = wire.Wire(MonitorSetup);
 };
@@ -91,6 +104,35 @@ pub fn summary(arena: std.mem.Allocator, monitors: []const []const u8) ![]const 
     return std.mem.join(arena, " + ", parts.items);
 }
 
+/// The setup to take a new one's game monitor from: the one sharing most of `monitors`, among those whose game monitor is one of them.
+pub fn gameSetupLike(arena: std.mem.Allocator, setups: []const MonitorSetup, monitors: []const []const u8) !?*const MonitorSetup {
+    var best: ?*const MonitorSetup = null;
+    var best_count: usize = 0;
+    for (setups) |*known| {
+        if (known.game_monitor.len == 0 or !try hasGameMonitor(arena, monitors, known.game_monitor)) continue;
+        var shared_count: usize = 0;
+        for (known.monitors.items) |monitor| {
+            if (contains(monitors, monitor)) shared_count += 1;
+        }
+        if (best != null and shared_count <= best_count) continue;
+        best = known;
+        best_count = shared_count;
+    }
+    return best;
+}
+
+/// The monitor's name and resolution without the "(1)" macOS adds to those alike, which can change places; in `arena`.
+pub fn modelLabel(arena: std.mem.Allocator, monitor: Monitor) ![]const u8 {
+    const resolution = try arena.print("{d}x{d}", .{ monitor.resolution.width, monitor.resolution.height });
+    const name = withoutNumber(try cleaned(arena, monitor.name));
+    return if (name.len > 0) arena.print("{s} {s}", .{ name, resolution }) else resolution;
+}
+
+/// `model` as the `number`th from the left of those alike; in `arena`.
+pub fn numberedLabel(arena: std.mem.Allocator, model: []const u8, number: usize) ![]const u8 {
+    return if (number == 1) model else arena.print("{s} #{d}", .{ model, number });
+}
+
 pub fn indexOf(setups: []const MonitorSetup, id: SetupId) ?usize {
     for (setups, 0..) |known, index| {
         if (known.setup.eql(id)) return index;
@@ -117,6 +159,43 @@ fn cleaned(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
         if (std.ascii.isControl(char.*)) char.* = ' ';
     }
     return std.mem.trim(u8, copy, " ");
+}
+
+/// `monitors` are a setup's, still with macOS's numbers.
+fn hasGameMonitor(arena: std.mem.Allocator, monitors: []const []const u8, game_monitor: []const u8) !bool {
+    for (monitors, 0..) |monitor, index| {
+        const model = try modelOf(arena, monitor);
+        var alike_count: usize = 1;
+        for (monitors[0..index]) |other| {
+            if (std.mem.eql(u8, try modelOf(arena, other), model)) alike_count += 1;
+        }
+        if (std.mem.eql(u8, try numberedLabel(arena, model, alike_count), game_monitor)) return true;
+    }
+    return false;
+}
+
+/// modelLabel for one of a MonitorSetup's `monitors`.
+fn modelOf(arena: std.mem.Allocator, monitor: []const u8) ![]const u8 {
+    const space_index = std.mem.findScalarLast(u8, monitor, ' ') orelse return monitor;
+    return std.mem.concat(arena, u8, &.{ withoutNumber(monitor[0..space_index]), monitor[space_index..] });
+}
+
+fn withoutNumber(name: []const u8) []const u8 {
+    const unclosed = std.mem.cutSuffix(u8, name, ")") orelse return name;
+    const index = std.mem.findLast(u8, unclosed, " (") orelse return name;
+    const digits = unclosed[index + 2 ..];
+    if (digits.len == 0) return name;
+    for (digits) |char| {
+        if (!std.ascii.isDigit(char)) return name;
+    }
+    return name[0..index];
+}
+
+fn contains(monitors: []const []const u8, wanted: []const u8) bool {
+    for (monitors) |monitor| {
+        if (std.mem.eql(u8, monitor, wanted)) return true;
+    }
+    return false;
 }
 
 fn hasName(setups: []const MonitorSetup, name: []const u8) bool {
@@ -190,4 +269,28 @@ test "equal monitors are counted rather than repeated" {
     defer arena.deinit();
     try testing.expectEqualStrings("Built-in Retina Display 1512x982 + 2 \u{00D7} NEC EA244WMi 1920x1200", try summary(arena.allocator(), &.{ "Built-in Retina Display 1512x982", "NEC EA244WMi 1920x1200", "NEC EA244WMi 1920x1200" }));
     try testing.expectEqualStrings("", try summary(arena.allocator(), &.{}));
+}
+
+test "a game monitor's label leaves out macOS's numbers" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expectEqualStrings("EA244WMi 1920x1200", try modelLabel(arena.allocator(), .{ .name = "EA244WMi (2)", .resolution = NEC.resolution }));
+    try testing.expectEqualStrings("Panel (new) 1920x1200", try modelLabel(arena.allocator(), .{ .name = "Panel (new)", .resolution = NEC.resolution }));
+    try testing.expectEqualStrings("1920x1200", try modelLabel(arena.allocator(), .{ .name = "", .resolution = NEC.resolution }));
+}
+
+test "a new setup takes its game monitor from the closest one that has it" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var laptop = [_][]const u8{"Built-in 1800x1169"};
+    var desk = [_][]const u8{ "Built-in 1800x1169", "NEC (1) 1920x1200", "NEC (2) 1920x1200", "Tablet 1920x1080" };
+    const setups = [_]MonitorSetup{
+        .{ .name = "Unset", .monitors = .fromOwnedSlice(&desk) },
+        .{ .name = "Laptop", .monitors = .fromOwnedSlice(&laptop), .game_monitor = "Built-in 1800x1169" },
+        .{ .name = "Desk", .monitors = .fromOwnedSlice(&desk), .game_monitor = "NEC 1920x1200 #2" },
+    };
+    try testing.expectEqualStrings("Desk", (try gameSetupLike(arena, &setups, desk[0..3])).?.name);
+    try testing.expectEqualStrings("Laptop", (try gameSetupLike(arena, &setups, desk[0..2])).?.name);
+    try testing.expectEqual(null, try gameSetupLike(arena, &setups, desk[1..2]));
 }
