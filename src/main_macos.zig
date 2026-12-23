@@ -76,6 +76,8 @@ fn mainImpl(init: std.process.Init) !void {
     config.setEnvironMap(init.environ_map);
     user_folders.hide(allocator, init.environ_map);
     try useSettingsFolder(init.io);
+    // Creates the data and logs folders.
+    config.migrateLegacyLayout(init.io);
     // toSlice's result spans several allocations, so it takes an arena.
     var arguments_arena: std.heap.ArenaAllocator = .init(allocator);
     defer arguments_arena.deinit();
@@ -83,6 +85,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     if (!try claimSingleInstance(init.io, parsed.is_after_update)) return forwardToRunningInstance(arguments_arena.allocator(), parsed.protocol_url);
     swap.sweepLeftovers(init.io);
+    config.sweepTempFiles(init.io);
     if (parsed.protocol_url) |protocol_url| {
         slog.err("Failed to forward '{s}': no running instance", .{protocol_url});
         return error.MissingInstance;
