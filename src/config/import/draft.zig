@@ -14,6 +14,7 @@ const MERGED_LISTS = [_]MergedList{
     .{ .name = "characters", .key_field = "name", .keeps_ids = true },
     .{ .name = "hotkeyGroups", .key_field = "name", .keeps_ids = true },
     .{ .name = "thumbnailSpaces", .key_field = "name", .keeps_ids = true },
+    .{ .name = "copyRules", .key_field = "name", .keeps_ids = true },
     .{ .name = "systemColors", .key_field = "systemName", .keeps_ids = false },
     .{ .name = "windowFilters", .key_field = "name", .keeps_ids = false },
     .{ .name = "chatAlerts", .key_field = "name", .keeps_ids = false },
