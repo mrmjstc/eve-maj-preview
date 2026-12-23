@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
+
 ## [1.0.12] - 2026-12-22
 
 ### Fixed

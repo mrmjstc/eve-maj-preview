@@ -459,7 +459,7 @@ pub const App = struct {
         const clients = self.persistent.roster.clients.items;
         self.persistent.auto_move.followSync(&self.store.live, clients);
         actions.minimizeJoined(&self.store.live, clients);
-        self.taskbar_marks.sync(clients, self.store.live.interaction.hide_taskbar_over_clients);
+        self.taskbar_marks.sync(&self.store.live, clients);
         self.persistent.auto_colors.flushIfNoClients(clients.len);
         membership.clearDeparted(&self.commands(), scout_result);
         if (self.rebuilt.hotkey_manager) |manager| manager.syncFocusFilter(scout_result.windows);

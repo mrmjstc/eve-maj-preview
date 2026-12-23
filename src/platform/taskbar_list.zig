@@ -1,4 +1,4 @@
-//! Telling the taskbar which windows are fullscreen, so it goes behind them: Explorer's ITaskbarList2; Linux desktops have no counterpart.
+//! How the Windows taskbar treats a window: whether it goes behind it and whether its preview peeks at it; Linux desktops have no counterpart.
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
 
@@ -10,7 +10,7 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Whether TaskbarList.init can succeed; the setting is hidden where it can't.
+/// Whether anything here can succeed; the settings are hidden where it can't.
 pub const IS_SUPPORTED: bool = impl.IS_SUPPORTED;
 
 pub const TaskbarList = struct {
@@ -30,3 +30,8 @@ pub const TaskbarList = struct {
         try self.impl.markFullscreen(window, is_fullscreen);
     }
 };
+
+/// While blocked, hovering the window's taskbar preview doesn't show it full size over every other window; doesn't log.
+pub fn setPeekBlocked(window: WindowId, is_blocked: bool) !void {
+    try impl.setPeekBlocked(window, is_blocked);
+}

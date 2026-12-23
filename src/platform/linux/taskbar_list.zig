@@ -16,3 +16,7 @@ pub const TaskbarList = struct {
         return error.Unsupported;
     }
 };
+
+pub fn setPeekBlocked(_: WindowId, _: bool) !void {
+    return error.Unsupported;
+}

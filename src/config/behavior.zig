@@ -62,6 +62,8 @@ pub const Interaction = struct {
     animation_style: types.AnimationStyle = .no_animation,
     /// Behind the active client only, even one smaller than its monitor.
     hide_taskbar_over_clients: bool = true,
+    /// Windows shows a peeked client over every window, the topmost thumbnails included.
+    block_taskbar_peek: bool = true,
     /// Locks the foreground on a client the app switches to, so no other program takes it until a click, an Alt press or focus leaving EVE.
     block_focus_stealing: bool = true,
     click_trigger: types.ClickTrigger = .mouse_down,

@@ -1078,6 +1078,7 @@ pub extern "dwmapi" fn DwmGetWindowAttribute(
 ) callconv(.c) LONG;
 
 pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWORD = 9;
+pub const DWMWA_DISALLOW_PEEK: DWORD = 11;
 pub const DWMWA_USE_IMMERSIVE_DARK_MODE: DWORD = 20;
 /// Windows 11 only; earlier versions reject it.
 pub const DWMWA_BORDER_COLOR: DWORD = 34;

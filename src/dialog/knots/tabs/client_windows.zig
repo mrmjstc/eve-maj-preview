@@ -70,9 +70,12 @@ fn autoMinimize(window: *Window, context: *ui.Frame) !void {
 }
 
 fn taskbar(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Taskbar", "Whether the Windows taskbar stays over a client.", &style.section);
-    try window.bind.toggle(context, window.session.profile().child("interaction"), "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
+    const section = try window.widgets.openSection(context, "Taskbar", "How the Windows taskbar behaves around clients.", &style.section);
+    const ref = window.session.profile().child("interaction");
+    try window.bind.toggle(context, ref, "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
     try window.widgets.hintText(context, .src(@src()), "Puts the taskbar behind the active client, even one smaller than the screen.");
+    try window.bind.toggle(context, ref, "block_taskbar_peek", "Block Taskbar Peek");
+    try window.widgets.hintText(context, .src(@src()), "Stops thumbnails from disappearing behind a client while the mouse is over its taskbar preview. The small previews still work.");
     try section.close(context);
 }
 

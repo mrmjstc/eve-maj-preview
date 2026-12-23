@@ -209,7 +209,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
                                     mirror Scout's windows, read new names' settings, record the foreground window
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
 6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
-7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients): all on a setting change or Explorer restart, else new ones
+7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients) and doesn't peek at them (block_taskbar_peek): all on a setting change or Explorer restart, else new ones
 8. AutoColorStore.flushIfNoClients  save generated colours, once no client is left
 9. membership.clearDeparted         drop the cycle exclusions and check marks of clients that logged out or closed
 10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
@@ -475,7 +475,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
   - `actions.zig`: minimize, close and move, and start new clients minimized (`minimizeJoined`).
   - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with.
   - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
-  - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after the setting changes or Explorer restarts.
+  - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, and blocking peeks at them, which Windows draws over the topmost thumbnails, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after a setting changes or Explorer restarts, and unmarks them at exit.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
 
 ```text
@@ -699,7 +699,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
-| `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`); Linux desktops have no counterpart. |
+| `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`) and blocking peeks at them from its previews (`DWMWA_DISALLOW_PEEK`); Linux desktops have no counterpart. |
 | `platform/protocol_handler.zig` | Registering the `evemajpreview://` handler; see [Drag and protocol links](#drag-and-protocol-links). |
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/keyboard_layout.zig` | What keys type on the user's layout, for `virtual_keys.zig`'s key names and typed keys: `MapVirtualKeyW` and `VkKeyScanW` on Windows (`windows/keyboard_layout.zig`); X11 (`x11/keyboard_layout.zig`) reads no layout and names keys by the US one. |

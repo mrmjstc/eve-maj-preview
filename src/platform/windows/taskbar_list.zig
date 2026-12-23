@@ -1,4 +1,4 @@
-//! Explorer's taskbar list, through win32.zig's COM wrapper.
+//! Explorer's taskbar list, through win32.zig's COM wrapper, and DWM's say over peeking.
 const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
@@ -22,3 +22,8 @@ pub const TaskbarList = struct {
         try self.list.markFullscreen(handles.hwndOf(window), is_fullscreen);
     }
 };
+
+pub fn setPeekBlocked(window: WindowId, is_blocked: bool) !void {
+    const value: win32.BOOL = if (is_blocked) win32.TRUE else win32.FALSE;
+    if (win32.DwmSetWindowAttribute(handles.hwndOf(window), win32.DWMWA_DISALLOW_PEEK, &value, @sizeOf(win32.BOOL)) < 0) return error.SetPeekFailed;
+}
