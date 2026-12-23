@@ -5,6 +5,7 @@ const update = @import("../update.zig");
 const app_mod = @import("../app.zig");
 const knots_host = @import("../dialog/knots/host.zig");
 const hotkey_groups = @import("../dialog/knots/tabs/hotkey_groups.zig");
+const click_through = @import("../panels/click_through.zig");
 const url = @import("../protocol/url.zig");
 const lang = @import("../lang/lang.zig");
 const log = @import("../log.zig");
@@ -29,6 +30,7 @@ const ID_TOGGLE_ALERT_MUTE = 1013;
 const ID_TOGGLE_MAP_PANEL = 1014;
 const ID_TOGGLE_INTEL_PANEL = 1015;
 const ID_MINIMIZE_ALL_CLIENTS = 1016;
+const ID_TOGGLE_PANEL_CLICK_THROUGH = 1017;
 const ID_PROFILE_BASE = 2000;
 const ID_CLOSE_GROUP_BASE = 3000;
 const ID_MINIMIZE_GROUP_BASE = 4000;
@@ -53,6 +55,7 @@ const MENU_ACTIONS = [_]Action{
     .{ .id = ID_CLEAR_NOTIFICATION_HISTORY, .action = .clear_notification_history },
     .{ .id = ID_TOGGLE_MAP_PANEL, .action = .toggle_map_panel },
     .{ .id = ID_TOGGLE_INTEL_PANEL, .action = .toggle_intel_panel },
+    .{ .id = ID_TOGGLE_PANEL_CLICK_THROUGH, .action = .toggle_panel_click_through },
     .{ .id = ID_TOGGLE_ALERT_MUTE, .action = .toggle_alert_mute },
     .{ .id = ID_SUSPEND_HOTKEYS, .action = .suspend_hotkeys },
     .{ .id = ID_MINIMIZE_ALL_CLIENTS, .action = .minimize_all },
@@ -145,6 +148,9 @@ pub const Commands = struct {
             try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_checked = panels.isShown(.map, config, presence) });
             try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_checked = panels.isShown(.intel, config, presence) });
             try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_checked = panels.isShown(.history, config, presence) });
+            if (click_through.isUsed(config)) {
+                try entries.append(arena, .{ .id = ID_TOGGLE_PANEL_CLICK_THROUGH, .label = lang.text("Enable Panel Click Through"), .is_checked = !panels.click_through.is_paused });
+            }
             try entries.append(arena, .{ .id = ID_CLEAR_NOTIFICATION_HISTORY, .label = lang.text("Clear Alert History"), .has_rule_below = true });
 
             // Dragging only moves thumbnails, so the item is hidden when the view has none or Click Through is on.

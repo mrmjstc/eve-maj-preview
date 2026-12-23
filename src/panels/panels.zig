@@ -7,6 +7,7 @@ const scout = @import("../clients/scout.zig");
 const roster_mod = @import("../clients/roster.zig");
 const history_mod = @import("../notifications/history.zig");
 const intel_mod = @import("../map/intel.zig");
+const click_through_mod = @import("click_through.zig");
 const history_panel = @import("history_panel.zig");
 const intel_panel = @import("intel_panel.zig");
 const map_panel = @import("map_panel.zig");
@@ -14,12 +15,14 @@ const panel_host = @import("panel_host.zig");
 const panel_look = @import("panel_look.zig");
 const panel_place = @import("panel_place.zig");
 const placement = @import("../layout/placement.zig");
+const log = @import("../log.zig");
 
 const Presence = panel_look.Presence;
 const OwnWindow = window_id.OwnWindow;
 const PanelWindow = panel_window.PanelWindow;
+const slog = log.Scoped("panels");
 
-pub const Kind = enum { history, intel, map };
+pub const Kind = panel_look.Kind;
 
 /// What the panels list and draw.
 pub const Sources = struct {
@@ -37,6 +40,8 @@ pub const Panels = struct {
     /// In its own window, or drawn inside the map.
     intel: intel_panel.IntelPanel = .{},
     map: map_panel.MapPanel,
+    /// On here rather than saved, so a restart starts unpaused.
+    click_through: click_through_mod.ClickThrough = .{},
     /// The monitors followScreens last kept the panels on; empty until its first call.
     followed_screens: placement.Screens = .{},
 
@@ -46,6 +51,7 @@ pub const Panels = struct {
 
     /// Creates the windows the context's profile shows; in place, as each window links back to where its panel is stored.
     pub fn start(self: *Panels, context: panel_host.Context, sources: Sources) void {
+        self.followClickThrough(context);
         self.history.start(context, .{ .host = self.map.host, .history = sources.notifications });
         self.intel.start(context, .{ .host = self.map.host, .history = &sources.intel.history });
         self.map.start(context, sources.intel, sources.global);
@@ -60,6 +66,7 @@ pub const Panels = struct {
 
     /// Matches every panel to the running profile, after a dialog edit or a new profile.
     pub fn sync(self: *Panels, context: panel_host.Context) void {
+        self.followClickThrough(context);
         self.map.sync(context);
         self.history.sync(context);
         self.intel.sync(context);
@@ -111,6 +118,25 @@ pub const Panels = struct {
                 if (context.store.live.intel_panel.attached and !is_map_shown) self.map.toggle(context, any_character_logged_in);
             },
         }
+    }
+
+    /// Pauses every panel's click-through so the user can reach them, or ends that.
+    pub fn toggleClickThrough(self: *Panels, context: panel_host.Context) void {
+        if (!click_through_mod.isUsed(&context.store.live)) {
+            slog.info("No panel shown is set to Click Through, so there's nothing to pause", .{});
+            return;
+        }
+        self.click_through.is_paused = !self.click_through.is_paused;
+        slog.info("Panel click-through {s}", .{if (self.click_through.is_paused) "paused" else "resumed"});
+        self.followClickThrough(context);
+    }
+
+    /// Before any window is made, so each is made the right way.
+    fn followClickThrough(self: *Panels, context: panel_host.Context) void {
+        self.click_through.follow(&context.store.live);
+        self.history.followClickThrough(self.click_through.isActive(.history));
+        self.intel.followClickThrough(self.click_through.isActive(.intel));
+        self.map.followClickThrough(context, self.click_through.isActive(.map));
     }
 
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.

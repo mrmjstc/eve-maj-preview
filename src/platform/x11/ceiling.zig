@@ -1,4 +1,4 @@
-//! Keeps the settings window clear of the app's own override-redirect windows while it's open with Always on Top, as Windows' topmost ceiling does.
+//! Tracks the app's own override-redirect windows, and keeps the settings window clear of them while it's open with Always on Top, as Windows' topmost ceiling does.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const cut_out = @import("cut_out.zig");
@@ -29,6 +29,16 @@ pub fn forget(connection: *const Connection, window: xlib.Window) void {
     _ = xlib.XDeleteContext(connection.display, window, g_context);
 }
 
+/// The bottom one of the windows kept clear that's on screen, but `except`; null without another.
+pub fn lowestShown(connection: *const Connection, except: xlib.Window) ?xlib.Window {
+    const listed = rootChildren(connection) orelse return null;
+    defer _ = xlib.XFree(listed.ptr);
+    for (listed) |window| {
+        if (window != except and isKeptClear(connection, window) and isViewable(connection, window)) return window;
+    }
+    return null;
+}
+
 /// Null once the window closes or Always on Top is turned off; while set, the root reports every window that moves.
 pub fn set(window: ?xlib.Window) void {
     const connection = connection_mod.current() orelse return;
@@ -57,28 +67,37 @@ pub fn settle(connection: *const Connection) void {
     g_is_unsettled = false;
     // Being lower in X's stack isn't enough, as KWin on Wayland draws override-redirect windows above every managed one.
     const cover = coverRect(connection);
+    const listed = rootChildren(connection) orelse return;
+    defer _ = xlib.XFree(listed.ptr);
+    for (listed) |window| {
+        if (isKeptClear(connection, window)) cutOut(connection, window, cover);
+    }
+}
 
+/// Every window on the root, the bottom one first, for the caller to XFree; null if there are none or they can't be listed.
+fn rootChildren(connection: *const Connection) ?[]xlib.Window {
     var root: xlib.Window = 0;
     var parent: xlib.Window = 0;
     var children: ?[*]xlib.Window = null;
     var child_count: c_uint = 0;
     if (xlib.XQueryTree(connection.display, connection.root, &root, &parent, &children, &child_count) == 0) {
-        slog.debug("Failed to list the windows to keep clear of the settings window", .{});
-        return;
+        slog.debug("Failed to list the windows on the root", .{});
+        return null;
     }
-    const listed = children orelse return;
-    defer _ = xlib.XFree(listed);
-    for (listed[0..child_count]) |window| {
-        if (isKeptClear(connection, window)) cutOut(connection, window, cover);
-    }
+    const listed = children orelse return null;
+    return listed[0..child_count];
 }
 
 /// The ceiling's place on the screen while it's shown; null without one.
 fn coverRect(connection: *const Connection) ?geometry.Rect {
     const window = g_window orelse return null;
-    var attributes: xlib.XWindowAttributes = undefined;
-    if (xlib.XGetWindowAttributes(connection.display, window, &attributes) == 0 or attributes.map_state != xlib.IsViewable) return null;
+    if (!isViewable(connection, window)) return null;
     return displays.windowRect(window);
+}
+
+fn isViewable(connection: *const Connection, window: xlib.Window) bool {
+    var attributes: xlib.XWindowAttributes = undefined;
+    return xlib.XGetWindowAttributes(connection.display, window, &attributes) != 0 and attributes.map_state == xlib.IsViewable;
 }
 
 /// Shapes `window` to what `cover` leaves showing, or to its whole self without a cover over it.

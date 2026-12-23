@@ -119,6 +119,7 @@ test {
     _ = @import("notifications/stack.zig");
     _ = @import("notifications/template.zig");
     _ = @import("notifications/worker.zig");
+    _ = @import("panels/click_through.zig");
     _ = @import("panels/glyphs.zig");
     _ = @import("panels/history_look.zig");
     _ = @import("panels/intel_look.zig");

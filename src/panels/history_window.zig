@@ -120,6 +120,16 @@ pub fn HistoryWindow(comptime Content: type) type {
             self.panel.hide();
         }
 
+        /// Turned on, it closes the menu and clears the hover, which the panel's own input can no longer do.
+        pub fn setClickThrough(self: *Self, is_click_through: bool) void {
+            self.panel.setClickThrough(is_click_through);
+            // Its redraw would show a hidden panel, which clears its hover when the mouse next reaches it.
+            if (!is_click_through or !self.panel.isShown()) return;
+            self.menu.close();
+            _ = self.header_input.leave();
+            Content.onMouseLeave(self);
+        }
+
         pub fn headerLayout(self: *const Self) panel_header.Layout {
             return .init(@max(1, self.section().width), &Content.HEADER_ACTIONS);
         }

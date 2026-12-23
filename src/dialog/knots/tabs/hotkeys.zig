@@ -56,6 +56,7 @@ const PANEL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_clear_notification_history", .hint = "Empties the alert history." } },
     .{ .binding = .{ .field = "hotkey_toggle_map_panel", .hint = "Shows or hides the map." } },
     .{ .binding = .{ .field = "hotkey_toggle_intel_panel", .hint = "Shows or hides the intel panel." } },
+    .{ .binding = .{ .field = "hotkey_toggle_panel_click_through", .hint = "Lets you use the panels set to Click Through, then lets clicks through them again." } },
 };
 const SIMPLE_SUSPEND_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_suspend", .hint = "This hotkey keeps working while the others are off." } },

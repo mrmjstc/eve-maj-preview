@@ -90,6 +90,9 @@ pub const CWColormap: c_ulong = 1 << 13;
 pub const CWBackPixel: c_ulong = 1 << 1;
 pub const CWOverrideRedirect: c_ulong = 1 << 9;
 pub const CWEventMask: c_ulong = 1 << 11;
+pub const CWSibling: c_uint = 1 << 5;
+pub const CWStackMode: c_uint = 1 << 6;
+pub const Below = 1;
 pub const IsUnmapped = 0;
 pub const IsViewable = 2;
 pub const PropModeReplace = 0;
@@ -284,6 +287,16 @@ pub const XClientMessageEvent = extern struct {
     message_type: Atom,
     format: c_int,
     data: [5]c_long,
+};
+
+pub const XWindowChanges = extern struct {
+    x: c_int = 0,
+    y: c_int = 0,
+    width: c_int = 0,
+    height: c_int = 0,
+    border_width: c_int = 0,
+    sibling: Window = None,
+    stack_mode: c_int = 0,
 };
 
 /// Only the fields the app sets; the rest stay zero.
@@ -490,6 +503,7 @@ pub extern "X11" fn XMoveWindow(display: *Display, window: Window, x: c_int, y: 
 pub extern "X11" fn XResizeWindow(display: *Display, window: Window, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XMoveResizeWindow(display: *Display, window: Window, x: c_int, y: c_int, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XRaiseWindow(display: *Display, window: Window) c_int;
+pub extern "X11" fn XConfigureWindow(display: *Display, window: Window, value_mask: c_uint, changes: *XWindowChanges) c_int;
 /// `children` comes back bottom to top, freed with XFree.
 pub extern "X11" fn XQueryTree(display: *Display, window: Window, root: *Window, parent: *Window, children: *?[*]Window, child_count: *c_uint) Status;
 /// XUniqueContext, which the header defines as this.

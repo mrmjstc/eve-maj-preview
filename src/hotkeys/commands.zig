@@ -29,6 +29,7 @@ pub const AppCommand = enum {
     toggle_notification_history,
     toggle_map_panel,
     toggle_intel_panel,
+    toggle_panel_click_through,
     return_to_last_app,
     /// Needs the focus history, which only App holds.
     previous_client,
@@ -187,6 +188,7 @@ pub const Commands = struct {
             },
             .toggle_map_panel => return .{ .app = .toggle_map_panel },
             .toggle_intel_panel => return .{ .app = .toggle_intel_panel },
+            .toggle_panel_click_through => return .{ .app = .toggle_panel_click_through },
             .activate_app => |activate| launch.activateApp(self.global_settings, activate.app_index),
             .open_url => |open_url| launch.openUrl(self.global_settings, open_url.url_index),
         }

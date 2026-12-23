@@ -40,6 +40,7 @@ pub const GlobalAction = enum {
     clear_notification_history,
     toggle_map_panel,
     toggle_intel_panel,
+    toggle_panel_click_through,
 };
 
 pub const GroupAction = enum { next, previous, assign, minimize, close };
@@ -77,7 +78,7 @@ pub const Command = union(enum) {
                 .close_all => .close_all,
                 .close_active => .close_active,
                 .exit_app => .exit_app,
-                .minimize_all, .toggle_visibility, .next_profile, .previous_profile, .toggle_exclusion, .next_excluded, .previous_excluded, .suspend_hotkeys, .toggle_auto_minimize, .toggle_alert_mute, .cycle_notified, .previous_notified, .next_all_clients, .previous_all_clients, .previous_client, .next_not_logged_in, .previous_not_logged_in, .move_to_saved_positions, .return_to_last_app, .next_app, .previous_app, .toggle_dragging, .toggle_travel_mode, .toggle_notification_history, .clear_notification_history, .toggle_map_panel, .toggle_intel_panel => null,
+                .minimize_all, .toggle_visibility, .next_profile, .previous_profile, .toggle_exclusion, .next_excluded, .previous_excluded, .suspend_hotkeys, .toggle_auto_minimize, .toggle_alert_mute, .cycle_notified, .previous_notified, .next_all_clients, .previous_all_clients, .previous_client, .next_not_logged_in, .previous_not_logged_in, .move_to_saved_positions, .return_to_last_app, .next_app, .previous_app, .toggle_dragging, .toggle_travel_mode, .toggle_notification_history, .clear_notification_history, .toggle_map_panel, .toggle_intel_panel, .toggle_panel_click_through => null,
             },
         };
     }

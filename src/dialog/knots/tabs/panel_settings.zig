@@ -45,6 +45,10 @@ pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptim
     }
     try window.bind.slider(context, ref, "opacity", "Opacity", .{ .display = .percent_of_255 });
     try window.widgets.hintText(context, ui.Key.str("knots.panel.opacity.hint").indexed(index), "Lower lets you see through the panel.");
+    if (comptime @hasField(SettingsOf(@TypeOf(ref)), "click_through")) {
+        try window.bind.toggle(context, ref, "click_through", "Click Through");
+        try window.widgets.hintText(context, ui.Key.str("knots.panel.click_through.hint").indexed(index), "Clicks go to the window beneath the panel, so its buttons and dragging stop working. To use it again, press the Toggle Panel Click Through hotkey or untick Enable Panel Click Through in the tray menu.");
+    }
     if (has_auto_hide) try autoHide(window, context, ref, panel);
 }
 

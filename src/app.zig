@@ -727,6 +727,7 @@ pub const App = struct {
                 .toggle_notification_history => self.togglePanel(.history),
                 .toggle_map_panel => self.togglePanel(.map),
                 .toggle_intel_panel => self.togglePanel(.intel),
+                .toggle_panel_click_through => self.persistent.panels.toggleClickThrough(self.panelContext()),
                 .return_to_last_app => launch.returnToLastApp(&self.focus.last_non_eve_foreground),
                 .previous_client => {
                     const window = focus_mod.previousClient(self) orelse return slog.debug("Previous client hotkey pressed, but no other open client has had focus", .{});

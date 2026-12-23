@@ -30,6 +30,7 @@ pub const Hotkeys = struct {
     hotkey_clear_notification_history: KeyList = .empty,
     hotkey_toggle_map_panel: KeyList = .empty,
     hotkey_toggle_intel_panel: KeyList = .empty,
+    hotkey_toggle_panel_click_through: KeyList = .empty,
 
     pub const Wire = wire.Wire(Hotkeys);
 };

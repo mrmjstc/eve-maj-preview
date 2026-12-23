@@ -19,6 +19,7 @@ const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
+const Connection = connection_mod.Connection;
 const Mailbox = mailbox_mod.Mailbox;
 const ResizeEdge = window_manager.ResizeEdge;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
@@ -77,6 +78,8 @@ pub const PanelWindow = struct {
     /// The last opacity shown, so it's only set again when it changes.
     opacity: u8 = 255,
     is_shown: bool = false,
+    /// Kept under the app's other overlays, as the managed window it stands in for is.
+    is_beneath_overlays: bool = false,
     kind: argb_window.Kind = .popup,
     /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
     settled: ?geometry.Size = null,
@@ -213,10 +216,6 @@ pub const PanelWindow = struct {
     }
 
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
-        self.dragTo(x, y);
-    }
-
-    pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.placed = .{ .x = x, .y = y };
         self.moveTo(x, y);
     }
@@ -240,16 +239,27 @@ pub const PanelWindow = struct {
         }
     }
 
-    /// Does nothing: the thumbnails and the other panels are override-redirect, which window managers keep above their own windows.
-    pub fn followAboveOverlays(self: *const PanelWindow, is_above: bool) void {
-        _ = self;
+    /// Ignores `is_above`: window managers keep the thumbnails and other panels above a managed window, so a popup in its place goes under them too.
+    pub fn followAboveOverlays(self: *PanelWindow, is_above: bool) void {
         _ = is_above;
+        self.is_beneath_overlays = self.kind == .popup;
     }
 
     pub fn raiseTopmost(self: *const PanelWindow) void {
         if (!self.is_topmost) return;
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XRaiseWindow(connection.display, self.window.window);
+        self.raise(connection);
+    }
+
+    /// To the top, or as high as is_beneath_overlays lets it.
+    fn raise(self: *const PanelWindow, connection: *const Connection) void {
+        const lowest = if (self.is_beneath_overlays) ceiling.lowestShown(connection, self.window.window) else null;
+        const sibling = lowest orelse {
+            _ = xlib.XRaiseWindow(connection.display, self.window.window);
+            return;
+        };
+        var changes: xlib.XWindowChanges = .{ .sibling = sibling, .stack_mode = xlib.Below };
+        _ = xlib.XConfigureWindow(connection.display, self.window.window, xlib.CWSibling | xlib.CWStackMode, &changes);
     }
 
     pub fn present(self: *PanelWindow, opacity: u8) void {
@@ -318,7 +328,11 @@ pub const PanelWindow = struct {
 
     pub fn stopTimer(self: *const PanelWindow, id: usize) void {
         const mailbox = g_mailbox orelse return;
-        mailbox.stopTimer(self.loopTimerId(id) catch return);
+        const timer_id = self.loopTimerId(id) catch |err| {
+            slog.warn("Failed to stop a panel's timer: {}", .{err});
+            return;
+        };
+        mailbox.stopTimer(timer_id);
     }
 
     /// The last frame again, as X keeps no copy of a window's pixels; nothing before the first frame.
@@ -334,10 +348,8 @@ pub const PanelWindow = struct {
         if (self.is_shown) return;
         self.is_shown = true;
         const connection = connection_mod.current() orelse return;
-        switch (self.kind) {
-            .popup => _ = xlib.XMapRaised(connection.display, self.window.window),
-            .managed => _ = xlib.XMapWindow(connection.display, self.window.window),
-        }
+        if (self.kind == .popup) self.raise(connection);
+        _ = xlib.XMapWindow(connection.display, self.window.window);
     }
 
     /// A managed window keeps the size its owner tracks from resized events.
@@ -441,6 +453,10 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     }
     _ = entry.handler(entry.owner, .{ .timer = panel_timer_id });
     return true;
+}
+
+pub fn frameInset(_: geometry.Point) i32 {
+    return 0;
 }
 
 pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geometry.Rect {

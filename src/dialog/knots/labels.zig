@@ -41,6 +41,7 @@ const HOTKEY_LABELS: std.StaticStringMap(HotkeyLabel) = .initComptime(.{
     .{ "hotkey_toggle_notification_history", HotkeyLabel{ .text = "Toggle Alert History" } },
     .{ "hotkey_toggle_map_panel", HotkeyLabel{ .text = "Toggle Map" } },
     .{ "hotkey_toggle_intel_panel", HotkeyLabel{ .text = "Toggle Intel Panel" } },
+    .{ "hotkey_toggle_panel_click_through", HotkeyLabel{ .text = "Toggle Panel Click Through" } },
     .{ "hotkey_clear_notification_history", HotkeyLabel{ .text = "Clear Alert History" } },
     .{ "hotkey_previous_excluded", HotkeyLabel{ .text = "Excluded Characters", .half = .back } },
     .{ "hotkey_next_excluded", HotkeyLabel{ .text = "Excluded Characters", .half = .forward } },

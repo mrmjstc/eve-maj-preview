@@ -66,6 +66,13 @@ pub const TitleBar = struct {
         try self.font.ensure(allocator, "title bar", palette.SEMIBOLD_FACE, FONT_SIZE, .regular);
     }
 
+    /// For a bar whose window is replaced, as the old one's pointer events stop with it.
+    pub fn forgetPointer(self: *TitleBar) void {
+        self.hovered = null;
+        self.pressed = null;
+        self.is_tracking_frame_leave = false;
+    }
+
     /// What a frame of the bar depends on besides its title and width.
     pub fn hash(self: *const TitleBar, hasher: *std.hash.Wyhash, panel: *const PanelWindow) void {
         const state = [_]u8{ buttonCode(self.hovered), buttonCode(self.pressed), @intFromBool(panel.isMaximized()) };

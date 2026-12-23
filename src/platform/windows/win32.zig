@@ -145,6 +145,7 @@ pub const SWP_NOSIZE = 0x0001;
 pub const SWP_NOMOVE = 0x0002;
 pub const SWP_NOZORDER = 0x0004;
 pub const SWP_NOACTIVATE = 0x0010;
+pub const SWP_FRAMECHANGED = 0x0020;
 pub const SWP_SHOWWINDOW = 0x0040;
 pub const SWP_ASYNCWINDOWPOS = 0x4000;
 
@@ -360,7 +361,7 @@ pub const TopLevelExceptionFilter = *const fn (*EXCEPTION_POINTERS) callconv(.c)
 pub extern "kernel32" fn SetUnhandledExceptionFilter(lpTopLevelExceptionFilter: ?TopLevelExceptionFilter) callconv(.c) ?TopLevelExceptionFilter;
 
 pub const ULONG = u32;
-// Sees first-chance exceptions before Zig's handler rethrows them as a breakpoint, so only it can log the real fault address.
+/// Sees first-chance exceptions before Zig's handler rethrows them as a breakpoint, so only it can log the real fault address.
 pub extern "kernel32" fn AddVectoredExceptionHandler(First: ULONG, Handler: ?TopLevelExceptionFilter) callconv(.c) ?*anyopaque;
 
 pub const EXCEPTION_DATATYPE_MISALIGNMENT: DWORD = 0x80000002;
@@ -450,7 +451,7 @@ pub extern "user32" fn BringWindowToTop(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn SetFocus(hWnd: HWND) callconv(.c) ?HWND;
 pub extern "user32" fn GetWindowPlacement(hWnd: HWND, lpwndpl: *WINDOWPLACEMENT) callconv(.c) BOOL;
 pub extern "user32" fn AttachThreadInput(idAttach: DWORD, idAttachTo: DWORD, fAttach: BOOL) callconv(.c) BOOL;
-pub extern "user32" fn GetCurrentThreadId() callconv(.c) DWORD;
+pub extern "kernel32" fn GetCurrentThreadId() callconv(.c) DWORD;
 pub extern "kernel32" fn GetCurrentThread() callconv(.c) HANDLE;
 pub extern "kernel32" fn SetThreadPriority(hThread: HANDLE, nPriority: c_int) callconv(.c) BOOL;
 pub const THREAD_PRIORITY_TIME_CRITICAL: c_int = 15;
@@ -519,7 +520,7 @@ pub extern "user32" fn SetWindowPos(
     uFlags: UINT,
 ) callconv(.c) BOOL;
 
-// EndDeferWindowPos applies the batch atomically, so DWM never composites a half-reordered frame.
+/// EndDeferWindowPos applies the batch atomically, so DWM never composites a half-reordered frame.
 pub const HDWP = *opaque {};
 pub extern "user32" fn BeginDeferWindowPos(nNumWindows: c_int) callconv(.c) ?HDWP;
 pub extern "user32" fn DeferWindowPos(
@@ -751,7 +752,6 @@ pub extern "kernel32" fn GetModuleHandleExA(dwFlags: DWORD, lpModuleName: ?*cons
 pub extern "kernel32" fn OpenProcess(dwDesiredAccess: DWORD, bInheritHandle: BOOL, dwProcessId: DWORD) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn CloseHandle(hObject: HANDLE) callconv(.c) BOOL;
 
-// Process access rights, priority and efficiency mode.
 pub const PROCESS_QUERY_LIMITED_INFORMATION: DWORD = 0x1000;
 pub const PROCESS_SET_INFORMATION: DWORD = 0x0200;
 pub const NORMAL_PRIORITY_CLASS: DWORD = 0x0020;
@@ -795,7 +795,7 @@ pub const PROCESS_MEMORY_COUNTERS = extern struct {
 };
 pub extern "psapi" fn GetProcessMemoryInfo(hProcess: HANDLE, ppsmemCounters: *PROCESS_MEMORY_COUNTERS, cb: DWORD) callconv(.c) BOOL;
 
-// PDH (Performance Data Helper) - per-process VRAM has no simpler API than its "GPU Process Memory" counter.
+// Windows has no simpler API for one process's VRAM than the "GPU Process Memory" counter these read.
 pub const PDH_HQUERY = *opaque {};
 pub const PDH_HCOUNTER = *opaque {};
 pub const PDH_STATUS = LONG;
@@ -816,13 +816,12 @@ pub const PDH_FMT_COUNTERVALUE_ITEM_A = extern struct {
 };
 
 pub extern "pdh" fn PdhOpenQueryA(szDataSource: ?LPCSTR, dwUserData: usize, phQuery: *?PDH_HQUERY) callconv(.c) PDH_STATUS;
-// English variant deliberately: PdhAddCounterA expects OS-localized counter names, which would break VRAM_COUNTER_PATH on non-English Windows.
+/// English variant deliberately: PdhAddCounterA expects OS-localized counter names, which would break VRAM_COUNTER_PATH on non-English Windows.
 pub extern "pdh" fn PdhAddEnglishCounterA(hQuery: PDH_HQUERY, szFullCounterPath: LPCSTR, dwUserData: usize, phCounter: *?PDH_HCOUNTER) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhCollectQueryData(hQuery: PDH_HQUERY) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhGetFormattedCounterArrayA(hCounter: PDH_HCOUNTER, dwFormat: DWORD, lpdwBufferSize: *DWORD, lpdwItemCount: *DWORD, ItemBuffer: ?[*]u8) callconv(.c) PDH_STATUS;
 pub extern "pdh" fn PdhCloseQuery(hQuery: PDH_HQUERY) callconv(.c) PDH_STATUS;
 
-// DPAPI - secrets encrypted to the Windows account, for the settings files.
 pub const CRYPTPROTECT_UI_FORBIDDEN: DWORD = 0x1;
 
 pub const DATA_BLOB = extern struct {
@@ -864,7 +863,6 @@ fn constBlob(bytes: []const u8) DATA_BLOB {
     return .{ .cbData = @intCast(bytes.len), .pbData = @constCast(bytes.ptr) };
 }
 
-// IP Helper - which server each client is connected to, and an ICMP echo to it.
 pub const AF_INET = 2;
 pub const TCP_TABLE_OWNER_PID_CONNECTIONS = 4;
 pub const MIB_TCP_STATE_ESTAB = 5;
@@ -920,7 +918,6 @@ pub extern "iphlpapi" fn IcmpSendEcho2(
 ) callconv(.c) DWORD;
 pub extern "iphlpapi" fn IcmpParseReplies(ReplyBuffer: *anyopaque, ReplySize: DWORD) callconv(.c) DWORD;
 
-// WinHTTP - HTTPS requests.
 pub const HINTERNET = *opaque {};
 pub const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: DWORD = 4;
 pub const WINHTTP_FLAG_SECURE: DWORD = 0x00800000;
@@ -1068,6 +1065,9 @@ pub extern "dwmapi" fn DwmGetWindowAttribute(
     pvAttribute: *anyopaque,
     cbAttribute: DWORD,
 ) callconv(.c) LONG;
+
+/// Waits until the changes so far are on the screen.
+pub extern "dwmapi" fn DwmFlush() callconv(.c) LONG;
 
 pub const DWMWA_TRANSITIONS_FORCEDISABLED: DWORD = 3;
 pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWORD = 9;
@@ -1349,7 +1349,7 @@ pub fn isExplorerOwned(hwnd: HWND) bool {
     return std.ascii.eqlIgnoreCase(executable_path[executable_path.len - suffix.len ..], suffix);
 }
 
-/// Stands in for std.fs.selfExecutablePath, which Zig 0.16 removed.
+/// Borrows buffer.
 pub fn selfExecutablePath(buffer: []u8) ![]const u8 {
     const length = GetModuleFileNameA(null, @ptrCast(buffer.ptr), @intCast(buffer.len));
     if (length == 0) return error.GetModuleFileNameFailed;
@@ -1357,7 +1357,7 @@ pub fn selfExecutablePath(buffer: []u8) ![]const u8 {
     return buffer[0..@intCast(length)];
 }
 
-/// Stands in for std.fs.selfExecutableDirPath, which Zig 0.16 removed.
+/// Borrows buffer.
 pub fn selfExecutableDirPath(buffer: []u8) ![]const u8 {
     const full_path = try selfExecutablePath(buffer);
     return std.Io.Dir.path.dirname(full_path) orelse return error.MissingDirname;

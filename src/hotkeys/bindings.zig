@@ -55,6 +55,7 @@ pub const GLOBAL_BINDINGS = [_]GlobalBinding{
     .{ .action = .clear_notification_history, .protocol = .clear_notification_history, .field = "hotkey_clear_notification_history", .description = "clear the notification history" },
     .{ .action = .toggle_map_panel, .protocol = .toggle_map_panel, .field = "hotkey_toggle_map_panel", .description = "show/hide the map panel" },
     .{ .action = .toggle_intel_panel, .protocol = .toggle_intel_panel, .field = "hotkey_toggle_intel_panel", .description = "show/hide the intel panel" },
+    .{ .action = .toggle_panel_click_through, .protocol = .toggle_panel_click_through, .field = "hotkey_toggle_panel_click_through", .description = "pause/resume the panels' click-through" },
 };
 
 /// Also re-registered on its own while hotkeys are suspended, so it can resume them.
@@ -125,6 +126,7 @@ pub const HotkeyAction = union(enum) {
     clear_notification_history: void,
     toggle_map_panel: void,
     toggle_intel_panel: void,
+    toggle_panel_click_through: void,
     activate_app: struct {
         app_index: usize,
     },
@@ -169,6 +171,8 @@ pub fn fromProtocol(action: url.GlobalAction) HotkeyAction {
 }
 
 comptime {
+    // Every action is compared with every binding, which passes the default 1000.
+    @setEvalBranchQuota(4000);
     for (std.enums.values(url.GlobalAction)) |tag| {
         var match_count: usize = 0;
         for (GLOBAL_BINDINGS) |binding| {

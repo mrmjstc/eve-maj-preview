@@ -5,6 +5,9 @@ const panels = @import("../config/panels.zig");
 /// Fits relativeTime's longest result.
 pub const TIME_TEXT_MAX = 24;
 
+/// The panels App keeps for the whole run.
+pub const Kind = enum { history, intel, map };
+
 /// What a panel's auto-hide watches, read once a tick.
 pub const Presence = struct {
     any_character_logged_in: bool,

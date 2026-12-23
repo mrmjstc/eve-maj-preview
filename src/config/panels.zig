@@ -96,6 +96,8 @@ pub const HistoryPanel = struct {
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
+    /// The mouse goes to whatever is beneath it, unless the panels' click-through is paused.
+    click_through: bool = false,
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .regular,
@@ -149,6 +151,8 @@ pub const MapPanel = struct {
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
+    /// The mouse goes to whatever is beneath it, unless the panels' click-through is paused.
+    click_through: bool = false,
     /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
@@ -269,6 +273,8 @@ pub const IntelPanel = struct {
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
+    /// While detached: the mouse goes to whatever is beneath it, unless the panels' click-through is paused.
+    click_through: bool = false,
     /// While detached; the map's Intel card uses the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,

@@ -104,18 +104,29 @@ pub const PanelWindow = struct {
         try self.small_font.ensure(self.allocator, context, name, size, weight);
     }
 
+    /// Whether followPosition has nothing to do for `place`, so a home elsewhere is where the user left it.
+    pub fn isSettledAt(self: *const PanelWindow, place: Point) bool {
+        return self.impl.placed.x == place.x and self.impl.placed.y == place.y;
+    }
+
     /// Moves the panel when its configured position changes.
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
-        if (self.impl.placed.x == x and self.impl.placed.y == y) return;
+        const place: Point = .{ .x = x, .y = y };
+        if (self.isSettledAt(place)) return;
+        // Already there when the settings only saved the user's own drag.
+        if (self.shown_at == null and self.home.x == x and self.home.y == y) {
+            self.impl.placed = place;
+            return;
+        }
         self.impl.followPosition(x, y);
-        self.home = .{ .x = x, .y = y };
+        self.home = place;
         self.shown_at = null;
         self.is_place_unchecked = true;
     }
 
-    /// Moves the panel under the user's drag, keeping its place in the stacking order; followPosition then sees the saved position as reached.
+    /// Moves the panel under the user's drag, keeping its place in the stacking order.
     pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
-        self.impl.dragTo(x, y);
+        self.impl.moveTo(x, y);
         _ = self.noteMoved(.{ .x = x, .y = y });
     }
 
@@ -135,6 +146,12 @@ pub const PanelWindow = struct {
     pub fn showAt(self: *PanelWindow, place: Point) void {
         self.impl.moveTo(place.x, place.y);
         self.shown_at = if (place.x == self.home.x and place.y == self.home.y) null else place;
+    }
+
+    /// Puts a new window where the user had left the one it replaces, which followPosition keeps until the settings change.
+    pub fn leaveAt(self: *PanelWindow, place: Point) void {
+        self.impl.moveTo(place.x, place.y);
+        _ = self.noteMoved(place);
     }
 
     /// Resizes a normal window when its configured client size changes; a maximized one waits until it's restored.
@@ -297,6 +314,11 @@ pub const PanelWindow = struct {
 /// Hands its panels' input to `handle` on their attached owners; `register(instance)` once, before the first panel.
 pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comptime handle: fn (*Owner, WindowEvent) bool) type {
     return impl.PanelClass(Owner, class_name, handle);
+}
+
+/// How far right of a normal window's corner at `top_left` its client area starts, for an overlay taking that area's place; 0 on X11.
+pub fn frameInset(top_left: Point) i32 {
+    return impl.frameInset(top_left);
 }
 
 /// The shown panels' rects, but `except`'s, for snapping to them; as many as `buffer` holds.

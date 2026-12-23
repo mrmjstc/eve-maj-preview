@@ -11,9 +11,13 @@ pub fn setCeiling(hwnd: ?win32.HWND) void {
     g_ceiling = hwnd;
 }
 
-/// Null once the panel closes or stops being kept there.
-pub fn setFront(hwnd: ?win32.HWND) void {
+pub fn setFront(hwnd: win32.HWND) void {
     g_front = hwnd;
+}
+
+/// Once the panel closes or stops being kept there; nothing if another has taken its place.
+pub fn dropFront(hwnd: win32.HWND) void {
+    if (g_front == hwnd) g_front = null;
 }
 
 /// Call after a window meant to be seen over everything but the settings window, such as a menu, went to the top of the topmost band.

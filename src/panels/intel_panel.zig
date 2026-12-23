@@ -44,6 +44,8 @@ pub const IntelPanel = struct {
     was_attached: bool = false,
     /// Null until start.
     links: ?Links = null,
+    /// What Panels last asked of the window, kept for the next one made.
+    is_click_through: bool = false,
 
     /// Creates the window if the context's profile shows it alone; call it where the panel will stay, as the window links back to it.
     pub fn start(self: *IntelPanel, context: panel_host.Context, links: Links) void {
@@ -103,9 +105,16 @@ pub const IntelPanel = struct {
         store.update(.{ .intel_panel = .{ .show = is_shown } });
     }
 
+    pub fn followClickThrough(self: *IntelPanel, is_click_through: bool) void {
+        if (self.is_click_through == is_click_through) return;
+        self.is_click_through = is_click_through;
+        if (self.window) |*window| window.setClickThrough(is_click_through);
+    }
+
     /// For panel_lifecycle.
     pub fn createWindow(self: *IntelPanel, context: panel_host.Context) void {
         Window.create(&self.window, context, self.links);
+        if (self.window) |*window| window.setClickThrough(self.is_click_through);
     }
 
     /// For panel_lifecycle.
