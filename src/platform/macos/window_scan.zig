@@ -9,7 +9,8 @@ const Reports = window_scan.Reports;
 const WindowId = window_id.WindowId;
 
 pub const HAS_CLASS_NAMES = false;
-pub const EVE_EXECUTABLE_NAME = "EVE.app/Contents/MacOS/EVE";
+/// What the bundle's own executable starts in its place.
+pub const EVE_EXECUTABLE_NAME = "EVE.app/Contents/Resources/build/bin64/exefile";
 pub const MAX_CLASS_NAME_LENGTH = 64;
 /// PROC_PIDPATHINFO_MAXSIZE.
 pub const MAX_PATH_LENGTH = 4096;
