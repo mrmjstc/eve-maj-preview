@@ -29,7 +29,7 @@ util/, log.zig, log/      shared helpers, the log
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`, and `util/` only `log.zig`; `import_cycles.py` fails on any other import from either.
-- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
+- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) `linux/` (the rest of Linux) or `macos/`; `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 
 ## Overview
 
@@ -119,6 +119,15 @@ All paths are relative to the app's folder, which each entry point makes the wor
   - the panels (`panel_window.handleXEvent`, and `handleTimer` for their timers) and the region select's window (`region_window.handleXEvent`);
   - the tray icon, the clipboard (`x11/clipboard.zig`) and the configuration window's timers (`dialog_window.handleTimer`).
 - **Windows-only features:** CPU Priority and the taskbar marks do nothing where their facade's `IS_SUPPORTED` is false, and the configuration window hides their settings.
+
+### macOS entry point (`main_macos.zig`)
+
+- **Building:** `zig build macos -Dtarget=native`, on a Mac, as it needs Apple's SDK.
+- **Folder:** settings, profiles and logs are in `~/Library/Application Support/eve-maj-preview`, never in the app bundle, whose signature a written file would break.
+- **Single instance:** a lock on `instance.lock` there. A later launch sends its `--protocol` URL, or `evemajpreview://config`, as a distributed notification, and exits; `--after-update` waits for the lock instead. macOS opens `evemajpreview://` links in the running app itself.
+- **Loop:** `maj_loop_turn` turns AppKit's event loop. Posts and timers share one queue (`macos/native/loop.m`), which also runs while a menu is open or a window is resized, and call `deliver`. The configuration window's own loop runs the same queue.
+- **Permissions:** `permissions/macos.zig` shows which of Screen Recording and Accessibility is missing. macOS applies Screen Recording to the next start, so its Restart button ends the loop and the app starts a new copy of itself.
+- **Quit:** the menu, SIGINT and SIGTERM end the loop; a logout saves the state first.
 
 ## `App` and lifecycle (`app.zig`)
 
@@ -687,7 +696,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 ## Platform layer (`platform/`)
 
-Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/` (the rest of the OS); see [Structure](#structure).
+Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/` (the rest of the OS), or on macOS `macos/`; see [Structure](#structure).
 
 ### Facades
 
@@ -784,6 +793,15 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
 - `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed.
 - `vulkan_packages.zig` *(pure, tested)*: the distribution's family from `os-release`'s `ID` and `ID_LIKE`, and its package manager's command and Vulkan packages, the same ones `install.sh` names.
+
+### macOS backend (`platform/macos/`)
+
+- **Native code:** `native/*.m` is Objective-C on AppKit, Accessibility and ScreenCaptureKit, behind the C functions in `native.h`, which `native.zig` declares. Zig holds the state and decides; the native side holds AppKit's objects.
+- **Coordinates:** every position is in pixels from the primary screen's top left, two per point on every screen, so sizes don't change between a Retina screen and an ordinary one.
+- **Windows:** a window's ID is its window server number, for the app's own and the clients' alike. Overlays are non-activating panels above the menu bar's level and on every Space, so clicking one leaves the client focused.
+- **Live previews** (`live_preview.zig`, `native/capture.m`): one ScreenCaptureKit stream per client, sized to its thumbnail, whose frames go straight into a layer.
+- **Clients** (`window_scan.zig`, `window_id.zig`, `native/clients.m`): found by their executable, as windows have no class. Switching, moving and minimizing go through Accessibility.
+- **Hotkeys** (`hotkeys/macos.zig`, `native/input.m`): an event tap on its own thread, which owns the bindings. It starts once Accessibility is granted, without a restart.
 
 ### FreeType (`platform/freetype/`)
 

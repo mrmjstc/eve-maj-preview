@@ -42,7 +42,7 @@ To run the source checks (style, dead code, import cycles, stale comments, trans
 python tools/checks/run_all.py
 ```
 
-It also type-checks the Linux app (`zig build check -Dtarget=x86_64-linux-gnu`), which `--no-build` skips. `cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
+It also type-checks the Linux app (`zig build check -Dtarget=x86_64-linux-gnu`), which `--no-build` skips. The macOS app builds and type-checks on a Mac alone (`zig build macos -Dtarget=native`, `zig build check -Dtarget=native`), as it needs Apple's SDK. `cp tools/checks/pre-push .git/hooks/pre-push` runs them before every push.
 
 GitHub Actions runs `zig fmt --check`, the source checks, `zig build check` and `zig build test` on every push and pull request (`.github/workflows/ci.yml`), and the unit tests and the Linux app build on Linux (`.github/workflows/linux.yml`).
 
@@ -78,7 +78,7 @@ The archive holds `installer/linux/install.sh`, which installs per-user into `~/
 
 ### macOS
 
-`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app for Apple silicon and Intel (`zig build macos --release=safe`, for macOS 14.0 and later), joins the two with `lipo` into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-arm64.dmg`, with a link to Applications, and `-macos-arm64.tar.gz`, the app alone, which the app's updater downloads. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
+`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app for Apple silicon (`zig build macos --release=safe`, for macOS 14.0 and later; the WebGPU package has no Intel library) into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-arm64.dmg`, with a link to Applications, and `-macos-arm64.tar.gz`, the app alone, which the app's updater downloads. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
 
 With no environment variables the app is signed ad-hoc:
 

@@ -13,7 +13,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 
 ## Files
 
-Paths are relative to the executable's folder on Windows, and to `~/.config/eve-maj-preview` (`$XDG_CONFIG_HOME/eve-maj-preview`) on Linux.
+Paths are relative to the executable's folder on Windows, and to `~/.config/eve-maj-preview` (`$XDG_CONFIG_HOME/eve-maj-preview`) on Linux and `~/Library/Application Support/eve-maj-preview` on macOS.
 
 | Path | Contents |
 |---|---|
@@ -590,9 +590,9 @@ Client List and History, Map and Intel panel drags. Panels measure by their visi
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
 | `enableDragging` | bool | `true` | | Right-drag moves a thumbnail; Ctrl+right-drag moves all. |
-| `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` turns off a client's own window animation when the app first minimizes or restores it, until the app exits; the Windows-wide setting is untouched. Windows only: on Linux the window manager decides. |
-| `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. Windows only: the settings window hides it on Linux. |
-| `blockTaskbarPeek` | bool | `true` | | Stops Windows showing an EVE client full size, over the thumbnails, while the mouse is over its taskbar preview; the small previews still work. Windows only: the settings window hides it on Linux. |
+| `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` turns off a client's own window animation when the app first minimizes or restores it, until the app exits; the Windows-wide setting is untouched. Windows only: elsewhere the window manager decides. |
+| `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. Windows only: the settings window hides it elsewhere. |
+| `blockTaskbarPeek` | bool | `true` | | Stops Windows showing an EVE client full size, over the thumbnails, while the mouse is over its taskbar preview; the small previews still work. Windows only: the settings window hides it elsewhere. |
 | `blockFocusStealing` | bool | `true` | | After the app switches to an EVE client, Windows' foreground lock keeps other programs from taking focus. Windows lifts it on a click or an Alt press, and the app when focus leaves EVE. |
 | `clickTrigger` | enum | `MouseDown` | `MouseDown` `MouseUp` | When left-click activates. |
 | `clickThrough` | bool | `false` | | Thumbnails and Client List ignore the mouse. Disables clicking, exclusion, dragging and hover zoom. |
@@ -846,6 +846,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 ]
 ```
 
+On macOS the default `executable_names` entry is `EVE.app/Contents/MacOS/EVE`, matched against the end of the path.
+
 ## Global settings
 
 `profiles\global.settings.json`. Applies to every profile.
@@ -857,7 +859,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `logLevel` | enum | `err` | `debug` `info` `warn` `err` |
 | `hideNamesInLogs` | bool | `true` | Write characters, character IDs and profiles (all but `default`) as codes like `Pilot-3FA9C1`, the home and Documents folders as `%USERPROFILE%`, `~` or `%DOCUMENTS%`, and game text only as its length, so a log is safe to post. |
 | `logNameKey` | string | `""` | Random key, in hex, that makes those codes, so a name keeps its code across starts. Made at the first start; left out of the log. Set by the app. |
-| `hideFromScreenCapture` | bool | `false` | Keep every window of the app, the configuration window included, out of screenshots, recordings and streams. Windows 10 version 2004 or later; the settings window hides it on Linux. |
+| `hideFromScreenCapture` | bool | `false` | Keep every window of the app, the configuration window included, out of screenshots, recordings and streams. Windows 10 version 2004 or later; the settings window hides it elsewhere. |
 | `hideCharacterNames` | bool | `false` | Show your characters as `Pilot 1`, `Pilot 2` and on, numbered in the order the app first meets them this run, everywhere but the configuration window: thumbnails, the Client List, drag outlines, the Map Panel, alerts, Alert History and the Intel Panel, and speech. Their names in game text, such as a fleet invite from your main, are swapped too. Turning it on hides the names already in the histories; turning it off leaves them hidden there. |
 | `language` | enum | `en` | `en` `de` `es` `fr` `pl` `pt` `ru`. Dialog and on-screen hints. |
 | `advancedMode` | bool | `false` | Show the dialog's advanced settings. |
@@ -869,14 +871,14 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
 | `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |
 | `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
-| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux; re-applied each launch, and removed while off. |
+| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux, a login item on macOS; re-applied each launch, and removed while off. |
 | `autoRegisterProtocol` | bool | `false` | Register `evemajpreview://` at startup if missing. While off, a handler pointing at this executable is removed. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |
 | `protocolLinks.allowCloseAll` | bool | `false` | Let `hotkey/close_all` URLs run. Off, they're refused and logged, since any web page can open a link. |
 | `protocolLinks.allowCloseActive` | bool | `false` | As above, `hotkey/close_active`. |
 | `protocolLinks.allowCloseGroup` | bool | `false` | As above, `group/close/<group>`. |
 | `protocolLinks.allowExitApp` | bool | `false` | As above, `hotkey/exit_app`. |
-| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. Windows only: the settings window hides it on Linux. A client running as administrator needs the app to as well. |
+| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. Windows only: the settings window hides it elsewhere. A client running as administrator needs the app to as well. |
 | `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
 | `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
 | `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |

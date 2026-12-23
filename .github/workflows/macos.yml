@@ -1,0 +1,31 @@
+name: macOS
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  # setup-zig saves its cache even from a cancelled run, and a half-restored one breaks every later build.
+  cancel-in-progress: false
+
+jobs:
+  macos-unit-tests:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Fetch dependencies
+        run: |
+          for i in 1 2 3; do zig build --fetch=all -Dtarget=native && exit 0; done
+          exit 1
+
+      - name: Run the unit tests
+        run: zig build test -Dtarget=native
+
+      - name: Build the macOS app
+        run: zig build macos -Dtarget=native
