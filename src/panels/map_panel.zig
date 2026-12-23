@@ -110,7 +110,8 @@ pub const MapPanel = struct {
 
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const MapPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
+        // Hiding turns show off before the window is torn down.
+        return self.window != null and config.map_panel.show and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
     /// Selects and ripples `system`, opening its region unless that's shown, for an Intel Panel row.
@@ -120,16 +121,17 @@ pub const MapPanel = struct {
         self.redraw();
     }
 
-    /// Keyed on isVisible(), not the window: a visible map is dismissed, and a hidden one is forced on past its auto-hide.
+    /// Keyed on isVisible(), not the window: a visible map turns off, and a hidden one is forced on past its auto-hide.
     pub fn toggle(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        if (self.isVisible(&context.store.live, any_character_logged_in)) return self.dismiss();
+        if (self.isVisible(&context.store.live, any_character_logged_in)) return self.turnOff(context.store);
         panel_lifecycle.show(self, context);
         self.redraw();
     }
 
-    /// Hides the window until the tray or a hotkey shows it, or the app restarts.
-    fn dismiss(self: *MapPanel) void {
-        self.visibility.dismiss();
+    /// Only hides the window, for `sync` to destroy, as its own close button also ends here.
+    fn turnOff(self: *MapPanel, store: *config_mod.ProfileStore) void {
+        self.setShown(store, false);
+        self.visibility.release();
         if (self.window) |*window| self.hideWindow(window);
     }
 
@@ -336,7 +338,7 @@ pub const MapPanel = struct {
                 }
                 self.redrawAfterInput();
             },
-            .close_requested => self.dismiss(),
+            .close_requested => self.turnOff(window.store),
             .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
                 const response = input.handleEvent(window, self.inputContext(), event) orelse {
                     if (bar.needs_redraw) self.redrawAfterInput();

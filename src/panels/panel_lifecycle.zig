@@ -1,4 +1,4 @@
-//! When the History, Map and Intel panels have a window: their `show` setting makes one, and the tray, a hotkey or the window's close button turns that off, or hides the Map; main thread only.
+//! When the History, Map and Intel panels have a window: their `show` setting makes one, and the tray, a hotkey or the window's close button turns that off; main thread only.
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
