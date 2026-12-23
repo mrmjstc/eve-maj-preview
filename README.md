@@ -41,6 +41,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
 - **Thumbnail Spaces**: Screen areas that arrange each hotkey group's thumbnails for you
+- **Monitor Setups**: Separate places for thumbnails, panels and client windows on each set of monitors, switched by themselves when you dock or undock
 - **Quick Groups**: Temporary hotkey groups
 - **Notified-Character Cycling**: Hotkey to jump between recently notified characters
 - **Per-Character Hotkeys**: Dedicated hotkey to jump straight to that character

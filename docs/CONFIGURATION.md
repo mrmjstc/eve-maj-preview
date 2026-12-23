@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [setupPlaces](#setupplaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -78,8 +78,9 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
 | `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
+| `placesSetup` | string? | `null` | The monitor setup this profile's places belong to, by its `setup` in [`monitorSetups`](#global-settings); `null` while places aren't kept per setup. Set by the app. |
 
-Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
+Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces`, `setupPlaces` (arrays).
 
 ### thumbnail
 
@@ -549,6 +550,7 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `direction` | enum | `RowFirst_LTR_TTB` | `RowFirst_LTR_TTB` `RowFirst_RTL_TTB` `RowFirst_LTR_BTT` `RowFirst_RTL_BTT` `ColumnFirst_TTB_LTR` `ColumnFirst_TTB_RTL` `ColumnFirst_BTT_LTR` `ColumnFirst_BTT_RTL` | Start corner and fill axis. |
 | `spacing` | int | `0` | 0–200 | Gap between cells. |
 | `limitToThumbnailSize` | bool | `false` | | Cap cells at `thumbnail.width`/`height` (DPI-scaled). |
+| `setupPlaces` | `[{setup, x, y, width, height}]` | `[]` | as above | Its rectangle on each other monitor setup; see [setupPlaces](#setupplaces). |
 
 Rules:
 - Every profile has one Login Screen and one Unassigned space, kept first and second; missing ones are added disabled. Only the first space with each mark keeps it.
@@ -558,6 +560,18 @@ Rules:
 - Login-screen clients go to Login Screen if usable, else the first space with `takesLoginScreen`, else are placed by hand.
 - Cells keep the thumbnail aspect ratio. The grid adds a row or column, whichever gives the bigger cell. Slack collects at the far edge.
 - Spaces reflow on login, logout, thumbnail open/close and group membership change.
+
+### setupPlaces
+
+The places this profile has on every monitor setup but the one in `placesSetup`, whose places are the profile's own settings. While `rememberPlacesPerSetup` is on, the two are swapped as soon as other monitors have stayed connected for two seconds, at startup and on a profile switch. A setup the profile has no places for starts with a copy of the last one's. `characters` and `thumbnailSpaces` keep theirs in a `setupPlaces` of their own. Set by the app.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `setup` | string | | One of `monitorSetups`. |
+| `display` | object | | `startX`, `startY` and `monitorIndex`, as in [display](#display). |
+| `thumbnail` | object | | `width` and `height`, as in [thumbnail](#thumbnail). |
+| `listView` | object | | `x`, `y`, `columns` and `columnWidth`, as in [listView](#listview). |
+| `historyPanel`, `mapPanel`, `intelPanel` | object | | `x`, `y`, `width` and `height`, as in those sections. |
 
 ### snapping
 
@@ -797,6 +811,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | `hideThumbnail` | bool | `false` | Hide its thumbnail; takes no space cell. |
 | `hideFromClientList` | bool | `false` | Hide its row in the client list. |
 | `notificationsMuted` | bool | `false` | No alerts on this character, from game events or chat. |
+| `setupPlaces` | `[{setup, thumbnail: {position, size}, window: {position, size}}]` | `[]` | Its `position`, `thumbnailSize`, `windowPosition` and `windowSize` on each other monitor setup; see [setupPlaces](#setupplaces). |
 
 ### systemColors
 
@@ -867,6 +882,8 @@ On macOS the default `executable_names` entry is `EVE.app/Contents/MacOS/EVE`, m
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
 | `showPortraits` | bool | `false` | Show characters' portraits in the configuration window, fetched from EVE's image server by character ID. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
+| `rememberPlacesPerSetup` | bool | `true` | Keep every profile's thumbnail, panel, space and client window places separately for each set of monitors, and switch to the right ones when the monitors change; client windows move only with `autoMovePosition.enabled`. See [setupPlaces](#setupplaces). |
+| `monitorSetups` | `[{setup, name, monitors}]` | `[]` | The sets of monitors seen so far. `setup` identifies one by its monitors' names and resolutions, whatever their order or arrangement; `name` is yours to change, and starts as the monitors' names; `monitors` is only shown. Added to by the app, and left out of the log. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
 | `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |

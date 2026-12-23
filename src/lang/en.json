@@ -1403,5 +1403,20 @@
   "Open Settings": "Open Settings",
   "Granted": "Granted",
   "Restart EVE-Maj Preview": "Restart EVE-Maj Preview",
-  "Grant Permissions…": "Grant Permissions…"
+  "Grant Permissions…": "Grant Permissions…",
+  "Monitor Setups": "Monitor Setups",
+  "Each set of monitors keeps its own places, which come back by themselves when you connect it.": "Each set of monitors keeps its own places, which come back by themselves when you connect it.",
+  "Remember Places per Monitor Setup": "Remember Places per Monitor Setup",
+  "Puts thumbnails and panels back where they were on the monitors now connected, and client windows too if their position is restored on login. Applies to every profile.": "Puts thumbnails and panels back where they were on the monitors now connected, and client windows too if their position is restored on login. Applies to every profile.",
+  "Setup in Use": "Setup in Use",
+  "Known once you save": "Known once you save",
+  "Recognized by its monitors. Give it any name, e.g. Desk.": "Recognized by its monitors. Give it any name, e.g. Desk.",
+  "Unnamed Setup": "Unnamed Setup",
+  "Copy Places From": "Copy Places From",
+  "No places kept for another setup": "No places kept for another setup",
+  "Copy": "Copy",
+  "Places copied": "Places copied",
+  "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Replaces this profile's places on the setup in use with the ones it keeps for that setup.",
+  "Other Setup": "Other Setup",
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Used again once its monitors are connected. Removing it drops the places every profile keeps for it."
 }

@@ -7,6 +7,7 @@ const window_id = @import("../../platform/window_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
+const monitor_setup = @import("../../layout/monitor_setup.zig");
 const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
 const history_rows = @import("../history_rows.zig");
@@ -180,7 +181,7 @@ pub const MapPanelWindow = struct {
     /// A maximized window keeps the size it restores to.
     fn saveWindowPlacement(self: *MapPanelWindow) void {
         const map_settings = &self.config.map_panel;
-        if (self.panel.isMaximized()) return;
+        if (self.panel.isMaximized() or !monitor_setup.canSavePlaces(self.config)) return;
         const client_size = self.panel.clientSize();
         self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
         const top_left = self.panel.topLeft() orelse return;

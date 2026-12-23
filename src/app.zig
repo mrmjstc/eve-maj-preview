@@ -16,6 +16,7 @@ const taskbar = @import("clients/taskbar.zig");
 const activation = @import("control/activation.zig");
 const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
+const monitor_setups = @import("control/monitor_setups.zig");
 const restart = @import("control/restart.zig");
 const external_settings = @import("control/external_settings.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
@@ -141,6 +142,7 @@ pub const App = struct {
     /// Each cycle command's position; reset whenever the hotkey manager is recreated, after a Save or profile switch.
     cycle: cycling.CycleState = .{},
     focus: focus_mod.Tracker = .{},
+    setups: monitor_setups.Tracker = .{},
     trackers: runtime.Trackers,
     /// Where the tick's timer and the background threads' events go.
     main_mailbox: mailbox_mod.Mailbox,
@@ -185,6 +187,7 @@ pub const App = struct {
     /// Everything the entry point doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
     pub fn start(self: *App, tray_owner: tray.Owner) !void {
         self.store.live.logSettings();
+        monitor_setups.sync(self);
         self.persistent.panels.start(self.panelContext(), .{
             .notifications = &self.persistent.notifications.history,
             .intel = &self.persistent.intel,
@@ -336,6 +339,7 @@ pub const App = struct {
         var draft_copy = try global_draft.clone(self.allocator);
         defer draft_copy.deinit();
         try self.adoptGlobalDraft(&draft_copy);
+        monitor_setups.forgetDeleted(self, draft_copy.monitor_setups.items);
         external_settings.apply(self.allocator, self.io, &self.global_settings);
     }
 
@@ -424,11 +428,12 @@ pub const App = struct {
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result, tick_start);
         if (should_force_scan) {
+            const are_monitors_changing = monitor_setups.follow(self);
             if (self.rebuilt.thumbnail_set) |thumbnail_set| {
-                thumbnail_set.followScreens();
+                if (!are_monitors_changing) thumbnail_set.followScreens();
                 thumbnail_set.repairLivePreviews();
             }
-            self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
+            if (!are_monitors_changing) self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
         }
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);

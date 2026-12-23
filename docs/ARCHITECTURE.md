@@ -87,6 +87,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - A release Auto-Update already restarted into (`last_auto_update_version`) is left to Update Now. So a release that still reads as newer once installed can't reinstall itself in a loop.
 8. **Subsystems:**
    - Hand `App.start` the tray's owner, the timer window; it does the rest of this step.
+   - Put the profile on the places of the monitors connected (`control/monitor_setups.zig`).
    - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `chatlog.Monitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `move_on_startup` is on.
@@ -233,7 +234,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
 21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
-                                    on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
+                                    on full-scan ticks only: follow a change of monitor setup (control/monitor_setups.zig), then place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
 22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
@@ -333,6 +334,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `region_grid.zig`: grid math inside a space.
   - `placement.zig`: per-space cells and hand-placed positions, pulling a saved one that's off every monitor onto the nearest without changing what's saved.
   - `monitors.zig`: monitor bounds and DPI.
+  - `monitor_setup.zig`: the monitors connected now as a monitor setup, and whether a place on screen may be saved (`canSavePlaces`; see [Monitor setups](#monitor-setups)).
   - `thumbnail/arrange.zig`: applies the layout to windows, again whenever the monitors change (`followScreens`).
 
 ### Panels and shared chrome
@@ -483,7 +485,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - `clients/`: the EVE windows themselves: `Scout`, the roster, cycle exclusions and check marks (`exclusions.zig`) and auto colours. It also holds the actions on them:
   - `actions.zig`: minimize, close and move, and start new clients minimized (`minimizeJoined`).
   - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with. On Windows an `.instant` one sets `DWMWA_TRANSITIONS_FORCEDISABLED` on the client and leaves it, as the client acts on the call later; `restoreAll` clears it at exit.
-  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
+  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup, a profile switch or a change of monitor setup, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
   - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, and blocking peeks at them, which Windows draws over the topmost thumbnails, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after a setting changes or Explorer restarts, and unmarks them at exit.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
 
@@ -584,6 +586,20 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
     - cross-profile hotkeys: profile switching, cycling all clients or apps, app and URL hotkeys;
     - run on startup, update checks, the protocol handler and `protocol_links`;
     - CPU Priority (`cpu_priority`), ore prices, and the Eve Stars token.
+
+### Monitor setups
+
+With `Global.remember_places_per_setup` on, each profile keeps its places per set of connected monitors.
+
+- **Identity:** `config/monitor_setups.zig` (pure, tested): a setup is its monitors' names and resolutions as a set, hashed to a `SetupId`; how they're arranged doesn't matter. `Global.monitor_setups` lists those seen, with the user's names for them.
+- **The one in use:** `Global.currentSetup` on the running settings gives its stable `setup` and its `name`, for anything else kept per setup.
+- **Places:** the profile's own fields always belong to the setup in `Config.places_setup`, so nothing that reads or writes a place knows about setups. The others' are put away beside them: `Config.setup_places` for the sections (`config/setup_places.zig`), and `setup_places` on each character and thumbnail space, which thus follow renames, reorders and removals. A new place or size on screen belongs in one of these.
+- **Switching:** `config/setup_switch.zig` (pure, tested) puts one setup's places away and takes the other's out. `ProfileStore.useSetup` does so in `live` and `saved` each by itself, so unsaved edits stay with the setup they were made on, and unsaved.
+- **When:** `control/monitor_setups.zig`.
+  - `sync` runs at startup, on a profile switch and on a Save, before anything is placed, and waits for nothing.
+  - `follow` runs on full-scan ticks. `control/setup_watch.zig` (pure, tested) has it wait until the same monitors have stayed for 2 s, and ignore moments with none. It also waits for a held mouse button. Then the panels, thumbnails and, with `auto_move_position.enabled`, clients take their places; until then, `followScreens` leaves everything alone.
+  - Between the monitors changing and the switch, a drag that ends isn't saved: every place taken from the screen goes through `canSavePlaces` first.
+- **The open configuration window:** it's told of a new setup (`DialogHooks.add_setup`), whose Save would otherwise drop it, and of a switch (`follow_setup_switch`), which drops what's typed but not applied and a region being drawn. A setup deleted there goes on Save, when `forgetDeleted` drops its places from every profile.
 
 ## Configuration window (`dialog/`)
 
@@ -753,7 +769,8 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - `OwnWindow`, its sibling, is one of the app's own windows as input arrives on it, which thumbnails, panels, drags and pointer capture pass around.
   - Neither type knows the handle it holds. Windows code converts through `windows/handles.zig` (`windowIdOf`, `hwndOf`, and `MonitorId`'s), and style_check's facade-backend-import rule keeps a facade from importing a backend outside its selector.
 - **`platform/monitor_id.zig` (`MonitorId`):** a display as shared code holds it: an `HMONITOR` on Windows, an XRandR monitor's name on X11.
-  - It offers `list`, `primary`, `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect`, `dpi`, `desktopRect` and `systemDpi`, answered by `windows/monitor_id.zig` or `x11/monitor_id.zig`.
+  - It offers `list`, `primary`, `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect`, `resolution`, `name`, `dpi`, `desktopRect` and `systemDpi`, answered by `windows/monitor_id.zig` or `x11/monitor_id.zig`.
+  - `name` is the monitor's own: the one System Settings shows on macOS, `DisplayConfigGetDeviceInfo`'s on Windows, and on X11 the one in its EDID (`x11/edid.zig`, pure), else its output's. It's null while the OS won't tell, as on Windows' lock screen, so that a nameless moment isn't taken for other monitors.
   - `list` keeps the OS's order, which `Display.monitor_index` counts in: enumeration order on Windows, the primary first on X11.
   - `layout/monitors.zig` builds bounds, placements and the primary-first rects on top of it, with no OS code of its own.
   - **On X11** (`x11/displays.zig`), lookups run every tick, so the monitor list is kept until XRandR reports a change or a second passes (virtual monitors added with xrandr send no event). The work area is `_NET_WORKAREA` clipped to the monitor, and DPI is the desktop's `Xft.dpi` (`x11/resources.zig`, pure), the same on every monitor.

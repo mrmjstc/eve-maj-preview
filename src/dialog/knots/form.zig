@@ -76,6 +76,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.host.useLanguage(window.session.global().get("language"));
     window.session.beginFrame();
     window.widgets.beginFrame();
+    window.bind.beginFrame(context);
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
     applyAccent(window, context);
