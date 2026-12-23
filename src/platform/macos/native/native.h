@@ -20,6 +20,8 @@ typedef struct {
 typedef struct {
     const uint32_t *pixels;
     size_t width, height;
+    // From one row's start to the next, in pixels.
+    size_t row_width;
 } MajImage;
 
 // loop.m

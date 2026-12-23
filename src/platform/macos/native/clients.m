@@ -8,6 +8,8 @@
 #define SNAPSHOT_SECONDS 0.05
 // A busy client answers late, and the app mustn't wait for it.
 #define ACCESSIBILITY_TIMEOUT 0.25f
+// How long one that didn't is left alone.
+#define SILENT_SECONDS 3
 #define FRONT_PROCESS_USER_GENERATED 0x200
 
 typedef struct {
@@ -149,15 +151,23 @@ static bool withElement(uintptr_t window, AXError (^use)(AXUIElementRef element)
     return succeeded;
 }
 
+// Asked every tick, so a client that didn't answer in time is left alone for a while. Main thread only.
 static bool readFlag(uintptr_t window, CFStringRef attribute) {
+    static NSMutableDictionary<NSNumber *, NSDate *> *silentUntil;
+    if (silentUntil == nil) silentUntil = [NSMutableDictionary dictionary];
+    if ([silentUntil[@(window)] timeIntervalSinceNow] > 0) return false;
+    [silentUntil removeObjectForKey:@(window)];
     __block bool is_set = false;
+    __block bool is_silent = false;
     withElement(window, ^AXError(AXUIElementRef element) {
         CFTypeRef value = NULL;
         AXError error = AXUIElementCopyAttributeValue(element, attribute, &value);
         if (error == kAXErrorSuccess) is_set = [CFBridgingRelease(value) boolValue];
+        is_silent = error == kAXErrorCannotComplete;
         // A window without the attribute answers no.
         return error == kAXErrorAttributeUnsupported || error == kAXErrorNoValue ? kAXErrorSuccess : error;
     });
+    if (is_silent) silentUntil[@(window)] = [NSDate dateWithTimeIntervalSinceNow:SILENT_SECONDS];
     return is_set;
 }
 

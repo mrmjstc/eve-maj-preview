@@ -11,6 +11,7 @@
 #include <sys/proc_info.h>
 #include <sys/resource.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -199,6 +200,11 @@ bool services_launch(const char *path, const char *bundle_path, const char *cons
     }
 }
 
+// Set as the app quits, so its threads don't wait for what's still playing or being spoken.
+static atomic_bool g_is_silenced;
+
+void services_silence(void) { atomic_store(&g_is_silenced, true); }
+
 bool services_play_sound(const char *path, size_t path_length, float volume, double max_seconds,
                          char *error_text, size_t error_capacity) {
     @autoreleasepool {
@@ -220,7 +226,7 @@ bool services_play_sound(const char *path, size_t path_length, float volume, dou
         }
         // Polled, as the delegate would need a run loop that the sound's thread doesn't run.
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:max_seconds];
-        while (player.isPlaying && deadline.timeIntervalSinceNow > 0) usleep(20000);
+        while (player.isPlaying && deadline.timeIntervalSinceNow > 0 && !atomic_load(&g_is_silenced)) usleep(20000);
         [player stop];
         return true;
     }
@@ -276,10 +282,13 @@ bool services_voice_speak(void *handle, const char *text, size_t text_length, fl
         voice.finished = dispatch_semaphore_create(0);
         voice.current = utterance;
         [voice.synthesizer speakUtterance:utterance];
-        dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout_ms * NSEC_PER_MSEC));
-        if (dispatch_semaphore_wait(voice.finished, deadline) == 0) return true;
+        // In steps, as a quitting app's main thread waits for this one and can't report the end.
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeout_ms / 1000.0];
+        while (!atomic_load(&g_is_silenced) && deadline.timeIntervalSinceNow > 0) {
+            if (dispatch_semaphore_wait(voice.finished, dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC)) == 0) return true;
+        }
         [voice.synthesizer stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-        return false;
+        return atomic_load(&g_is_silenced);
     }
 }
 

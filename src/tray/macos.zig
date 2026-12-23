@@ -24,7 +24,7 @@ pub const Icon = struct {
         var mark = try app_mark.unpackFull();
         for (&mark) |*pixel| pixel.* = color.premultiplyAlpha(pixel.*);
         g_commands = .init(allocator);
-        if (!native.maj_tray_show(.{ .pixels = &mark, .width = app_mark.FULL_SIZE, .height = app_mark.FULL_SIZE }, build, run)) return error.ShowIconFailed;
+        if (!native.maj_tray_show(.{ .pixels = &mark, .width = app_mark.FULL_SIZE, .height = app_mark.FULL_SIZE, .row_width = app_mark.FULL_SIZE }, build, run)) return error.ShowIconFailed;
         return .{};
     }
 

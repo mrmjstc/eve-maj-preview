@@ -19,6 +19,8 @@ static MajDialogInput g_input;
     (void)sender;
     if (g_input(MajDialogCloseRequested, 0)) return;
     if ([self.window.delegate windowShouldClose:self.window]) [self.window close];
+    // The toolkit only looks after its next event, which a close from the tray or a hotkey doesn't bring.
+    maj_loop_wake();
 }
 
 @end

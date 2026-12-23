@@ -6,6 +6,7 @@ const native = @import("platform/macos/native.zig");
 const mailbox_macos = @import("platform/macos/mailbox.zig");
 const window_input = @import("platform/macos/window_input.zig");
 const panel_window = @import("platform/macos/panel_window.zig");
+const speech = @import("platform/macos/speech.zig");
 const dialog_window = @import("platform/macos/dialog_window.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
 const window_event = @import("platform/window_event.zig");
@@ -111,6 +112,8 @@ fn mainImpl(init: std.process.Init) !void {
     // Before App, whose alerts they play.
     defer sound.shutdown();
     defer tts.shutdown();
+    // First, as both wait for the alert they are on.
+    defer speech.silence();
 
     var app: App = .init(allocator, init.io, {}, mailbox, try app_mod.loadFromDisk(allocator, init.io, parsed.profile));
     // Registered before app.deinit, so callbacks lose the app only once it's torn down.

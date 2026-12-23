@@ -258,9 +258,14 @@ bool maj_window_is_shown(uintptr_t window) { return g_windows[@(window)].visible
 
 void maj_window_show(uintptr_t number, bool is_shown) {
     NSWindow *window = g_windows[@(number)];
-    if (window.visible == is_shown) return;
-    if (is_shown) [window orderFrontRegardless];
-    else [window orderOut:nil];
+    // One in the Dock isn't visible, but still has to leave it.
+    if (window.visible == is_shown && !window.miniaturized) return;
+    if (!is_shown) {
+        [window orderOut:nil];
+        return;
+    }
+    if (window.miniaturized) [window deminiaturize:nil];
+    [window orderFrontRegardless];
 }
 
 // The rect last asked for while the window is still there, as AppKit may round it to whole points.
@@ -327,8 +332,10 @@ void maj_window_request_close(uintptr_t window) {
 uint32_t maj_window_refresh_hz(uintptr_t window) { return (uint32_t)g_windows[@(window)].screen.maximumFramesPerSecond; }
 
 CGImageRef maj_image_create(MajImage image) {
-    size_t row = image.width * sizeof(uint32_t);
-    CFDataRef data = CFDataCreate(NULL, (const UInt8 *)image.pixels, (CFIndex)(row * image.height));
+    if (image.width == 0 || image.height == 0) return NULL;
+    size_t row = image.row_width * sizeof(uint32_t);
+    // A part of a wider picture ends with its last row's own pixels.
+    CFDataRef data = CFDataCreate(NULL, (const UInt8 *)image.pixels, (CFIndex)(row * (image.height - 1) + image.width * sizeof(uint32_t)));
     if (data == NULL) return NULL;
     CGDataProviderRef provider = CGDataProviderCreateWithCFData(data);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
