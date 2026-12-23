@@ -121,6 +121,11 @@ pub const IntelPanel = struct {
     pub fn destroyWindow(self: *IntelPanel) void {
         Window.destroy(&self.window);
     }
+
+    /// For panel_lifecycle.
+    pub fn hideWindow(self: *IntelPanel) void {
+        if (self.window) |*window| window.hide();
+    }
 };
 
 /// The Intel Panel's part of its window: the range bar and the hovered row's buttons.

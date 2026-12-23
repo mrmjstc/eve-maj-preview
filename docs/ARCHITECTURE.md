@@ -346,7 +346,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 - Shared by the panels in `panels/`:
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font; `drawSpaced` tracks the map's legend headings.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
-  - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
+  - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting. Hiding one from the tray or a hotkey turns the setting off but keeps the window, with its zoom or new rows, until the next `sync`.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse (`double_click.zig`, shared with the map's title bar), snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
   - `panel_menu.zig` + `panel_menu_look.zig` (pure, tested): the `⋯` menu, a borderless topmost window of its own, shared by those three panels.
   - `panel_place.zig`: shows a panel whose place is off every monitor on the nearest one, without changing what's saved.

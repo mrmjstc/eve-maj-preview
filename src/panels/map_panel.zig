@@ -121,17 +121,11 @@ pub const MapPanel = struct {
         self.redraw();
     }
 
-    /// Keyed on isVisible(), not the window: a visible map is dismissed, and a hidden one is forced on past its auto-hide.
+    /// Keyed on isVisible(), not the window: a visible map turns off, and a hidden one is forced on past its auto-hide.
     pub fn toggle(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        if (self.isVisible(&context.store.live, any_character_logged_in)) return self.dismiss();
-        panel_lifecycle.show(self, context);
-        self.redraw();
-    }
-
-    /// Hides the window until the tray or a hotkey shows it, or the app restarts.
-    fn dismiss(self: *MapPanel) void {
-        self.visibility.dismiss();
-        if (self.window) |*window| self.hideWindow(window);
+        const is_visible = self.isVisible(&context.store.live, any_character_logged_in);
+        panel_lifecycle.toggle(self, context, is_visible);
+        if (!is_visible) self.redraw();
     }
 
     /// Matches the window to map_panel.show, its position and regions, for a change made in the config dialog or by a new profile.
@@ -205,7 +199,7 @@ pub const MapPanel = struct {
 
         const window = if (self.window) |*w| w else return;
         if (!self.isVisible(config, presence.any_character_logged_in)) {
-            self.hideWindow(window);
+            self.hideWindow();
             return;
         }
         if (config.map_panel.live_stats) self.feed.poll(allocator, .now());
@@ -311,8 +305,9 @@ pub const MapPanel = struct {
         setRippling(window, window.hasRipple(scene, clock.Ticks.now().ms));
     }
 
-    /// Closes the popups and stops the timers, whose redraws would re-show the hidden panel.
-    fn hideWindow(self: *MapPanel, window: *MapPanelWindow) void {
+    /// For panel_lifecycle: closes the popups and stops the timers, whose redraws would re-show the hidden panel.
+    pub fn hideWindow(self: *MapPanel) void {
+        const window = if (self.window) |*w| w else return;
         if (!window.panel.isShown()) return;
         input.closePopup(window, self.inputContext(), .keyboard_gone);
         self.stopTimers(window);
@@ -371,7 +366,7 @@ pub const MapPanel = struct {
                 }
                 self.redrawAfterInput();
             },
-            .close_requested => self.dismiss(),
+            .close_requested => panel_lifecycle.hide(self, window.store),
             .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
                 const response = input.handleEvent(window, self.inputContext(), event) orelse {
                     if (bar.needs_redraw) self.redrawAfterInput();

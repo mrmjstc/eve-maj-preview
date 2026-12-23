@@ -1,4 +1,4 @@
-//! When the History, Map and Intel panels have a window: their `show` setting makes one, and the tray, a hotkey or the window's close button turns that off, or hides the Map; main thread only.
+//! When the History, Map and Intel panels have a window: their `show` setting makes one, which the tray and hotkeys turn on and off; main thread only.
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
@@ -19,9 +19,9 @@ pub fn sync(panel: anytype, context: panel_host.Context) void {
     }
 }
 
-/// Turns a visible panel off, else on and past its auto-hide; `panel` as for sync, with a `setShown` method too.
+/// Turns a visible panel off, else on and past its auto-hide; `panel` as for sync, with `setShown` and `hideWindow` methods too.
 pub fn toggle(panel: anytype, context: panel_host.Context, is_visible: bool) void {
-    if (is_visible) return close(panel, context.store);
+    if (is_visible) return hide(panel, context.store);
     show(panel, context);
 }
 
@@ -37,11 +37,11 @@ pub fn show(panel: anytype, context: panel_host.Context) void {
     sync(panel, context);
 }
 
-/// Turns the panel's `show` setting off, as the window's close button does; `panel` as for toggle.
-pub fn close(panel: anytype, store: *config_mod.ProfileStore) void {
+/// Turns the panel's `show` setting off but leaves its window to `sync`, so showing it again soon finds it as it was; `panel` as for toggle.
+pub fn hide(panel: anytype, store: *config_mod.ProfileStore) void {
     panel.setShown(store, false);
     panel.visibility.release();
-    if (panel.window != null) panel.destroyWindow();
+    panel.hideWindow();
 }
 
 /// Keeps `created` in `slot`; on failure logs it, naming the panel `name`, and leaves `slot` null.

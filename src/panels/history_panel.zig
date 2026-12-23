@@ -44,8 +44,7 @@ pub const HistoryPanel = struct {
 
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        // The menu's Hide turns show off before the window is torn down.
-        return self.window != null and config.history_panel.show and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
+        return self.window != null and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
     /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on even with no character logged in.
@@ -99,6 +98,11 @@ pub const HistoryPanel = struct {
     /// For panel_lifecycle.
     pub fn destroyWindow(self: *HistoryPanel) void {
         Window.destroy(&self.window);
+    }
+
+    /// For panel_lifecycle.
+    pub fn hideWindow(self: *HistoryPanel) void {
+        if (self.window) |*window| window.hide();
     }
 };
 
