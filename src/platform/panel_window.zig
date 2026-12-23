@@ -24,6 +24,8 @@ const impl = switch (builtin.target.os.tag) {
 
 /// A normal window gets the OS's frame and its rounded corners; X11's is undecorated, so a panel draws its own.
 pub const HAS_NATIVE_FRAME: bool = impl.HAS_NATIVE_FRAME;
+/// The OS puts its own close, minimize and maximize buttons on a normal window's title bar, so the panel draws none.
+pub const HAS_SYSTEM_BUTTONS: bool = impl.HAS_SYSTEM_BUTTONS;
 /// Whether followAboveOverlays can keep a panel over the thumbnails and other panels; X11's window managers keep those on top.
 pub const ABOVE_OVERLAYS_IS_SUPPORTED: bool = impl.ABOVE_OVERLAYS_IS_SUPPORTED;
 /// Pixels to a unit, which panels measure and draw themselves in; a panel's place, like all else on the screen, is in pixels.
@@ -185,6 +187,13 @@ pub const PanelWindow = struct {
     /// Arrives as close_requested once the current input is handled, as the OS's own close does.
     pub fn requestClose(self: *const PanelWindow) void {
         self.impl.requestClose();
+    }
+
+    /// Where the OS's buttons are on a normal window, in units; null where the panel draws its own.
+    pub fn systemButtons(self: *const PanelWindow) ?geometry.Rect {
+        if (!HAS_SYSTEM_BUTTONS) return null;
+        const pixels = self.impl.systemButtons() orelse return null;
+        return pixels.scaledDown(CONTENT_SCALE);
     }
 
     /// As the taskbar shows it.

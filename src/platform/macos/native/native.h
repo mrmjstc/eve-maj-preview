@@ -70,7 +70,7 @@ typedef void (*MajInput)(uintptr_t window, MajEvent event);
 typedef enum {
     // Borderless, never activated by a click.
     MajWindowPopup,
-    // An ordinary window without a frame, which its owner draws.
+    // An ordinary window with the system's frame and buttons, whose title bar its owner draws.
     MajWindowManaged,
     // Borderless, above everything, and takes the keyboard.
     MajWindowRegion,
@@ -122,6 +122,8 @@ bool maj_window_is_maximized(uintptr_t window);
 // Arrives as MajEventCloseRequested once the current event is done.
 void maj_window_request_close(uintptr_t window);
 uint32_t maj_window_refresh_hz(uintptr_t window);
+// The close, minimize and zoom buttons together, from the window's top-left corner; false without them.
+bool maj_window_buttons(uintptr_t window, MajRect *rect);
 // The window's picture, from its top-left corner.
 void maj_window_present(uintptr_t window, MajImage image, uint8_t opacity);
 void maj_window_show_overlay(uintptr_t window, bool is_shown);

@@ -143,6 +143,7 @@ test {
     _ = @import("panels/panel_menu_look.zig");
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
+    _ = @import("panels/title_bar.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/atomic_file.zig");
     _ = @import("platform/fonts.zig");

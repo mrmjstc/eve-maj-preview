@@ -104,6 +104,7 @@ pub extern fn maj_window_minimize(window: usize) void;
 pub extern fn maj_window_toggle_maximized(window: usize) void;
 pub extern fn maj_window_is_maximized(window: usize) bool;
 pub extern fn maj_window_request_close(window: usize) void;
+pub extern fn maj_window_buttons(window: usize, rect: *geometry.Rect) bool;
 pub extern fn maj_window_refresh_hz(window: usize) u32;
 pub extern fn maj_window_present(window: usize, image: Image, opacity: u8) void;
 pub extern fn maj_window_show_overlay(window: usize, is_shown: bool) void;
