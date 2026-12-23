@@ -1,5 +1,6 @@
 //! macOS's panel window: a borderless popup or an ordinary window without a frame, with a registry that routes input and timers to the panel that owns each window.
 const std = @import("std");
+const displays = @import("displays.zig");
 const native = @import("native.zig");
 const own_window = @import("own_window.zig");
 const window_input = @import("window_input.zig");
@@ -26,6 +27,8 @@ const TIMERS_PER_PANEL: usize = 1 << 8;
 /// The configuration window's timers start here.
 const TIMER_ID_END: usize = TIMER_ID_BASE + MAX_PANELS * TIMERS_PER_PANEL;
 
+/// A unit is a point, so a panel is the size its settings say on every screen and sharp on a Retina one.
+pub const CONTENT_SCALE = displays.PIXELS_PER_POINT;
 pub const HAS_NATIVE_FRAME = false;
 pub const ABOVE_OVERLAYS_IS_SUPPORTED = false;
 pub const Instance = void;

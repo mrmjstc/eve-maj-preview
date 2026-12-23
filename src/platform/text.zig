@@ -26,12 +26,14 @@ pub const CachedFont = struct {
     name: []const u8 = "",
     size: i32 = 0,
     weight: fonts.FontWeight = .regular,
+    /// The canvases' it draws on, set before the first ensure.
+    scale: u31 = 1,
 
     pub fn deinit(self: *CachedFont, allocator: std.mem.Allocator) void {
         self.release(allocator);
         if (self.library) |*library| library.deinit();
         allocator.free(self.name);
-        self.* = .{};
+        self.* = .{ .scale = self.scale };
     }
 
     /// Null until the first ensure, and after one whose font couldn't be made.
@@ -74,22 +76,22 @@ pub const CachedFont = struct {
     }
 
     /// The library must be started.
-    fn open(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, pixel_size: u32, weight: fonts.FontWeight) !Font {
+    fn open(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: u32, weight: fonts.FontWeight) !Font {
         const library = &self.library.?;
-        if (fonts.bundledFace(name, weight)) |face| return openBundled(allocator, library, face, pixel_size, weight);
-        if (self.openInstalled(allocator, library, name, pixel_size, weight)) |installed| {
+        if (fonts.bundledFace(name, weight)) |face| return openBundled(allocator, library, face, size, self.scale, weight);
+        if (self.openInstalled(allocator, library, name, size, weight)) |installed| {
             if (installed) |made| return made;
         } else |err| {
             slog.warn("Failed to load the {s} font '{s}', so it's drawn in {s}: {}", .{ context, name, fonts.UI_FACE, err });
         }
-        return openBundled(allocator, library, fonts.fallbackFace(weight), pixel_size, weight);
+        return openBundled(allocator, library, fonts.fallbackFace(weight), size, self.scale, weight);
     }
 
     /// Null where installed fonts aren't looked up.
-    fn openInstalled(self: *CachedFont, allocator: std.mem.Allocator, library: *const freetype_font.Library, name: []const u8, pixel_size: u32, weight: fonts.FontWeight) !?Font {
+    fn openInstalled(self: *CachedFont, allocator: std.mem.Allocator, library: *const freetype_font.Library, name: []const u8, size: u32, weight: fonts.FontWeight) !?Font {
         var file = try system_fonts.find(allocator, name, weight) orelse return null;
         errdefer file.deinit(allocator);
-        const made: Font = try .init(allocator, library, file.data, file.face_index, pixel_size, .{ .is_bold = weight.isBold(), .is_italic = weight.isItalic() });
+        const made: Font = try .init(allocator, library, file.data, file.face_index, size, self.scale, .{ .is_bold = weight.isBold(), .is_italic = weight.isItalic() });
         self.file = file;
         return made;
     }
@@ -105,6 +107,6 @@ pub const Pen = struct {
     }
 };
 
-fn openBundled(allocator: std.mem.Allocator, library: *const freetype_font.Library, face: fonts.BundledFace, pixel_size: u32, weight: fonts.FontWeight) !Font {
-    return .init(allocator, library, face.data, 0, pixel_size, .{ .is_bold = weight.isBold() and !face.is_bold, .is_italic = weight.isItalic() });
+fn openBundled(allocator: std.mem.Allocator, library: *const freetype_font.Library, face: fonts.BundledFace, size: u32, scale: u31, weight: fonts.FontWeight) !Font {
+    return .init(allocator, library, face.data, 0, size, scale, .{ .is_bold = weight.isBold() and !face.is_bold, .is_italic = weight.isItalic() });
 }

@@ -7,11 +7,25 @@ pub const DEFAULT_DPI: u32 = 96;
 pub const Point = extern struct {
     x: i32,
     y: i32,
+
+    /// The whole unit of `scale` pixels it's in.
+    pub fn scaledDown(self: Point, scale: u31) Point {
+        return .{ .x = @divFloor(self.x, scale), .y = @divFloor(self.y, scale) };
+    }
 };
 
 pub const Size = extern struct {
     width: i32,
     height: i32,
+
+    pub fn scaledUp(self: Size, scale: u31) Size {
+        return .{ .width = self.width * scale, .height = self.height * scale };
+    }
+
+    /// The whole units of `scale` pixels that fit it.
+    pub fn scaledDown(self: Size, scale: u31) Size {
+        return .{ .width = @divFloor(self.width, scale), .height = @divFloor(self.height, scale) };
+    }
 };
 
 /// A rect given by its top-left corner and its size, for Rect.fromSized.
@@ -75,6 +89,11 @@ pub const Rect = extern struct {
     /// A negative `amount` grows it.
     pub fn inset(self: Rect, amount: i32) Rect {
         return .{ .left = self.left + amount, .top = self.top + amount, .right = self.right - amount, .bottom = self.bottom - amount };
+    }
+
+    /// From the origin, so it moves as well as grows.
+    pub fn scaledUp(self: Rect, scale: u31) Rect {
+        return .{ .left = self.left * scale, .top = self.top * scale, .right = self.right * scale, .bottom = self.bottom * scale };
     }
 
     pub fn clampTo(self: Rect, bounds: Rect) Rect {
@@ -157,4 +176,12 @@ test "scalePixels rounds to the nearest pixel" {
     try testing.expectEqual(15, scalePixels(10, dpiToScale(144)));
     try testing.expectEqual(13, scalePixels(10, 1.25));
     try testing.expectEqual(7, scalePixels(7, 1.0));
+}
+
+test "scaling up and back down keeps a size, and a point goes to the unit it's in" {
+    const size: Size = .{ .width = 7, .height = 3 };
+    try testing.expectEqual(Size{ .width = 14, .height = 6 }, size.scaledUp(2));
+    try testing.expectEqual(size, size.scaledUp(2).scaledDown(2));
+    try testing.expectEqual(Point{ .x = 3, .y = -1 }, (Point{ .x = 7, .y = -1 }).scaledDown(2));
+    try testing.expectEqual(Rect{ .left = 20, .top = 40, .right = 220, .bottom = 140 }, TEST_RECT.scaledUp(2));
 }

@@ -640,7 +640,7 @@ pub const Painter = struct {
     fn drawAreas(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, scale: f32) void {
         // The legends list what reaches the map, and most regions have nothing to mask.
         if (self.stormLegend(scene) == null and self.incursionLegend(scene) == null) return;
-        const mask = pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+        const mask = pixel_buffer.Mask.ensureFits(self.mask, allocator, canvas) catch |err| {
             slog.warn("Failed to draw storm and incursion areas: {}", .{err});
             return;
         };
@@ -673,7 +673,7 @@ pub const Painter = struct {
         var contested_buffer: [campaigns_mod.MAX_CAMPAIGNS]campaigns_mod.Contested = undefined;
         const contested = campaigns.contestedConstellations(scene.now_seconds, &contested_buffer);
         if (contested.len == 0) return;
-        const mask = pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+        const mask = pixel_buffer.Mask.ensureFits(self.mask, allocator, canvas) catch |err| {
             slog.warn("Failed to draw sov timer zones: {}", .{err});
             return;
         };
@@ -712,7 +712,7 @@ pub const Painter = struct {
     /// Each planned route as a band along its gates here, the others faint under the one hovered in the card, or else the fastest.
     fn drawRoutes(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, scale: f32) void {
         const routes = if (scene.destinations.routes) |*shown| shown else return;
-        const mask = pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+        const mask = pixel_buffer.Mask.ensureFits(self.mask, allocator, canvas) catch |err| {
             slog.warn("Failed to draw the planned routes: {}", .{err});
             return;
         };

@@ -222,8 +222,8 @@ const Menu = struct {
     /// Where the menu opened, in the window's pixels.
     anchor: geometry.Point,
     check_color: u32,
-    title_font: text.CachedFont = .{},
-    heading_font: text.CachedFont = .{},
+    title_font: text.CachedFont = panel_window.UNMADE_FONT,
+    heading_font: text.CachedFont = panel_window.UNMADE_FONT,
     frame_count: u64 = 0,
 
     fn open(icon: *Icon, app: *App, point: geometry.Point) !Menu {
