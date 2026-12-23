@@ -1,4 +1,4 @@
-//! What this OS's release is and how it goes in place: the installer or portable zip on Windows, the gzipped tar on Linux.
+//! What this OS's release is and how it goes in place: the installer or portable zip on Windows, the gzipped tar on Linux and macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 const release = @import("release.zig");
@@ -6,6 +6,7 @@ const release = @import("release.zig");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows.zig"),
     .linux => @import("linux.zig"),
+    .macos => @import("macos.zig"),
     else => @compileError("Unsupported OS"),
 };
 
