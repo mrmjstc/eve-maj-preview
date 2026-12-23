@@ -71,7 +71,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 4. **Protocol forwarding:** With `--protocol`, forward the URL to the running instance over `WM_COPYDATA` and exit. Runs before the single-instance check, so links work while the app is running.
 5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, and exit.
    - A copy started with `--after-update` instead waits for the version it replaced to exit.
-   - Once the mutex is held, `update/swap.zig` deletes what the last update left beside the exe.
+   - Once the mutex is held, `update/swap.zig` deletes what the last update left.
    - Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
@@ -664,9 +664,9 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 - `signature.zig` *(pure)*: checks `SHA256SUMS.txt` against the Ed25519 key built into the app.
 - `startup.zig`: what each entry point runs before starting the App: the update check thread, and Auto-Update's install, waiting through the wait the entry point hands it.
 - `install.zig`: downloads, verifies and hands over: an installed copy runs the new setup silently with `/relaunch=1`, any other starts the new exe with `--after-update`.
-- `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) or `linux.zig` (the gzipped tar).
-- `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out.
-- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`), and the macOS app's `-macos-universal.tar.gz` and disk image on macOS (`tools/release/package-macos.sh`), and hands them to the Windows job, which lists them in the signed `SHA256SUMS.txt`.
+- `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) `linux.zig` (the gzipped tar) or `macos.zig` (the gzipped tar holding the app bundle, exchanged whole so its signature stays valid).
+- `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out. On macOS the update is unpacked in a hidden folder beside the app, which holds the replaced bundle until the next start.
+- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`), and the macOS app's `-macos-arm64.tar.gz` and disk image on macOS (`tools/release/package-macos.sh`), and hands them to the Windows job, which lists them in the signed `SHA256SUMS.txt`.
 
 ### Tray (`tray.zig`, `tray/`)
 

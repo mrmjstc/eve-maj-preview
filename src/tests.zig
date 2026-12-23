@@ -155,7 +155,7 @@ test {
     _ = @import("platform/linux/vulkan_packages.zig");
     _ = @import("platform/linux/wine_documents.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
-    _ = @import("platform/macos/detached_start.zig");
+    _ = @import("platform/macos/app_bundle.zig");
     _ = @import("platform/macos/displays.zig");
     _ = @import("platform/macos/event_decoder.zig");
     _ = @import("platform/macos/file_picker.zig");
@@ -187,6 +187,7 @@ test {
     _ = @import("tray/menu.zig");
     _ = @import("tray/menu_layout.zig");
     _ = @import("update/changelog.zig");
+    _ = @import("update/macos.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("util/background.zig");

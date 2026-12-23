@@ -15,7 +15,7 @@ const PORTABLE_SUFFIX = "-windows-x64-portable.zip";
 /// tools/release/package-linux.sh's archive.
 const LINUX_ARCHIVE_SUFFIX = "-linux-x86_64.tar.gz";
 /// tools/release/package-macos.sh's archive of the app bundle; its disk image is only for people.
-const MACOS_ARCHIVE_SUFFIX = "-macos-universal.tar.gz";
+const MACOS_ARCHIVE_SUFFIX = "-macos-arm64.tar.gz";
 
 /// How this copy of the app was put on the PC, which decides the file an update installs from.
 pub const Kind = enum {
@@ -262,10 +262,10 @@ const TEST_RELEASES =
     \\      "browser_download_url": "https://example.com/eve-maj-preview-v1.0.10-windows-x64-portable.zip"},
     \\     {"name": "eve-maj-preview-v1.0.10-linux-x86_64.tar.gz", "size": 4100000,
     \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-linux-x86_64.tar.gz"},
-    \\     {"name": "eve-maj-preview-v1.0.10-macos-universal.dmg", "size": 9100000,
-    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-macos-universal.dmg"},
-    \\     {"name": "eve-maj-preview-v1.0.10-macos-universal.tar.gz", "size": 8200000,
-    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-macos-universal.tar.gz"},
+    \\     {"name": "eve-maj-preview-v1.0.10-macos-arm64.dmg", "size": 9100000,
+    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-macos-arm64.dmg"},
+    \\     {"name": "eve-maj-preview-v1.0.10-macos-arm64.tar.gz", "size": 8200000,
+    \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/eve-maj-preview-v1.0.10-macos-arm64.tar.gz"},
     \\     {"name": "SHA256SUMS.txt", "size": 200,
     \\      "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.10/SHA256SUMS.txt"},
     \\     {"name": "SHA256SUMS.txt.sig", "size": 128,
@@ -352,8 +352,8 @@ test "pickNewest ignores an asset whose name is a path" {
         \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-setup.exe"},
         \\  {"name": "..\\\\eve-maj-preview-v2.0.0-linux-x86_64.tar.gz", "size": 1,
         \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-linux-x86_64.tar.gz"},
-        \\  {"name": "../eve-maj-preview-v2.0.0-macos-universal.tar.gz", "size": 1,
-        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-macos-universal.tar.gz"}
+        \\  {"name": "../eve-maj-preview-v2.0.0-macos-arm64.tar.gz", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v2.0.0/x-macos-arm64.tar.gz"}
         \\]}]
     ;
     const found = (try pickNewest(arena.allocator(), releases, try parseTagVersion("1.0.0"), false)) orelse return error.TestExpectedRelease;
@@ -373,8 +373,8 @@ test "pickNewest ignores packages named for another release" {
         \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.11-dev.1-windows-x64-portable.zip"},
         \\  {"name": "eve-maj-preview-v1.0.11-linux-x86_64.tar.gz", "size": 1,
         \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.11-linux-x86_64.tar.gz"},
-        \\  {"name": "eve-maj-preview-v1.0.9-macos-universal.tar.gz", "size": 1,
-        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.9-macos-universal.tar.gz"}
+        \\  {"name": "eve-maj-preview-v1.0.9-macos-arm64.tar.gz", "size": 1,
+        \\   "browser_download_url": "https://github.com/mrmjstc/eve-maj-preview/releases/download/v1.0.11/eve-maj-preview-v1.0.9-macos-arm64.tar.gz"}
         \\]}]
     ;
     const found = (try pickNewest(arena.allocator(), releases, try parseTagVersion("1.0.10"), false)) orelse return error.TestExpectedRelease;
@@ -429,9 +429,9 @@ test "filesFor needs the copy's file, the checksums and their signature" {
     try testing.expectEqualStrings("x-setup.exe", files.asset.name);
     try testing.expectEqual(null, filesFor(found, .portable));
     try testing.expectEqual(null, filesFor(found, .macos_archive));
-    found.assets.macos_archive = .{ .name = "x-macos-universal.tar.gz", .url = "u", .size_bytes = 1 };
+    found.assets.macos_archive = .{ .name = "x-macos-arm64.tar.gz", .url = "u", .size_bytes = 1 };
     const macos_files = filesFor(found, .macos_archive) orelse return error.TestExpectedFiles;
-    try testing.expectEqualStrings("x-macos-universal.tar.gz", macos_files.asset.name);
+    try testing.expectEqualStrings("x-macos-arm64.tar.gz", macos_files.asset.name);
 }
 
 test "isSameFolder ignores case and a trailing separator" {
