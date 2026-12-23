@@ -126,8 +126,8 @@ jobs:
         with:
           name: macos-archive
           path: |
-            dist/*-macos-universal.dmg
-            dist/*-macos-universal.tar.gz
+            dist/*-macos-arm64.dmg
+            dist/*-macos-arm64.tar.gz
           if-no-files-found: error
 
   release:

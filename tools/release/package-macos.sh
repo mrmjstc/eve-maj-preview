@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the macOS app as a universal "EVE-Maj Preview.app" and packages it as
-# dist/eve-maj-preview-vX.Y.Z-macos-universal.dmg, and as .tar.gz for the app's updater. Run on macOS with
+# Builds the macOS app for Apple silicon as "EVE-Maj Preview.app" and packages it as
+# dist/eve-maj-preview-vX.Y.Z-macos-arm64.dmg, and as .tar.gz for the app's updater. Run on macOS with
 # Xcode or its command line tools. docs/BUILDING.md lists the environment variables that sign and notarize it;
 # without them it's signed ad-hoc. --require-signature fails rather than packaging anything but a notarized
 # Developer ID build. Other arguments go to zig build.
@@ -53,7 +53,7 @@ esac
 root=$(cd "$(dirname "$0")/../.." && pwd)
 version=$(tr -d '[:space:]' < "$root/VERSION")
 app_name="EVE-Maj Preview"
-package_name=eve-maj-preview-v$version-macos-universal
+package_name=eve-maj-preview-v$version-macos-arm64
 dist_dir=$root/dist
 # Must match LSMinimumSystemVersion in installer/macos/Info.plist.
 MACOS_VERSION=14.0
@@ -67,17 +67,14 @@ rm -f "${dist_dir:?}/${package_name:?}.dmg" "${dist_dir:?}/${package_name:?}.tar
 
 # "native" with a version builds against the system's SDK while keeping that minimum; a "macos" target
 # takes Zig's own C headers, which the SDK's frameworks don't compile against.
-for arch in aarch64 x86_64; do
-    echo "Building v$version for $arch (zig build macos --release=safe, macOS $MACOS_VERSION)..."
-    zig build macos --release=safe "-Dtarget=$arch-native.$MACOS_VERSION" --prefix "$work_dir/$arch" "$@"
-done
+echo "Building v$version (zig build macos --release=safe, macOS $MACOS_VERSION)..."
+zig build macos --release=safe "-Dtarget=aarch64-native.$MACOS_VERSION" --prefix "$work_dir/build" "$@"
 
 app=$work_dir/app/$app_name.app
 contents=$app/Contents
 resources=$contents/Resources
 mkdir -p "$contents/MacOS" "$resources/licenses"
-lipo -create -output "$contents/MacOS/eve-maj-preview" "$work_dir/aarch64/bin/eve-maj-preview" "$work_dir/x86_64/bin/eve-maj-preview"
-chmod 755 "$contents/MacOS/eve-maj-preview"
+install -m 755 "$work_dir/build/bin/eve-maj-preview" "$contents/MacOS/eve-maj-preview"
 
 sed "s/@BUNDLE_VERSION@/${version%%-*}/g" installer/macos/Info.plist > "$contents/Info.plist"
 plutil -lint -s "$contents/Info.plist"
@@ -92,8 +89,8 @@ iconutil -c icns -o "$resources/AppIcon.icns" "$iconset"
 
 install -m 644 README.md "$resources/README.md"
 install -m 644 PRIVACY.md "$resources/PRIVACY.md"
-# The same licenses as tools/release/release.psm1's PackageItems ship on Windows.
-for license in CascadiaCode-LICENSE.txt FreeType-LICENSE.txt Geist-LICENSE.txt knots-LICENSE.txt eve-maj-preview-LICENSE.txt; do
+# The licenses tools/release/release.psm1's PackageItems ships on Windows, and those of what only macOS links.
+for license in CascadiaCode-LICENSE.txt FreeType-LICENSE.txt Geist-LICENSE.txt knots-LICENSE.txt wgpu-native-LICENSE.txt zig-objc-LICENSE.txt eve-maj-preview-LICENSE.txt; do
     install -m 644 "licenses/$license" "$resources/licenses/$license"
 done
 cp -R sounds "$resources/sounds"

@@ -78,7 +78,7 @@ The archive holds `installer/linux/install.sh`, which installs per-user into `~/
 
 ### macOS
 
-`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app for Apple silicon and Intel (`zig build macos --release=safe`, for macOS 14.0 and later), joins the two with `lipo` into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-universal.dmg`, with a link to Applications, and `-macos-universal.tar.gz`, the app alone, which the app's updater downloads. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
+`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app for Apple silicon and Intel (`zig build macos --release=safe`, for macOS 14.0 and later), joins the two with `lipo` into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-arm64.dmg`, with a link to Applications, and `-macos-arm64.tar.gz`, the app alone, which the app's updater downloads. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
 
 With no environment variables the app is signed ad-hoc:
 
