@@ -81,6 +81,10 @@ pub const DialogHooks = struct {
     open_at: *const fn (page: panel_host.SettingsPage) void,
     /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
+    /// The setup of the monitors in use, for the window's own global settings, whose Save would otherwise drop a new one; `setup` is borrowed for the call.
+    add_setup: *const fn (setup: *const config.MonitorSetup) void,
+    /// The profile's places are another monitor setup's now, so what was being entered for the last one is dropped.
+    follow_setup_switch: *const fn () void,
     /// A knots_command event's payload, unchecked.
     run_command: *const fn (command: usize) void,
 };

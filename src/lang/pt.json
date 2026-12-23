@@ -1437,5 +1437,20 @@
   "Open Settings": "Abrir Ajustes",
   "Granted": "Concedido",
   "Restart EVE-Maj Preview": "Reiniciar o EVE-Maj Preview",
-  "Grant Permissions…": "Conceder permissões…"
+  "Grant Permissions…": "Conceder permissões…",
+  "Monitor Setups": "Configurações de Monitores",
+  "Each set of monitors keeps its own places, which come back by themselves when you connect it.": "Cada conjunto de monitores guarda sua própria disposição, que volta sozinha quando você o conecta.",
+  "Remember Places per Monitor Setup": "Lembrar Disposição por Configuração de Monitores",
+  "Puts thumbnails and panels back where they were on the monitors now connected, and client windows too if their position is restored on login. Applies to every profile.": "Devolve as miniaturas e os painéis para onde estavam nos monitores conectados agora, e também as janelas dos clientes se a posição delas for restaurada ao fazer login. Vale para todos os perfis.",
+  "Setup in Use": "Configuração em Uso",
+  "Known once you save": "Conhecida depois de salvar",
+  "Recognized by its monitors. Give it any name, e.g. Desk.": "Reconhecida pelos monitores. Dê o nome que quiser, p. ex. Mesa.",
+  "Unnamed Setup": "Configuração sem Nome",
+  "Copy Places From": "Copiar Disposição De",
+  "No places kept for another setup": "Nenhuma disposição de outra configuração",
+  "Copy": "Copiar",
+  "Places copied": "Disposição copiada",
+  "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Substitui a disposição deste perfil na configuração em uso pela que ele guarda para a escolhida.",
+  "Other Setup": "Outra Configuração",
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Volta a ser usada quando os monitores dela são conectados. Removê-la apaga a disposição que todos os perfis guardam para ela."
 }

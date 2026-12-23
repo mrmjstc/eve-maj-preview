@@ -1,4 +1,4 @@
-//! The configuration window's Placement tab: the thumbnail placement mode and a screen preview, hand-placement settings or a list of thumbnail spaces beside the selected one's details, then panel snapping; main thread only.
+//! The configuration window's Placement tab: the thumbnail placement mode and a screen preview, hand-placement settings or a list of thumbnail spaces beside the selected one's details, then panel snapping and monitor setups; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const monitor_id = @import("../../../platform/monitor_id.zig");
@@ -11,6 +11,7 @@ const widgets = @import("../widgets.zig");
 const region = @import("../region.zig");
 const roster_mod = @import("../roster.zig");
 const hotkey_groups = @import("hotkey_groups.zig");
+const monitor_setups = @import("monitor_setups.zig");
 const screen_map = @import("../screen_map.zig");
 const screen_math = @import("../screen_math.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -85,6 +86,7 @@ pub const Kept = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (window.session.showsThumbnails()) try thumbnailPlacement(window, context);
     try panelSnapping(window, context);
+    try monitor_setups.show(window, context);
 }
 
 fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {

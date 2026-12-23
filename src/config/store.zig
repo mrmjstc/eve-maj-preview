@@ -4,6 +4,7 @@ const config_mod = @import("../config.zig");
 const profiles = @import("profiles.zig");
 const wire = @import("wire.zig");
 const patch_mod = @import("patch.zig");
+const setup_switch = @import("setup_switch.zig");
 const strings = @import("../util/strings.zig");
 const name_book = @import("../clients/name_book.zig");
 const log = @import("../log.zig");
@@ -68,6 +69,27 @@ pub const ProfileStore = struct {
     pub fn setWindowPosition(self: *ProfileStore, character_name: ?[]const u8, position: ?config_mod.Position, size: ?config_mod.WindowSize) !void {
         try setWindowPositionInBoth(&self.live, &self.saved, &self.ids, character_name, position, size);
         self.persist();
+    }
+
+    /// Each copy puts away and takes out its own places, so unsaved edits stay with the setup they were made on, and still unsaved.
+    pub fn useSetup(self: *ProfileStore, setup: config_mod.SetupId) !setup_switch.Outcome {
+        const outcome = try useSetupInBoth(&self.live, &self.saved, setup);
+        if (outcome != .unchanged) self.persist();
+        return outcome;
+    }
+
+    /// Stops keeping places per monitor setup, which moves nothing.
+    pub fn leaveSetup(self: *ProfileStore) !void {
+        if (self.live.places_setup == null and self.saved.places_setup == null) return;
+        try leaveSetupInBoth(&self.live, &self.saved);
+        self.persist();
+    }
+
+    /// Drops the places kept for a setup the user deleted.
+    pub fn forgetSetup(self: *ProfileStore, setup: config_mod.SetupId) void {
+        const was_live = setup_switch.forget(&self.live, setup);
+        const was_saved = setup_switch.forget(&self.saved, setup);
+        if (was_live or was_saved) self.persist();
     }
 
     /// `group_index` is into `saved`; returns whether `character_name` is now a member, though a temporary group's membership is never saved.
@@ -163,6 +185,21 @@ fn setCharacterPositionsInBoth(live: *Config, saved: *Config, ids: *patch_mod.Id
         };
     }
     giveNewCharactersIds(live, saved, ids);
+}
+
+/// Room is made in both first, so a failure leaves neither switched.
+fn useSetupInBoth(live: *Config, saved: *Config, setup: config_mod.SetupId) !setup_switch.Outcome {
+    try setup_switch.reserve(live);
+    try setup_switch.reserve(saved);
+    _ = setup_switch.use(saved, setup);
+    return setup_switch.use(live, setup);
+}
+
+fn leaveSetupInBoth(live: *Config, saved: *Config) !void {
+    try setup_switch.reserve(live);
+    try setup_switch.reserve(saved);
+    setup_switch.leave(live);
+    setup_switch.leave(saved);
 }
 
 fn setPosition(config: *Config, entry: ProfileStore.CharacterPosition) !void {
@@ -318,6 +355,46 @@ test "a group toggle for a group the dialog removed changes only the saved copy"
     _ = try toggleGroupMemberInBoth(&store.live, &store.saved, 0, "Alpha");
     try expectMembers(&store.saved.hotkey_groups.items[0], &.{"Alpha"});
     try expectMembers(&store.live.hotkey_groups.items[0], &.{});
+}
+
+test "unsaved places stay with the setup they were made on, unsaved, and a discard drops them there" {
+    const desk: config_mod.SetupId = .{ .value = 1 };
+    const laptop: config_mod.SetupId = .{ .value = 2 };
+    var store = try testStore(
+        \\{"thumbnail": {"width": 300}}
+    );
+    defer store.deinit();
+    _ = try useSetupInBoth(&store.live, &store.saved, desk);
+    store.live.thumbnail.width = 400;
+
+    try testing.expectEqual(.copied, try useSetupInBoth(&store.live, &store.saved, laptop));
+    try testing.expectEqual(400, store.live.thumbnail.width);
+    try testing.expectEqual(300, store.saved.thumbnail.width);
+    store.live.thumbnail.width = 200;
+    store.saved.thumbnail.width = 200;
+    try testing.expect(store.isDirty());
+
+    try testing.expectEqual(.loaded, try useSetupInBoth(&store.live, &store.saved, desk));
+    try testing.expectEqual(400, store.live.thumbnail.width);
+    try testing.expectEqual(300, store.saved.thumbnail.width);
+
+    try store.discard();
+    try testing.expectEqual(300, store.live.thumbnail.width);
+    try testing.expectEqual(desk, store.live.places_setup.?);
+    _ = try useSetupInBoth(&store.live, &store.saved, laptop);
+    try testing.expectEqual(200, store.live.thumbnail.width);
+}
+
+test "a switch without unsaved edits leaves none" {
+    var store = try testStore(
+        \\{"characters": [{"name": "Alpha", "position": {"x": 1, "y": 2}}]}
+    );
+    defer store.deinit();
+    _ = try useSetupInBoth(&store.live, &store.saved, .{ .value = 1 });
+    _ = try useSetupInBoth(&store.live, &store.saved, .{ .value = 2 });
+    try testing.expect(!store.isDirty());
+    try leaveSetupInBoth(&store.live, &store.saved);
+    try testing.expect(!store.isDirty());
 }
 
 test "a temporary group's toggle isn't saved" {

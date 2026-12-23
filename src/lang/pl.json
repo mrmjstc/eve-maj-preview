@@ -1437,5 +1437,20 @@
   "Open Settings": "Otwórz ustawienia",
   "Granted": "Przyznano",
   "Restart EVE-Maj Preview": "Uruchom ponownie EVE-Maj Preview",
-  "Grant Permissions…": "Przyznaj uprawnienia…"
+  "Grant Permissions…": "Przyznaj uprawnienia…",
+  "Monitor Setups": "Zestawy monitorów",
+  "Each set of monitors keeps its own places, which come back by themselves when you connect it.": "Każdy zestaw monitorów ma własne rozmieszczenie, które wraca samo po jego podłączeniu.",
+  "Remember Places per Monitor Setup": "Pamiętaj rozmieszczenie dla każdego zestawu monitorów",
+  "Puts thumbnails and panels back where they were on the monitors now connected, and client windows too if their position is restored on login. Applies to every profile.": "Ustawia miniatury i panele tam, gdzie były na podłączonych teraz monitorach, a okna klientów też, jeśli ich pozycja jest przywracana przy logowaniu. Dotyczy wszystkich profili.",
+  "Setup in Use": "Używany zestaw",
+  "Known once you save": "Pojawi się po zapisaniu",
+  "Recognized by its monitors. Give it any name, e.g. Desk.": "Rozpoznawany po monitorach. Nadaj mu dowolną nazwę, np. Biurko.",
+  "Unnamed Setup": "Zestaw bez nazwy",
+  "Copy Places From": "Kopiuj rozmieszczenie z",
+  "No places kept for another setup": "Brak rozmieszczenia innego zestawu",
+  "Copy": "Kopiuj",
+  "Places copied": "Skopiowano rozmieszczenie",
+  "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Zastępuje rozmieszczenie tego profilu na używanym zestawie tym, które profil ma dla wybranego zestawu.",
+  "Other Setup": "Inny zestaw",
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Wróci do użycia po podłączeniu jego monitorów. Usunięcie go kasuje jego rozmieszczenie we wszystkich profilach."
 }

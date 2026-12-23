@@ -4,6 +4,7 @@ const window_id = @import("../../platform/window_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const spaces = @import("../../layout/spaces.zig");
+const monitor_setup = @import("../../layout/monitor_setup.zig");
 const region_select = @import("../tools/region_select.zig");
 const session_mod = @import("session.zig");
 const status_mod = @import("status.zig");
@@ -100,6 +101,7 @@ pub const Region = struct {
             },
             .success => {},
         }
+        if (!monitor_setup.canSavePlaces(session.profile().target)) return true;
         setRect(session, space_id, selected.left, selected.top, selected.width(), selected.height());
         if (find(session, space_id)) |space| space.set("enabled", true);
         status.show(.success, "Space region set", .{});

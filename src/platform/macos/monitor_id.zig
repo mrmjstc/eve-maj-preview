@@ -1,4 +1,5 @@
 //! MonitorId's lookups, answered by AppKit's screens; the ID is the display's own.
+const native = @import("native.zig");
 const displays = @import("displays.zig");
 const monitor_id = @import("../monitor_id.zig");
 const window_id = @import("../window_id.zig");
@@ -9,6 +10,7 @@ const Screen = displays.Screen;
 const WindowId = window_id.WindowId;
 
 pub const VIRTUALIZES_DPI = false;
+pub const PIXELS_PER_POINT = displays.PIXELS_PER_POINT;
 
 pub fn forWindow(window: WindowId) ?MonitorId {
     return idOf(displays.forRect(window.frameRect() orelse return null));
@@ -25,6 +27,13 @@ pub fn rect(monitor: MonitorId) ?geometry.Rect {
 /// Without the menu bar and the Dock.
 pub fn workRect(monitor: MonitorId) ?geometry.Rect {
     return (displays.find(monitor.toInt()) orelse return null).work;
+}
+
+/// The one System Settings shows.
+pub fn name(monitor: MonitorId, buffer: *[monitor_id.NAME_CAPACITY]u8) ?[]const u8 {
+    const length = native.maj_screen_name(@intCast(monitor.toInt()), buffer, buffer.len);
+    // Every screen has one, so this one has just gone.
+    return if (length > 0) buffer[0..length] else null;
 }
 
 pub fn dpi(_: MonitorId) u32 {

@@ -4,6 +4,7 @@
 
 ### Added
 - macOS version for Apple silicon, for EVE's own Mac client, with a window that walks through the permissions it needs
+- Monitor Setups, on by default: thumbnails, panels, spaces and client windows keep separate places for each set of monitors, which come back by themselves when you connect it; name, copy and remove setups on the Placement tab
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Copy EVE Settings, on the Performance tab: gives one character's overview and in-game window layout to your others, with a backup of every file it changes; accounts that are logged in are skipped
 - Linux: Ultra Potato Mode and Lock EVE Settings find EVE's settings profiles in Wine and Proton prefixes

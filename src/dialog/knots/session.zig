@@ -3,6 +3,7 @@ const std = @import("std");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const config = @import("../../config.zig");
 const patch = @import("../../config/patch.zig");
+const setup_switch = @import("../../config/setup_switch.zig");
 const wire = @import("../../config/wire.zig");
 const field_strings = @import("../../config/field_strings.zig");
 const set = @import("../../thumbnail/set.zig");
@@ -110,6 +111,22 @@ pub const Session = struct {
     /// After the running profile was replaced, e.g. by a profile switch, so isDirty compares it again.
     pub fn profileReplaced(self: *Session) void {
         self.is_dirty_stale = true;
+    }
+
+    /// Adds a monitor setup in use to the draft, even one deleted there.
+    pub fn addSetup(self: *Session, setup: *const config.MonitorSetup) void {
+        const draft = if (self.global_draft) |*open| open else return;
+        const was_added = draft.addSetup(.{ .setup = setup.setup, .name = setup.name, .monitors = setup.monitors.items }) catch |err| {
+            slog.err("Failed to add a new monitor setup to the settings being edited: {}", .{err});
+            return;
+        };
+        if (was_added) self.is_dirty_stale = true;
+    }
+
+    /// Gives the setup in use the places kept for `setup`, as an unsaved edit.
+    pub fn copyPlacesFrom(self: *Session, setup: config.SetupId) void {
+        if (!setup_switch.copyFrom(self.profile().target, setup)) return;
+        self.edited(.profile, .all, .none);
     }
 
     /// The global settings as the window has them, saved or not; the running ones while it's closed.
@@ -281,6 +298,9 @@ pub const Session = struct {
                 var strings = @field(value, name);
                 for (strings.items) |text| self.retireString(allocator, text, "");
                 strings.deinit(allocator);
+            } else if (comptime holdsPlainItems(F)) {
+                var items = @field(value, name);
+                items.deinit(allocator);
             } else if (comptime wire.isNested(F)) {
                 self.retireStrings(F, allocator, @field(value, name));
             } else if (comptime wire.hasPointers(F)) {
@@ -466,6 +486,12 @@ pub fn Ref(comptime T: type) type {
             self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
         }
     };
+}
+
+/// A list whose items own nothing, so freeing the list is enough.
+fn holdsPlainItems(comptime F: type) bool {
+    const Item = wire.ListItem(F) orelse return false;
+    return !wire.hasPointers(Item);
 }
 
 /// Leaves out config.Global.running_fields, which the app changes and the form never does.
@@ -672,4 +698,34 @@ test "display edits re-lay out every thumbnail, size edits only the spaces, and 
     try testing.expectEqual(LiveLayout.none, layoutFor(config.Thumbnail, "show_live_preview", .none));
     try testing.expectEqual(LiveLayout.all, wider(.spaces, .all));
     try testing.expectEqual(LiveLayout.spaces, wider(.spaces, .none));
+}
+
+test "a new monitor setup joins the settings being edited, so their Save keeps it and nothing counts as changed" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    _ = try app.global_settings.addSetup(.{ .setup = .{ .value = 7 }, .name = "Desk", .monitors = &.{"NEC 1920x1200"} });
+    try testing.expect(app.session.isDirty());
+    app.session.addSetup(&app.global_settings.monitor_setups.items[0]);
+    try testing.expect(!app.session.isDirty());
+
+    app.session.global().remove("monitor_setups", 0);
+    try testing.expect(app.session.isDirty());
+    app.session.addSetup(&app.global_settings.monitor_setups.items[0]);
+    try testing.expect(!app.session.isDirty());
+}
+
+test "copied places are an unsaved edit that Discard takes back" {
+    var app: TestApp = undefined;
+    try app.init(
+        \\{"placesSetup": "0000000000000001", "thumbnail": {"width": 300}, "setupPlaces": [{"setup": "0000000000000002", "thumbnail": {"width": 200, "height": 100}}]}
+    , SAVING_HOST);
+    defer app.deinit();
+    app.session.copyPlacesFrom(.{ .value = 3 });
+    try testing.expect(!app.session.isDirty());
+    app.session.copyPlacesFrom(.{ .value = 2 });
+    try testing.expectEqual(200, app.store.live.thumbnail.width);
+    try testing.expect(app.session.isDirty());
+    try app.session.discard();
+    try testing.expectEqual(300, app.store.live.thumbnail.width);
 }

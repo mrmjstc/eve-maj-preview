@@ -6,8 +6,10 @@ const geometry = @import("../../util/geometry.zig");
 
 pub const Screen = native.Screen;
 
-/// Two pixels to a point, over the DEFAULT_DPI a point is.
-pub const DPI: u32 = 2 * geometry.DEFAULT_DPI;
+/// The native side counts the same.
+pub const PIXELS_PER_POINT = 2;
+/// A point is DEFAULT_DPI.
+pub const DPI: u32 = PIXELS_PER_POINT * geometry.DEFAULT_DPI;
 
 /// The primary one first.
 pub fn list(buffer: *[monitor_id.MAX_COUNT]Screen) []Screen {

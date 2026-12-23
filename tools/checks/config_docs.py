@@ -19,7 +19,7 @@ Rules:
 
 Fields named in a struct's runtime_fields aren't saved, so they're skipped. Only sections the doc gives
 a heading or subheading are checked field by field: a field holding a small struct (`{x, y}`) is
-documented by its own row.
+documented by its own row. A struct with a jsonStringify of its own saves as one value, so it counts as one.
 """
 import argparse
 import os
@@ -36,6 +36,7 @@ class Struct:
         self.name, self.path = name, path
         self.fields = {}  # name -> type tokens
         self.runtime_fields = set()
+        self.is_one_value = False  # has a jsonStringify of its own
         self.map_value = None  # the struct a custom Wire map holds, from `MapValue = X.Wire`
 
 
@@ -68,6 +69,8 @@ def parse_body(name, path, tokens, open_brace):
             struct.fields[token.text] = tokens[j + 2:end]
         if depth == 0 and token.text == "runtime_fields" and tokens[j + 1].kind == "=":
             struct.runtime_fields = {t.text for t in tokens[j + 2:matching(tokens, j + 3) + 1] if t.kind == "string"}
+        if depth == 0 and token.text == "fn" and tokens[j + 1].text == "jsonStringify":
+            struct.is_one_value = True
         if token.text == "MapValue" and tokens[j + 1].kind == "=" and tokens[j + 2].kind == "ident":
             struct.map_value = tokens[j + 2].text
         if token.kind in "([{":
@@ -95,7 +98,7 @@ def held_struct(type_tokens, structs):
     names = [t.text for t in type_tokens if t.kind == "ident" and t.text not in ("std", "ArrayList", "const")]
     for name in reversed(names):
         if name in structs and name != "Wire":
-            return structs[name]
+            return None if structs[name].is_one_value else structs[name]
     return None
 
 

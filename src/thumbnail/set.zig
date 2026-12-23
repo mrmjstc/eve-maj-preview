@@ -15,6 +15,7 @@ const drag_overlays_mod = @import("../drag/overlays.zig");
 const spaces = @import("../layout/spaces.zig");
 const placement = @import("../layout/placement.zig");
 const monitors = @import("../layout/monitors.zig");
+const monitor_setup = @import("../layout/monitor_setup.zig");
 const state = @import("state.zig");
 const window = @import("window.zig");
 const arrange = @import("arrange.zig");
@@ -483,11 +484,13 @@ pub const ThumbnailSet = struct {
     pub fn saveThumbnailPosition(self: *ThumbnailSet, own: OwnWindow) void {
         const thumbnail = self.thumbnailByWindow(own) orelse return;
         const entry = positionOf(thumbnail) orelse return;
+        if (!monitor_setup.canSavePlaces(self.config)) return;
         self.store.setCharacterPositions(&.{entry});
     }
 
     /// After a group drag: every thumbnail's position, in one profile write.
     pub fn saveAllThumbnailPositions(self: *ThumbnailSet) void {
+        if (!monitor_setup.canSavePlaces(self.config)) return;
         var entries: std.ArrayList(config_mod.ProfileStore.CharacterPosition) = .empty;
         defer entries.deinit(self.allocator);
         for (self.thumbnails.items) |*thumbnail| {
