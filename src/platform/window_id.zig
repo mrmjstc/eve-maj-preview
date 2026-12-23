@@ -12,7 +12,7 @@ const impl = switch (builtin.target.os.tag) {
 pub const Transition = enum {
     /// Animated as the user's OS settings say.
     system,
-    /// Windows only: the minimize animation is off for the call and put back after; X11's window manager animates by its own settings.
+    /// Windows only: the window's animation stays off until a `.system` transition or restoreAnimation; X11's window manager animates by its own settings.
     instant,
 };
 
@@ -80,6 +80,11 @@ pub const WindowId = enum(usize) {
     /// Brings another app's window forward with the keyboard, unminimized; a maximized one stays maximized.
     pub fn activate(self: WindowId, options: ActivateOptions) !void {
         return impl.activate(self, options);
+    }
+
+    /// Undoes what an `.instant` transition left on the window.
+    pub fn restoreAnimation(self: WindowId) void {
+        impl.restoreAnimation(self);
     }
 
     /// Brings it forward with the keyboard, for the app's own windows or to hand the keyboard back.

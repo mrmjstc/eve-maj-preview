@@ -590,7 +590,7 @@ Client List and History, Map and Intel panel drags. Panels measure by their visi
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
 | `enableDragging` | bool | `true` | | Right-drag moves a thumbnail; Ctrl+right-drag moves all. |
-| `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` disables Windows' minimize/restore animation around the app's own minimize/restore calls, then restores the setting. |
+| `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` turns off a client's own window animation when the app first minimizes or restores it, until the app exits; the Windows-wide setting is untouched. Windows only: on Linux the window manager decides. |
 | `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. Windows only: the settings window hides it on Linux. |
 | `blockTaskbarPeek` | bool | `true` | | Stops Windows showing an EVE client full size, over the thumbnails, while the mouse is over its taskbar preview; the small previews still work. Windows only: the settings window hides it on Linux. |
 | `blockFocusStealing` | bool | `true` | | After the app switches to an EVE client, Windows' foreground lock keeps other programs from taking focus. Windows lifts it on a click or an Alt press, and the app when focus leaves EVE. |

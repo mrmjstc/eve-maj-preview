@@ -473,7 +473,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
   - Everything goes back to Windows' default when the options are turned off or the app exits.
 - `clients/`: the EVE windows themselves: `Scout`, the roster, cycle exclusions and check marks (`exclusions.zig`) and auto colours. It also holds the actions on them:
   - `actions.zig`: minimize, close and move, and start new clients minimized (`minimizeJoined`).
-  - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with.
+  - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with. On Windows an `.instant` one sets `DWMWA_TRANSITIONS_FORCEDISABLED` on the client and leaves it, as the client acts on the call later; `restoreAll` clears it at exit.
   - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
   - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, and blocking peeks at them, which Windows draws over the topmost thumbnails, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after a setting changes or Explorer restarts, and unmarks them at exit.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.

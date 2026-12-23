@@ -8,7 +8,6 @@ pub const BYTE = u8;
 pub const WORD = u16;
 pub const DWORD = u32;
 pub const UINT = c_uint;
-pub const INT = c_int;
 pub const LONG = i32;
 pub const HRESULT = i32;
 pub const LPARAM = isize;
@@ -119,8 +118,6 @@ pub const WM_QUIT = 0x0012;
 pub const WM_COMMAND = 0x0111;
 
 pub const SPI_GETWORKAREA = 0x0030;
-pub const SPI_GETANIMATION = 0x0048;
-pub const SPI_SETANIMATION = 0x0049;
 
 pub const SW_HIDE = 0;
 pub const SW_SHOWNOACTIVATE = 4;
@@ -197,11 +194,6 @@ pub const WINDOWPLACEMENT = extern struct {
     ptMinPosition: POINT,
     ptMaxPosition: POINT,
     rcNormalPosition: RECT,
-};
-
-pub const ANIMATIONINFO = extern struct {
-    cbSize: UINT,
-    iMinAnimate: INT,
 };
 
 pub const MSLLHOOKSTRUCT = extern struct {
@@ -1077,6 +1069,7 @@ pub extern "dwmapi" fn DwmGetWindowAttribute(
     cbAttribute: DWORD,
 ) callconv(.c) LONG;
 
+pub const DWMWA_TRANSITIONS_FORCEDISABLED: DWORD = 3;
 pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWORD = 9;
 pub const DWMWA_DISALLOW_PEEK: DWORD = 11;
 pub const DWMWA_USE_IMMERSIVE_DARK_MODE: DWORD = 20;

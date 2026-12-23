@@ -67,6 +67,10 @@ pub fn activate(window: WindowId, options: window_id.ActivateOptions) !void {
     if (was_minimized) show(hwnd, win32.SW_RESTORE, options.transition);
 }
 
+pub fn restoreAnimation(window: WindowId) void {
+    setAnimation(handles.hwndOf(window), .system);
+}
+
 pub fn takeForeground(window: WindowId) !void {
     if (!focus_grant.setForegroundWindow(handles.hwndOf(window))) return error.ForegroundRefused;
 }
@@ -104,43 +108,17 @@ fn placementOf(hwnd: win32.HWND) !win32.WINDOWPLACEMENT {
     return placement;
 }
 
-/// With `.instant`, turns the Windows minimize animation off around the call and puts the user's value back.
+/// The animation is set first and left that way, since the client carries out the show later, on its own thread.
 fn show(hwnd: win32.HWND, show_command: c_int, transition: Transition) void {
-    switch (transition) {
-        .system => _ = win32.ShowWindowAsync(hwnd, show_command),
-        .instant => {
-            const restore_to = turnOffAnimation();
-            _ = win32.ShowWindowAsync(hwnd, show_command);
-            if (restore_to) |user_setting| restoreAnimation(user_setting);
-        },
-    }
+    setAnimation(hwnd, transition);
+    _ = win32.ShowWindowAsync(hwnd, show_command);
 }
 
-/// The user's setting to put back afterwards, or null if animation was already off or couldn't be turned off.
-fn turnOffAnimation() ?i32 {
-    const user_setting = minimizeAnimation() orelse {
-        slog.warn("Failed to read the Windows minimize animation setting", .{});
-        return null;
+fn setAnimation(hwnd: win32.HWND, transition: Transition) void {
+    const is_disabled: win32.BOOL = switch (transition) {
+        .system => win32.FALSE,
+        .instant => win32.TRUE,
     };
-    if (user_setting == 0) return null;
-    if (!setMinimizeAnimation(0)) {
-        slog.warn("Failed to turn off the Windows minimize animation", .{});
-        return null;
-    }
-    return user_setting;
-}
-
-fn restoreAnimation(user_setting: i32) void {
-    if (!setMinimizeAnimation(user_setting)) slog.err("Failed to restore the Windows minimize animation setting to {}", .{user_setting});
-}
-
-fn minimizeAnimation() ?i32 {
-    var animation_info: win32.ANIMATIONINFO = .{ .cbSize = @sizeOf(win32.ANIMATIONINFO), .iMinAnimate = 0 };
-    if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETANIMATION, @sizeOf(win32.ANIMATIONINFO), &animation_info, 0))) return null;
-    return animation_info.iMinAnimate;
-}
-
-fn setMinimizeAnimation(value: i32) bool {
-    var animation_info: win32.ANIMATIONINFO = .{ .cbSize = @sizeOf(win32.ANIMATIONINFO), .iMinAnimate = value };
-    return win32.toBool(win32.SystemParametersInfoA(win32.SPI_SETANIMATION, @sizeOf(win32.ANIMATIONINFO), &animation_info, 0));
+    const result = win32.DwmSetWindowAttribute(hwnd, win32.DWMWA_TRANSITIONS_FORCEDISABLED, &is_disabled, @sizeOf(win32.BOOL));
+    if (result < 0) slog.warn("Failed to turn a client's window animation {s}: HRESULT 0x{x}", .{ if (transition == .instant) "off" else "on", @as(u32, @bitCast(result)) });
 }

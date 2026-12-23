@@ -59,6 +59,8 @@ pub fn activate(window: WindowId, _: window_id.ActivateOptions) !void {
     try window_manager.activate(connection, window.toInt());
 }
 
+pub fn restoreAnimation(_: WindowId) void {}
+
 pub fn takeForeground(window: WindowId) !void {
     const connection = connection_mod.current() orelse return error.MissingConnection;
     try window_manager.activate(connection, window.toInt());

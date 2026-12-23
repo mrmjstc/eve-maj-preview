@@ -11,6 +11,7 @@ const auto_colors_mod = @import("clients/auto_colors.zig");
 const exclusions_mod = @import("clients/exclusions.zig");
 const auto_move_mod = @import("clients/auto_move.zig");
 const actions = @import("clients/actions.zig");
+const animation = @import("clients/animation.zig");
 const taskbar = @import("clients/taskbar.zig");
 const activation = @import("control/activation.zig");
 const auto_minimize = @import("control/auto_minimize.zig");
@@ -225,6 +226,7 @@ pub const App = struct {
         self.persistent.check_marks.deinit();
         self.persistent.auto_colors.deinit();
         self.taskbar_marks.clear(self.persistent.roster.clients.items);
+        animation.restoreAll(self.persistent.roster.clients.items);
         self.persistent.roster.deinit();
         self.scout.deinit();
         self.persistent.panels.deinit(self.allocator);
