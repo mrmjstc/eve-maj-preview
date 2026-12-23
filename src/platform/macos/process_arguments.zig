@@ -89,8 +89,8 @@ test "argumentsIn is null for a record cut short" {
 }
 
 test "endsInPath takes whole path parts only" {
-    try testing.expect(endsInPath("/tq/EVE.app/Contents/MacOS/EVE", "EVE.app/Contents/MacOS/EVE"));
-    try testing.expect(!endsInPath("/tq/MyEVE.app/Contents/MacOS/EVE", "EVE.app/Contents/MacOS/EVE"));
+    try testing.expect(endsInPath("/tq/EVE.app/Contents/Resources/build/bin64/exefile", "EVE.app/Contents/Resources/build/bin64/exefile"));
+    try testing.expect(!endsInPath("/tq/MyEVE.app/Contents/Resources/build/bin64/exefile", "EVE.app/Contents/Resources/build/bin64/exefile"));
     try testing.expect(!endsInPath("", "EVE"));
 }
 

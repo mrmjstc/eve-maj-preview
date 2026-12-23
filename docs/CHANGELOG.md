@@ -10,6 +10,7 @@
 
 ### Changed
 - The settings window's sidebar marks the section you're reading
+- Saved positions reach three 4K monitors past the primary each way, up from one
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 
 ## [1.0.12] - 2026-12-22
