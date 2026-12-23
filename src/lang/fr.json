@@ -1448,7 +1448,6 @@
   "Unnamed Setup": "Configuration sans nom",
   "Copy Places From": "Copier la disposition de",
   "No places kept for another setup": "Aucune disposition pour une autre configuration",
-  "Copy": "Copier",
   "Places copied": "Disposition copiée",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Remplace la disposition de ce profil sur la configuration utilisée par celle qu'il garde pour la configuration choisie.",
   "Other Setup": "Autre configuration",

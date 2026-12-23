@@ -1448,7 +1448,6 @@
   "Unnamed Setup": "Набор без названия",
   "Copy Places From": "Копировать расположение из",
   "No places kept for another setup": "Нет расположения для другого набора",
-  "Copy": "Копировать",
   "Places copied": "Расположение скопировано",
   "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Заменяет расположение этого профиля на текущем наборе тем, что он хранит для выбранного.",
   "Other Setup": "Другой набор",
