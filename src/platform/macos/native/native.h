@@ -250,7 +250,8 @@ uint32_t maj_held_modifiers(void);
 // `build` fills the menu each time it opens, with the calls below; `picked` hears the chosen item's ID.
 bool maj_tray_show(MajImage icon, void (*build)(void), void (*picked)(uint16_t id));
 void maj_tray_hide(void);
-void maj_tray_add_item(uint16_t id, const char *label, size_t length, bool is_checked, bool is_enabled);
+// Picking a switch leaves the menu open, and lists it again for what the switch changed.
+void maj_tray_add_item(uint16_t id, const char *label, size_t length, bool is_checked, bool is_switch, bool is_enabled);
 void maj_tray_add_rule(void);
 // Items go into the submenu until maj_tray_end_submenu.
 void maj_tray_begin_submenu(const char *label, size_t length);

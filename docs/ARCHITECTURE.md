@@ -800,6 +800,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 - **Native code:** `native/*.m` is Objective-C on AppKit, Accessibility and ScreenCaptureKit, behind the C functions in `native.h`, which `native.zig` declares. Zig holds the state and decides; the native side holds AppKit's objects.
 - **Coordinates:** every position is in pixels from the primary screen's top left, two per point on every screen, so sizes don't change between a Retina screen and an ordinary one. Panels count in points inside their windows (`panel_window.zig`'s `CONTENT_SCALE`).
 - **Windows:** a window's ID is its window server number, for the app's own and the clients' alike. Overlays are non-activating panels above the menu bar's level and on every Space, so clicking one leaves the client focused.
+- **Tray menu:** AppKit closes a menu on any click on an ordinary item, so those that switch something (`menu.Entry.is_switch`) are drawn by a view of their own (`tray.m`), which runs the item and lists the open menu again in place.
 - **Live previews** (`live_preview.zig`, `native/capture.m`): one ScreenCaptureKit stream per client, sized to its thumbnail, whose frames go straight into a layer.
 - **Clients** (`window_scan.zig`, `window_id.zig`, `native/clients.m`): found by their executable, as windows have no class. Switching, moving and minimizing go through Accessibility.
 - **Hotkeys** (`hotkeys/macos.zig`, `native/input.m`): an event tap on its own thread, which owns the bindings. It starts once Accessibility is granted, without a restart.

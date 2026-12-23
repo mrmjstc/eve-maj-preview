@@ -187,7 +187,7 @@ pub extern fn maj_held_modifiers() u32;
 
 pub extern fn maj_tray_show(icon: Image, build: *const fn () callconv(.c) void, picked: *const fn (id: u16) callconv(.c) void) bool;
 pub extern fn maj_tray_hide() void;
-pub extern fn maj_tray_add_item(id: u16, label: [*]const u8, length: usize, is_checked: bool, is_enabled: bool) void;
+pub extern fn maj_tray_add_item(id: u16, label: [*]const u8, length: usize, is_checked: bool, is_switch: bool, is_enabled: bool) void;
 pub extern fn maj_tray_add_rule() void;
 pub extern fn maj_tray_begin_submenu(label: [*]const u8, length: usize) void;
 pub extern fn maj_tray_end_submenu() void;
