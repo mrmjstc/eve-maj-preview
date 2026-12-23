@@ -18,6 +18,10 @@ const READ_RETRY_MS = 100;
 const DATA_DIR = "data";
 pub const AUTO_COLORS_FILE = DATA_DIR ++ "/colors.json";
 pub const CHARACTER_IDS_FILE = DATA_DIR ++ "/character_ids.json";
+/// Which account each character is on, learned as its client runs.
+pub const CHARACTER_ACCOUNTS_FILE = DATA_DIR ++ "/character_accounts.json";
+/// What the copy rules last gave each EVE settings file, so a restart doesn't copy it again.
+pub const COPIED_SETTINGS_FILE = DATA_DIR ++ "/copied_settings.json";
 /// Downloaded character portraits, one `{id}.jpg` each, kept for good.
 pub const PORTRAITS_DIR = DATA_DIR ++ "/portraits";
 /// The colour picked from each sovereignty-holding alliance's logo, so a logo is fetched once.

@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [copyRules](#copyrules) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -23,6 +23,7 @@ Paths are relative to the executable's folder on Windows, and to `~/.config/eve-
 | `profiles\global.settings.json.<unix time>.bak` | Global settings file that failed to read (after a few retries) or parse. One that can't be moved aside stays in place, and nothing saves over it until the next start. |
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
+| `data\copied_settings.json` | What the [copy rules](#copyrules) last gave each EVE settings file. If deleted, automatic rules copy again. |
 | `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
 | `data\installer_settings.json` | The installer's Check for Updates and Auto-Update choices (Setup on Windows, `install.sh` on Linux), written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
 | `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
@@ -79,7 +80,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 
-Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
+Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces`, `copyRules` (arrays).
 
 ### thumbnail
 
@@ -559,6 +560,32 @@ Rules:
 - Cells keep the thumbnail aspect ratio. The grid adds a row or column, whichever gives the bigger cell. Slack collects at the far edge.
 - Spaces reflow on login, logout, thumbnail open/close and group membership change.
 
+### copyRules
+
+Which characters get another's EVE overview and in-game window layout.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `name` | string | `""` | An unnamed rule is shown by its source. |
+| `enabled` | bool | `true` | Off: its characters go to the next rule covering them. |
+| `automatic` | bool | `true` | Copy whenever the source changes. Off: only on Copy Now. |
+| `source` | string | `""` | Name of the character copied from, or its ID. Empty: the rule does nothing. |
+| `copiesToEveryone` | bool | `true` | Copy to every character with settings, ignoring `groups` and `characters`. |
+| `groups` | string[] | `[]` | Hotkey group names whose members get the copy. |
+| `characters` | string[] | `[]` | Names or IDs of others who do. |
+| `leftOutCharacters` | string[] | `[]` | Names or IDs of characters never copied to, even as a group's member. |
+| `copiesOverview` | bool | `true` | EVE keeps one overview per account, so it changes for every character on it. |
+| `copiesWindowLayout` | bool | `true` | |
+| `copiesToAllProfiles` | bool | `false` | Copy into each of that server's EVE settings profiles. Off: only the one the source last played with. |
+
+Rules:
+- The first enabled rule covering a file has it, automatic or not. A rule's source is never copied to by that rule.
+- EVE saves a character's settings when its client closes, so that's when a change is copied. A file a running client may still write waits until that client has closed.
+- A character changed since the last copy is left alone until the source changes again. So is a restored backup.
+- The overview needs the source's account, and that of each character picked by group or name; an account is learned as a character logs in while the app runs. While a character left out has no known account, nobody gets the overview.
+- Read-only files (Lock EVE Settings) are skipped until they're unlocked.
+- Each copy backs up the files it changes. The newest 20 automatic backups are kept in each EVE settings profile.
+
 ### snapping
 
 Thumbnail drags.
@@ -757,7 +784,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `name` | string | `""` | Used by `thumbnailSpaces[].groups` and the badge. |
+| `name` | string | `""` | Used by `thumbnailSpaces[].groups`, `copyRules[].groups` and the badge. |
 | `characters` | string[] | `[]` | Cycle order. |
 | `forwardKey`, `backwardKey` | keys | | Cycle. Both optional. |
 | `assignKey` | keys | | Toggle the hovered thumbnail's character in/out of the group. Can't be shared. |

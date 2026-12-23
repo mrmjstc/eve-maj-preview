@@ -751,6 +751,24 @@ pub extern "kernel32" fn GetModuleHandleExA(dwFlags: DWORD, lpModuleName: ?*cons
 pub extern "kernel32" fn OpenProcess(dwDesiredAccess: DWORD, bInheritHandle: BOOL, dwProcessId: DWORD) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn CloseHandle(hObject: HANDLE) callconv(.c) BOOL;
 
+pub const TH32CS_SNAPPROCESS: DWORD = 0x2;
+pub const PROCESSENTRY32 = extern struct {
+    dwSize: DWORD,
+    cntUsage: DWORD,
+    th32ProcessID: DWORD,
+    th32DefaultHeapID: usize,
+    th32ModuleID: DWORD,
+    cntThreads: DWORD,
+    th32ParentProcessID: DWORD,
+    pcPriClassBase: LONG,
+    dwFlags: DWORD,
+    szExeFile: [MAX_PATH]u8,
+};
+/// Lists even the processes OpenProcess can't open.
+pub extern "kernel32" fn CreateToolhelp32Snapshot(dwFlags: DWORD, th32ProcessID: DWORD) callconv(.c) HANDLE;
+pub extern "kernel32" fn Process32First(hSnapshot: HANDLE, lppe: *PROCESSENTRY32) callconv(.c) BOOL;
+pub extern "kernel32" fn Process32Next(hSnapshot: HANDLE, lppe: *PROCESSENTRY32) callconv(.c) BOOL;
+
 // Process access rights, priority and efficiency mode.
 pub const PROCESS_QUERY_LIMITED_INFORMATION: DWORD = 0x1000;
 pub const PROCESS_SET_INFORMATION: DWORD = 0x0200;

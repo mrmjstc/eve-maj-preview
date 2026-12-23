@@ -4,6 +4,8 @@
 
 ### Added
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
+- Copy EVE Settings, on its own EVE Settings tab: rules that give one character's overview and in-game window layout to everyone, or to hotkey groups and characters you pick, automatically once its client closes. Characters still playing get theirs when their client closes, and every changed file is backed up first
+- Linux: Ultra Potato Mode and Lock EVE Settings find EVE's settings profiles in Wine and Proton prefixes
 
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch

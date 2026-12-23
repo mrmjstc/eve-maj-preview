@@ -31,6 +31,7 @@ test {
     _ = @import("config/activity.zig");
     _ = @import("config/behavior.zig");
     _ = @import("config/characters.zig");
+    _ = @import("config/copy_rules.zig");
     _ = @import("config/field_strings.zig");
     _ = @import("config/files.zig");
     _ = @import("config/global.zig");
@@ -74,6 +75,18 @@ test {
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
+    _ = @import("eve_settings/character_accounts.zig");
+    _ = @import("eve_settings/character_names.zig");
+    _ = @import("eve_settings/copy_memory.zig");
+    _ = @import("eve_settings/copy_plan.zig");
+    _ = @import("eve_settings/dated_backup.zig");
+    _ = @import("eve_settings/layout.zig");
+    _ = @import("eve_settings/layout_copier.zig");
+    _ = @import("eve_settings/layout_copy.zig");
+    _ = @import("eve_settings/marshal.zig");
+    _ = @import("eve_settings/running_clients.zig");
+    _ = @import("eve_settings/settings_file.zig");
+    _ = @import("eve_settings/settings_profiles.zig");
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
@@ -158,6 +171,7 @@ test {
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/windows/handles.zig");
     _ = @import("platform/windows/keyboard_layout.zig");
+    _ = @import("platform/windows/process_arguments.zig");
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
     _ = @import("platform/windows/win32.zig");
@@ -206,6 +220,7 @@ test {
         _ = @import("platform/linux/event_loop.zig");
         _ = @import("platform/linux/http_client.zig");
         _ = @import("platform/linux/proc.zig");
+        _ = @import("platform/linux/process_arguments.zig");
         _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/speech.zig");
     }

@@ -133,6 +133,11 @@ pub const Session = struct {
         }
     }
 
+    pub fn isProfileDirty(self: *Session) bool {
+        self.refreshDirty();
+        return self.is_profile_dirty;
+    }
+
     pub fn isDirty(self: *Session) bool {
         self.refreshDirty();
         return self.is_profile_dirty or self.is_global_dirty;
@@ -497,6 +502,8 @@ fn applyLogSettings(settings: *const config.Global) void {
 const testing = std.testing;
 const Scout = std.meta.Child(@FieldType(dialog_host.Context, "scout"));
 const CharacterIds = std.meta.Child(@FieldType(dialog_host.Context, "character_ids"));
+const CharacterAccounts = std.meta.Child(@FieldType(dialog_host.Context, "character_accounts"));
+const LayoutCopier = std.meta.Child(@FieldType(dialog_host.Context, "layout_copier"));
 const Fetcher = std.meta.Child(@FieldType(dialog_host.Context, "ore_prices"));
 const Install = std.meta.Child(@FieldType(dialog_host.Context, "update_install"));
 
@@ -549,6 +556,8 @@ const TestApp = struct {
     global_settings: config.Global,
     scout: Scout,
     character_ids: CharacterIds,
+    character_accounts: CharacterAccounts,
+    layout_copier: LayoutCopier,
     ore_prices: Fetcher,
     update_install: Install = .{},
     session: Session = undefined,
@@ -560,6 +569,8 @@ const TestApp = struct {
             .global_settings = try .fromWire(.{}, testing.allocator),
             .scout = .init(testing.allocator),
             .character_ids = .{ .allocator = testing.allocator, .io = testing.io },
+            .character_accounts = .{ .allocator = testing.allocator, .io = testing.io },
+            .layout_copier = .init(testing.allocator, testing.io),
             .ore_prices = .init(testing.allocator),
         };
         self.session = .init(.{
@@ -569,6 +580,8 @@ const TestApp = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .character_accounts = &self.character_accounts,
+            .layout_copier = &self.layout_copier,
             .ore_prices = &self.ore_prices,
             .update_install = &self.update_install,
         }, app_host);
@@ -579,6 +592,8 @@ const TestApp = struct {
         self.session.end();
         self.ore_prices.deinit();
         self.character_ids.deinit();
+        self.layout_copier.deinit();
+        self.character_accounts.deinit();
         // Not scout.deinit, which links X11 into the test build; the scout is never scanned, so holds nothing.
         self.global_settings.deinit();
         self.store.deinit();

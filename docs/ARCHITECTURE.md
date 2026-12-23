@@ -49,6 +49,8 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `profiles/backup/` | Profiles deleted, reset, imported over, unreadable, or backed up from the profile menu (`<unix time>_<name>`) | `config/profiles.zig` |
 | `data/colors.json` | Generated system and character colours | `clients/auto_colors.zig` |
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
+| `data/character_accounts.json` | Character ID → ID of the EVE account it's on, as seen on its running client | `eve_settings/character_accounts.zig` |
+| `data/copied_settings.json` | What the copy rules last gave each EVE settings file, and what each source held when it was last read | `eve_settings/copy_memory.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
 | `data/installer_settings.json` | The installer's update choices (Setup on Windows, `install.sh` on Linux), read as `config.Global` only while `global.settings.json` is missing, so the run stays a first run | `config/global.zig` |
 | `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
@@ -126,7 +128,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `character_accounts` (`CharacterAccounts`), `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `layout_copier` (`LayoutCopier`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -220,22 +222,23 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
 16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
 17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
-18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
+18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab), a thumbnail move (Placement tab), or a name lookup or a pass over the copy rules (EVE Settings tab)
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
-21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
-                                    on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
+21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews, CharacterAccounts.follow
+                                    on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, start again any live preview the OS dropped, and learn which account each new client is on
 22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
 25. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
 26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+27. LayoutCopier.follow             run what's asked for or due of the copy rules
+28. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+29. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `LayoutCopier.follow`, 28 `followClientLogFolders` and 29 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -249,6 +252,8 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `update.Status`. |
 | Update install | `update/install.zig` (one-shot, from Update Now or at startup; App's `Install`, lent to the dialog) | Atomics on `Install`. Update Now's also posts a `knots_command` event per stage and every 256 KB, then one to exit; the startup install's wait reads the atomics. |
 | Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/background.zig` `Queue`, then a `knots_command` event. |
+| Character names | `eve_settings/character_names.zig` (one-shot, from the EVE Settings tab's Look Up Names) | A `Job`, taken as the open dialog follows the tick. |
+| Copy rules | `eve_settings/copy_pass.zig` (one-shot, whenever `LayoutCopier` finds a pass due or the user asks for one) | A `Job`, taken on the tick. |
 | Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/background.zig` `Queue`, then an `ore_prices_fetched` event. |
 | Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; taking a snapshot starts a second job for the logos of alliances it hasn't seen) | A `Job` each, taken on the tick. |
 | Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | A `Job` per kind, taken on the tick or the panel's 100 ms timer. |
@@ -533,6 +538,31 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `stat_text.zig` (pure): how a rate reads wherever it's shown, e.g. `IN: 412` or `M: 1,284 m3/hr`.
   - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread. It runs for Fetch Prices, or when `ores.zig`'s `PriceCheck` (pure, tested) finds the saved ones older than `ore_price_refresh` allows; that check runs hourly, and only with no EVE client open.
 
+## EVE's settings files (`eve_settings/`)
+
+Copy EVE Settings, and what it needs to know about the files EVE keeps in its `settings_*` profile folders: those named `core_char_` and a character ID hold its window layout, and those named `core_user_` and an account ID the overview its characters share.
+
+- `marshal.zig` *(pure, tested)*: reads such a file, a value in the binary format of EVE's Python, into a `Value` and writes it back, without the table of shared objects EVE adds and doesn't need. Nesting, values and sizes are limited, so a damaged file is an error. `marshal_strings.zig` holds the names the format writes as one byte.
+- `layout.zig` *(pure, tested)*: which sections and settings are the window layout and which the overview; `copy` takes those from one file into another and leaves the rest alone. `fingerprint` hashes them without the times EVE saves beside them, since a file changes each time its client closes.
+- `settings_file.zig`: whose a file is (`Owner`), reading it, and whether a running client may write it.
+- `settings_profiles.zig`: finds EVE's settings profiles. `dated_backup.zig` names and makes the backups beside their files, those of automatic copies marked so.
+- `running_clients.zig`: every EVE client running, with or without a window, and which files it may write. EVE holds its settings in memory and writes them as it closes, so a changed file would be lost.
+  - A client's account comes from the launcher's `/LauncherData=` argument; nothing else in its arguments, the login token included, is looked at, and the buffer is wiped after.
+  - A client whose account can't be read may write any file, and a character whose account isn't known may be on any client.
+- `character_accounts.zig`: which account each character is on, as the settings files don't say. On full-scan ticks it pairs a new client's account with the character it's logged in as, and saves what's new.
+- `character_names.zig`: asks ESI for the names of characters known only by ID, when the user presses Look Up Names, and adds them to `CharacterIds`.
+
+**Copy rules** (`copyRules` in the profile, `config/copy_rules.zig`) say who gets whose files:
+
+- `layout_copier.zig` (`LayoutCopier`, in `App.persistent`): on the main thread, looks up the saved rules' names as IDs and starts one pass at a time.
+  - A check runs at startup, right after a Save or a profile switch, every minute, and every 5 seconds for a minute after a client's window closes, as its process saves its settings and exits some seconds later. Without an enabled rule that has a source, none runs.
+  - Copy Now and Restore wait for the pass going, and run on the next tick.
+- `copy_pass.zig`: one pass, on a thread of its own, from the profiles on disk to a `Report` of how each rule stands, which the EVE Settings tab shows. It copies what's due to every file that's free, and leaves the rest due.
+- `copy_plan.zig` *(pure, tested)*: which files each rule covers. The first rule in the list to cover a file has it, a source's own files are nobody's target, and an account shared with a character left out isn't copied to.
+- `copy_source.zig`: the source's side, apart from the copying. A file whose size and time are as they were isn't read again; a changed one is read only once its client can't be writing it. So while the source plays, its last whole save can still go to a character whose client closes.
+- `copy_memory.zig`: the fingerprint each file was last given. A copy is due when the source's differs, so a character changed by hand, or restored, is left alone until the source changes. It's saved in `data/copied_settings.json`, so a restart copies nothing again.
+- `layout_copy.zig`: writes one part into one file, after backing it up, and restores and lists the backups. A pass's backups share one time, so they're restored together. The newest 20 automatic ones in each EVE settings profile are kept; the user's stay until deleted.
+
 ## Notifications
 
 - `notifications/notification.zig`: types, categories, placeholders, default text. `template.zig` (pure) fills `{name}` placeholders in custom text.
@@ -564,7 +594,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - Runtime changes (drags, tray toggles, group membership, pinned systems) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .start_x = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
   - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
 - **Other modules:**
-  - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.
+  - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`, `copyRules`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.
   - `types.zig`: types and defaults several sections share. Enum tag names are saved in profiles, so renaming a tag breaks existing profiles.
   - `key_list.zig` (`KeyList`): a binding's key combos, alternates that all trigger the same action.
   - `field_strings.zig` (pure): which string fields still hold their default literal and which hold owned copies, so only the copies are freed.
@@ -598,7 +628,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - The session is dirty when the profile differs from what's saved, or when a Save that included global changes failed.
   - `save()` hands `App` the dirty flag and the global draft. `App` adopts a copy, so if the save fails, the draft still holds what the user typed.
 - `knots/form.zig`: lays out the title bar, sidebar, open tab, footer and prompts. The sidebar groups the tabs under App, Clients, Display, Input and Alerts, with the Simple | Standard switch (`simple_mode`) and the profile button at its foot; the window opens on App's Overview tab each time. Simple Mode offers only the tabs `Tab.isSimple` names, which trim themselves to their basics; a panel's settings link switches it to Standard. At runtime `restart` copies `Global.simple_mode` into the running profile's unsaved `Config.is_simple_mode` (`ProfileStore.setSimpleMode`), and each feature Simple Mode hides asks one of `Config`'s `allows…` methods (`Global.readsGameLogs` and `cpuPriorityInEffect` for global ones), so its settings stay saved for Standard; tools/checks/style_check.py keeps the flag's other reads to the tray. Under a scrolling tab it lists that tab's sections from the frame before, which `widgets.listSections` records, to jump to; `knots/tab.zig` declares the tabs and categories, which the settings search indexes by too.
-- `knots/tabs/` has one file per tab, plus sections kept in their own files: `panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, and `client_list.zig` (drawn on the Appearance tab). `widgets.openSharedSection` tags a section whose settings every profile shares.
+- `knots/tabs/` has one file per tab, plus sections kept in their own files: `panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, `client_list.zig` (drawn on the Appearance tab), and `copy_state.zig` and `settings_backups.zig` (on the EVE Settings tab, `copy_rules.zig`). `pills.zig` draws the hotkey groups that spaces and copy rules hold. `widgets.openSharedSection` tags a section whose settings every profile shares.
 - `knots/widgets.zig`, `bind.zig`, `style.zig`: layout pieces, setting-bound controls, and styles built on `palette.zig`.
 - `knots/roster.zig`: a list tab's rows, each clicked to select what the details beside it show. `selection.zig` (pure, tested): which item that is, kept as the list shrinks or reorders.
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
@@ -623,7 +653,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - Win32 callbacks have no context pointer: window procs and hooks read `app.g_app` (or `app.currentThumbnailSet()`) and pass it down; modules below them never read the global. `Scout` keeps a private pointer for its own hooks so it stays testable. The dialog does the same with `g_host`, read only in `host.zig`.
 - A panel finds its own struct from its window: its owner attaches it with `PanelWindow.attachOwner`, and the window proc reads it back with `windows/panel_window.zig`'s `ownerOf` (on X11, the registry does). Panels reach `App` only through `PANEL_HOST` (the Map Panel through `MapPanel.host`, set by `App.init`).
 - The dialog reaches `App` only through `dialog/dialog_host.zig`.
-  - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher and the update install.
+  - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs and accounts, the layout copier, the ore price fetcher and the update install.
   - It also takes `DIALOG_HOST`: thumbnail set, notifier, timer window, save, profile switch, requests. It hands back `DialogHooks`.
   - `import_cycles.py` fails if `dialog/` imports `app.zig`.
 - `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`, which `import_cycles.py` checks. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
@@ -710,6 +740,8 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/key_capture.zig` | `CaptureInput`: the keys, side buttons and wheel a recording hotkey field binds, decoded from the OS's messages by each OS's `dialog_window.zig`. |
 | `platform/shell.zig` | Opening an http(s) link or a folder in its default app: ShellExecute on Windows (`windows/shell.zig`); on Linux `xdg-open` (`linux/shell.zig`), started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. |
 | `platform/documents_folder.zig` | The Documents folder EVE logs into, which fills an empty log folder setting: the shell's known folder on Windows, falling back to `USERPROFILE` (`windows/documents_folder.zig`); on Linux a Wine or Proton prefix's (`linux/documents_folder.zig`, through `linux/wine_documents.zig`). `findForProcess` is a running client's prefix, always null on Windows. |
+| `platform/local_app_data.zig` | The folders EVE keeps its settings under: `LOCALAPPDATA` on Windows (`windows/local_app_data.zig`); on Linux each Wine or Proton prefix's that has any (`linux/local_app_data.zig`, through `linux/wine_documents.zig`). |
+| `platform/process_arguments.zig` | Finding processes by their program's name and reading their arguments: `NtQueryInformationProcess` on Windows (`windows/process_arguments.zig`), `/proc` on Linux (`linux/process_arguments.zig`). `Arguments` wipes them once done with. |
 | `platform/detached_start.zig` | Starting a program that outlives the app from its own folder, as an update hands over to the new build or its installer: ShellExecute on Windows (`windows/detached_start.zig`); on Linux `linux/detached_process.zig`'s double fork, which changes into the folder before exec (`linux/detached_start.zig`). |
 | `platform/read_only_file.zig` | Whether a file can be written to, which the EVE settings lock and Ultra Potato Mode set: the read-only attribute on Windows (`windows/read_only_file.zig`), the write permissions on Linux (`linux/read_only_file.zig`), where unlocking gives back only the owner's. |
 | `platform/secrets.zig` | The Eve Stars token kept to the user: DPAPI with the app's entropy on Windows (`windows/secrets.zig`). Linux has nothing comparable, so `IS_ENCRYPTED` is false and the settings files `atomic_file.zig` writes are owner-only (`FILE_PERMISSIONS`). |
@@ -778,7 +810,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 
 - `proc.zig`: what `/proc` says about a process: its program, its environment, and when it started.
 - `desktop_entry.zig` *(pure, tested)*: the autostart and link-handler desktop entries' text, and the default handler `mimeapps.list` names. `desktop_files.zig` saves them, rewritten only when this executable has moved; `xdg_dirs.zig` *(pure)* finds XDG's config and data homes.
-- `wine_documents.zig`: where EVE under Wine or Proton logs.
+- `wine_documents.zig`: where EVE under Wine or Proton logs, and keeps its settings (`findLocalAppData`).
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
