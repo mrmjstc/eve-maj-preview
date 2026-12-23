@@ -177,6 +177,7 @@ test {
     _ = @import("platform/windows/win32.zig");
     _ = @import("platform/x11/client_process.zig");
     _ = @import("platform/x11/cut_out.zig");
+    _ = @import("platform/x11/edid.zig");
     _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");

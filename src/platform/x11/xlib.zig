@@ -419,6 +419,8 @@ pub const XRenderPictFormat = opaque {};
 pub const XFixed = i32;
 pub const XTransform = extern struct { matrix: [3][3]XFixed };
 
+pub const RROutput = XID;
+
 /// Freed with the list XRRGetMonitors returned.
 pub const XRRMonitorInfo = extern struct {
     name: Atom,
@@ -431,7 +433,7 @@ pub const XRRMonitorInfo = extern struct {
     height: c_int,
     mwidth: c_int,
     mheight: c_int,
-    outputs: ?*XID,
+    outputs: ?[*]RROutput,
 };
 
 pub const XErrorHandler = *const fn (?*Display, *XErrorEvent) callconv(.c) c_int;
@@ -442,6 +444,8 @@ pub extern "X11" fn XDefaultScreen(display: *Display) c_int;
 pub extern "X11" fn XRootWindow(display: *Display, screen: c_int) Window;
 pub extern "X11" fn XConnectionNumber(display: *Display) c_int;
 pub extern "X11" fn XInternAtom(display: *Display, name: [*:0]const u8, only_if_exists: Bool) Atom;
+/// Freed with XFree.
+pub extern "X11" fn XGetAtomName(display: *Display, atom: Atom) ?[*:0]u8;
 pub extern "X11" fn XGetWindowProperty(display: *Display, window: Window, property: Atom, long_offset: c_long, long_length: c_long, delete: Bool, req_type: Atom, actual_type: *Atom, actual_format: *c_int, item_count: *c_ulong, bytes_after: *c_ulong, prop: *?[*]u8) c_int;
 pub extern "X11" fn XGetGeometry(display: *Display, drawable: XID, root: *Window, x: *c_int, y: *c_int, width: *c_uint, height: *c_uint, border_width: *c_uint, depth: *c_uint) c_int;
 pub extern "X11" fn XFree(data: ?*anyopaque) c_int;
@@ -541,5 +545,6 @@ pub extern "Xfixes" fn XFixesSetWindowShapeRegion(display: *Display, window: Win
 
 pub extern "Xrandr" fn XRRGetMonitors(display: *Display, window: Window, get_active: Bool, monitor_count: *c_int) ?[*]XRRMonitorInfo;
 pub extern "Xrandr" fn XRRFreeMonitors(monitors: [*]XRRMonitorInfo) void;
+pub extern "Xrandr" fn XRRGetOutputProperty(display: *Display, output: RROutput, property: Atom, offset: c_long, length: c_long, delete: Bool, pending: Bool, req_type: Atom, actual_type: *Atom, actual_format: *c_int, item_count: *c_ulong, bytes_after: *c_ulong, prop: *?[*]u8) c_int;
 pub extern "Xrandr" fn XRRQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
 pub extern "Xrandr" fn XRRSelectInput(display: *Display, window: Window, mask: c_int) void;

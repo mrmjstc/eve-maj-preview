@@ -18,6 +18,8 @@ const APP_INSTANCE = "eve-maj-preview";
 const APP_CLASS = APP_INSTANCE ++ "\x00EVE-Maj Preview\x00";
 
 pub const Atoms = struct {
+    /// An output's: what its monitor says about itself.
+    edid: xlib.Atom,
     net_active_window: xlib.Atom,
     net_client_list: xlib.Atom,
     /// The same clients, bottom to top.
@@ -51,6 +53,7 @@ pub const Atoms = struct {
 
     fn init(display: *xlib.Display) Atoms {
         return .{
+            .edid = xlib.XInternAtom(display, "EDID", 0),
             .net_active_window = xlib.XInternAtom(display, "_NET_ACTIVE_WINDOW", 0),
             .net_client_list = xlib.XInternAtom(display, "_NET_CLIENT_LIST", 0),
             .net_client_list_stacking = xlib.XInternAtom(display, "_NET_CLIENT_LIST_STACKING", 0),
@@ -200,12 +203,18 @@ pub const Connection = struct {
         var bytes_after: c_ulong = 0;
         var data: ?[*]u8 = null;
         if (xlib.XGetWindowProperty(self.display, window, atom, 0, MAX_PROPERTY_UNITS, 0, wanted_type, &actual_type, &actual_format, &item_count, &bytes_after, &data) != xlib.Success) return null;
-        const items = data orelse return null;
-        if (item_count == 0) {
-            _ = xlib.XFree(items);
-            return null;
-        }
-        return .{ .items = items, .item_count = item_count };
+        return propertyOf(data, item_count);
+    }
+
+    /// An output's; null if it's missing or empty, or the output is gone.
+    pub fn outputProperty(self: *const Connection, output: xlib.RROutput, atom: xlib.Atom) ?Property {
+        var actual_type: xlib.Atom = 0;
+        var actual_format: c_int = 0;
+        var item_count: c_ulong = 0;
+        var bytes_after: c_ulong = 0;
+        var data: ?[*]u8 = null;
+        if (xlib.XRRGetOutputProperty(self.display, output, atom, 0, MAX_PROPERTY_UNITS, 0, 0, xlib.AnyPropertyType, &actual_type, &actual_format, &item_count, &bytes_after, &data) != xlib.Success) return null;
+        return propertyOf(data, item_count);
     }
 };
 
@@ -221,6 +230,16 @@ pub fn setCurrent(connection: ?*Connection) void {
 
 pub fn current() ?*Connection {
     return g_connection;
+}
+
+/// Null, with `data` freed, when it holds nothing.
+fn propertyOf(data: ?[*]u8, item_count: c_ulong) ?Property {
+    const items = data orelse return null;
+    if (item_count == 0) {
+        _ = xlib.XFree(items);
+        return null;
+    }
+    return .{ .items = items, .item_count = item_count };
 }
 
 fn damageEventBase(display: *xlib.Display) ?c_int {
