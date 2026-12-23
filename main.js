@@ -104,7 +104,7 @@ function renderTable() {
 }
 
 function setupMetricTabs() {
-  const buttons = document.querySelectorAll(".segmented button");
+  const buttons = document.querySelectorAll(".segmented button[data-metric]");
   for (const button of buttons) {
     button.addEventListener("click", () => {
       for (const other of buttons) other.setAttribute("aria-selected", String(other === button));
@@ -113,7 +113,7 @@ function setupMetricTabs() {
   }
 }
 
-// Points the download buttons at the latest release's files; the plain links to the release page stay if this fails.
+// Points the download buttons straight at the latest release's files, which are named for its tag; if this fails, they keep opening the release page.
 async function loadLatestRelease() {
   let release;
   try {
@@ -126,26 +126,52 @@ async function loadLatestRelease() {
     return;
   }
 
+  const tag = release.tag_name;
   const date = new Date(release.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
-  document.getElementById("release-info").textContent = `Version ${release.tag_name.replace(/^v/, "")} · released ${date}`;
-
-  const find = (pattern) => release.assets.find((asset) => pattern.test(asset.name));
-  const link = (id, asset) => {
-    if (asset) document.getElementById(id).href = asset.browser_download_url;
-  };
-  link("dl-setup", find(/setup\.exe$/i));
-  link("dl-portable", find(/portable\.zip$/i));
-
-  const linux = find(/linux.*\.tar\.gz$/i);
-  if (linux) {
-    link("dl-linux", linux);
-  } else {
-    document.getElementById("dl-linux").textContent = "All releases";
-    document.getElementById("dl-linux").href = `https://github.com/${REPO}/releases`;
-    document.getElementById("dl-linux-note").innerHTML =
-      `The latest release has no Linux archive yet. Until one ships, <a href="https://github.com/${REPO}/blob/main/docs/BUILDING.md">build it from source</a>.`;
-    document.getElementById("dl-linux-cmd").hidden = true;
+  document.getElementById("release-info").textContent = `Version ${tag.replace(/^v/, "")} · released ${date}`;
+  for (const button of document.querySelectorAll("[data-file]")) {
+    button.href = `https://github.com/${REPO}/releases/download/${tag}/eve-maj-preview-${tag}-${button.dataset.file}`;
   }
+}
+
+// The visitor's system, or Windows for one the app doesn't run on, such as a phone.
+function detectSystem() {
+  const platform = navigator.userAgentData?.platform || navigator.platform || "";
+  if (/android/i.test(navigator.userAgent)) return "windows";
+  if (/^mac/i.test(platform)) return "macos";
+  if (/linux/i.test(platform)) return "linux";
+  return "windows";
+}
+
+// Without JavaScript the tabs stay hidden and every card shows.
+function setupDownloadTabs() {
+  const downloads = document.getElementById("download");
+  const tabs = [...downloads.querySelectorAll(".dl-tabs button")];
+  const select = (tab) => {
+    for (const other of tabs) {
+      const isSelected = other === tab;
+      other.setAttribute("aria-selected", String(isSelected));
+      other.tabIndex = isSelected ? 0 : -1;
+      document.getElementById(other.getAttribute("aria-controls")).classList.toggle("is-shown", isSelected);
+    }
+  };
+  tabs.forEach((tab, index) => {
+    const card = document.getElementById(tab.getAttribute("aria-controls"));
+    card.setAttribute("role", "tabpanel");
+    card.setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      const next = tabs[(index + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+  const detected = detectSystem();
+  select(tabs.find((tab) => tab.dataset.os === detected));
+  downloads.classList.add("has-tabs");
+  downloads.querySelector(".dl-tabs").hidden = false;
 }
 
 function setupShotTabs() {
@@ -164,4 +190,5 @@ renderChart("logs");
 renderTable();
 setupMetricTabs();
 setupShotTabs();
+setupDownloadTabs();
 loadLatestRelease();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EVE-Maj Preview</title>
-<meta name="description" content="A very lightweight Windows and Linux tool for live thumbnail previews of your EVE Online clients, with hotkey switching, alerts and overlays.">
+<meta name="description" content="A very lightweight Windows, Linux and macOS tool for live thumbnail previews of your EVE Online clients, with hotkey switching, alerts and overlays.">
 <meta property="og:title" content="EVE-Maj Preview">
 <meta property="og:description" content="Live thumbnails of every EVE client, hotkey switching, alerts and overlays, using a fraction of a percent of one CPU core.">
 <meta property="og:type" content="website">
@@ -32,32 +32,52 @@
   <div class="wrap">
     <img class="wordmark" src="wordmark.svg" alt="EVE-Maj Preview" width="390" height="139">
     <h1>Live previews of your EVE clients</h1>
-    <p class="lede">Thumbnails of every EVE Online client, with hotkey switching, alerts and overlays, on Windows and Linux.</p>
+    <p class="lede">Thumbnails of every EVE Online client, with hotkey switching, alerts and overlays, on Windows, Linux and macOS.</p>
 
     <div class="downloads" id="download">
-      <div class="dl-card">
-        <div class="dl-head">
-          <h2>Windows</h2>
-          <span class="dl-meta">Windows 10 / 11 · 64-bit</span>
-        </div>
-        <div class="dl-buttons">
-          <a class="btn btn-primary" id="dl-setup" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Download installer</a>
-          <a class="btn" id="dl-portable" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Portable .zip</a>
-        </div>
-        <p class="dl-note">The installer needs no admin rights. Or use winget:</p>
-        <div class="cmd"><code>winget install mrmjstc.EVE-MajPreview</code></div>
+      <div class="segmented dl-tabs" role="tablist" aria-label="Operating system" hidden>
+        <button type="button" role="tab" id="tab-windows" data-os="windows" aria-controls="dl-card-windows">Windows</button>
+        <button type="button" role="tab" id="tab-linux" data-os="linux" aria-controls="dl-card-linux">Linux</button>
+        <button type="button" role="tab" id="tab-macos" data-os="macos" aria-controls="dl-card-macos">macOS</button>
       </div>
 
-      <div class="dl-card">
-        <div class="dl-head">
-          <h2>Linux</h2>
-          <span class="dl-meta">X11 · Wayland via XWayland · glibc 2.31+</span>
+      <div class="dl-cards">
+        <div class="dl-card" id="dl-card-windows">
+          <div class="dl-head">
+            <h2>Windows</h2>
+            <span class="dl-meta">Windows 10 / 11 · 64-bit</span>
+          </div>
+          <div class="dl-buttons">
+            <a class="btn btn-primary" data-file="windows-x64-setup.exe" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Download installer</a>
+            <a class="btn" data-file="windows-x64-portable.zip" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Portable .zip</a>
+          </div>
+          <p class="dl-note">The installer needs no admin rights. Or use winget:</p>
+          <div class="cmd"><code>winget install mrmjstc.EVE-MajPreview</code></div>
         </div>
-        <div class="dl-buttons">
-          <a class="btn btn-primary" id="dl-linux" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Download .tar.gz</a>
+
+        <div class="dl-card" id="dl-card-linux">
+          <div class="dl-head">
+            <h2>Linux</h2>
+            <span class="dl-meta">X11 · Wayland via XWayland · glibc 2.31+</span>
+          </div>
+          <div class="dl-buttons">
+            <a class="btn btn-primary" data-file="linux-x86_64.tar.gz" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Download .tar.gz</a>
+          </div>
+          <p class="dl-note">Extract it and run <code>./install.sh</code>, or install from a terminal. Both install per-user, no root needed:</p>
+          <div class="cmd"><code>curl -fsSL https://mrmjstc.github.io/eve-maj-preview/install.sh | sh</code></div>
         </div>
-        <p class="dl-note" id="dl-linux-note">Extract it and run <code>./install.sh</code>, or install from a terminal. Both install per-user, no root needed:</p>
-        <div class="cmd" id="dl-linux-cmd"><code>curl -fsSL https://mrmjstc.github.io/eve-maj-preview/install.sh | sh</code></div>
+
+        <div class="dl-card" id="dl-card-macos">
+          <div class="dl-head">
+            <h2>macOS</h2>
+            <span class="dl-meta">macOS 14 or later</span>
+          </div>
+          <div class="dl-buttons">
+            <a class="btn btn-primary" data-file="macos-arm64.dmg" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Apple silicon .dmg</a>
+            <a class="btn" data-file="macos-x86_64.dmg" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Intel .dmg</a>
+          </div>
+          <p class="dl-note">Open it and drag the app to Applications.</p>
+        </div>
       </div>
     </div>
 
@@ -202,7 +222,7 @@
   <div class="wrap">
     <h2 class="section-title">Getting started</h2>
     <ol class="steps">
-      <li><h3>Download</h3><p>Get the Windows or Linux version from <a href="#download">the top of this page</a>.</p></li>
+      <li><h3>Download</h3><p>Get the version for your system from <a href="#download">the top of this page</a>.</p></li>
       <li><h3>Start your clients</h3><p>Run EVE-Maj Preview and log in. A thumbnail appears for each EVE client it finds.</p></li>
       <li><h3>Make it yours</h3><p>Double-click the tray icon for settings, or import your old preview tool's settings from there.</p></li>
     </ol>
