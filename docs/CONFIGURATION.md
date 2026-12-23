@@ -63,7 +63,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
 | **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset; by default 5 px in from each edge the position touches, plus any offset its table gives), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xCC000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
-| **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −3840–7680, y −2160–4320. |
+| **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −23040–30720, y −12960–17280. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.
 
@@ -543,8 +543,8 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `takesUnassigned` | bool | `false` | | Append unassigned characters after its own. |
 | `takesLoginScreen` | bool | `false` | | Append login-screen clients last. |
 | `x`, `y` | int? | `null` | screen | |
-| `width` | int? | `null` | 1–11520 | |
-| `height` | int? | `null` | 1–6480 | |
+| `width` | int? | `null` | 1–53760 | |
+| `height` | int? | `null` | 1–30240 | |
 | `order` | enum | `Characters` | `Characters` `HotkeyGroups` | `HotkeyGroups`: by group order in `hotkeyGroups`, then member order. |
 | `direction` | enum | `RowFirst_LTR_TTB` | `RowFirst_LTR_TTB` `RowFirst_RTL_TTB` `RowFirst_LTR_BTT` `RowFirst_RTL_BTT` `ColumnFirst_TTB_LTR` `ColumnFirst_TTB_RTL` `ColumnFirst_BTT_LTR` `ColumnFirst_BTT_RTL` | Start corner and fill axis. |
 | `spacing` | int | `0` | 0–200 | Gap between cells. |
