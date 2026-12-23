@@ -13,10 +13,10 @@ static NSString *const PAGES[PERMISSION_COUNT] = {
 
 bool maj_permission_is_granted(uint32_t permission) { return permission == MajPermissionScreenRecording ? CGPreflightScreenCaptureAccess() : AXIsProcessTrusted(); }
 
-// Asking adds the app to the permission's page in System Settings, which this opens.
+// Asking adds the app to the permission's page in System Settings, which this opens; Accessibility only does so along with its own prompt.
 static void request(uint32_t permission) {
     if (permission == MajPermissionScreenRecording) CGRequestScreenCaptureAccess();
-    else AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef) @{(__bridge id)kAXTrustedCheckOptionPrompt : @NO});
+    else AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef) @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES});
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:PAGES[permission]]];
 }
 
@@ -52,7 +52,10 @@ static void (*g_restart)(void);
 - (void)windowWillClose:(NSNotification *)notification {
     (void)notification;
     [self.timer invalidate];
+    // AppKit is still closing the window, which goes with this.
+    MajPermissions *closed = g_permissions;
     g_permissions = nil;
+    dispatch_async(dispatch_get_main_queue(), ^{ [closed.window setDelegate:nil]; });
 }
 
 @end

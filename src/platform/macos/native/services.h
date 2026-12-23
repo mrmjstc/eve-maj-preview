@@ -46,6 +46,9 @@ bool services_launch(const char *path, const char *bundle_path, const char *cons
 bool services_play_sound(const char *path, size_t path_length, float volume, double max_seconds,
                          char *error_text, size_t error_capacity);
 
+// Ends every sound and phrase, and any later one at once; for when the app quits.
+void services_silence(void);
+
 // Null if the synthesizer can't be made.
 void *services_voice_create(void);
 void services_voice_destroy(void *voice);

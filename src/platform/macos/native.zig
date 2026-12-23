@@ -1,4 +1,5 @@
 //! The C interface of the Objective-C code in native/, under native.h's own names.
+const std = @import("std");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
@@ -8,9 +9,21 @@ pub const Image = extern struct {
     pixels: [*]const u32,
     width: usize,
     height: usize,
+    /// From one row's start to the next, in pixels.
+    row_width: usize,
 
     pub fn fromCanvas(canvas: Canvas) Image {
-        return .{ .pixels = canvas.pixels, .width = canvas.width, .height = canvas.height };
+        return .{ .pixels = canvas.pixels, .width = canvas.width, .height = canvas.height, .row_width = canvas.width };
+    }
+
+    /// The part of `canvas` inside `part`, or null if none is.
+    pub fn fromPart(canvas: Canvas, part: geometry.Rect) ?Image {
+        const left: usize = @intCast(@max(part.left, 0));
+        const top: usize = @intCast(@max(part.top, 0));
+        const right = @min(@as(usize, @intCast(@max(part.right, 0))), canvas.width);
+        const bottom = @min(@as(usize, @intCast(@max(part.bottom, 0))), canvas.height);
+        if (left >= right or top >= bottom) return null;
+        return .{ .pixels = canvas.pixels + top * canvas.width + left, .width = right - left, .height = bottom - top, .row_width = canvas.width };
     }
 };
 
@@ -203,3 +216,18 @@ pub const PermissionTexts = extern struct {
 
 pub extern fn maj_permission_is_granted(permission: Permission) bool;
 pub extern fn maj_permissions_show(texts: PermissionTexts, restart: *const fn () callconv(.c) void) void;
+
+const testing = std.testing;
+
+test "a picture's part starts at its own corner and stays inside the picture" {
+    var pixels: [12]u32 = undefined;
+    for (&pixels, 0..) |*pixel, index| pixel.* = @intCast(index);
+    const canvas: Canvas = .{ .pixels = &pixels, .width = 4, .height = 3 };
+    const part = Image.fromPart(canvas, .{ .left = 2, .top = 1, .right = 9, .bottom = 3 }).?;
+    try testing.expectEqual(6, part.pixels[0]);
+    try testing.expectEqual(2, part.width);
+    try testing.expectEqual(2, part.height);
+    try testing.expectEqual(4, part.row_width);
+    try testing.expectEqual(null, Image.fromPart(canvas, .{ .left = 4, .top = 0, .right = 8, .bottom = 3 }));
+    try testing.expectEqual(null, Image.fromPart(canvas, .{ .left = -8, .top = 0, .right = 0, .bottom = 3 }));
+}

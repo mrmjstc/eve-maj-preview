@@ -17,6 +17,7 @@ const SPEAK_MS_PER_CHARACTER = 150;
 
 extern fn services_voice_create() ?*anyopaque;
 extern fn services_voice_destroy(voice: *anyopaque) void;
+extern fn services_silence() void;
 extern fn services_voice_speak(voice: *anyopaque, text: [*]const u8, text_length: usize, volume: f32, rate: f32, timeout_ms: u64) bool;
 
 pub const Voice = struct {
@@ -50,6 +51,11 @@ pub const Voice = struct {
         }
     }
 };
+
+/// Ends every alert being spoken or played, and any later one at once; for when the app quits.
+pub fn silence() void {
+    services_silence();
+}
 
 fn utteranceVolume(volume_percent: u8) f32 {
     return @as(f32, @floatFromInt(@min(volume_percent, 100))) / 100.0;

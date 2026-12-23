@@ -84,7 +84,7 @@ const Bindings = struct {
             .stop_recording => self.is_recording = false,
             .hold => self.hold_count += 1,
             .release_hold => self.hold_count -|= 1,
-            .retry_tap => {},
+            .follow_permission => {},
             .deinit => {
                 if (self.allocator) |allocator| self.map.deinit(allocator);
                 self.* = .{ .is_tapping = self.is_tapping };
@@ -99,13 +99,12 @@ const Bindings = struct {
     /// Taps only while something needs it, as every key and click waits for the tap.
     fn followUse(self: *Bindings) void {
         const is_wanted = self.isInUse();
-        if (is_wanted == self.is_tapping) return;
-        const is_changed = native.maj_tap_enable(is_wanted);
-        if (is_changed) {
-            self.is_tapping = is_wanted;
+        const should_tap = is_wanted and native.maj_permission_is_granted(.accessibility);
+        if (should_tap != self.is_tapping and native.maj_tap_enable(should_tap)) {
+            self.is_tapping = should_tap;
             self.forgetPresses();
         }
-        g_is_tap_missing.store(!is_changed, .monotonic);
+        g_tap_state.store(if (!is_wanted) .unused else if (self.is_tapping) .listening else .missing, .monotonic);
     }
 
     fn forgetPresses(self: *Bindings) void {
@@ -131,7 +130,12 @@ const Bindings = struct {
     /// Whether to swallow it.
     fn receive(self: *Bindings, event: native.TapEvent) bool {
         switch (event.kind) {
-            .key_down => return self.keyDown(keyVk(event.code) orelse return false, event.modifiers),
+            .key_down => {
+                const vk_code = keyVk(event.code) orelse return false;
+                // A new press of a key still held means its release went unseen, as in a password field.
+                if (!event.is_repeat) _ = self.presses.keyUp(vk_code);
+                return self.keyDown(vk_code, event.modifiers);
+            },
             .key_up => return self.presses.keyUp(keyVk(event.code) orelse return false),
             .button_down => {
                 const button_vk = key_codes.buttonVk(event.code) orelse return false;
@@ -188,9 +192,16 @@ const Change = union(enum) {
     stop_recording,
     hold,
     release_hold,
-    /// Only looks at whether the tap is wanted again.
-    retry_tap,
+    /// Only starts or removes the tap, as its permission was granted or revoked.
+    follow_permission,
     deinit,
+};
+
+const TapState = enum(u8) {
+    unused,
+    listening,
+    /// Wanted, but Accessibility isn't granted.
+    missing,
 };
 
 const ChangeRequest = struct {
@@ -209,8 +220,8 @@ const ChangeRequest = struct {
 var g_bindings: Bindings = .{};
 /// Presses the tap's thread couldn't post; logFailedPosts logs and clears them on the main thread.
 var g_failed_post_count: std.atomic.Value(u32) = .init(0);
-/// The tap is wanted, but Accessibility isn't granted; written by the tap's thread.
-var g_is_tap_missing: std.atomic.Value(bool) = .init(false);
+/// Written by the tap's thread.
+var g_tap_state: std.atomic.Value(TapState) = .init(.unused);
 /// Main thread only: whether that was logged since it last worked.
 var g_is_missing_logged: bool = false;
 /// Main thread only: given each combo recorded by the tap; set by the configuration window.
@@ -252,17 +263,15 @@ pub fn deinit() void {
     native.maj_tap_stop();
 }
 
-/// Also starts the tap once its permission is granted.
+/// Also starts the tap once its permission is granted, and removes it once that's revoked.
 pub fn logFailedPosts() void {
     const failed_count = g_failed_post_count.swap(0, .monotonic);
     if (failed_count > 0) slog.err("Failed to pass on {d} hotkey press(es)", .{failed_count});
-    if (!g_is_tap_missing.load(.monotonic)) {
-        g_is_missing_logged = false;
-        return;
-    }
-    if (!g_is_missing_logged) slog.warn("Failed to listen for hotkeys: the Accessibility permission isn't granted", .{});
-    g_is_missing_logged = true;
-    if (native.maj_permission_is_granted(.accessibility)) sendLogged(.retry_tap);
+    const state = g_tap_state.load(.monotonic);
+    if (state == .missing and !g_is_missing_logged) slog.warn("Failed to listen for hotkeys: the Accessibility permission isn't granted", .{});
+    g_is_missing_logged = state == .missing;
+    if (state == .unused) return;
+    if (native.maj_permission_is_granted(.accessibility) != (state == .listening)) sendLogged(.follow_permission);
 }
 
 pub fn setKeyCapturedHandler(handler: ?*const fn (combo: u32) void) void {
@@ -348,10 +357,19 @@ test "a bound key is swallowed from its press to its release, and others pass" {
     var bindings = try testBindings(&.{.{ vk.combineKey('A', vk.MOD_CONTROL), 1 }});
     defer bindings.map.deinit(testing.allocator);
     try testing.expect(bindings.receive(keyEvent(.key_down, 'A', vk.MOD_CONTROL)));
-    try testing.expect(bindings.receive(keyEvent(.key_down, 'A', vk.MOD_CONTROL)));
+    var repeat = keyEvent(.key_down, 'A', vk.MOD_CONTROL);
+    repeat.is_repeat = true;
+    try testing.expect(bindings.receive(repeat));
     try testing.expect(bindings.receive(keyEvent(.key_up, 'A', 0)));
     try testing.expect(!bindings.receive(keyEvent(.key_down, 'S', vk.MOD_CONTROL)));
     try testing.expect(!bindings.receive(keyEvent(.key_up, 'S', vk.MOD_CONTROL)));
+}
+
+test "a press after an unseen release is a new one" {
+    var bindings = try testBindings(&.{.{ vk.combineKey('A', vk.MOD_CONTROL), 1 }});
+    defer bindings.map.deinit(testing.allocator);
+    try testing.expect(!bindings.receive(keyEvent(.key_down, 'A', 0)));
+    try testing.expect(bindings.receive(keyEvent(.key_down, 'A', vk.MOD_CONTROL)));
 }
 
 test "a bare modifier is matched without its own bit" {

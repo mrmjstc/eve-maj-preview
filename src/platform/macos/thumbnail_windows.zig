@@ -185,6 +185,10 @@ fn onInput(window: usize, event: native.Event) callconv(.c) void {
     const handler = g_handler orelse return;
     const own: OwnWindow = .fromInt(window);
     const is_handled = handler.input(own, decoded);
-    // AppKit doesn't ask for the cursor, so it's picked again after each move.
-    if (decoded == .pointer_move and is_handled and !handler.input(own, .set_cursor)) cursor.reset(own.windowId());
+    switch (decoded) {
+        // AppKit doesn't ask for the cursor, so it's picked again after each move.
+        .pointer_move => if (is_handled and !handler.input(own, .set_cursor)) cursor.reset(own.windowId()),
+        .pointer_leave => cursor.reset(own.windowId()),
+        else => {},
+    }
 }

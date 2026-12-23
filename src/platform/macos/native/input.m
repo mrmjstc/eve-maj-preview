@@ -78,7 +78,8 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef ev
     (void)context;
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         report(MajTapReset, 0, 0, false);
-        if (g_tap != NULL) CGEventTapEnable(g_tap, true);
+        // Without the permission it would only hold up typing; the main thread notices and has it removed.
+        if (g_tap != NULL && AXIsProcessTrusted()) CGEventTapEnable(g_tap, true);
         return event;
     }
     return isTaken(type, event) ? NULL : event;
