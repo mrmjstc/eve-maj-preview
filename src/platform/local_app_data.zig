@@ -1,10 +1,11 @@
-//! The local app data folders EVE keeps its settings in: Windows' own, or each Wine and Proton prefix's on Linux.
+//! The local app data folders EVE keeps its settings in: Windows' own, each Wine and Proton prefix's on Linux, or Application Support on macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/local_app_data.zig"),
     .linux => @import("linux/local_app_data.zig"),
+    .macos => @import("macos/local_app_data.zig"),
     else => @compileError("Unsupported OS"),
 };
 
