@@ -75,3 +75,40 @@ iscc /DMyAppVersion=0.95.0 installer\eve-maj-preview.iss
 `tools/release/package-linux.sh`, run on Linux, builds the Linux app (`zig build linux --release=safe`, pinned to glibc 2.31 so it runs on older distributions) and packages it as `dist/eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz`. It needs the X11 (`libX11`, `libXcomposite`, `libXrender`, `libXdamage`, `libXfixes`, `libXrandr`), FreeType, libcurl and libdbus development libraries; extra arguments go to `zig build`, e.g. `--search-prefix ~/linkprefix` for a folder of `.so` links. Releases build it on GitHub Actions and publish it beside the Windows downloads.
 
 The archive holds `installer/linux/install.sh`, which installs per-user into `~/.local/share/eve-maj-preview` (no root) with a menu entry, icon and `~/.local/bin/eve-maj-preview` link, and upgrades an earlier install in place; `--dir`, `--no-menu` and `--no-command` change that. A fresh install first shows `PRIVACY.md` and asks the Windows installer's two update questions, saving the answers to `data/installer_settings.json` in the settings folder; `--yes` asks nothing, and `--check-updates` and `--auto-update` answer for it. It ends by naming the packages to install for anything missing: a library `ldd` reports, the Vulkan loader or a Vulkan driver, as a package-manager command on Arch, Debian and Ubuntu, Fedora and openSUSE (`PACKAGES` maps each library to its packages). The site's `install.sh` (on the `gh-pages` branch) downloads the latest archive, checks it against `SHA256SUMS.txt`, asks those questions and runs it, passing `--yes`, `--check-updates` and `--auto-update` through, and `--no-banner`, since it shows the logo first. The app keeps its profiles, logs and data in `$XDG_CONFIG_HOME/eve-maj-preview` (`~/.config/eve-maj-preview`), moving in what earlier builds kept next to the program, and `uninstall.sh` asks whether to delete them, keeping them when it can't ask; `--delete-settings` and `--keep-settings` answer for it. Both scripts refuse to run while the app is, and the archive's own `uninstall.sh` removes nothing while `install.sh` has put a copy elsewhere, naming that copy's instead.
+
+### macOS
+
+`tools/release/package-macos.sh`, run on macOS with Xcode or its command line tools, builds the app for Apple silicon and Intel (`zig build macos --release=safe`, for macOS 14.0 and later), joins the two with `lipo` into `EVE-Maj Preview.app` and writes `dist/eve-maj-preview-vX.Y.Z-macos-universal.dmg`, with a link to Applications, and `-macos-universal.tar.gz`, the app alone, which the app's updater downloads. Extra arguments go to `zig build`. The bundle's `Info.plist` comes from `installer/macos/Info.plist`, and its icon from `src/assets/icon.svg`. The alert sounds, licenses, `README.md` and `PRIVACY.md` are in `Contents/Resources`, with `Contents/MacOS/sounds` linking to the sounds beside the executable.
+
+With no environment variables the app is signed ad-hoc:
+
+```sh
+tools/release/package-macos.sh
+```
+
+An ad-hoc build runs on the Mac that made it, but Gatekeeper blocks a downloaded copy until it's allowed under Privacy & Security in System Settings. Its signature also changes with every build, so macOS may ask for Screen Recording and Accessibility again.
+
+A release for others needs a Developer ID Application certificate and an App Store Connect API key for notarizing. The script signs with the hardened runtime and a secure timestamp (no entitlements are needed), then notarizes and staples both the app and the disk image:
+
+| Variable | Holds |
+|---|---|
+| `MACOS_SIGN_IDENTITY` | The certificate's name or hash, as `security find-identity -v -p codesigning` lists it |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | The API key's ID and its issuer's |
+| `ASC_KEY_PATH` or `ASC_KEY_P8_BASE64` | The key's `.p8` file, or its contents in base64 |
+
+```sh
+MACOS_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" ASC_KEY_ID=<id> ASC_ISSUER_ID=<id> ASC_KEY_PATH=<key.p8> tools/release/package-macos.sh --require-signature
+```
+
+A Developer ID identity without the key fails, and `--require-signature` fails rather than packaging anything that isn't notarized. Any other identity, such as Apple Development, signs without notarizing.
+
+The release workflow builds these on a macOS runner and publishes both inside the signed checksums. It reads these repository secrets:
+
+| Secret | Holds |
+|---|---|
+| `MAC_CERT_P12_BASE64` | The Developer ID Application certificate and its private key, exported as `.p12`, in base64 |
+| `MAC_CERT_P12_PASSWORD` | The `.p12`'s password |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64` | The API key, as above |
+
+Without `MAC_CERT_P12_BASE64` the release still happens, with an ad-hoc signed macOS app; with it, the job fails unless the app is signed and notarized.
+
