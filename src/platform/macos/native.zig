@@ -104,6 +104,7 @@ pub extern fn maj_window_minimize(window: usize) void;
 pub extern fn maj_window_toggle_maximized(window: usize) void;
 pub extern fn maj_window_is_maximized(window: usize) bool;
 pub extern fn maj_window_request_close(window: usize) void;
+pub extern fn maj_window_buttons(window: usize, rect: *geometry.Rect) bool;
 pub extern fn maj_window_refresh_hz(window: usize) u32;
 pub extern fn maj_window_present(window: usize, image: Image, opacity: u8) void;
 pub extern fn maj_window_show_overlay(window: usize, is_shown: bool) void;
@@ -187,7 +188,7 @@ pub extern fn maj_held_modifiers() u32;
 
 pub extern fn maj_tray_show(icon: Image, build: *const fn () callconv(.c) void, picked: *const fn (id: u16) callconv(.c) void) bool;
 pub extern fn maj_tray_hide() void;
-pub extern fn maj_tray_add_item(id: u16, label: [*]const u8, length: usize, is_checked: bool, is_enabled: bool) void;
+pub extern fn maj_tray_add_item(id: u16, label: [*]const u8, length: usize, is_checked: bool, is_switch: bool, is_enabled: bool) void;
 pub extern fn maj_tray_add_rule() void;
 pub extern fn maj_tray_begin_submenu(label: [*]const u8, length: usize) void;
 pub extern fn maj_tray_end_submenu() void;

@@ -91,6 +91,16 @@ pub const Rect = extern struct {
         return .{ .left = self.left + amount, .top = self.top + amount, .right = self.right - amount, .bottom = self.bottom - amount };
     }
 
+    /// Each edge down to the whole unit of `scale` pixels it's in.
+    pub fn scaledDown(self: Rect, scale: u31) Rect {
+        return .{
+            .left = @divFloor(self.left, scale),
+            .top = @divFloor(self.top, scale),
+            .right = @divFloor(self.right, scale),
+            .bottom = @divFloor(self.bottom, scale),
+        };
+    }
+
     /// From the origin, so it moves as well as grows.
     pub fn scaledUp(self: Rect, scale: u31) Rect {
         return .{ .left = self.left * scale, .top = self.top * scale, .right = self.right * scale, .bottom = self.bottom * scale };
@@ -184,4 +194,5 @@ test "scaling up and back down keeps a size, and a point goes to the unit it's i
     try testing.expectEqual(size, size.scaledUp(2).scaledDown(2));
     try testing.expectEqual(Point{ .x = 3, .y = -1 }, (Point{ .x = 7, .y = -1 }).scaledDown(2));
     try testing.expectEqual(Rect{ .left = 20, .top = 40, .right = 220, .bottom = 140 }, TEST_RECT.scaledUp(2));
+    try testing.expectEqual(TEST_RECT, TEST_RECT.scaledUp(2).scaledDown(2));
 }

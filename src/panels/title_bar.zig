@@ -1,4 +1,4 @@
-//! A normal panel window's title bar, drawn in its client area to match the configuration window's: the app's mark, the title and the window's buttons; main thread only.
+//! A normal panel window's title bar, drawn in its client area to match the configuration window's: the app's mark, the title and, unless the OS draws them, the window's buttons; main thread only.
 const std = @import("std");
 const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
@@ -37,8 +37,16 @@ pub const Reaction = struct {
     /// The bar took the event, so the window doesn't handle it.
     is_handled: bool = false,
     needs_redraw: bool = false,
-    /// A press on the bar's background, for the owner to drag the window by; only on X11, as Windows drags its caption itself.
+    /// A press on the bar's background, for the owner to drag the window by; except on Windows, which drags its caption itself.
     starts_drag: bool = false,
+};
+
+/// Where the mark and title go.
+const Place = struct {
+    left: i32,
+    right: i32,
+    /// They're centred in this much of the bar, from its top.
+    line_height: i32,
 };
 
 pub const TitleBar = struct {
@@ -114,14 +122,17 @@ pub const TitleBar = struct {
         const width = canvas.size().width;
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = HEIGHT - 1, .right = width, .bottom = HEIGHT }, palette.DIVIDER);
-        if (self.mark) |*mark| pixel_buffer.blendImage(canvas, palette.PADDING_X, @divTrunc(HEIGHT - MARK_SIZE, 2), mark, MARK_SIZE * panel_window.CONTENT_SCALE);
-        const is_maximized = panel.isMaximized();
-        for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
+        const place = placeOf(width, panel.systemButtons());
+        if (self.mark) |*mark| pixel_buffer.blendImage(canvas, place.left, @divTrunc(place.line_height - MARK_SIZE, 2), mark, MARK_SIZE * panel_window.CONTENT_SCALE);
+        if (!panel_window.HAS_SYSTEM_BUTTONS) {
+            const is_maximized = panel.isMaximized();
+            for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
+        }
 
         writer.select(self.font.font() orelse return);
-        const text_left = palette.PADDING_X + MARK_SIZE + GAP;
-        const text_top = @divTrunc(HEIGHT - writer.lineHeight(), 2);
-        _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);
+        const text_left = place.left + MARK_SIZE + GAP;
+        const text_top = @divTrunc(place.line_height - writer.lineHeight(), 2);
+        _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, place.right - text_left);
     }
 
     /// Whether the hover changed.
@@ -151,8 +162,9 @@ pub const TitleBar = struct {
     }
 };
 
-/// `width` is the window's client area's.
+/// Always null where the OS has buttons of its own; `width` is the window's client area's.
 pub fn buttonAt(width: i32, point: geometry.Point) ?Button {
+    if (panel_window.HAS_SYSTEM_BUTTONS) return null;
     if (point.y < 0 or point.y >= HEIGHT) return null;
     for (std.enums.values(Button)) |button| {
         if (buttonBox(width, button).containsPoint(point)) return button;
@@ -163,6 +175,21 @@ pub fn buttonAt(width: i32, point: geometry.Point) ?Button {
 pub fn isButton(found: ?Button, button: Button) bool {
     const present = found orelse return false;
     return present == button;
+}
+
+/// Clear of `system_buttons`, at the bar's left end and level with them, or else of the bar's own at its right.
+fn placeOf(width: i32, system_buttons: ?Rect) Place {
+    const buttons = system_buttons orelse return .{
+        .left = palette.PADDING_X,
+        .right = buttonBox(width, .minimize).left - GAP,
+        .line_height = HEIGHT,
+    };
+    return .{
+        // As far past them as they are from the window's edge, then as the configuration window's brand is.
+        .left = buttons.right + buttons.left + palette.PADDING_X + GAP,
+        .right = width - palette.PADDING_X,
+        .line_height = buttons.top + buttons.bottom,
+    };
 }
 
 fn click(panel: *const PanelWindow, button: Button) void {
@@ -188,4 +215,20 @@ fn buttonBox(width: i32, button: Button) Rect {
 fn buttonCode(button: ?Button) u8 {
     const found = button orelse return 0;
     return @as(u8, @backingInt(found)) + 1;
+}
+
+const testing = std.testing;
+
+test "the title sits between the mark and the bar's own buttons" {
+    const place = placeOf(760, null);
+    try testing.expectEqual(palette.PADDING_X, place.left);
+    try testing.expectEqual(760 - 3 * palette.CAPTION_BUTTON_WIDTH - GAP, place.right);
+    try testing.expectEqual(HEIGHT, place.line_height);
+}
+
+test "the title follows the system's buttons and lines up with them" {
+    const place = placeOf(760, .{ .left = 9, .top = 9, .right = 69, .bottom = 23 });
+    try testing.expectEqual(98, place.left);
+    try testing.expectEqual(760 - palette.PADDING_X, place.right);
+    try testing.expectEqual(32, place.line_height);
 }

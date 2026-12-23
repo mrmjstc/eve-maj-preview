@@ -43,6 +43,7 @@ const KEY_TEXT_MAX = 16;
 
 pub const CONTENT_SCALE = 1;
 pub const HAS_NATIVE_FRAME = false;
+pub const HAS_SYSTEM_BUTTONS = false;
 pub const ABOVE_OVERLAYS_IS_SUPPORTED = false;
 pub const Instance = void;
 
