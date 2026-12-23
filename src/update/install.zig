@@ -237,7 +237,8 @@ fn handOver(install: *Install, job: *Job) ?Failure {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
             return .install;
         },
-        .portable, .linux_archive => {
+        // swap.apply finds no exe at the top of a bundle's archive, so a bundle is left as it was.
+        .portable, .linux_archive, .macos_archive => {
             swap.apply(io, arena, executable_dir, staging, asset.name, executable_path) catch |err| {
                 slog.err("Failed to put {s} in place: {}", .{ job.version, err });
                 return .install;
