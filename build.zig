@@ -1,4 +1,4 @@
-//! Builds the app, its tests and the release signing tool for Windows and Linux.
+//! Builds the app, its tests and the release signing tool for Windows, Linux and macOS.
 const std = @import("std");
 
 /// The units deps/freetype/modules.h names, and the base they share.
@@ -19,6 +19,10 @@ const FREETYPE_SOURCES = [_][]const u8{
     "src/smooth/smooth.c",
     "src/truetype/truetype.c",
 };
+
+/// AppKit and ScreenCaptureKit code, called from platform/macos/ through native.h.
+const MACOS_SOURCES = [_][]const u8{ "windows.m", "clients.m", "services.m" };
+const MACOS_FRAMEWORKS = [_][]const u8{ "AppKit", "ApplicationServices", "AVFoundation", "Carbon", "CoreMedia", "CoreText", "CoreVideo", "IOSurface", "QuartzCore", "ScreenCaptureKit", "ServiceManagement", "UniformTypeIdentifiers" };
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{
@@ -56,6 +60,13 @@ pub fn build(b: *std.Build) void {
         addTests(b, target, knots_core, sanitize_thread);
         // The app needs glibc, which knots' accessibility library is built for; the tests also run on musl.
         if (target.result.abi == .gnu) addLinuxApp(b, target, optimize, version, sanitize_thread);
+        return;
+    }
+
+    if (target.result.os.tag == .macos) {
+        const knots_core = b.dependency("knots", .{ .target = target, .optimize = optimize, .backend = .none });
+        addTests(b, target, knots_core, false);
+        addMacApp(b, target, optimize, version);
         return;
     }
 
@@ -173,8 +184,8 @@ fn addTests(b: *std.Build, target: std.Build.ResolvedTarget, knots: *std.Build.D
             .root_source_file = b.path("src/tests.zig"),
             .target = target,
             .optimize = .debug,
-            // platform/clock.zig reads the local time through libc on Linux.
-            .link_libc = target.result.os.tag == .linux,
+            // platform/clock.zig reads the local time through libc on Linux and macOS.
+            .link_libc = target.result.os.tag != .windows,
             .sanitize_thread = sanitize_thread,
         }),
     });
@@ -232,4 +243,34 @@ fn linuxAppModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
     // Portraits and alliance logos, which WIC decodes on Windows.
     module.addCSourceFile(.{ .file = b.path("deps/stb/stb_image.c"), .flags = &.{"-std=c99"} });
     return module;
+}
+
+/// Built on macOS alone, as it links the system's frameworks; `-Dtarget=native` lets Zig find them.
+fn addMacApp(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, version: []const u8) void {
+    const knots = b.dependency("knots", .{ .target = target, .optimize = optimize });
+    const module = b.createModule(.{
+        .root_source_file = b.path("src/main_macos.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", version);
+    module.addOptions("build_options", options);
+    module.addAnonymousImport("changelog", .{ .root_source_file = b.path("docs/CHANGELOG.md") });
+    module.addImport("knots", knots.module("knots"));
+    module.addImport("ui", knots.module("ui"));
+    // Portraits and alliance logos, which WIC decodes on Windows.
+    module.addCSourceFile(.{ .file = b.path("deps/stb/stb_image.c"), .flags = &.{"-std=c99"} });
+    module.addCSourceFiles(.{ .root = b.path("src/platform/macos/native"), .files = &MACOS_SOURCES, .flags = &.{ "-fobjc-arc", "-Wall", "-Wextra" } });
+    for (MACOS_FRAMEWORKS) |framework| module.linkFramework(framework, .{});
+    module.linkSystemLibrary("curl", .{});
+    if (addFreetype(b, target, optimize)) |freetype| module.linkLibrary(freetype);
+
+    const exe = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = module });
+    const install = b.addInstallArtifact(exe, .{});
+    const macos_step = b.step("macos", "Build the macOS app");
+    macos_step.dependOn(&install.step);
+    const exe_check = b.addExecutable(.{ .name = "eve-maj-preview", .root_module = module });
+    b.step("check", "Type-check the macOS app without building it").dependOn(&exe_check.step);
 }
