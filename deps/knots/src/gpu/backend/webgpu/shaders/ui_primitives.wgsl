@@ -110,7 +110,8 @@ fn vs_instance_main(@builtin(vertex_index) vid: u32, inst: InstanceInput) -> Ver
         out.uv = inst.size * (corner - vec2f(0.5, 0.5));
     } else {
         // Text/image/raw vertex color: atlas UV interpolated where relevant.
-        out.half_size = vec2f(0.0, 0.0);
+        // EVE-Maj patch: an image's half size, which its rounded corners need.
+        out.half_size = inst.size * 0.5;
         out.uv = mix(inst.uv0, inst.uv1, corner);
     }
     return out;
@@ -179,6 +180,16 @@ fn clipAlpha(world_pos: vec2f, clip_node: f32) -> f32 {
     return alpha;
 }
 
+// EVE-Maj patch: an image's rounded corners, positioned by its UV, which spans it from 0 to 1.
+fn imageCornerAlpha(in: VertexOutput) -> f32 {
+    let radii = in.corner_radius;
+    if max(max(radii.x, radii.y), max(radii.z, radii.w)) <= 0.0 {
+        return 1.0;
+    }
+    let local = (in.uv - vec2f(0.5)) * in.half_size * 2.0;
+    return 1.0 - smoothstep(-0.5, 0.5, sdRoundedBox(local, in.half_size, radii));
+}
+
 fn shadeLinear(in: VertexOutput) -> vec4f {
     let sampled = textureSample(atlas_texture, atlas_sampler, in.uv);
 
@@ -213,12 +224,12 @@ fn shadeLinear(in: VertexOutput) -> vec4f {
         return vec4f(in.color.rgb, in.color.a * coverage * clip_alpha);
     } else if in.prim_type < 2.5 {
         let col = vec4f(sampled.rgb * in.color.rgb, sampled.a * in.color.a);
-        return vec4f(col.rgb, col.a * clipAlpha(in.world_pos, in.clip_node));
+        return vec4f(col.rgb, col.a * imageCornerAlpha(in) * clipAlpha(in.world_pos, in.clip_node));
     } else if in.prim_type < 3.5 {
         return vec4f(in.color.rgb, in.color.a * clipAlpha(in.world_pos, in.clip_node));
     } else {
         let col = vec4f(sampled.rgb * in.color.rgb, in.color.a);
-        return vec4f(col.rgb, col.a * clipAlpha(in.world_pos, in.clip_node));
+        return vec4f(col.rgb, col.a * imageCornerAlpha(in) * clipAlpha(in.world_pos, in.clip_node));
     }
 }
 
