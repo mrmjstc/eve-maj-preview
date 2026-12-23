@@ -108,7 +108,8 @@ call_service() {
 sign_with_service() {
     (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$signing_key" > "$work_dir/curl.conf")
     result=$work_dir/signing.json
-    ditto -c -k --keepParent "$app" "$work_dir/unsigned.zip"
+    # Without macOS's metadata as ._ files: the service would sign them, and Apple drops them on unpacking, which breaks the signature.
+    ditto -c -k --norsrc --noextattr --keepParent "$app" "$work_dir/unsigned.zip"
     # Not retried, as that could sign it twice.
     call_service "$result" -X POST -H "Content-Type: application/zip" --data-binary "@$work_dir/unsigned.zip" "$SIGNING_URL/apps/$BUNDLE_ID"
     signing_id=$(plutil -extract id raw -o - "$result") || fail "the signing service gave no ID"
