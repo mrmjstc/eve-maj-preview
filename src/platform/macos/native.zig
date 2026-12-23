@@ -119,6 +119,7 @@ pub const Screen = extern struct {
 };
 
 pub extern fn maj_screens(screens: [*]Screen, capacity: usize) usize;
+pub extern fn maj_screen_name(id: u32, buffer: [*]u8, capacity: usize) usize;
 pub extern fn maj_cursor_position(point: *geometry.Point) bool;
 pub extern fn maj_double_click_ms() u32;
 

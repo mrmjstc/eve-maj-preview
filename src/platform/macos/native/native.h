@@ -140,6 +140,8 @@ typedef struct {
 
 // The primary one first.
 size_t maj_screens(MajScreen *screens, size_t capacity);
+// The length written, or 0 without a name.
+size_t maj_screen_name(uint32_t id, char *buffer, size_t capacity);
 bool maj_cursor_position(MajPoint *point);
 uint32_t maj_double_click_ms(void);
 

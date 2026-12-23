@@ -22,14 +22,26 @@ NSRect maj_rect_to_appkit(MajRect rect) {
 
 MajPoint maj_point_from_appkit(NSPoint point) { return (MajPoint){pixels(point.x), pixels(primaryHeight() - point.y)}; }
 
+static uint32_t displayOf(NSScreen *screen) { return [screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]; }
+
 size_t maj_screens(MajScreen *screens, size_t capacity) {
     size_t count = 0;
     for (NSScreen *screen in NSScreen.screens) {
         if (count == capacity) break;
-        NSNumber *number = screen.deviceDescription[@"NSScreenNumber"];
-        screens[count++] = (MajScreen){number.unsignedIntValue, maj_rect_from_appkit(screen.frame), maj_rect_from_appkit(screen.visibleFrame)};
+        screens[count++] = (MajScreen){displayOf(screen), maj_rect_from_appkit(screen.frame), maj_rect_from_appkit(screen.visibleFrame)};
     }
     return count;
+}
+
+size_t maj_screen_name(uint32_t id, char *buffer, size_t capacity) {
+    for (NSScreen *screen in NSScreen.screens) {
+        if (displayOf(screen) != id) continue;
+        NSString *name = screen.localizedName;
+        NSUInteger length = 0;
+        [name getBytes:buffer maxLength:capacity usedLength:&length encoding:NSUTF8StringEncoding options:0 range:NSMakeRange(0, name.length) remainingRange:NULL];
+        return length;
+    }
+    return 0;
 }
 
 bool maj_cursor_position(MajPoint *point) {
