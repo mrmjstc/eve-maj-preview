@@ -23,6 +23,7 @@ const hotkey_groups = @import("tabs/hotkey_groups.zig");
 const display = @import("tabs/display.zig");
 const characters = @import("tabs/characters.zig");
 const client_windows = @import("tabs/client_windows.zig");
+const copy_rules = @import("tabs/copy_rules.zig");
 const mouse = @import("tabs/mouse.zig");
 const notifications = @import("tabs/notifications.zig");
 const event_alerts = @import("tabs/event_alerts.zig");
@@ -76,6 +77,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.host.useLanguage(window.session.global().get("language"));
     window.session.beginFrame();
     window.widgets.beginFrame();
+    window.bind.beginFrame(context);
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
     applyAccent(window, context);
@@ -188,6 +190,7 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
         .mining => try mining.show(window, context),
         .general => try general.show(window, context),
         .performance => try performance.show(window, context),
+        .eve_settings => try copy_rules.show(window, context),
         .hotkeys => try hotkeys.show(window, context),
         .hotkey_groups => try hotkey_groups.show(window, context),
     }

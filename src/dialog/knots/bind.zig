@@ -126,12 +126,31 @@ pub const Bind = struct {
     text_states: std.AutoHashMapUnmanaged(u64, TextState) = .empty,
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
+    /// Set by dropTyping until the next frame, which alone can take a box's focus.
+    should_drop_typing: bool = false,
 
     /// Forgets every box's text.
     pub fn deinit(self: *Bind) void {
         var it = self.text_states.valueIterator();
         while (it.next()) |state| state.text.deinit(self.allocator);
         self.text_states.deinit(self.allocator);
+    }
+
+    /// Before each frame's boxes.
+    pub fn beginFrame(self: *Bind, context: *ui.Frame) void {
+        if (!self.should_drop_typing) return;
+        self.should_drop_typing = false;
+        var it = self.text_states.valueIterator();
+        while (it.next()) |state| {
+            if (!state.is_editing) continue;
+            state.is_editing = false;
+            context.ui().state.focused = ui.UI.INVALID_ID;
+        }
+    }
+
+    /// What's typed in a box and not applied yet is for a value since replaced, so the box shows the new one.
+    pub fn dropTyping(self: *Bind) void {
+        self.should_drop_typing = true;
     }
 
     pub fn toggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
@@ -582,6 +601,28 @@ pub const Bind = struct {
             .percent_of_255 => value_typed / 100.0 * 255.0,
         };
         return std.math.clamp(raw, range.min, range.max);
+    }
+
+    /// A dropdown for a choice that isn't a setting by itself, returning the index picked this frame; `option_labels` isn't empty.
+    pub fn indexSelect(self: *Bind, context: *ui.Frame, key: ui.Key, option_labels: []const []const u8, selected_index: usize) !?usize {
+        const values = try context.arena().alloc(u32, option_labels.len);
+        for (values, 0..) |*value, index| value.* = @intCast(index);
+        self.claimRowClickForSelect(context, key);
+        // As in dropdown: while closed it follows the caller, whose list may have changed.
+        if (context.ui().state.get(.select_input, key.hash())) |state| {
+            if (!state.open) state.selected = @intCast(selected_index);
+        }
+        const response = try context.interact(SelectInput(u32){
+            .key = key,
+            .labels = option_labels,
+            .values = values,
+            .initial_selected = @intCast(selected_index),
+            .style = try widgets_mod.fittedSelect(context, option_labels),
+            .parts = .{ .popup = &style.select_popup },
+        });
+        try self.widgets.nameSelect(context, key, option_labels[selected_index]);
+        const picked = response.selected orelse return null;
+        return if (picked.value == selected_index) null else picked.value;
     }
 
     /// `is_row_only` widens it to widgets.rowSelect's floor.

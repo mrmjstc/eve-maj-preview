@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/screen_capture.zig"),
     .linux => @import("x11/screen_capture.zig"),
+    .macos => @import("macos/screen_capture.zig"),
     else => @compileError("Unsupported OS"),
 };
 

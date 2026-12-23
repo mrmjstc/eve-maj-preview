@@ -16,6 +16,7 @@ const taskbar = @import("clients/taskbar.zig");
 const activation = @import("control/activation.zig");
 const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
+const monitor_setups = @import("control/monitor_setups.zig");
 const restart = @import("control/restart.zig");
 const external_settings = @import("control/external_settings.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
@@ -44,6 +45,9 @@ const runtime = @import("activity/runtime.zig");
 const ore_prices_mod = @import("activity/ore_prices.zig");
 const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
+const character_accounts_mod = @import("eve_settings/character_accounts.zig");
+const game_window_mod = @import("eve_settings/game_window.zig");
+const layout_copier_mod = @import("eve_settings/layout_copier.zig");
 const tray = @import("tray.zig");
 const install = @import("update/install.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
@@ -109,6 +113,11 @@ pub const Persistent = struct {
     /// Reset when another profile is loaded.
     auto_minimizer: auto_minimize.AutoMinimizer,
     cpu_priority: cpu_priority_mod.CpuPriority,
+    /// Learned as clients run, for copying EVE's settings between characters.
+    character_accounts: character_accounts_mod.CharacterAccounts,
+    /// Its thread can outlive a profile switch, whose rules it then forgets.
+    layout_copier: layout_copier_mod.LayoutCopier,
+    game_window: game_window_mod.GameWindow,
     left_behind: left_behind_mod.Checker = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
@@ -141,6 +150,7 @@ pub const App = struct {
     /// Each cycle command's position; reset whenever the hotkey manager is recreated, after a Save or profile switch.
     cycle: cycling.CycleState = .{},
     focus: focus_mod.Tracker = .{},
+    setups: monitor_setups.Tracker = .{},
     trackers: runtime.Trackers,
     /// Where the tick's timer and the background threads' events go.
     main_mailbox: mailbox_mod.Mailbox,
@@ -175,6 +185,9 @@ pub const App = struct {
                 .panels = .init(PANEL_HOST),
                 .auto_minimizer = .init(allocator),
                 .cpu_priority = .init(allocator),
+                .character_accounts = .load(allocator, io),
+                .layout_copier = .init(allocator, io),
+                .game_window = .init(allocator, io),
                 .ore_prices = .init(allocator),
             },
             .trackers = .init(allocator, io),
@@ -185,6 +198,7 @@ pub const App = struct {
     /// Everything the entry point doesn't set up itself, built by the restart plan from nothing running; once, before the message loop.
     pub fn start(self: *App, tray_owner: tray.Owner) !void {
         self.store.live.logSettings();
+        monitor_setups.sync(self);
         self.persistent.panels.start(self.panelContext(), .{
             .notifications = &self.persistent.notifications.history,
             .intel = &self.persistent.intel,
@@ -219,6 +233,8 @@ pub const App = struct {
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
         self.persistent.cpu_priority.deinit();
+        self.persistent.layout_copier.deinit();
+        self.persistent.character_accounts.deinit();
         self.persistent.ore_prices.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
@@ -285,6 +301,8 @@ pub const App = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .character_accounts = &self.persistent.character_accounts,
+            .layout_copier = &self.persistent.layout_copier,
             .ore_prices = &self.persistent.ore_prices,
             .update_install = &self.persistent.update_install,
         };
@@ -336,6 +354,7 @@ pub const App = struct {
         var draft_copy = try global_draft.clone(self.allocator);
         defer draft_copy.deinit();
         try self.adoptGlobalDraft(&draft_copy);
+        monitor_setups.forgetDeleted(self, draft_copy.monitor_setups.items);
         external_settings.apply(self.allocator, self.io, &self.global_settings);
     }
 
@@ -424,11 +443,13 @@ pub const App = struct {
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result, tick_start);
         if (should_force_scan) {
+            const are_monitors_changing = monitor_setups.follow(self);
             if (self.rebuilt.thumbnail_set) |thumbnail_set| {
-                thumbnail_set.followScreens();
+                if (!are_monitors_changing) thumbnail_set.followScreens();
                 thumbnail_set.repairLivePreviews();
             }
-            self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
+            if (!are_monitors_changing) self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
+            self.persistent.character_accounts.follow(scout_result.windows, &self.character_ids);
         }
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);
@@ -436,6 +457,22 @@ pub const App = struct {
             .start = tick_start,
             .interval_ms = self.tick_interval_ms,
             .has_eve_client = scout_mod.anyEveClient(scout_result.windows),
+        });
+        self.persistent.layout_copier.follow(&.{
+            .config = &self.store.saved,
+            .global_settings = &self.global_settings,
+            .accounts = &self.persistent.character_accounts,
+            .character_ids = &self.character_ids,
+            .start = tick_start,
+            .interval_ms = self.tick_interval_ms,
+            .has_closed_client = scout_result.closed_windows.items.len > 0,
+        });
+        self.persistent.game_window.follow(&.{
+            .global_settings = &self.global_settings,
+            .start = tick_start,
+            .interval_ms = self.tick_interval_ms,
+            .is_full_scan = should_force_scan,
+            .has_closed_client = scout_result.closed_windows.items.len > 0,
         });
         if (has_client_changes) self.followClientLogFolders(scout_result.windows);
         self.scheduleNextTick(scout_result.windows.len);

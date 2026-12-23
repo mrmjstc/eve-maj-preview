@@ -51,6 +51,7 @@ const NO_PINS: intel_pins.IntelPins = .{};
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("map_panel/windows.zig"),
     .linux => @import("map_panel/x11.zig"),
+    .macos => @import("map_panel/macos.zig"),
     else => @compileError("Unsupported OS"),
 };
 
@@ -62,7 +63,7 @@ pub const MapPanel = struct {
     visibility: panel_look.Visibility = .{},
     /// Windows' move loop, which it runs for the title bar.
     panel_drag: impl.PanelDrag = .{},
-    /// X11's drag by the title bar, which the panel runs itself; null while none is held.
+    /// The drag by the title bar, which the panel runs itself except on Windows; null while none is held.
     title_drag: ?drag.PointerDrag = null,
     feed: stats_feed.StatsFeed = .{},
     /// Between the stats' fetches, while a running timer shows.
@@ -347,7 +348,7 @@ pub const MapPanel = struct {
         return true;
     }
 
-    /// Unless the map's position is locked; on X11, where the title bar's presses reach the panel.
+    /// Unless the map's position is locked; except on Windows, where the title bar's presses don't reach the panel.
     fn startTitleDrag(self: *MapPanel, window: *MapPanelWindow) void {
         if (window.config.map_panel.lock_position) return;
         self.title_drag = .begin(&window.panel);

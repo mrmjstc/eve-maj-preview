@@ -369,8 +369,12 @@ fn addBackends(
             if (platform == .browser)
                 webgpu_mod.addImport("js-bridge", js_bridge_mod.?)
             else {
-                const wgpu = b.dependency("wgpu", .{ .target = target, .optimize = optimize });
-                webgpu_mod.addImport("wgpu", wgpu.module("wgpu"));
+                // EVE-Maj patch: an Intel Mac's module is put together here.
+                const is_intel_mac = target.result.os.tag == .macos and target.result.cpu.arch == .x86_64;
+                webgpu_mod.addImport("wgpu", if (is_intel_mac)
+                    intelMacWgpu(b, target, optimize)
+                else
+                    b.dependency("wgpu", .{ .target = target, .optimize = optimize }).module("wgpu"));
             }
 
             break :blk webgpu_mod;
@@ -774,6 +778,43 @@ pub fn defaultGpuBackend(target: std.Target) GPUBackend {
         .windows, .linux => .vulkan,
         else => |os| std.debug.panic("windowing implementation for {s} is not yet implemented", .{@tagName(os)}),
     };
+}
+
+/// EVE-Maj patch: wgpu-zig's module for an Intel Mac, from its own sources and wgpu-native's Intel library, which it doesn't ship.
+fn intelMacWgpu(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    // Only its files are used; its build panics for a target it has no library for.
+    const wgpu = b.dependency("wgpu", .{
+        .target = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .macos }),
+        .optimize = optimize,
+    });
+
+    const native_header = b.addTranslateC(.{
+        .root_source_file = wgpu.builder.dependency("wgpu_native", .{}).path("ffi/wgpu.h"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    native_header.addIncludePath(wgpu.builder.dependency("webgpu_headers", .{}).path("."));
+    const native = native_header.createModule();
+    for ([_][]const u8{ "Foundation", "QuartzCore", "Metal" }) |framework| native.linkFramework(framework, .{});
+    if (b.lazyDependency(if (optimize == .debug) "wgpu_macos_x86_64_debug" else "wgpu_macos_x86_64_release", .{})) |library|
+        native.addObjectFile(library.path("lib/libwgpu_native.a"));
+
+    const objc_header = b.addTranslateC(.{
+        .root_source_file = wgpu.path("src/objc_shim.h"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    return b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .root_source_file = wgpu.path("src/root.zig"),
+        .imports = &.{
+            .{ .name = "wgpu-native", .module = native },
+            .{ .name = "objc", .module = objc_header.createModule() },
+        },
+    });
 }
 
 fn addRenderShaderSources(b: *std.Build, render_mod: *std.Build.Module) void {

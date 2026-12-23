@@ -6,6 +6,7 @@ const clock = @import("platform/clock.zig");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("tray/windows.zig"),
     .linux => @import("tray/x11.zig"),
+    .macos => @import("tray/macos.zig"),
     else => @compileError("Unsupported OS"),
 };
 

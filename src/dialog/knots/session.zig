@@ -3,6 +3,7 @@ const std = @import("std");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const config = @import("../../config.zig");
 const patch = @import("../../config/patch.zig");
+const setup_switch = @import("../../config/setup_switch.zig");
 const wire = @import("../../config/wire.zig");
 const field_strings = @import("../../config/field_strings.zig");
 const set = @import("../../thumbnail/set.zig");
@@ -112,6 +113,22 @@ pub const Session = struct {
         self.is_dirty_stale = true;
     }
 
+    /// Adds a monitor setup in use to the draft, even one deleted there.
+    pub fn addSetup(self: *Session, setup: *const config.MonitorSetup) void {
+        const draft = if (self.global_draft) |*open| open else return;
+        const was_added = draft.addSetup(.{ .setup = setup.setup, .name = setup.name, .monitors = setup.monitors.items }) catch |err| {
+            slog.err("Failed to add a new monitor setup to the settings being edited: {}", .{err});
+            return;
+        };
+        if (was_added) self.is_dirty_stale = true;
+    }
+
+    /// Gives the setup in use the places kept for `setup`, as an unsaved edit.
+    pub fn copyPlacesFrom(self: *Session, setup: config.SetupId) void {
+        if (!setup_switch.copyFrom(self.profile().target, setup)) return;
+        self.edited(.profile, .all, .none);
+    }
+
     /// The global settings as the window has them, saved or not; the running ones while it's closed.
     pub fn liveGlobal(self: *const Session) *const config.Global {
         if (self.global_draft) |*draft| return draft;
@@ -131,6 +148,11 @@ pub const Session = struct {
         for (settings.target.profile_switch_hotkeys.items, 0..) |entry, index| {
             if (std.mem.eql(u8, entry.target_profile, old_name)) settings.item("profile_switch_hotkeys", index).set("target_profile", new_name);
         }
+    }
+
+    pub fn isProfileDirty(self: *Session) bool {
+        self.refreshDirty();
+        return self.is_profile_dirty;
     }
 
     pub fn isDirty(self: *Session) bool {
@@ -281,6 +303,9 @@ pub const Session = struct {
                 var strings = @field(value, name);
                 for (strings.items) |text| self.retireString(allocator, text, "");
                 strings.deinit(allocator);
+            } else if (comptime holdsPlainItems(F)) {
+                var items = @field(value, name);
+                items.deinit(allocator);
             } else if (comptime wire.isNested(F)) {
                 self.retireStrings(F, allocator, @field(value, name));
             } else if (comptime wire.hasPointers(F)) {
@@ -468,6 +493,12 @@ pub fn Ref(comptime T: type) type {
     };
 }
 
+/// A list whose items own nothing, so freeing the list is enough.
+fn holdsPlainItems(comptime F: type) bool {
+    const Item = wire.ListItem(F) orelse return false;
+    return !wire.hasPointers(Item);
+}
+
 /// Leaves out config.Global.running_fields, which the app changes and the form never does.
 fn editableJson(arena: std.mem.Allocator, settings: *const config.Global) ![]const u8 {
     return wire.toJsonAllocWithout(arena, settings, &config.Global.running_fields);
@@ -497,6 +528,8 @@ fn applyLogSettings(settings: *const config.Global) void {
 const testing = std.testing;
 const Scout = std.meta.Child(@FieldType(dialog_host.Context, "scout"));
 const CharacterIds = std.meta.Child(@FieldType(dialog_host.Context, "character_ids"));
+const CharacterAccounts = std.meta.Child(@FieldType(dialog_host.Context, "character_accounts"));
+const LayoutCopier = std.meta.Child(@FieldType(dialog_host.Context, "layout_copier"));
 const Fetcher = std.meta.Child(@FieldType(dialog_host.Context, "ore_prices"));
 const Install = std.meta.Child(@FieldType(dialog_host.Context, "update_install"));
 
@@ -549,6 +582,8 @@ const TestApp = struct {
     global_settings: config.Global,
     scout: Scout,
     character_ids: CharacterIds,
+    character_accounts: CharacterAccounts,
+    layout_copier: LayoutCopier,
     ore_prices: Fetcher,
     update_install: Install = .{},
     session: Session = undefined,
@@ -560,6 +595,8 @@ const TestApp = struct {
             .global_settings = try .fromWire(.{}, testing.allocator),
             .scout = .init(testing.allocator),
             .character_ids = .{ .allocator = testing.allocator, .io = testing.io },
+            .character_accounts = .{ .allocator = testing.allocator, .io = testing.io },
+            .layout_copier = .init(testing.allocator, testing.io),
             .ore_prices = .init(testing.allocator),
         };
         self.session = .init(.{
@@ -569,6 +606,8 @@ const TestApp = struct {
             .global_settings = &self.global_settings,
             .scout = &self.scout,
             .character_ids = &self.character_ids,
+            .character_accounts = &self.character_accounts,
+            .layout_copier = &self.layout_copier,
             .ore_prices = &self.ore_prices,
             .update_install = &self.update_install,
         }, app_host);
@@ -579,6 +618,8 @@ const TestApp = struct {
         self.session.end();
         self.ore_prices.deinit();
         self.character_ids.deinit();
+        self.layout_copier.deinit();
+        self.character_accounts.deinit();
         // Not scout.deinit, which links X11 into the test build; the scout is never scanned, so holds nothing.
         self.global_settings.deinit();
         self.store.deinit();
@@ -667,4 +708,34 @@ test "display edits re-lay out every thumbnail, size edits only the spaces, and 
     try testing.expectEqual(LiveLayout.none, layoutFor(config.Thumbnail, "show_live_preview", .none));
     try testing.expectEqual(LiveLayout.all, wider(.spaces, .all));
     try testing.expectEqual(LiveLayout.spaces, wider(.spaces, .none));
+}
+
+test "a new monitor setup joins the settings being edited, so their Save keeps it and nothing counts as changed" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    _ = try app.global_settings.addSetup(.{ .setup = .{ .value = 7 }, .name = "Desk", .monitors = &.{"NEC 1920x1200"} });
+    try testing.expect(app.session.isDirty());
+    app.session.addSetup(&app.global_settings.monitor_setups.items[0]);
+    try testing.expect(!app.session.isDirty());
+
+    app.session.global().remove("monitor_setups", 0);
+    try testing.expect(app.session.isDirty());
+    app.session.addSetup(&app.global_settings.monitor_setups.items[0]);
+    try testing.expect(!app.session.isDirty());
+}
+
+test "copied places are an unsaved edit that Discard takes back" {
+    var app: TestApp = undefined;
+    try app.init(
+        \\{"placesSetup": "0000000000000001", "thumbnail": {"width": 300}, "setupPlaces": [{"setup": "0000000000000002", "thumbnail": {"width": 200, "height": 100}}]}
+    , SAVING_HOST);
+    defer app.deinit();
+    app.session.copyPlacesFrom(.{ .value = 3 });
+    try testing.expect(!app.session.isDirty());
+    app.session.copyPlacesFrom(.{ .value = 2 });
+    try testing.expectEqual(200, app.store.live.thumbnail.width);
+    try testing.expect(app.session.isDirty());
+    try app.session.discard();
+    try testing.expectEqual(300, app.store.live.thumbnail.width);
 }

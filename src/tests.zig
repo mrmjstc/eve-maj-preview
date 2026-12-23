@@ -31,6 +31,7 @@ test {
     _ = @import("config/activity.zig");
     _ = @import("config/behavior.zig");
     _ = @import("config/characters.zig");
+    _ = @import("config/copy_rules.zig");
     _ = @import("config/field_strings.zig");
     _ = @import("config/files.zig");
     _ = @import("config/global.zig");
@@ -44,12 +45,14 @@ test {
     _ = @import("config/import/values.zig");
     _ = @import("config/key_list.zig");
     _ = @import("config/migrate.zig");
+    _ = @import("config/monitor_setups.zig");
     _ = @import("config/notifications.zig");
     _ = @import("config/panels.zig");
     _ = @import("config/patch.zig");
     _ = @import("config/profiles.zig");
     _ = @import("config/ranges.zig");
     _ = @import("config/readable.zig");
+    _ = @import("config/setup_switch.zig");
     _ = @import("config/spaces.zig");
     _ = @import("config/store.zig");
     _ = @import("config/system_colors.zig");
@@ -59,6 +62,7 @@ test {
     _ = @import("control/client_history.zig");
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
+    _ = @import("control/setup_watch.zig");
     _ = @import("control/tick_pace.zig");
     _ = @import("control/windows/waking_messages.zig");
     _ = @import("control/x11/waking_events.zig");
@@ -74,12 +78,29 @@ test {
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");
+    _ = @import("eve_settings/character_accounts.zig");
+    _ = @import("eve_settings/character_names.zig");
+    _ = @import("eve_settings/copy_memory.zig");
+    _ = @import("eve_settings/copy_plan.zig");
+    _ = @import("eve_settings/dated_backup.zig");
+    _ = @import("eve_settings/game_window.zig");
+    _ = @import("eve_settings/layout.zig");
+    _ = @import("eve_settings/layout_copier.zig");
+    _ = @import("eve_settings/layout_copy.zig");
+    _ = @import("eve_settings/marshal.zig");
+    _ = @import("eve_settings/running_clients.zig");
+    _ = @import("eve_settings/settings_file.zig");
+    _ = @import("eve_settings/settings_profiles.zig");
+    _ = @import("eve_settings/setup_layouts.zig");
+    _ = @import("eve_settings/shared_settings.zig");
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
+    _ = @import("hotkeys/macos.zig");
     _ = @import("hotkeys/plan.zig");
     _ = @import("hotkeys/press_rules.zig");
     _ = @import("lang/wording.zig");
+    _ = @import("layout/game_monitors.zig");
     _ = @import("layout/placement.zig");
     _ = @import("layout/region_grid.zig");
     _ = @import("layout/spaces.zig");
@@ -142,6 +163,7 @@ test {
     _ = @import("panels/panel_menu_look.zig");
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
+    _ = @import("panels/title_bar.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/atomic_file.zig");
     _ = @import("platform/fonts.zig");
@@ -154,15 +176,32 @@ test {
     _ = @import("platform/linux/vulkan_packages.zig");
     _ = @import("platform/linux/wine_documents.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
+    _ = @import("platform/macos/app_bundle.zig");
+    _ = @import("platform/macos/displays.zig");
+    _ = @import("platform/macos/event_decoder.zig");
+    _ = @import("platform/macos/file_picker.zig");
+    _ = @import("platform/macos/icmp_echo.zig");
+    _ = @import("platform/macos/key_codes.zig");
+    _ = @import("platform/macos/keyboard_layout.zig");
+    _ = @import("platform/macos/native.zig");
+    _ = @import("platform/macos/process_arguments.zig");
+    _ = @import("platform/macos/process_usage.zig");
+    _ = @import("platform/macos/sound_player.zig");
+    _ = @import("platform/macos/speech.zig");
+    _ = @import("platform/macos/system_fonts.zig");
+    _ = @import("platform/macos/window_choice.zig");
     _ = @import("platform/virtual_keys.zig");
+    _ = @import("platform/window_event.zig");
     _ = @import("platform/windows/event_decoder.zig");
     _ = @import("platform/windows/handles.zig");
     _ = @import("platform/windows/keyboard_layout.zig");
+    _ = @import("platform/windows/process_arguments.zig");
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
     _ = @import("platform/windows/win32.zig");
     _ = @import("platform/x11/client_process.zig");
     _ = @import("platform/x11/cut_out.zig");
+    _ = @import("platform/x11/edid.zig");
     _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");
@@ -174,6 +213,7 @@ test {
     _ = @import("tray/menu.zig");
     _ = @import("tray/menu_layout.zig");
     _ = @import("update/changelog.zig");
+    _ = @import("update/macos.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("util/background.zig");
@@ -200,12 +240,13 @@ test {
     }
 }
 
-// Modules only the other systems use, such as the main loop that stands in for Windows' message loop.
+// Modules only Linux builds use, such as the main loop that stands in for Windows' message loop.
 test {
-    if (builtin.target.os.tag != .windows) {
+    if (builtin.target.os.tag == .linux) {
         _ = @import("platform/linux/event_loop.zig");
         _ = @import("platform/linux/http_client.zig");
         _ = @import("platform/linux/proc.zig");
+        _ = @import("platform/linux/process_arguments.zig");
         _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/speech.zig");
     }

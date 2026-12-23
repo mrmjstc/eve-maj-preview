@@ -5,18 +5,19 @@
 
 [![Windows build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/ci.yml?branch=main&label=Windows%20build&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/ci.yml)
 [![Linux build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/linux.yml?branch=main&label=Linux%20build&logo=linux&logoColor=white)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/linux.yml)
+[![macOS build](https://img.shields.io/github/actions/workflow/status/mrmjstc/eve-maj-preview/macos.yml?branch=main&label=macOS%20build&logo=apple&logoColor=white)](https://github.com/mrmjstc/eve-maj-preview/actions/workflows/macos.yml)
 [![Release](https://img.shields.io/github/v/release/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mrmjstc/eve-maj-preview/total)](https://github.com/mrmjstc/eve-maj-preview/releases)
 [![winget](https://img.shields.io/winget/v/mrmjstc.EVE-MajPreview)](https://winstall.app/apps/mrmjstc.EVE-MajPreview)
 [![Code size](https://img.shields.io/github/languages/code-size/mrmjstc/eve-maj-preview)](https://github.com/mrmjstc/eve-maj-preview)
 [![Zig](https://img.shields.io/badge/Zig-0.17.1-F7A41D?logo=zig&logoColor=white)](https://ziglang.org/download/)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-blue)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-blue)](https://github.com/mrmjstc/eve-maj-preview/releases/latest)
 [![License](https://img.shields.io/github/license/mrmjstc/eve-maj-preview)](LICENSE)
 
 <img src="https://mrmjstc.github.io/eve-maj-preview/img/settings-overview.png" alt="The settings window's Overview: a setup checklist, hotkey groups and a switch for each feature" width="49%"> <img src="https://mrmjstc.github.io/eve-maj-preview/img/settings-appearance.png" alt="The settings window's Appearance tab, with a live thumbnail preview" width="49%">
 ![EVE-Maj Preview thumbnails](http://i.mjst.cc/LCWl7iyvbE.gif)
 
-A *very* lightweight Windows and Linux tool for displaying live thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
+A *very* lightweight Windows, Linux and macOS tool for displaying live thumbnail previews of EVE Online client windows with customizable borders, text overlays, and advanced configuration options.
 
 **Website and downloads:** [mrmjstc.github.io/eve-maj-preview](https://mrmjstc.github.io/eve-maj-preview/)
 
@@ -26,7 +27,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 
 ## Features
 
-- **Live Thumbnails**: Real-time thumbnails of EVE client windows (DWM on Windows, XComposite on Linux)
+- **Live Thumbnails**: Real-time thumbnails of EVE client windows (DWM on Windows, XComposite on Linux, ScreenCaptureKit on macOS)
 - **Configuration Editor**: A settings window for editing profiles without touching files directly
 - **Compact List View**: Single-panel alternative to thumbnails, one row per client with state, name, and system/notification text
 - **Map Panel**: A region map with its gates, security, kills, jumps and sovereignty, your characters on it, and intel reports pinned to their systems
@@ -35,17 +36,19 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Multi-Application Support**: Configurable window filters to track any app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
 - **Chat Events**: Alerts on messages in the chat channels you choose
-- **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI or Speech Dispatcher on Linux, with per-type opt-in and adjustable volume/rate
+- **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI, Speech Dispatcher on Linux or the system voices on macOS, with per-type opt-in and adjustable volume/rate
 - **Profile System**: Multiple configs with hotkey-based cycling
 - **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
 - **Thumbnail Spaces**: Screen areas that arrange each hotkey group's thumbnails for you
+- **Monitor Setups**: Separate places for thumbnails, panels and client windows on each set of monitors, switched by themselves when you dock or undock
 - **Quick Groups**: Temporary hotkey groups
 - **Notified-Character Cycling**: Hotkey to jump between recently notified characters
 - **Per-Character Hotkeys**: Dedicated hotkey to jump straight to that character
 - **Auto-Minimize**: Minimizes inactive clients if needed, with per-character exclusions
 - **CPU Priority**: Gives the client you're on more of the PC than the ones in the background (Windows only)
 - **Ultra Potato Mode**: Sets EVE's heaviest graphics options to their lowest quality
+- **Copy EVE Settings**: Keeps your other characters' overview and in-game window layout the same as your main's, by hotkey group or for everyone, with a layout for each set of monitors and backups to restore
 - **Per-Character Customization**: Override colors, sizes, names, hotkeys, and more
 - **Log Monitoring**: Tracks system changes and combat/mining events from EVE logs
 - **Combat DPS Overlay**: Real-time incoming/outgoing DPS per character
@@ -80,6 +83,7 @@ Download the latest release, either:
 - **Installer** (`eve-maj-preview-vX.Y.Z-windows-x64-setup.exe`): installs per-user under `%LocalAppData%\Programs` (no admin) with Start Menu shortcuts for the app and its configuration window
 - **Portable** (`eve-maj-preview-vX.Y.Z-windows-x64-portable.zip`): extract anywhere and run `eve-maj-preview.exe`
 - **Linux**: run `curl -fsSL https://mrmjstc.github.io/eve-maj-preview/install.sh | sh`, which asks where to install, or extract `eve-maj-preview-vX.Y.Z-linux-x86_64.tar.gz` and run `./install.sh` (`--help` lists its options). Both install per-user, by default under `~/.local/share/eve-maj-preview` (no root), with a menu entry. A fresh install shows the privacy policy and asks about update checks, and both name any packages you still need, such as a Vulkan driver for the settings window. `uninstall.sh` there removes it, and asks whether to delete your settings too (`--delete-settings` or `--keep-settings` answer for it)
+- **macOS** (14 or later): open `eve-maj-preview-vX.Y.Z-macos-arm64.dmg` (Apple silicon) or `-macos-x86_64.dmg` (Intel) and drag EVE-Maj Preview to Applications
 
 Everything, including the configuration window, runs from the single `eve-maj-preview.exe` (`eve-maj-preview` on Linux, linked into `~/.local/bin` by the installer). Double-click the tray icon (or run `eve-maj-preview.exe --config`) to open the configuration window.
 
@@ -96,18 +100,31 @@ The Linux build runs on X11 desktops and on Wayland desktops through XWayland, w
 - **Tray icon** shows as a StatusNotifierItem, or in an XEmbed tray on desktops without one
 - **Windows only**: CPU Priority and Hide Taskbar Over Clients, which the settings window hides on Linux
 
+### macOS
+
+The macOS build runs beside EVE's own Mac client. It lives in the menu bar and asks for two permissions, which you turn on in System Settings > Privacy & Security; its window shows what's missing:
+
+- **Screen Recording**: the live previews, and the character names in the clients' window titles
+- **Accessibility**: switching between clients and listening for hotkeys
+
+A few things differ from Windows:
+
+- **Hotkeys**: `Ctrl`, `Alt` and `Win` in a hotkey are Control, Option and Command
+- **Menus**: use the menu bar icon, as there's no taskbar
+- **Windows only**: CPU Priority, Hide Taskbar Over Clients, Block Taskbar Peek and Hide From Screen Capture, which the settings window hides on macOS
+
 ## Usage
 
 ### Basic Usage
 
-Just run eve-maj-preview.exe (or EVE-Maj Preview from your Linux desktop's menu) and start some EVE clients.
+Just run eve-maj-preview.exe (or EVE-Maj Preview from your Linux desktop's menu or your Mac's Applications) and start some EVE clients.
 
 The application will:
 1. Create a `profiles` directory if it doesn't exist
 2. Generate a default profile (`profiles\default.json`)
 3. Create thumbnail windows for each client found
 
-Logs and crash dumps go in `logs\`, and app data in `data\`, next to the exe; on Linux, profiles, logs and data are in `~/.config/eve-maj-preview`.
+Logs and crash dumps go in `logs\`, and app data in `data\`, next to the exe; on Linux, profiles, logs and data are in `~/.config/eve-maj-preview`, and on macOS in `~/Library/Application Support/eve-maj-preview`.
 
 ### Command-Line Flags
 
@@ -154,7 +171,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of how the source mod
 
 ## Code Signing Policy
 
-Only the Windows executable and installer built by this repository's [release workflow](.github/workflows/release.yml) are signed, from a tagged commit in this repository, on GitHub's own build machines. Nothing built anywhere else is signed.
+Only the Windows executable and installer and the macOS app built by this repository's [release workflow](.github/workflows/release.yml) are signed, from a tagged commit in this repository, built on GitHub's own machines. Nothing built anywhere else is signed.
+
+The macOS version is a ZanReal release: the workflow sends the built app to ZanReal's signing service, which signs it with ZanReal's Developer ID and has Apple notarize it.
 
 Committer, reviewer and approver: [mrmjstc](https://github.com/mrmjstc)
 
@@ -166,7 +185,7 @@ Privacy: the app makes no network requests unless you turn on a feature that nee
 
 See [LICENSE](LICENSE) file for details.
 
-Bundled third-party components: [Geist](https://github.com/vercel/geist-font) fonts ([Geist-LICENSE.txt](licenses/Geist-LICENSE.txt)) and [Cascadia Code](https://github.com/microsoft/cascadia-code) fonts ([CascadiaCode-LICENSE.txt](licenses/CascadiaCode-LICENSE.txt)), both under the SIL Open Font License 1.1, [knots](https://github.com/knots-ui/knots) under the MIT License ([knots-LICENSE.txt](licenses/knots-LICENSE.txt)), and [FreeType](https://freetype.org), compiled into the Windows build (Linux uses the system's), under the FreeType License ([FreeType-LICENSE.txt](licenses/FreeType-LICENSE.txt)). Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
+Bundled third-party components: [Geist](https://github.com/vercel/geist-font) fonts ([Geist-LICENSE.txt](licenses/Geist-LICENSE.txt)) and [Cascadia Code](https://github.com/microsoft/cascadia-code) fonts ([CascadiaCode-LICENSE.txt](licenses/CascadiaCode-LICENSE.txt)), both under the SIL Open Font License 1.1, [knots](https://github.com/knots-ui/knots) under the MIT License ([knots-LICENSE.txt](licenses/knots-LICENSE.txt)), and [FreeType](https://freetype.org), compiled into the Windows and macOS builds (Linux uses the system's), under the FreeType License ([FreeType-LICENSE.txt](licenses/FreeType-LICENSE.txt)). The macOS build also links [wgpu-native](https://github.com/gfx-rs/wgpu-native) ([wgpu-native-LICENSE.txt](licenses/wgpu-native-LICENSE.txt)) and [zig-objc](https://github.com/mitchellh/zig-objc) ([zig-objc-LICENSE.txt](licenses/zig-objc-LICENSE.txt)), both under the MIT License. Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
 ## Fenris Creations Copyright Notice
 

@@ -7,13 +7,13 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [copyRules](#copyrules) · [setupPlaces](#setupplaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
 ## Files
 
-Paths are relative to the executable's folder on Windows, and to `~/.config/eve-maj-preview` (`$XDG_CONFIG_HOME/eve-maj-preview`) on Linux.
+Paths are relative to the executable's folder on Windows, and to `~/.config/eve-maj-preview` (`$XDG_CONFIG_HOME/eve-maj-preview`) on Linux and `~/Library/Application Support/eve-maj-preview` on macOS.
 
 | Path | Contents |
 |---|---|
@@ -23,6 +23,8 @@ Paths are relative to the executable's folder on Windows, and to `~/.config/eve-
 | `profiles\global.settings.json.<unix time>.bak` | Global settings file that failed to read (after a few retries) or parse. One that can't be moved aside stays in place, and nothing saves over it until the next start. |
 | `data\colors.json` | Generated unique system/character colours (64 most recent of each). Written when the last client closes or on exit, but not in a run that couldn't read it. Delete to reassign. |
 | `data\character_ids.json` | Character IDs read from log file names. Rebuilt from logs if deleted. |
+| `data\copied_settings.json` | What the [copy rules](#copyrules) last gave each EVE settings file, and which monitor setup each source's window layout was made on. If deleted, automatic rules copy again, and the layout a source has then counts as made on the monitors connected. |
+| `data\setup_layouts\<server>-<character id>-<setup>.dat` | The EVE window layout a [copy rule](#copyrules)'s source has on each monitor setup, for `keepsLayoutPerSetup`. One that can't be read is set aside with `.bak` added. Deleted with its setup. |
 | `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
 | `data\installer_settings.json` | The installer's Check for Updates and Auto-Update choices (Setup on Windows, `install.sh` on Linux), written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
 | `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
@@ -63,7 +65,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
 | **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset; by default 5 px in from each edge the position touches, plus any offset its table gives), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xCC000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
-| **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −3840–7680, y −2160–4320. |
+| **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −23040–30720, y −12960–17280. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.
 
@@ -78,8 +80,9 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
 | `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
+| `placesSetup` | string? | `null` | The monitor setup this profile's places belong to, by its `setup` in [`monitorSetups`](#global-settings); `null` while places aren't kept per setup. Set by the app. |
 
-Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
+Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces`, `setupPlaces`, `copyRules` (arrays).
 
 ### thumbnail
 
@@ -543,12 +546,13 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `takesUnassigned` | bool | `false` | | Append unassigned characters after its own. |
 | `takesLoginScreen` | bool | `false` | | Append login-screen clients last. |
 | `x`, `y` | int? | `null` | screen | |
-| `width` | int? | `null` | 1–11520 | |
-| `height` | int? | `null` | 1–6480 | |
+| `width` | int? | `null` | 1–53760 | |
+| `height` | int? | `null` | 1–30240 | |
 | `order` | enum | `Characters` | `Characters` `HotkeyGroups` | `HotkeyGroups`: by group order in `hotkeyGroups`, then member order. |
 | `direction` | enum | `RowFirst_LTR_TTB` | `RowFirst_LTR_TTB` `RowFirst_RTL_TTB` `RowFirst_LTR_BTT` `RowFirst_RTL_BTT` `ColumnFirst_TTB_LTR` `ColumnFirst_TTB_RTL` `ColumnFirst_BTT_LTR` `ColumnFirst_BTT_RTL` | Start corner and fill axis. |
 | `spacing` | int | `0` | 0–200 | Gap between cells. |
 | `limitToThumbnailSize` | bool | `false` | | Cap cells at `thumbnail.width`/`height` (DPI-scaled). |
+| `setupPlaces` | `[{setup, x, y, width, height}]` | `[]` | as above | Its rectangle on each other monitor setup; see [setupPlaces](#setupplaces). |
 
 Rules:
 - Every profile has one Login Screen and one Unassigned space, kept first and second; missing ones are added disabled. Only the first space with each mark keeps it.
@@ -557,7 +561,49 @@ Rules:
 - Characters no space holds go to the Unassigned space if usable, else the first space with `takesUnassigned`, else are placed by hand.
 - Login-screen clients go to Login Screen if usable, else the first space with `takesLoginScreen`, else are placed by hand.
 - Cells keep the thumbnail aspect ratio. The grid adds a row or column, whichever gives the bigger cell. Slack collects at the far edge.
+- A space off every monitor is shown on the nearest, cut to fit, until its monitor is back.
 - Spaces reflow on login, logout, thumbnail open/close and group membership change.
+
+### setupPlaces
+
+The places this profile has on every monitor setup but the one in `placesSetup`, whose places are the profile's own settings. While `rememberPlacesPerSetup` is on, the two are swapped as soon as other monitors have stayed connected for two seconds, at startup and on a profile switch. A setup the profile has no places for starts with a copy of the last one's. `characters` and `thumbnailSpaces` keep theirs in a `setupPlaces` of their own. Set by the app.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `setup` | string | | One of `monitorSetups`. |
+| `display` | object | | `startX`, `startY` and `monitorIndex`, as in [display](#display). |
+| `thumbnail` | object | | `width` and `height`, as in [thumbnail](#thumbnail). |
+| `listView` | object | | `x`, `y`, `columns` and `columnWidth`, as in [listView](#listview). |
+| `historyPanel`, `mapPanel`, `intelPanel` | object | | `x`, `y`, `width` and `height`, as in those sections. |
+
+### copyRules
+
+Which characters get another's EVE overview and in-game window layout.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `name` | string | `""` | An unnamed rule is shown by its source. |
+| `enabled` | bool | `true` | Off: its characters go to the next rule covering them. |
+| `automatic` | bool | `true` | Copy whenever the source changes. Off: only on Copy Now. |
+| `source` | string | `""` | Name of the character copied from, or its ID. Empty: the rule does nothing. |
+| `copiesToEveryone` | bool | `true` | Copy to every character with settings, ignoring `groups` and `characters`. |
+| `groups` | string[] | `[]` | Hotkey group names whose members get the copy. |
+| `characters` | string[] | `[]` | Names or IDs of others who do. |
+| `leftOutCharacters` | string[] | `[]` | Names or IDs of characters never copied to, even as a group's member. |
+| `copiesOverview` | bool | `true` | EVE keeps one overview per account, so it changes for every character on it. |
+| `copiesWindowLayout` | bool | `true` | |
+| `keepsLayoutPerSetup` | bool | `true` | Give the source back the window layout it had on the monitors now connected, which the rule then copies on. Only for an `automatic` rule with `copiesWindowLayout`, and only while [`rememberPlacesPerSetup`](#global-settings) is on. |
+| `copiesToAllProfiles` | bool | `false` | Copy into each of that server's EVE settings profiles. Off: only the one the source last played with. |
+
+Rules:
+- The first enabled rule covering a file has it, automatic or not. A rule's source is never copied to by that rule.
+- EVE saves a character's settings when its client closes, so that's when a change is copied. A file a running client may still write waits until that client has closed.
+- A character changed since the last copy is left alone until the source changes again. So is a restored backup.
+- The overview needs the source's account, and that of each character picked by group or name; an account is learned as a character logs in while the app runs. While a character left out has no known account, nobody gets the overview.
+- Read-only files (Lock EVE Settings) are skipped until they're unlocked.
+- With `keepsLayoutPerSetup`, the source's window layout is kept for the monitor setup in use each time it changes. On a setup that has one kept, that one goes into the source's file once no running client may write it, after a backup; what a client saves between the monitors changing and that moment is kept for the old setup. A setup with none kept starts from the layout the source has. The overview is the same on every setup.
+- `keepsLayoutPerSetup` does nothing for a source that a higher rule copies the window layout to, and is on for a source if any rule copying from it has it on.
+- Each copy backs up the files it changes. The newest 20 automatic backups are kept in each EVE settings profile.
 
 ### snapping
 
@@ -590,9 +636,9 @@ Client List and History, Map and Intel panel drags. Panels measure by their visi
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
 | `enableDragging` | bool | `true` | | Right-drag moves a thumbnail; Ctrl+right-drag moves all. |
-| `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` turns off a client's own window animation when the app first minimizes or restores it, until the app exits; the Windows-wide setting is untouched. Windows only: on Linux the window manager decides. |
-| `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. Windows only: the settings window hides it on Linux. |
-| `blockTaskbarPeek` | bool | `true` | | Stops Windows showing an EVE client full size, over the thumbnails, while the mouse is over its taskbar preview; the small previews still work. Windows only: the settings window hides it on Linux. |
+| `animationStyle` | enum | `NoAnimation` | `NoAnimation` `OriginalAnimation` | `NoAnimation` turns off a client's own window animation when the app first minimizes or restores it, until the app exits; the Windows-wide setting is untouched. Windows only: elsewhere the window manager decides. |
+| `hideTaskbarOverClients` | bool | `true` | | Marks EVE clients fullscreen for Explorer, so the taskbar goes behind the active one even when it doesn't cover the monitor. Windows only: the settings window hides it elsewhere. |
+| `blockTaskbarPeek` | bool | `true` | | Stops Windows showing an EVE client full size, over the thumbnails, while the mouse is over its taskbar preview; the small previews still work. Windows only: the settings window hides it elsewhere. |
 | `blockFocusStealing` | bool | `true` | | After the app switches to an EVE client, Windows' foreground lock keeps other programs from taking focus. Windows lifts it on a click or an Alt press, and the app when focus leaves EVE. |
 | `clickTrigger` | enum | `MouseDown` | `MouseDown` `MouseUp` | When left-click activates. |
 | `clickThrough` | bool | `false` | | Thumbnails and Client List ignore the mouse. Disables clicking, exclusion, dragging and hover zoom. |
@@ -757,7 +803,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `name` | string | `""` | Used by `thumbnailSpaces[].groups` and the badge. |
+| `name` | string | `""` | Used by `thumbnailSpaces[].groups`, `copyRules[].groups` and the badge. |
 | `characters` | string[] | `[]` | Cycle order. |
 | `forwardKey`, `backwardKey` | keys | | Cycle. Both optional. |
 | `assignKey` | keys | | Toggle the hovered thumbnail's character in/out of the group. Can't be shared. |
@@ -797,6 +843,7 @@ Matched by exact `name`. Positions are saved automatically on drag.
 | `hideThumbnail` | bool | `false` | Hide its thumbnail; takes no space cell. |
 | `hideFromClientList` | bool | `false` | Hide its row in the client list. |
 | `notificationsMuted` | bool | `false` | No alerts on this character, from game events or chat. |
+| `setupPlaces` | `[{setup, thumbnail: {position, size}, window: {position, size}}]` | `[]` | Its `position`, `thumbnailSize`, `windowPosition` and `windowSize` on each other monitor setup; see [setupPlaces](#setupplaces). |
 
 ### systemColors
 
@@ -846,6 +893,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 ]
 ```
 
+On macOS the default `executable_names` entry is `EVE.app/Contents/Resources/build/bin64/exefile`, matched against the end of the path.
+
 ## Global settings
 
 `profiles\global.settings.json`. Applies to every profile.
@@ -857,7 +906,7 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `logLevel` | enum | `err` | `debug` `info` `warn` `err` |
 | `hideNamesInLogs` | bool | `true` | Write characters, character IDs and profiles (all but `default`) as codes like `Pilot-3FA9C1`, the home and Documents folders as `%USERPROFILE%`, `~` or `%DOCUMENTS%`, and game text only as its length, so a log is safe to post. |
 | `logNameKey` | string | `""` | Random key, in hex, that makes those codes, so a name keeps its code across starts. Made at the first start; left out of the log. Set by the app. |
-| `hideFromScreenCapture` | bool | `false` | Keep every window of the app, the configuration window included, out of screenshots, recordings and streams. Windows 10 version 2004 or later; the settings window hides it on Linux. |
+| `hideFromScreenCapture` | bool | `false` | Keep every window of the app, the configuration window included, out of screenshots, recordings and streams. Windows 10 version 2004 or later; the settings window hides it elsewhere. |
 | `hideCharacterNames` | bool | `false` | Show your characters as `Pilot 1`, `Pilot 2` and on, numbered in the order the app first meets them this run, everywhere but the configuration window: thumbnails, the Client List, drag outlines, the Map Panel, alerts, Alert History and the Intel Panel, and speech. Their names in game text, such as a fleet invite from your main, are swapped too. Turning it on hides the names already in the histories; turning it off leaves them hidden there. |
 | `language` | enum | `en` | `en` `de` `es` `fr` `pl` `pt` `ru`. Dialog and on-screen hints. |
 | `advancedMode` | bool | `false` | Show the dialog's advanced settings. |
@@ -865,18 +914,20 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
 | `showPortraits` | bool | `false` | Show characters' portraits in the configuration window, fetched from EVE's image server by character ID. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
+| `rememberPlacesPerSetup` | bool | `true` | Keep every profile's thumbnail, panel, space and client window places separately for each set of monitors, and switch to the right ones when the monitors change; client windows move only with `autoMovePosition.enabled`. See [setupPlaces](#setupplaces). |
+| `monitorSetups` | `[{setup, name, monitors, gameMonitor, gameUiScalePercent}]` | `[]` | The sets of monitors seen so far. `setup` identifies one by its monitors' names and resolutions, whatever their order or arrangement; `name` is yours to change, and starts as the monitors' names; `monitors` is only shown. `gameMonitor` (macOS only) is the monitor EVE starts on, as a fixed window filling it, written to every EVE settings profile's `core_public__.yaml` while the setup is in use; it's a monitor's name and resolution, with ` #2` after it for the second from the left of those alike, and empty leaves the window to EVE. `gameUiScalePercent` (0 to 500) is EVE's UI scaling there, `0` for the one EVE picks. A new setup starts with both from the known one closest to it. Added to by the app, and left out of the log. |
 | `dialogX`, `dialogY` | int? | `null` | Dialog position. Set by the app. |
 | `lastSeenVersion` | string | `""` | The version that last opened the configuration window; a newer one shows What's New first. Set by the app. |
 | `lastSeenChanges` | `[number]` | `[]` | Fingerprints of that version's unreleased changelog lines, so What's New leaves out what it already showed. Set by the app. |
 | `lastAutoUpdateVersion` | string | `""` | The release tag Auto-Update last installed and restarted into; offered again, it isn't reinstalled at startup. Set by the app. |
-| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux; re-applied each launch, and removed while off. |
+| `runOnStartup` | bool | `false` | `HKCU\…\Run` entry on Windows, `~/.config/autostart/eve-maj-preview.desktop` on Linux, a login item on macOS; re-applied each launch, and removed while off. |
 | `autoRegisterProtocol` | bool | `false` | Register `evemajpreview://` at startup if missing. While off, a handler pointing at this executable is removed. |
 | `protocolLinks` | object | | Which closing protocol URLs may run; see [Command line and protocol](#command-line-and-protocol). |
 | `protocolLinks.allowCloseAll` | bool | `false` | Let `hotkey/close_all` URLs run. Off, they're refused and logged, since any web page can open a link. |
 | `protocolLinks.allowCloseActive` | bool | `false` | As above, `hotkey/close_active`. |
 | `protocolLinks.allowCloseGroup` | bool | `false` | As above, `group/close/<group>`. |
 | `protocolLinks.allowExitApp` | bool | `false` | As above, `hotkey/exit_app`. |
-| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. Windows only: the settings window hides it on Linux. A client running as administrator needs the app to as well. |
+| `cpuPriority` | object | | CPU priority and efficiency mode of EVE clients; each put back to Windows' default when turned off or the app exits. Windows only: the settings window hides it elsewhere. A client running as administrator needs the app to as well. |
 | `cpuPriority.raiseFocusedClient` | bool | `false` | Above Normal priority for the focused client, set before it comes forward. |
 | `cpuPriority.lowerBackgroundClients` | bool | `false` | Below Normal priority for the others, 1.5 s after focus last moved, so cycling never waits on it. |
 | `cpuPriority.backgroundEfficiencyMode` | bool | `false` | Windows' efficiency mode for the others, on the same delay. |

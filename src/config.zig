@@ -9,6 +9,7 @@ const characters_mod = @import("config/characters.zig");
 const system_colors_mod = @import("config/system_colors.zig");
 const hotkeys_mod = @import("config/hotkeys.zig");
 const spaces = @import("config/spaces.zig");
+const copy_rules_mod = @import("config/copy_rules.zig");
 const migrate = @import("config/migrate.zig");
 const legacy_dpi = @import("config/legacy_dpi.zig");
 const chatlog = @import("config/chatlog.zig");
@@ -21,6 +22,8 @@ const display_mod = @import("config/display.zig");
 const panels = @import("config/panels.zig");
 const intel_mod = @import("config/intel.zig");
 const behavior = @import("config/behavior.zig");
+const monitor_setups = @import("config/monitor_setups.zig");
+const setup_places_mod = @import("config/setup_places.zig");
 const profiles = @import("config/profiles.zig");
 const store = @import("config/store.zig");
 const name_book_mod = @import("clients/name_book.zig");
@@ -49,6 +52,7 @@ pub const readProfileBackupAccent = profiles.readBackupAccent;
 pub const deleteProfileBackup = profiles.deleteBackup;
 pub const deleteProfileToBackup = profiles.deleteToBackup;
 pub const renameProfile = profiles.rename;
+pub const forgetSetupInProfiles = profiles.forgetSetup;
 pub const backUpProfile = profiles.backUp;
 pub const checkProfileDeletable = profiles.checkDeletable;
 pub const listProfileBackups = profiles.listBackups;
@@ -73,6 +77,7 @@ pub const orderMapLessThan = characters_mod.orderMapLessThan;
 pub const SystemColor = system_colors_mod.SystemColor;
 pub const HotkeyGroup = hotkeys_mod.HotkeyGroup;
 pub const ThumbnailSpace = spaces.ThumbnailSpace;
+pub const CopyRule = copy_rules_mod.CopyRule;
 pub const migrateProfileJson = migrate.profile;
 pub const migrateProfileChatlog = migrate.profileChatlog;
 pub const Chatlog = chatlog.Chatlog;
@@ -116,6 +121,9 @@ pub const Exclusion = behavior.Exclusion;
 pub const CheckMark = behavior.CheckMark;
 pub const CloseAll = behavior.CloseAll;
 pub const Hotkeys = hotkeys_mod.Hotkeys;
+pub const SetupId = monitor_setups.SetupId;
+pub const MonitorSetup = monitor_setups.MonitorSetup;
+pub const SetupPlaces = setup_places_mod.SetupPlaces;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
@@ -177,8 +185,13 @@ pub const Config = struct {
     system_colors: std.ArrayList(SystemColor) = .empty,
     hotkey_groups: std.ArrayList(HotkeyGroup) = .empty,
     thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
+    copy_rules: std.ArrayList(CopyRule) = .empty,
     chat_alerts: std.ArrayList(ChatAlert) = .empty,
     hotkeys: Hotkeys = .{},
+    /// Whose places the sections above, characters and spaces hold; null while places aren't kept per monitor setup.
+    places_setup: ?SetupId = null,
+    /// The sections' places on the other monitor setups; config/setup_switch.zig swaps them in.
+    setup_places: std.ArrayList(SetupPlaces) = .empty,
     /// Global.simple_mode, copied in by the app; features read it only through the methods below.
     is_simple_mode: bool = false,
     /// While Global.hide_character_names is on, the roster's stand-ins, set by the app; null shows names.
@@ -375,6 +388,11 @@ pub const Config = struct {
         return !self.is_simple_mode;
     }
 
+    /// Copying EVE's settings between characters.
+    pub fn allowsCopyRules(self: *const Config) bool {
+        return !self.is_simple_mode;
+    }
+
     pub fn groupsBySystem(self: *const Config) bool {
         return self.list_view.group_by_system and self.allowsGroupBySystem();
     }
@@ -502,6 +520,7 @@ pub const Config = struct {
         for (self.characters.items) |*character| character.validate();
         for (self.thumbnail_spaces.items) |*space| space.validate();
         for (self.chat_alerts.items) |*rule| rule.validate();
+        for (self.setup_places.items) |*places| places.validate();
         spaces.keepOneOfEachSpecialSpace(self.thumbnail_spaces.items);
     }
 
@@ -515,6 +534,11 @@ pub const Config = struct {
         for (self.characters.items) |character| log.hideName(.character, character.name);
         for (self.hotkey_groups.items) |group| {
             for (group.characters.items) |name| log.hideName(.character, name);
+        }
+        for (self.copy_rules.items) |rule| {
+            log.hideName(.character, rule.source);
+            for (rule.characters.items) |name| log.hideName(.character, name);
+            for (rule.left_out_characters.items) |name| log.hideName(.character, name);
         }
     }
 

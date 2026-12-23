@@ -32,6 +32,7 @@ pub const Tab = enum {
     characters,
     client_windows,
     performance,
+    eve_settings,
     appearance,
     placement,
     mining,
@@ -62,13 +63,14 @@ pub const Tab = enum {
             .chat_alerts => "Chat Events",
             .general => "General",
             .performance => "Performance",
+            .eve_settings => "EVE Settings",
             .about => "About",
         };
     }
 
     pub fn category(self: Tab) Category {
         return switch (self) {
-            .characters, .client_windows, .performance => .clients,
+            .characters, .client_windows, .performance, .eve_settings => .clients,
             .appearance, .placement, .mining, .map_panel => .display,
             .hotkeys, .hotkey_groups, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
@@ -94,6 +96,7 @@ pub const Tab = enum {
             .chat_alerts => .speech,
             .general => .gear,
             .performance => .bolt,
+            .eve_settings => .copy,
             .about => .info,
         };
     }
@@ -101,7 +104,7 @@ pub const Tab = enum {
     pub fn isAdvanced(self: Tab) bool {
         return switch (self) {
             .mining => true,
-            .overview, .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .about => false,
+            .overview, .characters, .hotkey_groups, .client_windows, .appearance, .placement, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .general, .performance, .eve_settings, .about => false,
         };
     }
 
@@ -109,7 +112,7 @@ pub const Tab = enum {
     pub fn isSimple(self: Tab) bool {
         return switch (self) {
             .overview, .general, .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
-            .client_windows, .performance, .placement, .mining, .map_panel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
+            .client_windows, .performance, .eve_settings, .placement, .mining, .map_panel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
         };
     }
 
@@ -117,7 +120,7 @@ pub const Tab = enum {
     pub fn fills(self: Tab) bool {
         return switch (self) {
             .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
-            .overview, .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .about => false,
+            .overview, .placement, .client_windows, .appearance, .mining, .notification_history, .map_panel, .hotkeys, .mouse, .notifications, .general, .performance, .eve_settings, .about => false,
         };
     }
 

@@ -1,10 +1,11 @@
-//! Speaking one alert aloud: SAPI on Windows, speech-dispatcher's spd-say on Linux.
+//! Speaking one alert aloud: SAPI on Windows, speech-dispatcher's spd-say on Linux, AVSpeechSynthesizer on macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/speech.zig"),
     .linux => @import("linux/speech.zig"),
+    .macos => @import("macos/speech.zig"),
     else => @compileError("Unsupported OS"),
 };
 

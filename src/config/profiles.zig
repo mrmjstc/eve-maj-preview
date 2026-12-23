@@ -3,6 +3,7 @@ const std = @import("std");
 const atomic_file = @import("../platform/atomic_file.zig");
 const files = @import("files.zig");
 const config_mod = @import("../config.zig");
+const setup_switch = @import("setup_switch.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
@@ -128,6 +129,21 @@ pub fn rename(allocator: std.mem.Allocator, io: std.Io, name: []const u8, new_na
     }
     try cwd.rename(old_path, cwd, new_path, io);
     slog.info("Renamed profile '{s}' to '{s}'", .{ name, new_name });
+}
+
+/// Drops the places kept for a deleted monitor setup from every profile but `running_name`, which the app holds; one that fails is logged and left.
+pub fn forgetSetup(allocator: std.mem.Allocator, io: std.Io, setup: config_mod.SetupId, running_name: []const u8) !void {
+    var names = try list(allocator, io);
+    defer {
+        for (names.items) |name| allocator.free(name);
+        names.deinit(allocator);
+    }
+    for (names.items) |name| {
+        if (std.ascii.eqlIgnoreCase(name, running_name)) continue;
+        forgetSetupIn(allocator, io, setup, name) catch |err| {
+            slog.warn("Failed to drop a deleted monitor setup's places from profile '{s}': {}", .{ name, err });
+        };
+    }
 }
 
 /// Copies the profile into PROFILES_DIR/backup, named as deleteToBackup names it, and leaves it in place.
@@ -334,6 +350,17 @@ fn newBackupPath(allocator: std.mem.Allocator, io: std.Io, name: []const u8) ![]
     const backup_dir = try backupDir(allocator, io);
     defer allocator.free(backup_dir);
     return allocator.print("{s}{c}{d}_{s}", .{ backup_dir, std.Io.Dir.path.sep, std.Io.Clock.real.now(io).toSeconds(), name });
+}
+
+/// Rewrites only a profile that kept some.
+fn forgetSetupIn(allocator: std.mem.Allocator, io: std.Io, setup: config_mod.SetupId, name: []const u8) !void {
+    const profile_path = try path(allocator, name);
+    defer allocator.free(profile_path);
+    const content = try files.readSettingsFile(allocator, io, profile_path);
+    defer allocator.free(content);
+    var config: Config = try .buildConfigFromJson(allocator, content, name);
+    defer config.deinit();
+    if (setup_switch.forget(&config, setup)) try save(&config, allocator, io, profile_path);
 }
 
 /// Keeps a copy of a profile that couldn't be read, since running on defaults saves over it.

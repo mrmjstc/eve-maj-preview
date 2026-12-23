@@ -1,10 +1,11 @@
-//! Decoding a JPEG or PNG, e.g. a character portrait or an alliance logo, into RGBA pixels: WIC on Windows, stb_image on Linux.
+//! Decoding a JPEG or PNG, e.g. a character portrait or an alliance logo, into RGBA pixels: WIC on Windows, stb_image on Linux and macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/image.zig"),
     .linux => @import("linux/image.zig"),
+    .macos => @import("macos/image.zig"),
     else => @compileError("Unsupported OS"),
 };
 

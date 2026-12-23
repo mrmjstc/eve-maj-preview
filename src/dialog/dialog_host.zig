@@ -4,6 +4,8 @@ const mailbox_mod = @import("../platform/mailbox.zig");
 const config = @import("../config.zig");
 const scout_mod = @import("../clients/scout.zig");
 const character_ids_mod = @import("../chatlog/character_ids.zig");
+const character_accounts_mod = @import("../eve_settings/character_accounts.zig");
+const layout_copier_mod = @import("../eve_settings/layout_copier.zig");
 const set = @import("../thumbnail/set.zig");
 const notifier_mod = @import("../notifications/notifier.zig");
 const panel_host = @import("../panels/panel_host.zig");
@@ -27,6 +29,10 @@ pub const Context = struct {
     scout: *const scout_mod.Scout,
     /// Borrowed from App; locks its own map.
     character_ids: *character_ids_mod.CharacterIds,
+    /// Borrowed from App, which adds to it as characters log in.
+    character_accounts: *const character_accounts_mod.CharacterAccounts,
+    /// Borrowed from App, which runs what the window asks of it on its next tick.
+    layout_copier: *layout_copier_mod.LayoutCopier,
     /// Borrowed from App, which hands its results back through DialogHooks.use_fetched_ore_prices.
     ore_prices: *ore_prices_mod.Fetcher,
     /// Borrowed from App: Update Now's install.
@@ -78,6 +84,10 @@ pub const DialogHooks = struct {
     open_at: *const fn (page: panel_host.SettingsPage) void,
     /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
+    /// The setup of the monitors in use, for the window's own global settings, whose Save would otherwise drop a new one; `setup` is borrowed for the call.
+    add_setup: *const fn (setup: *const config.MonitorSetup) void,
+    /// The profile's places are another monitor setup's now, so what was being entered for the last one is dropped.
+    follow_setup_switch: *const fn () void,
     /// A knots_command event's payload, unchecked.
     run_command: *const fn (command: usize) void,
 };

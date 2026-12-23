@@ -29,7 +29,7 @@ util/, log.zig, log/      shared helpers, the log
 - Features import each other sideways (`chatlog/` uses `notifications/`, which uses `clients/`), but never `app.zig`. `import_cycles.py` enforces it: a cycle between features fails unless its files are listed in `tools/checks/allow/import_cycles.txt`, which holds exactly the top layer.
 - A feature reaches `App` through a narrow interface instead: the dialog through `dialog/dialog_host.zig`, panels through `PANEL_HOST`, and window procs through `app.g_app` (see [Module dependencies](#module-dependencies)).
 - `platform/` imports only `log.zig` and `util/`, and `util/` only `log.zig`; `import_cycles.py` fails on any other import from either.
-- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) or `linux/` (the rest of the OS); `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
+- Shared code reaches the OS through `platform/` facades, each picking a backend (`const impl = switch (builtin.target.os.tag)`) from `windows/`, `x11/` (the display) `linux/` (the rest of Linux) or `macos/`; `freetype/` holds the FreeType code both share. Only `platform/`, the entry points and `tests.zig` import a backend, and nothing else tests `builtin.target.os.tag`; one-OS behaviour reads a facade's capability constant. `style_check.py` enforces both, with the sites not yet converted listed in its allow file. See STYLE.md §8.
 
 ## Overview
 
@@ -49,6 +49,9 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `profiles/backup/` | Profiles deleted, reset, imported over, unreadable, or backed up from the profile menu (`<unix time>_<name>`) | `config/profiles.zig` |
 | `data/colors.json` | Generated system and character colours | `clients/auto_colors.zig` |
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
+| `data/character_accounts.json` | Character ID → ID of the EVE account it's on, as seen on its running client | `eve_settings/character_accounts.zig` |
+| `data/copied_settings.json` | What the copy rules last gave each EVE settings file, and what each source held when it was last read and for which monitor setup | `eve_settings/copy_memory.zig` |
+| `data/setup_layouts/<server>-<character id>-<setup>.dat` | The window layout of each automatic copy rule's source on each monitor setup | `eve_settings/setup_layouts.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
 | `data/installer_settings.json` | The installer's update choices (Setup on Windows, `install.sh` on Linux), read as `config.Global` only while `global.settings.json` is missing, so the run stays a first run | `config/global.zig` |
 | `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
@@ -71,7 +74,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 4. **Protocol forwarding:** With `--protocol`, forward the URL to the running instance over `WM_COPYDATA` and exit. Runs before the single-instance check, so links work while the app is running.
 5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, and exit.
    - A copy started with `--after-update` instead waits for the version it replaced to exit.
-   - Once the mutex is held, `update/swap.zig` deletes what the last update left beside the exe.
+   - Once the mutex is held, `update/swap.zig` deletes what the last update left.
    - Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
 6. **Environment and stores:**
    - Sweep leftover `.tmp` files, skipped if the working directory couldn't be set to the exe's folder.
@@ -87,6 +90,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - A release Auto-Update already restarted into (`last_auto_update_version`) is left to Update Now. So a release that still reads as newer once installed can't reinstall itself in a loop.
 8. **Subsystems:**
    - Hand `App.start` the tray's owner, the timer window; it does the rest of this step.
+   - Put the profile on the places of the monitors connected (`control/monitor_setups.zig`).
    - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `chatlog.Monitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `move_on_startup` is on.
@@ -120,13 +124,22 @@ All paths are relative to the app's folder, which each entry point makes the wor
   - the tray icon, the clipboard (`x11/clipboard.zig`) and the configuration window's timers (`dialog_window.handleTimer`).
 - **Windows-only features:** CPU Priority and the taskbar marks do nothing where their facade's `IS_SUPPORTED` is false, and the configuration window hides their settings.
 
+### macOS entry point (`main_macos.zig`)
+
+- **Building:** `zig build macos -Dtarget=native`, on a Mac, as it needs Apple's SDK.
+- **Folder:** settings, profiles and logs are in `~/Library/Application Support/eve-maj-preview`, never in the app bundle, whose signature a written file would break.
+- **Single instance:** a lock on `instance.lock` there. A later launch sends its `--protocol` URL, or `evemajpreview://config`, as a distributed notification, and exits; `--after-update` waits for the lock instead. macOS opens `evemajpreview://` links in the running app itself.
+- **Loop:** `maj_loop_turn` turns AppKit's event loop. Posts and timers share one queue (`macos/native/loop.m`), which also runs while a menu is open or a window is resized, and call `deliver`. The configuration window's own loop runs the same queue.
+- **Permissions:** `permissions/macos.zig` shows which of Screen Recording and Accessibility is missing. macOS applies Screen Recording to the next start, so its Restart button ends the loop and the app starts a new copy of itself.
+- **Quit:** the menu, SIGINT and SIGTERM end the loop; a logout saves the state first.
+
 ## `App` and lifecycle (`app.zig`)
 
 `App` owns every long-lived subsystem. Main thread only.
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `character_accounts` (`CharacterAccounts`), `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `layout_copier` (`LayoutCopier`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -220,22 +233,24 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
 16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
 17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
-18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
+18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab), a thumbnail move (Placement tab), or a name lookup or a pass over the copy rules (EVE Settings tab)
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
-21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
-                                    on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
+21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews, CharacterAccounts.follow
+                                    on full-scan ticks only: follow a change of monitor setup (control/monitor_setups.zig), then place every thumbnail again once monitors come or go, keep the panels on a connected one, start again any live preview the OS dropped, and learn which account each new client is on
 22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
 24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
 25. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
 26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+27. LayoutCopier.follow             run what's asked for or due of the copy rules
+28. GameWindow.follow               on full-scan ticks, macOS only: keep the monitor and UI scale EVE starts with as the setup in use has them
+29. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+30. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `LayoutCopier.follow`, 28 `GameWindow.follow`, 29 `followClientLogFolders` and 30 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -249,6 +264,8 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `update.Status`. |
 | Update install | `update/install.zig` (one-shot, from Update Now or at startup; App's `Install`, lent to the dialog) | Atomics on `Install`. Update Now's also posts a `knots_command` event per stage and every 256 KB, then one to exit; the startup install's wait reads the atomics. |
 | Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/background.zig` `Queue`, then a `knots_command` event. |
+| Character names | `eve_settings/character_names.zig` (one-shot, from the EVE Settings tab's Look Up Names) | A `Job`, taken as the open dialog follows the tick. |
+| Copy rules | `eve_settings/copy_pass.zig` (one-shot, whenever `LayoutCopier` finds a pass due or the user asks for one) | A `Job`, taken on the tick. |
 | Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/background.zig` `Queue`, then an `ore_prices_fetched` event. |
 | Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; taking a snapshot starts a second job for the logos of alliances it hasn't seen) | A `Job` each, taken on the tick. |
 | Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | A `Job` per kind, taken on the tick or the panel's 100 ms timer. |
@@ -324,17 +341,19 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `region_grid.zig`: grid math inside a space.
   - `placement.zig`: per-space cells and hand-placed positions, pulling a saved one that's off every monitor onto the nearest without changing what's saved.
   - `monitors.zig`: monitor bounds and DPI.
+  - `monitor_setup.zig`: the monitors connected now as a monitor setup, and whether a place on screen may be saved (`canSavePlaces`; see [Monitor setups](#monitor-setups)).
   - `thumbnail/arrange.zig`: applies the layout to windows, again whenever the monitors change (`followScreens`).
 
 ### Panels and shared chrome
 
-- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage, and masks of discs and bands, filled, outlined or striped).
+- `platform/windows/gdi_overlay.zig`: DIB-backed layered windows. `util/pixel_buffer.zig`: pure ARGB drawing (rects, anti-aliased lines and circles, rounded frames, text coverage, and masks of discs and bands, filled, outlined or striped). A `Canvas` has a `scale`, its pixels to a unit, and every function takes units; it's 1 for all but the panels on macOS.
 - `platform/panel_window.zig` (`PanelWindow`): the window shared by the client list, the History, Intel and Map panels, and their ⋯ menus.
   - **Facade:** holds what both OSes share (the allocator, the fonts and the last frame's signature) and builds `beginFrame` on each backend's `sizeFrame`. Shared code reaches the window only through its methods (`clientSize`, `font`, `ownWindow`).
   - **Input:** `PanelClass(Owner, class_name, handle)` routes a class's input to `handle` on each window's owner. `shownBounds` lists the other shown panels for snapping to them.
-  - **Sizes:** `setMinimumSize` holds a normal window to a least size on both OSes (the Map Panel's window procedure answers Windows' `WM_GETMINMAXINFO` with `minimumOuterSize`). `refreshHz` reads the screen's refresh rate (none on X11), and `HAS_NATIVE_FRAME` says whether the OS draws the frame and its rounded corners.
+  - **Units:** panels lay out, draw and save their sizes in units of `CONTENT_SCALE` pixels: 1 on Windows and X11, a point's 2 on macOS, where a panel is then the size its settings say and sharp on a Retina screen. `PanelWindow` and `PanelClass` turn window sizes, frames and pointer positions into units, and the canvas, the fonts (`UNMADE_FONT`), the icons and the map's name sprites draw at the scale. Places on the screen (`bounds`, saved positions, snapping, where a ⋯ menu opens) stay in pixels.
+  - **Sizes:** `setMinimumSize` holds a normal window to a least size on both OSes (the Map Panel's window procedure answers Windows' `WM_GETMINMAXINFO` with `minimumOuterSize`). `refreshHz` reads the screen's refresh rate (none on X11), and `HAS_NATIVE_FRAME` says whether the OS draws the frame and its rounded corners, and `HAS_SYSTEM_BUTTONS` whether it puts its own buttons on the title bar.
   - **Windows** (`windows/panel_window.zig`): the client list, History and Intel panels are borderless layered overlays presented through `UpdateLayeredWindowIndirect`. `initNative` makes the Map Panel a normal window painted on `WM_PAINT`, whose caption's room goes to its client area (`calcClientArea`).
-  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop.
+  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop. On macOS the bar has no buttons of its own: the window keeps the system's close, minimize and zoom buttons, and the mark and title line up beside them (`systemButtons`).
   - **X11** (`x11/panel_window.zig`): a panel is an override-redirect ARGB window. The Map Panel is a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`. Its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do.
   - **X11 events:** a registry maps each window to its owner. The main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`. A resize counts as ended once the size has settled (`move_ended`).
 - `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. Toggling an attached Intel Panel shows the map too.
@@ -474,7 +493,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - `clients/`: the EVE windows themselves: `Scout`, the roster, cycle exclusions and check marks (`exclusions.zig`) and auto colours. It also holds the actions on them:
   - `actions.zig`: minimize, close and move, and start new clients minimized (`minimizeJoined`).
   - `animation.zig`: the profile's Animation Style as the `Transition` a `WindowId` minimizes and restores with. On Windows an `.instant` one sets `DWMWA_TRANSITIONS_FORCEDISABLED` on the client and leaves it, as the client acts on the call later; `restoreAll` clears it at exit.
-  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup or a profile switch, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
+  - `auto_move.zig` (`Verifier`): moving clients to their saved positions as they join or log in, and all at once on startup, a profile switch or a change of monitor setup, each when its setting asks; then correcting a client EVE moves or resizes while it loads.
   - `taskbar.zig`: marking clients fullscreen so Explorer puts the taskbar behind the active one, and blocking peeks at them, which Windows draws over the topmost thumbnails, through `platform/taskbar_list.zig`; nothing where `taskbar_list.IS_SUPPORTED` is false (Linux). App re-marks every client after a setting changes or Explorer restarts, and unmarks them at exit.
   - Imports nothing from `thumbnail/`, `hotkeys/`, `drag/` or `control/`.
 
@@ -533,6 +552,36 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `stat_text.zig` (pure): how a rate reads wherever it's shown, e.g. `IN: 412` or `M: 1,284 m3/hr`.
   - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread. It runs for Fetch Prices, or when `ores.zig`'s `PriceCheck` (pure, tested) finds the saved ones older than `ore_price_refresh` allows; that check runs hourly, and only with no EVE client open.
 
+## EVE's settings files (`eve_settings/`)
+
+Copy EVE Settings, and what it needs to know about the files EVE keeps in its `settings_*` profile folders: those named `core_char_` and a character ID hold its window layout, and those named `core_user_` and an account ID the overview its characters share.
+
+- `marshal.zig` *(pure, tested)*: reads such a file, a value in the binary format of EVE's Python, into a `Value` and writes it back, without the table of shared objects EVE adds and doesn't need. Nesting, values and sizes are limited, so a damaged file is an error. `marshal_strings.zig` holds the names the format writes as one byte.
+- `layout.zig` *(pure, tested)*: which sections and settings are the window layout and which the overview; `copy` takes those from one file into another and leaves the rest alone. `fingerprint` hashes them without the times EVE saves beside them, since a file changes each time its client closes.
+- `settings_file.zig`: whose a file is (`Owner`), reading it, and whether a running client may write it.
+- `settings_profiles.zig`: finds EVE's settings profiles. `dated_backup.zig` names and makes the backups beside their files, those of automatic copies marked so.
+- `running_clients.zig`: every EVE client running, with or without a window, and which files it may write. EVE holds its settings in memory and writes them as it closes, so a changed file would be lost.
+  - A client's account comes from the launcher's `/LauncherData=` argument; nothing else in its arguments, the login token included, is looked at, and the buffer is wiped after.
+  - A client whose account can't be read may write any file, and a character whose account isn't known may be on any client.
+- `character_accounts.zig`: which account each character is on, as the settings files don't say. On full-scan ticks it pairs a new client's account with the character it's logged in as, and saves what's new.
+- `character_names.zig`: asks ESI for the names of characters known only by ID, when the user presses Look Up Names, and adds them to `CharacterIds`.
+
+**Copy rules** (`copyRules` in the profile, `config/copy_rules.zig`) say who gets whose files:
+
+- `layout_copier.zig` (`LayoutCopier`, in `App.persistent`): on the main thread, looks up the saved rules' names as IDs and starts one pass at a time.
+  - A check runs at startup, right after a Save, a profile switch or a change of monitor setup, every minute, and every 5 seconds for a minute after a client's window closes, as its process saves its settings and exits some seconds later. Without an enabled rule that has a source, none runs.
+  - Copy Now and Restore wait for the pass going, and run on the next tick.
+- `copy_pass.zig`: one pass, on a thread of its own, from the profiles on disk to a `Report` of how each rule stands, which the EVE Settings tab shows. It copies what's due to every file that's free, and leaves the rest due.
+- `copy_plan.zig` *(pure, tested)*: which files each rule covers. The first rule in the list to cover a file has it, a source's own files are nobody's target, and an account shared with a character left out isn't copied to.
+- `copy_source.zig`: the source's side, apart from the copying. A file whose size and time are as they were isn't read again; a changed one is read only once its client can't be writing it. So while the source plays, its last whole save can still go to a character whose client closes.
+- `copy_memory.zig`: the fingerprint each file was last given. A copy is due when the source's differs, so a character changed by hand, or restored, is left alone until the source changes. It's saved in `data/copied_settings.json`, so a restart copies nothing again.
+- `setup_layouts.zig`: a source's window layout per monitor setup, with `keeps_layout_per_setup`. Before a rule's windows are copied, `Pass.followSetup` does what `decide` (pure, tested) says, and the copying then spreads it like any change of the source.
+  - A changed layout is kept for the setup the last one was made on, as a client that ran there may close after the switch; on a setup with none kept yet, it's that setup's first.
+  - On another setup, its kept layout goes into the source's file, or with none kept, the one there counts as the setup's from then on. Both wait until no client may write the file.
+  - `copy_plan.zig` leaves out a source that an earlier rule copies to.
+- `game_window.zig` (`GameWindow`, in `App.persistent`): not a copy rule, but the other thing written to EVE's files by itself: the monitor and UI scale the setup in use has (`MonitorSetup.game_monitor`), in every settings profile's `core_public__.yaml`. It checks when the monitors or the setting change, every minute, and every 5 seconds for a minute after a client's window closes, as a client writes its own window back as it exits. The file is backed up before the first change. Only where `monitor_id.LISTS_IN_EVE_ORDER`, as EVE knows a monitor by its index. `shared_settings.zig` *(pure, tested)* changes the lines, and `layout/game_monitors.zig` lists the monitors as EVE numbers them.
+- `layout_copy.zig`: writes one part into one file, after backing it up, and restores and lists the backups. A pass's backups share one time, so they're restored together. The newest 20 automatic ones in each EVE settings profile are kept; the user's stay until deleted.
+
 ## Notifications
 
 - `notifications/notification.zig`: types, categories, placeholders, default text. `template.zig` (pure) fills `{name}` placeholders in custom text.
@@ -564,7 +613,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - Runtime changes (drags, tray toggles, group membership, pinned systems) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .start_x = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
   - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
 - **Other modules:**
-  - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.
+  - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`, `copyRules`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.
   - `types.zig`: types and defaults several sections share. Enum tag names are saved in profiles, so renaming a tag breaks existing profiles.
   - `key_list.zig` (`KeyList`): a binding's key combos, alternates that all trigger the same action.
   - `field_strings.zig` (pure): which string fields still hold their default literal and which hold owned copies, so only the copies are freed.
@@ -575,6 +624,20 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
     - cross-profile hotkeys: profile switching, cycling all clients or apps, app and URL hotkeys;
     - run on startup, update checks, the protocol handler and `protocol_links`;
     - CPU Priority (`cpu_priority`), ore prices, and the Eve Stars token.
+
+### Monitor setups
+
+With `Global.remember_places_per_setup` on, each profile keeps its places per set of connected monitors.
+
+- **Identity:** `config/monitor_setups.zig` (pure, tested): a setup is its monitors' names and resolutions as a set, hashed to a `SetupId`; how they're arranged doesn't matter. `Global.monitor_setups` lists those seen, with the user's names for them.
+- **The one in use:** `Global.currentSetup` on the running settings gives its stable `setup` and its `name`, for anything else kept per setup, as the copy rules' window layouts are (`eve_settings/setup_layouts.zig`).
+- **Places:** the profile's own fields always belong to the setup in `Config.places_setup`, so nothing that reads or writes a place knows about setups. The others' are put away beside them: `Config.setup_places` for the sections (`config/setup_places.zig`), and `setup_places` on each character and thumbnail space, which thus follow renames, reorders and removals. A new place or size on screen belongs in one of these.
+- **Switching:** `config/setup_switch.zig` (pure, tested) puts one setup's places away and takes the other's out. `ProfileStore.useSetup` does so in `live` and `saved` each by itself, so unsaved edits stay with the setup they were made on, and unsaved.
+- **When:** `control/monitor_setups.zig`.
+  - `sync` runs at startup, on a profile switch and on a Save, before anything is placed, and waits for nothing.
+  - `follow` runs on full-scan ticks. `control/setup_watch.zig` (pure, tested) has it wait until the same monitors have stayed for 2 s, and ignore moments with none. It also waits for a held mouse button. Then the panels, thumbnails and, with `auto_move_position.enabled`, clients take their places; until then, `followScreens` leaves everything alone.
+  - Between the monitors changing and the switch, a drag that ends isn't saved: every place taken from the screen goes through `canSavePlaces` first.
+- **The open configuration window:** it's told of a new setup (`DialogHooks.add_setup`), whose Save would otherwise drop it, and of a switch (`follow_setup_switch`), which drops what's typed but not applied and a region being drawn. A setup deleted there goes on Save, when `forgetDeleted` drops its places from every profile.
 
 ## Configuration window (`dialog/`)
 
@@ -598,7 +661,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - The session is dirty when the profile differs from what's saved, or when a Save that included global changes failed.
   - `save()` hands `App` the dirty flag and the global draft. `App` adopts a copy, so if the save fails, the draft still holds what the user typed.
 - `knots/form.zig`: lays out the title bar, sidebar, open tab, footer and prompts. The sidebar groups the tabs under App, Clients, Display, Input and Alerts, with the Simple | Standard switch (`simple_mode`) and the profile button at its foot; the window opens on App's Overview tab each time. Simple Mode offers only the tabs `Tab.isSimple` names, which trim themselves to their basics; a panel's settings link switches it to Standard. At runtime `restart` copies `Global.simple_mode` into the running profile's unsaved `Config.is_simple_mode` (`ProfileStore.setSimpleMode`), and each feature Simple Mode hides asks one of `Config`'s `allows…` methods (`Global.readsGameLogs` and `cpuPriorityInEffect` for global ones), so its settings stay saved for Standard; tools/checks/style_check.py keeps the flag's other reads to the tray. Under a scrolling tab it lists that tab's sections from the frame before, which `widgets.listSections` records, to jump to; `knots/tab.zig` declares the tabs and categories, which the settings search indexes by too.
-- `knots/tabs/` has one file per tab, plus sections kept in their own files: `panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, and `client_list.zig` (drawn on the Appearance tab). `widgets.openSharedSection` tags a section whose settings every profile shares.
+- `knots/tabs/` has one file per tab, plus sections kept in their own files: `panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, `client_list.zig` (drawn on the Appearance tab), and `copy_state.zig` and `settings_backups.zig` (on the EVE Settings tab, `copy_rules.zig`). `pills.zig` draws the hotkey groups that spaces and copy rules hold. `widgets.openSharedSection` tags a section whose settings every profile shares.
 - `knots/widgets.zig`, `bind.zig`, `style.zig`: layout pieces, setting-bound controls, and styles built on `palette.zig`.
 - `knots/roster.zig`: a list tab's rows, each clicked to select what the details beside it show. `selection.zig` (pure, tested): which item that is, kept as the list shrinks or reorders.
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
@@ -623,7 +686,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - Win32 callbacks have no context pointer: window procs and hooks read `app.g_app` (or `app.currentThumbnailSet()`) and pass it down; modules below them never read the global. `Scout` keeps a private pointer for its own hooks so it stays testable. The dialog does the same with `g_host`, read only in `host.zig`.
 - A panel finds its own struct from its window: its owner attaches it with `PanelWindow.attachOwner`, and the window proc reads it back with `windows/panel_window.zig`'s `ownerOf` (on X11, the registry does). Panels reach `App` only through `PANEL_HOST` (the Map Panel through `MapPanel.host`, set by `App.init`).
 - The dialog reaches `App` only through `dialog/dialog_host.zig`.
-  - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher and the update install.
+  - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs and accounts, the layout copier, the ore price fetcher and the update install.
   - It also takes `DIALOG_HOST`: thumbnail set, notifier, timer window, save, profile switch, requests. It hands back `DialogHooks`.
   - `import_cycles.py` fails if `dialog/` imports `app.zig`.
 - `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`, which `import_cycles.py` checks. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
@@ -664,9 +727,9 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 - `signature.zig` *(pure)*: checks `SHA256SUMS.txt` against the Ed25519 key built into the app.
 - `startup.zig`: what each entry point runs before starting the App: the update check thread, and Auto-Update's install, waiting through the wait the entry point hands it.
 - `install.zig`: downloads, verifies and hands over: an installed copy runs the new setup silently with `/relaunch=1`, any other starts the new exe with `--after-update`.
-- `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) or `linux.zig` (the gzipped tar).
-- `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out.
-- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`) and hands it to the Windows job, which lists it in the signed `SHA256SUMS.txt`.
+- `os_release.zig`: what this OS's release is, picking `windows.zig` (Inno Setup's record tells an installed copy from a portable one, the zip, and `MoveFileExA` for the running exe) `linux.zig` (the gzipped tar) or `macos.zig` (the gzipped tar holding the app bundle, exchanged whole so its signature stays valid).
+- `swap.zig`: moves a portable copy's files into place, renaming the running exe aside. On Linux every copy updates this way from the release's `-linux-x86_64.tar.gz`, whether `install.sh` put it in place or not; top-level files the copy lacks, like `install.sh` and the icons, stay out. On macOS the update is unpacked in a hidden folder beside the app, which holds the replaced bundle until the next start.
+- The release workflow builds that archive on Linux (`tools/release/package-linux.sh`), and the macOS app's `-macos-arm64.tar.gz` and `-macos-x86_64.tar.gz` with their disk images on macOS (`tools/release/package-macos.sh`), and hands them to the Windows job, which lists them in the signed `SHA256SUMS.txt`.
 
 ### Tray (`tray.zig`, `tray/`)
 
@@ -687,7 +750,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 ## Platform layer (`platform/`)
 
-Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/` (the rest of the OS); see [Structure](#structure).
+Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/` (the rest of the OS), or on macOS `macos/`; see [Structure](#structure).
 
 ### Facades
 
@@ -696,7 +759,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or libc's `localtime_r` (`linux/clock.zig`), which stamps the log and Ultra Potato's backups; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist: `bundledFace`, the face a font setting naming one draws in, and `fallbackFace`, Geist, for a font that can't be found. |
 | `platform/system_fonts.zig` | The installed font a font setting names, as its file's bytes. On Windows (`windows/system_fonts.zig`) GDI matches the face, substituting as it always has, and `GetFontData` reads it, with `util/font_collection.zig` picking a font collection's face; Linux looks none up. |
-| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
+| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes, rendered at its canvases' `scale`) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
 | `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`) and blocking peeks at them from its previews (`DWMWA_DISALLOW_PEEK`); Linux desktops have no counterpart. |
@@ -710,6 +773,8 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/key_capture.zig` | `CaptureInput`: the keys, side buttons and wheel a recording hotkey field binds, decoded from the OS's messages by each OS's `dialog_window.zig`. |
 | `platform/shell.zig` | Opening an http(s) link or a folder in its default app: ShellExecute on Windows (`windows/shell.zig`); on Linux `xdg-open` (`linux/shell.zig`), started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. |
 | `platform/documents_folder.zig` | The Documents folder EVE logs into, which fills an empty log folder setting: the shell's known folder on Windows, falling back to `USERPROFILE` (`windows/documents_folder.zig`); on Linux a Wine or Proton prefix's (`linux/documents_folder.zig`, through `linux/wine_documents.zig`). `findForProcess` is a running client's prefix, always null on Windows. |
+| `platform/local_app_data.zig` | The folders EVE keeps its settings under: `LOCALAPPDATA` on Windows (`windows/local_app_data.zig`); on Linux each Wine or Proton prefix's that has any (`linux/local_app_data.zig`, through `linux/wine_documents.zig`); `~/Library/Application Support` on macOS (`macos/local_app_data.zig`). |
+| `platform/process_arguments.zig` | Finding processes by their program's name and reading their arguments: `NtQueryInformationProcess` on Windows (`windows/process_arguments.zig`), `/proc` on Linux (`linux/process_arguments.zig`), `sysctl` on macOS (`macos/process_arguments.zig`). `Arguments` wipes them once done with. |
 | `platform/detached_start.zig` | Starting a program that outlives the app from its own folder, as an update hands over to the new build or its installer: ShellExecute on Windows (`windows/detached_start.zig`); on Linux `linux/detached_process.zig`'s double fork, which changes into the folder before exec (`linux/detached_start.zig`). |
 | `platform/read_only_file.zig` | Whether a file can be written to, which the EVE settings lock and Ultra Potato Mode set: the read-only attribute on Windows (`windows/read_only_file.zig`), the write permissions on Linux (`linux/read_only_file.zig`), where unlocking gives back only the owner's. |
 | `platform/secrets.zig` | The Eve Stars token kept to the user: DPAPI with the app's entropy on Windows (`windows/secrets.zig`). Linux has nothing comparable, so `IS_ENCRYPTED` is false and the settings files `atomic_file.zig` writes are owner-only (`FILE_PERMISSIONS`). |
@@ -744,7 +809,8 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - `OwnWindow`, its sibling, is one of the app's own windows as input arrives on it, which thumbnails, panels, drags and pointer capture pass around.
   - Neither type knows the handle it holds. Windows code converts through `windows/handles.zig` (`windowIdOf`, `hwndOf`, and `MonitorId`'s), and style_check's facade-backend-import rule keeps a facade from importing a backend outside its selector.
 - **`platform/monitor_id.zig` (`MonitorId`):** a display as shared code holds it: an `HMONITOR` on Windows, an XRandR monitor's name on X11.
-  - It offers `list`, `primary`, `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect`, `dpi`, `desktopRect` and `systemDpi`, answered by `windows/monitor_id.zig` or `x11/monitor_id.zig`.
+  - It offers `list`, `primary`, `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect`, `resolution`, `name`, `dpi`, `desktopRect` and `systemDpi`, answered by `windows/monitor_id.zig` or `x11/monitor_id.zig`.
+  - `name` is the monitor's own: the one System Settings shows on macOS, `DisplayConfigGetDeviceInfo`'s on Windows, and on X11 the one in its EDID (`x11/edid.zig`, pure), else its output's. It's null while the OS won't tell, as on Windows' lock screen, so that a nameless moment isn't taken for other monitors.
   - `list` keeps the OS's order, which `Display.monitor_index` counts in: enumeration order on Windows, the primary first on X11.
   - `layout/monitors.zig` builds bounds, placements and the primary-first rects on top of it, with no OS code of its own.
   - **On X11** (`x11/displays.zig`), lookups run every tick, so the monitor list is kept until XRandR reports a change or a second passes (virtual monitors added with xrandr send no event). The work area is `_NET_WORKAREA` clipped to the monitor, and DPI is the desktop's `Xft.dpi` (`x11/resources.zig`, pure), the same on every monitor.
@@ -755,7 +821,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - **Windows:** two layered popups, whose window procedures call the `Handler`, placed with `DeferWindowPos`.
   - **X11:** override-redirect windows, the overlay an ARGB one, with opacity through `_NET_WM_WINDOW_OPACITY`, click-through as an empty XFixes input shape, and the source client in a window property. `handleNativeEvent` decodes X events for the `Handler`.
 - **`platform/overlay_bitmap.zig` (`OverlayBitmap`):** the premultiplied pixels a layered window shows, which thumbnails, panels, the region select, the drag ghosts and the tray icon draw into, with `pen()` for their text.
-  - A DIB section in its own memory DC on Windows (`windows/gdi_overlay.zig`); plain memory on X11 (`x11/overlay_bitmap.zig`), which `argb_window.zig` uploads.
+  - A DIB section in its own memory DC on Windows (`windows/gdi_overlay.zig`); plain memory on X11 (`plain_bitmap.zig`), which `argb_window.zig` uploads.
   - Each bitmap keeps its rows' hashes as last shown (`util/dirty_rows.zig`, pure), so a thumbnail's overlay sends only the band of rows that changed: `UpdateLayeredWindowIndirect`'s dirty rectangle on Windows, part of the image through `XPutImage` on X11.
 
 ### X11 backend (`platform/x11/`)
@@ -778,15 +844,25 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 
 - `proc.zig`: what `/proc` says about a process: its program, its environment, and when it started.
 - `desktop_entry.zig` *(pure, tested)*: the autostart and link-handler desktop entries' text, and the default handler `mimeapps.list` names. `desktop_files.zig` saves them, rewritten only when this executable has moved; `xdg_dirs.zig` *(pure)* finds XDG's config and data homes.
-- `wine_documents.zig`: where EVE under Wine or Proton logs.
+- `wine_documents.zig`: where EVE under Wine or Proton logs, and keeps its settings (`findLocalAppData`).
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
 - `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed.
 - `vulkan_packages.zig` *(pure, tested)*: the distribution's family from `os-release`'s `ID` and `ID_LIKE`, and its package manager's command and Vulkan packages, the same ones `install.sh` names.
 
+### macOS backend (`platform/macos/`)
+
+- **Native code:** `native/*.m` is Objective-C on AppKit, Accessibility and ScreenCaptureKit, behind the C functions in `native.h`, which `native.zig` declares. Zig holds the state and decides; the native side holds AppKit's objects.
+- **Coordinates:** every position is in pixels from the primary screen's top left, two per point on every screen, so sizes don't change between a Retina screen and an ordinary one. Panels count in points inside their windows (`panel_window.zig`'s `CONTENT_SCALE`).
+- **Windows:** a window's ID is its window server number, for the app's own and the clients' alike. Overlays are non-activating panels above the menu bar's level and on every Space, so clicking one leaves the client focused.
+- **Tray menu:** AppKit closes a menu on any click on an ordinary item, so those that switch something (`menu.Entry.is_switch`) are drawn by a view of their own (`tray.m`), which runs the item and lists the open menu again in place.
+- **Live previews** (`live_preview.zig`, `native/capture.m`): one ScreenCaptureKit stream per client, sized to its thumbnail, whose frames go straight into a layer.
+- **Clients** (`window_scan.zig`, `window_id.zig`, `native/clients.m`): found by their executable, as windows have no class. Switching, moving and minimizing go through Accessibility.
+- **Hotkeys** (`hotkeys/macos.zig`, `native/input.m`): an event tap on its own thread, which owns the bindings. It starts once Accessibility is granted, without a restart.
+
 ### FreeType (`platform/freetype/`)
 
 - Compiled from source into the Windows build (`deps/freetype/README.md`); Linux links the system's.
 - `freetype.zig`: FreeType's declarations.
-- `font.zig`: `Font`, a face at a pixel size, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas. Each glyph is rendered once a font and its coverage kept, so a draw only blends, which is faster than GDI's text.
+- `font.zig`: `Font`, a face at a size and scale, measuring a line of text and drawing it antialiased into a `util/pixel_buffer.zig` canvas. Each glyph is rendered once a font and its coverage kept, so a draw only blends, which is faster than GDI's text.

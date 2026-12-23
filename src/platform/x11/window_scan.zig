@@ -13,6 +13,7 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("window_scan");
 
 pub const HAS_CLASS_NAMES = false;
+pub const EVE_EXECUTABLE_NAME = "exefile.exe";
 pub const MAX_CLASS_NAME_LENGTH = 64;
 /// Long enough for a Wine program's Windows path.
 pub const MAX_PATH_LENGTH = 4096;

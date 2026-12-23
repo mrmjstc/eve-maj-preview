@@ -22,6 +22,7 @@ const session_mod = @import("session.zig");
 const window_mod = @import("window.zig");
 const form = @import("form.zig");
 const profile_menu = @import("profile_menu.zig");
+const copy_rules = @import("tabs/copy_rules.zig");
 const profiles = @import("profiles.zig");
 const pickers_mod = @import("pickers.zig");
 const portraits_mod = @import("portraits.zig");
@@ -254,9 +255,10 @@ pub const Host = struct {
         };
     }
 
-    /// Redraws the open window once clients log in, out or close, or thumbnails move, which the Characters and Placement tabs show.
+    /// Redraws the open window once clients log in, out or close, or thumbnails move, which the Characters and Placement tabs show, or once a name lookup or a pass over the copy rules ends.
     pub fn followTick(self: *Host, scout_result: *const scout.UpdateResult) void {
-        if (self.window == null) return;
+        const window = self.window orelse return;
+        if (copy_rules.takeNews(window)) self.redraw();
         const has_login_changes = scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
         const placement_hash = if (self.session.thumbnailSet()) |thumbnail_set| thumbnail_set.placementHash() else self.thumbnail_placement_hash;
         if (!has_login_changes and placement_hash == self.thumbnail_placement_hash) return;
@@ -638,6 +640,8 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .live_global = liveGlobal,
         .open_at = openAt,
         .use_fetched_ore_prices = useFetchedOrePrices,
+        .add_setup = addSetup,
+        .follow_setup_switch = followSetupSwitch,
         .run_command = runCommand,
     };
 }
@@ -697,6 +701,21 @@ fn useFetchedOrePrices(fetched: *const ore_prices.Fetched) void {
         .button => useFetched(window, fetched),
         .stale => mirrorRefreshed(window, fetched),
     }
+    host.redraw();
+}
+
+fn addSetup(setup: *const config.MonitorSetup) void {
+    const host = currentHost() orelse return;
+    host.session.addSetup(setup);
+    host.redraw();
+}
+
+fn followSetupSwitch() void {
+    const host = currentHost() orelse return;
+    const window = host.window orelse return;
+    window.bind.dropTyping();
+    host.region.cancel();
+    host.session.profileReplaced();
     host.redraw();
 }
 
@@ -840,7 +859,7 @@ fn isOnMonitor(point: geometry.Point) bool {
     return rect.containsPoint(point);
 }
 
-/// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux.
+/// knots' window as the OS knows it: an HWND on Windows, an X11 window on Linux, an NSWindow on macOS.
 fn rawWindow(app: *knots.App) !usize {
     return switch (app.main_viewport.window.getWindowHandle()) {
         .windows => |handle| @intFromPtr(handle.hwnd),
@@ -848,6 +867,7 @@ fn rawWindow(app: *knots.App) !usize {
             .x11 => |x11| x11.window,
             .wayland => error.UnsupportedWindow,
         },
-        .macos, .web => error.UnsupportedWindow,
+        .macos => |handle| @intFromPtr(handle.ns_window),
+        .web => error.UnsupportedWindow,
     };
 }

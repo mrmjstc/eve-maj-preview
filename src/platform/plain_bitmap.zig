@@ -1,6 +1,6 @@
-//! X11's overlay bitmap: plain memory, which an ARGB window uploads as its picture.
+//! An overlay bitmap in plain memory, which X11 and macOS upload as a window's picture.
 const std = @import("std");
-const pixel_buffer = @import("../../util/pixel_buffer.zig");
+const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 const Canvas = pixel_buffer.Canvas;
 
@@ -9,7 +9,7 @@ pub const OverlayBitmap = struct {
     width: usize,
     height: usize,
 
-    /// From the page allocator, as it's large and rarely remade; X refuses a zero-sized window, so it's at least 1×1.
+    /// From the page allocator, as it's large and rarely remade; neither OS has a zero-sized window, so it's at least 1×1.
     pub fn create(width: i32, height: i32) !OverlayBitmap {
         const clamped_width = clamped(width);
         const clamped_height = clamped(height);

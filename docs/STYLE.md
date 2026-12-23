@@ -136,7 +136,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
-- Each root (`main_windows.zig`, `main_linux.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
+- Each root (`main_windows.zig`, `main_linux.zig`, `main_macos.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.
 
 ## 5. Memory and ownership
 
@@ -194,6 +194,7 @@ Shared code reaches the OS through a facade: a top-level `platform/` file that p
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/folder_watch.zig"),
     .linux => @import("linux/folder_watch.zig"),
+    .macos => @import("macos/folder_watch.zig"),
     else => @compileError("Unsupported OS"),
 };
 
@@ -207,19 +208,20 @@ pub const FolderWatch = struct {
 };
 ```
 
-- Backends live in `platform/windows/`, `platform/x11/` (the display) or `platform/linux/` (the rest of the OS); `platform/freetype/` is a library both OSes' text shares, and counts as a backend. A selector names both OSes and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
+- Backends live in `platform/windows/`, `platform/x11/` (Linux's display), `platform/linux/` (the rest of Linux) or `platform/macos/`; `platform/freetype/` is a library every OS's text shares, and counts as a backend. A selector names every OS and ends in `@compileError`, so another OS fails to build rather than silently getting Linux's backend.
 - The facade declares the API and carries its docs; its functions and methods forward to `impl`. Don't re-export a backend's declaration (`pub const Window = impl.Window;`): wrap a type as a struct holding `impl` and a function as one that forwards. Constants and native handle types are the exceptions.
 - A facade picks a module even when each function is a single call, so every facade reads the same.
 - A top-level `platform/` file compiles and means something on every OS: a facade or a shared type (`WindowId`, `WindowEvent`, `virtual_keys`). Win32 and Xlib calls, and modules for one OS only, live in that OS's backend folder.
-- Only `platform/`, the entry points (`main_windows.zig`, `main_linux.zig`) and `tests.zig` import a backend.
+- Only `platform/`, the entry points (`main_windows.zig`, `main_linux.zig`, `main_macos.zig`) and `tests.zig` import a backend.
 - Nothing outside a selector and the entry points tests `builtin.target.os.tag`. Code that does something on one OS only reads a capability constant the facade exports, which says why it differs (`cpu_priority.IS_SUPPORTED`).
-- A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`) and picks one with the same selector.
+- A feature whose OS code needs the app's types (`tray/`) keeps it in backend files named for the OS (`tray/windows.zig`, `tray/x11.zig`, `tray/macos.zig`) and picks one with the same selector.
 - Use std where it already covers both OSes; a facade is for what std doesn't.
 
 ### Declarations
 
 - Win32 declarations live in `platform/windows/win32.zig`. The only exception is a library used by one module alone (winmm and Media Foundation in `platform/windows/sound_player.zig`, SAPI in `platform/windows/speech.zig`), which may declare its own `extern`s.
 - Xlib's declarations live in `platform/x11/xlib.zig`, libxcb's in `platform/x11/xcb.zig`, FreeType's in `platform/freetype/freetype.zig`, libcurl's in `platform/linux/curl.zig` and libdbus's in `platform/linux/dbus.zig`; each keeps its library's own names (`PropertyNotify`, `xcb_connection_t`, `FT_Pos`, `CURLOPT_URL`, `DBusMessage`) and follows the rules for `win32.zig` below.
+- AppKit and ScreenCaptureKit code is Objective-C in `platform/macos/native/`, whose C functions (`maj_…`, `native.h`) `platform/macos/native.zig` declares; a `services_…` function used by one module alone is declared there.
 - `win32.zig` groups declarations by API area (messages, GDI, COM, ...) rather than §1's constants-types-functions order, so related declarations sit together.
 - Wrap anything reused in more than one place in a small helper in `platform/`.
 - `win32.zig` doesn't log. Its helpers report failure through their return value, and callers log.

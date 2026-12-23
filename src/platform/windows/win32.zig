@@ -173,6 +173,7 @@ pub const REG_SZ: DWORD = 1;
 pub const RRF_RT_REG_SZ: DWORD = 0x00000002;
 pub const REG_OPTION_NON_VOLATILE: DWORD = 0;
 pub const ERROR_SUCCESS: LONG = 0;
+const ERROR_ACCESS_DENIED: LONG = 5;
 pub const ERROR_FILE_NOT_FOUND: LONG = 2;
 
 pub const POINT = geometry.Point;
@@ -709,6 +710,7 @@ pub const SM_XVIRTUALSCREEN = 76;
 pub const SM_YVIRTUALSCREEN = 77;
 pub const SM_CXVIRTUALSCREEN = 78;
 pub const SM_CYVIRTUALSCREEN = 79;
+pub const SM_REMOTESESSION = 0x1000;
 pub const SM_CYSIZEFRAME = 33;
 pub const SM_CXPADDEDBORDER = 92;
 
@@ -750,6 +752,24 @@ pub const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: DWORD = 0x4;
 pub extern "kernel32" fn GetModuleHandleExA(dwFlags: DWORD, lpModuleName: ?*const anyopaque, phModule: *?HMODULE) callconv(.c) BOOL;
 pub extern "kernel32" fn OpenProcess(dwDesiredAccess: DWORD, bInheritHandle: BOOL, dwProcessId: DWORD) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn CloseHandle(hObject: HANDLE) callconv(.c) BOOL;
+
+pub const TH32CS_SNAPPROCESS: DWORD = 0x2;
+pub const PROCESSENTRY32 = extern struct {
+    dwSize: DWORD,
+    cntUsage: DWORD,
+    th32ProcessID: DWORD,
+    th32DefaultHeapID: usize,
+    th32ModuleID: DWORD,
+    cntThreads: DWORD,
+    th32ParentProcessID: DWORD,
+    pcPriClassBase: LONG,
+    dwFlags: DWORD,
+    szExeFile: [MAX_PATH]u8,
+};
+/// Lists even the processes OpenProcess can't open.
+pub extern "kernel32" fn CreateToolhelp32Snapshot(dwFlags: DWORD, th32ProcessID: DWORD) callconv(.c) HANDLE;
+pub extern "kernel32" fn Process32First(hSnapshot: HANDLE, lppe: *PROCESSENTRY32) callconv(.c) BOOL;
+pub extern "kernel32" fn Process32Next(hSnapshot: HANDLE, lppe: *PROCESSENTRY32) callconv(.c) BOOL;
 
 // Process access rights, priority and efficiency mode.
 pub const PROCESS_QUERY_LIMITED_INFORMATION: DWORD = 0x1000;
@@ -1172,6 +1192,74 @@ pub const MONITORINFO = extern struct {
     dwFlags: DWORD,
 };
 
+pub const CCHDEVICENAME = 32;
+pub const MONITORINFOEXW = extern struct {
+    monitorInfo: MONITORINFO,
+    szDevice: [CCHDEVICENAME]u16,
+};
+
+pub const LUID = extern struct { LowPart: DWORD, HighPart: LONG };
+
+pub const DISPLAYCONFIG_PATH_SOURCE_INFO = extern struct {
+    adapterId: LUID,
+    id: u32,
+    modeInfoIdx: u32,
+    statusFlags: u32,
+};
+
+pub const DISPLAYCONFIG_PATH_TARGET_INFO = extern struct {
+    adapterId: LUID,
+    id: u32,
+    modeInfoIdx: u32,
+    outputTechnology: u32,
+    rotation: u32,
+    scaling: u32,
+    refreshRate: extern struct { Numerator: u32, Denominator: u32 },
+    scanLineOrdering: u32,
+    targetAvailable: BOOL,
+    statusFlags: u32,
+};
+
+pub const DISPLAYCONFIG_PATH_INFO = extern struct {
+    sourceInfo: DISPLAYCONFIG_PATH_SOURCE_INFO,
+    targetInfo: DISPLAYCONFIG_PATH_TARGET_INFO,
+    flags: u32,
+};
+
+/// Only its size matters here.
+const DISPLAYCONFIG_MODE_INFO = extern struct { fields: [8]u64 };
+
+const DISPLAYCONFIG_DEVICE_INFO_HEADER = extern struct {
+    type: u32,
+    size: u32,
+    adapterId: LUID,
+    id: u32,
+};
+
+const DISPLAYCONFIG_SOURCE_DEVICE_NAME = extern struct {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    viewGdiDeviceName: [CCHDEVICENAME]u16,
+};
+
+pub const MONITOR_NAME_UNITS = 64;
+const DISPLAYCONFIG_TARGET_DEVICE_NAME = extern struct {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    flags: u32,
+    outputTechnology: u32,
+    edidManufactureId: u16,
+    edidProductCodeId: u16,
+    connectorInstance: u32,
+    monitorFriendlyDeviceName: [MONITOR_NAME_UNITS]u16,
+    monitorDevicePath: [128]u16,
+};
+
+const QDC_ONLY_ACTIVE_PATHS: u32 = 0x00000002;
+const DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME: u32 = 1;
+const DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME: u32 = 2;
+
+extern "user32" fn QueryDisplayConfig(flags: u32, numPathArrayElements: *u32, pathArray: [*]DISPLAYCONFIG_PATH_INFO, numModeInfoArrayElements: *u32, modeInfoArray: [*]DISPLAYCONFIG_MODE_INFO, currentTopologyId: ?*u32) callconv(.c) LONG;
+extern "user32" fn DisplayConfigGetDeviceInfo(requestPacket: *DISPLAYCONFIG_DEVICE_INFO_HEADER) callconv(.c) LONG;
+
 /// The monitor containing `point`, or the closest one if it's off every screen.
 pub fn nearestMonitor(point: POINT) ?HMONITOR {
     return MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
@@ -1207,6 +1295,56 @@ fn monitorInfo(monitor: HMONITOR) ?MONITORINFO {
     return info;
 }
 
+/// The adapter output `monitor` is on, as its device path; null if the lookup fails.
+pub fn monitorDevice(monitor: HMONITOR, buffer: *[CCHDEVICENAME]u16) ?[]const u16 {
+    var info: MONITORINFOEXW = .{ .monitorInfo = .{ .cbSize = @sizeOf(MONITORINFOEXW), .rcMonitor = undefined, .rcWork = undefined, .dwFlags = 0 }, .szDevice = undefined };
+    if (GetMonitorInfoW(monitor, &info) == FALSE) return null;
+    buffer.* = info.szDevice;
+    return std.mem.sliceTo(buffer, 0);
+}
+
+/// Each adapter output with the monitor on it; AccessDenied while the lock screen or a UAC prompt shows, and LookupFailed as when there are more than `buffer` holds.
+pub fn activeDisplayPaths(buffer: []DISPLAYCONFIG_PATH_INFO) error{ AccessDenied, LookupFailed }![]DISPLAYCONFIG_PATH_INFO {
+    // Unread, but the call wants room for them: a source and a target mode, and a desktop image, for each path.
+    var modes: [3 * 16]DISPLAYCONFIG_MODE_INFO = undefined;
+    var path_count: u32 = @intCast(buffer.len);
+    var mode_count: u32 = modes.len;
+    return switch (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, buffer.ptr, &mode_count, &modes, null)) {
+        ERROR_SUCCESS => buffer[0..path_count],
+        // A remote session never has access.
+        ERROR_ACCESS_DENIED => if (GetSystemMetrics(SM_REMOTESESSION) != 0) error.LookupFailed else error.AccessDenied,
+        else => error.LookupFailed,
+    };
+}
+
+/// The adapter output, as monitorDevice names it; null if the lookup fails.
+pub fn displaySourceDevice(source: DISPLAYCONFIG_PATH_SOURCE_INFO, buffer: *[CCHDEVICENAME]u16) ?[]const u16 {
+    var request: DISPLAYCONFIG_SOURCE_DEVICE_NAME = .{
+        .header = .{ .type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, .size = @sizeOf(DISPLAYCONFIG_SOURCE_DEVICE_NAME), .adapterId = source.adapterId, .id = source.id },
+        .viewGdiDeviceName = undefined,
+    };
+    if (DisplayConfigGetDeviceInfo(&request.header) != ERROR_SUCCESS) return null;
+    buffer.* = request.viewGdiDeviceName;
+    return std.mem.sliceTo(buffer, 0);
+}
+
+/// The monitor's own name, empty if it has none; null if the lookup fails.
+pub fn displayTargetName(target: DISPLAYCONFIG_PATH_TARGET_INFO, buffer: *[MONITOR_NAME_UNITS]u16) ?[]const u16 {
+    var request: DISPLAYCONFIG_TARGET_DEVICE_NAME = .{
+        .header = .{ .type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, .size = @sizeOf(DISPLAYCONFIG_TARGET_DEVICE_NAME), .adapterId = target.adapterId, .id = target.id },
+        .flags = 0,
+        .outputTechnology = 0,
+        .edidManufactureId = 0,
+        .edidProductCodeId = 0,
+        .connectorInstance = 0,
+        .monitorFriendlyDeviceName = undefined,
+        .monitorDevicePath = undefined,
+    };
+    if (DisplayConfigGetDeviceInfo(&request.header) != ERROR_SUCCESS) return null;
+    buffer.* = request.monitorFriendlyDeviceName;
+    return std.mem.sliceTo(buffer, 0);
+}
+
 pub const MONITORENUMPROC = *const fn (
     hMonitor: HMONITOR,
     hdcMonitor: ?HDC,
@@ -1225,6 +1363,8 @@ pub extern "user32" fn GetMonitorInfoA(
     hMonitor: HMONITOR,
     lpmi: *MONITORINFO,
 ) callconv(.c) BOOL;
+
+pub extern "user32" fn GetMonitorInfoW(hMonitor: HMONITOR, lpmi: *MONITORINFOEXW) callconv(.c) BOOL;
 
 pub const MONITOR_DEFAULTTOPRIMARY: DWORD = 0x00000001;
 pub const MONITOR_DEFAULTTONEAREST: DWORD = 0x00000002;

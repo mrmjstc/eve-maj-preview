@@ -5,6 +5,7 @@ const builtin = @import("builtin");
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/detached_start.zig"),
     .linux => @import("linux/detached_start.zig"),
+    .macos => @import("macos/detached_start.zig"),
     else => @compileError("Unsupported OS"),
 };
 

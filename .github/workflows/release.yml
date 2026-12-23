@@ -51,8 +51,53 @@ jobs:
           path: dist/*-linux-x86_64.tar.gz
           if-no-files-found: error
 
+  # Needs Apple's tools. ZanReal's service signs and notarizes the app; without its key it's signed ad-hoc, so a release doesn't depend on it.
+  macos-archive:
+    # Both build on Apple silicon.
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        arch: [arm64, x86_64]
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Fetch dependencies
+        run: |
+          for i in 1 2 3; do zig build --fetch=all && exit 0; done
+          exit 1
+
+      # VERSION is embedded at compile time, and a dev tag's number isn't in it.
+      - name: Package
+        env:
+          # Whoever has the key can sign anything as this app, so only release tags get it.
+          ZANREAL_SIGNING_KEY: ${{ startsWith(env.TAG, 'v') && secrets.ZANREAL_SIGNING_KEY || '' }}
+        run: |
+          printf '%s' "${TAG#v}" > VERSION
+          if [ -n "$ZANREAL_SIGNING_KEY" ]; then
+            tools/release/package-macos.sh --arch=${{ matrix.arch }} --require-signature
+          else
+            echo "::warning::No ZANREAL_SIGNING_KEY secret, so the macOS app is signed ad-hoc and not notarized"
+            tools/release/package-macos.sh --arch=${{ matrix.arch }}
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-archive-${{ matrix.arch }}
+          path: |
+            dist/*-macos-${{ matrix.arch }}.dmg
+            dist/*-macos-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
   release:
-    needs: linux-archive
+    needs: [linux-archive, macos-archive]
     runs-on: windows-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -93,6 +138,12 @@ jobs:
           name: linux-archive
           path: linux-archive
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: macos-archive-*
+          merge-multiple: true
+          path: macos-archive
+
       - name: Build and publish
         shell: pwsh
         env:
@@ -100,4 +151,4 @@ jobs:
           DISCORD_WEBHOOK_RELEASE: ${{ secrets.DISCORD_WEBHOOK_RELEASE }}
           DISCORD_WEBHOOK_DEV: ${{ secrets.DISCORD_WEBHOOK_DEV }}
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: ./tools/release/publish.ps1 -Tag $env:TAG -RequireInstaller -RequireSignature -LinuxArchive (Get-Item linux-archive/*.tar.gz).FullName
+        run: ./tools/release/publish.ps1 -Tag $env:TAG -RequireInstaller -RequireSignature -LinuxArchive (Get-Item linux-archive/*.tar.gz).FullName -MacFiles (Get-Item macos-archive/*.tar.gz, macos-archive/*.dmg).FullName

@@ -24,7 +24,7 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
+EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig", "platform/macos/native.zig", "platform/macos/clipboard.zig", "platform/macos/detached_start.zig", "platform/macos/file_picker.zig", "platform/macos/keyboard_layout.zig", "platform/macos/process_arguments.zig", "platform/macos/process_usage.zig", "platform/macos/protocol_handler.zig", "platform/macos/run_on_startup.zig", "platform/macos/shell.zig", "platform/macos/sound_player.zig", "platform/macos/speech.zig", "platform/macos/system_fonts.zig", "platform/macos/tcp_connections.zig"}
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs", "iter"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs", "iter"}
@@ -38,9 +38,9 @@ WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
 # §2: files whose fields, parameters or enum tags mirror an external schema: Win32 and COM structs.
 SCHEMA_FILES = ("platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/windows/image.zig", "platform/http_client.zig")
 # §8: folders, or a feature's file stems, holding one OS's code behind a facade.
-BACKEND_NAMES = {"windows", "x11", "linux", "freetype"}
+BACKEND_NAMES = {"windows", "x11", "linux", "macos", "freetype"}
 # §8: each OS's startup and every OS's tests, which may import a backend or test the OS.
-OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "tests.zig"}
+OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "main_macos.zig", "tests.zig"}
 OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.target\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
 BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")

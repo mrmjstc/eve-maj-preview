@@ -1,5 +1,4 @@
-//! The configuration window's Placement tab: the thumbnail placement mode and a screen preview, hand-placement settings or a list of thumbnail spaces beside the selected one's details, then panel snapping; main thread only.
-const std = @import("std");
+//! The configuration window's Placement tab: the thumbnail placement mode and a screen preview, hand-placement settings or a list of thumbnail spaces beside the selected one's details, then panel snapping and monitor setups; main thread only.
 const ui = @import("ui");
 const monitor_id = @import("../../../platform/monitor_id.zig");
 const geometry = @import("../../../util/geometry.zig");
@@ -10,7 +9,8 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const region = @import("../region.zig");
 const roster_mod = @import("../roster.zig");
-const hotkey_groups = @import("hotkey_groups.zig");
+const monitor_setups = @import("monitor_setups.zig");
+const pills = @import("pills.zig");
 const screen_map = @import("../screen_map.zig");
 const screen_math = @import("../screen_math.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -24,9 +24,6 @@ const ProfileRef = session.Ref(config.Config);
 const DisplayRef = session.Ref(config.Display);
 const SpaceRef = session.Ref(config.ThumbnailSpace);
 const ScreenMap = screen_map.ScreenMap;
-// knots doesn't export its grid types by name.
-const GridTemplate = @typeInfo(@FieldType(ui.Style, "grid")).optional.child;
-const GridTrack = @typeInfo(@FieldType(GridTemplate, "rows")).pointer.child;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -38,16 +35,6 @@ const SELECTED_FILL_ALPHA: f32 = 0.3;
 const UNSELECTED_FILL_ALPHA: f32 = 0.12;
 /// Fainter than the selected region's outline, for the same reason.
 const UNSELECTED_OUTLINE_ALPHA = 0.6;
-const CHIP_COLUMNS: [3]GridTrack = @splat(.{ .fr = 1 });
-
-/// A pill in a space's Holds grid.
-const Chip = struct {
-    label: []const u8,
-    /// The group name it toggles; null for an unnamed group, which is named when clicked.
-    name: ?[]const u8,
-    /// The unnamed group's index in hotkey_groups.
-    group_index: usize = 0,
-};
 
 /// Who a built-in space holds and other spaces can take: unassigned characters or login-screen clients.
 const Destination = enum {
@@ -85,6 +72,7 @@ pub const Kept = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (window.session.showsThumbnails()) try thumbnailPlacement(window, context);
     try panelSnapping(window, context);
+    try monitor_setups.show(window, context);
 }
 
 fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
@@ -401,75 +389,11 @@ fn destination(context: *ui.Frame, items: []const config.ThumbnailSpace, winner:
     try widgets.boxedText(context, .str("knots.space.destination"), content, &style.hint_box, &style.hint);
 }
 
-/// A pill per hotkey group, filled while held; a name no group has stays until clicked off.
 fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceRef) !void {
-    const groups = profile.target.hotkey_groups.items;
-    if (groups.len == 0) {
+    if (profile.target.hotkey_groups.items.len == 0) {
         try window.widgets.paragraph(context, .src(@src()), "No hotkey groups yet: add some in the Hotkey Groups tab to put their characters in this space.");
     }
-    const arena = context.arena();
-    var chips: std.ArrayList(Chip) = .empty;
-    for (groups, 0..) |group, group_index| {
-        if (group.name.len == 0) {
-            try chips.append(arena, .{
-                .label = try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = group_index + 1 }),
-                .name = null,
-                .group_index = group_index,
-            });
-            continue;
-        }
-        try chips.append(arena, .{ .label = group.name, .name = group.name });
-    }
-    for (space.target.groups.items) |name| {
-        if (profile.target.hasHotkeyGroupNamed(name)) continue;
-        try chips.append(arena, .{ .label = try lang.format(arena, "{name} (no such group)", .{ .name = name }), .name = name });
-    }
-    if (chips.items.len == 0) return;
-
-    const row_count = (chips.items.len + CHIP_COLUMNS.len - 1) / CHIP_COLUMNS.len;
-    const rows = try arena.alloc(GridTrack, row_count);
-    @memset(rows, .{ .fixed = style.GROUP_CHIP_HEIGHT });
-    const grid_style = try arena.create(ui.Style);
-    grid_style.* = style.group_chip_grid.with(.{ .grid = .{ .cols = &CHIP_COLUMNS, .rows = rows } });
-    const grid = Rect{ .key = .src(@src()), .style = grid_style };
-    _ = try grid.open(context);
-    const base = ui.Key.str("knots.space.chip");
-    var toggled: ?Chip = null;
-    for (chips.items, 0..) |chip, chip_index| {
-        window.search.captureText(chip.label);
-        const is_held = if (chip.name) |held| space.target.groupIndex(held) != null else false;
-        const chip_style = try arena.create(ui.Style);
-        const look = if (is_held) &style.group_chip_held else &style.group_chip;
-        chip_style.* = look.with(.{
-            .grid_cell = .{ .row = @intCast(chip_index / CHIP_COLUMNS.len), .col = @intCast(chip_index % CHIP_COLUMNS.len) },
-        });
-        if ((try context.interact(Button{
-            .key = base.indexed(chip_index),
-            .label = chip.label,
-            .style = chip_style,
-            .parts = .{ .label = if (is_held) &style.group_chip_label_held else &style.group_chip_label },
-        })).clicked) toggled = chip;
-    }
-    try grid.close(context);
-
-    const chip = toggled orelse return;
-    const name = chip.name orelse try nameUnnamedGroup(arena, profile, chip.group_index);
-    if (space.target.groupIndex(name)) |at| {
-        space.remove("groups", at);
-    } else {
-        space.appendString("groups", name);
-    }
-}
-
-/// Spaces hold groups by name, so an unnamed group takes its chip's name, or the next free number.
-fn nameUnnamedGroup(arena: std.mem.Allocator, profile: ProfileRef, group_index: usize) ![]const u8 {
-    var number = group_index + 1;
-    const name = while (true) : (number += 1) {
-        const candidate = try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = number });
-        if (!profile.target.hasHotkeyGroupNamed(candidate)) break candidate;
-    };
-    profile.item("hotkey_groups", group_index).set("name", name);
-    return name;
+    try pills.hotkeyGroups(window, context, .str("knots.space.chip"), profile, space);
 }
 
 /// Warns about each group of this space whose characters another space gets.

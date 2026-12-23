@@ -1,6 +1,7 @@
 //! The live EVE clients as the dialog sees them: their characters' names, and their window positions saved at once, like a drag; main thread only.
 const std = @import("std");
 const config = @import("../../config.zig");
+const monitor_setup = @import("../../layout/monitor_setup.zig");
 const scout_mod = @import("../../clients/scout.zig");
 const session_mod = @import("session.zig");
 const status_mod = @import("status.zig");
@@ -82,5 +83,7 @@ fn liveWindow(session: *Session, character_name: []const u8) !LiveWindow {
 fn setWindowPositions(session: *Session, character_name: ?[]const u8, live_window: ?LiveWindow) !void {
     const position: ?config.Position = if (live_window) |live| live.position else null;
     const size: ?config.WindowSize = if (live_window) |live| live.size else null;
-    try session.appContext().store.setWindowPosition(character_name, position, size);
+    const store = session.appContext().store;
+    if (live_window != null and !monitor_setup.canSavePlaces(&store.live)) return error.MonitorsChanging;
+    try store.setWindowPosition(character_name, position, size);
 }

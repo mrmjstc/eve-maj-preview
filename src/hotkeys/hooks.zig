@@ -9,6 +9,7 @@ const Mailbox = mailbox_mod.Mailbox;
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows.zig"),
     .linux => @import("x11.zig"),
+    .macos => @import("macos.zig"),
     else => @compileError("Unsupported OS"),
 };
 

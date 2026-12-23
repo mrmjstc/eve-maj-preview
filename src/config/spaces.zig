@@ -3,10 +3,33 @@ const std = @import("std");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
+const monitor_setups = @import("monitor_setups.zig");
 const strings = @import("../util/strings.zig");
 
 pub const LOGIN_SCREEN_NAME = "Login Screen";
 const UNASSIGNED_NAME = "Unassigned";
+
+const REGION_RANGES = .{
+    .x = ranges_mod.SCREEN_X,
+    .y = ranges_mod.SCREEN_Y,
+    .width = .{ 1, ranges_mod.SCREEN_X[1] - ranges_mod.SCREEN_X[0] },
+    .height = .{ 1, ranges_mod.SCREEN_Y[1] - ranges_mod.SCREEN_Y[0] },
+};
+
+/// A space's region on a monitor setup that isn't in use.
+pub const SpacePlaces = struct {
+    setup: monitor_setups.SetupId = .{},
+    x: ?i32 = null,
+    y: ?i32 = null,
+    width: ?i32 = null,
+    height: ?i32 = null,
+
+    pub const ranges = REGION_RANGES;
+
+    pub fn validate(self: *SpacePlaces) void {
+        ranges_mod.clamp(SpacePlaces, self);
+    }
+};
 
 pub const ThumbnailSpace = struct {
     name: []const u8 = "",
@@ -30,16 +53,18 @@ pub const ThumbnailSpace = struct {
     spacing: i32 = 0,
     /// Stops cells growing past the configured thumbnail size, leaving the rest of the region empty.
     limit_to_thumbnail_size: bool = false,
+    /// Its regions on the other monitor setups; the fields above hold that of the one in use, see Config.places_setup.
+    setup_places: std.ArrayList(SpacePlaces) = .empty,
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
     pub const runtime_fields = .{"id"};
 
     pub const ranges = .{
-        .x = ranges_mod.SCREEN_X,
-        .y = ranges_mod.SCREEN_Y,
-        .width = .{ 1, ranges_mod.SCREEN_X[1] - ranges_mod.SCREEN_X[0] },
-        .height = .{ 1, ranges_mod.SCREEN_Y[1] - ranges_mod.SCREEN_Y[0] },
+        .x = REGION_RANGES.x,
+        .y = REGION_RANGES.y,
+        .width = REGION_RANGES.width,
+        .height = REGION_RANGES.height,
         .spacing = .{ 0, 200 },
     };
 
@@ -56,6 +81,7 @@ pub const ThumbnailSpace = struct {
 
     pub fn validate(self: *ThumbnailSpace) void {
         ranges_mod.clamp(ThumbnailSpace, self);
+        for (self.setup_places.items) |*places| places.validate();
     }
 
     pub const Wire = wire.Wire(ThumbnailSpace);

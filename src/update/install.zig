@@ -190,17 +190,17 @@ fn handOver(install: *Install, job: *Job) ?Failure {
         slog.err("Failed to find the exe to update: {}", .{err});
         return .install;
     };
-    const executable_dir_path = Dir.path.dirname(executable_path) orelse {
-        slog.err("Failed to find the folder of '{s}' to update", .{executable_path});
+    const parent_path = os_release.stagingParent(executable_path) orelse {
+        slog.err("Failed to find the folder to update '{s}' in", .{executable_path});
         return .install;
     };
-    var executable_dir = Dir.openDirAbsolute(io, executable_dir_path, .{}) catch |err| {
-        slog.err("Failed to open '{s}' to update: {}", .{ executable_dir_path, err });
+    var parent_dir = Dir.openDirAbsolute(io, parent_path, .{}) catch |err| {
+        slog.err("Failed to open '{s}' to update: {}", .{ parent_path, err });
         return .install;
     };
-    defer executable_dir.close(io);
-    var staging = swap.openStaging(io, executable_dir) catch |err| {
-        slog.err("Failed to make the '{s}' folder in '{s}': {}", .{ swap.STAGING_DIR, executable_dir_path, err });
+    defer parent_dir.close(io);
+    var staging = swap.openStaging(io, parent_dir) catch |err| {
+        slog.err("Failed to make the '{s}' folder in '{s}': {}", .{ os_release.STAGING_DIR, parent_path, err });
         return .install;
     };
     defer staging.close(io);
@@ -233,12 +233,12 @@ fn handOver(install: *Install, job: *Job) ?Failure {
     install.stage.store(.installing, .release);
     postProgress(job.notify);
     switch (job.kind) {
-        .installed => startInstaller(arena, executable_dir_path, asset.name) catch |err| {
+        .installed => startInstaller(arena, parent_path, asset.name) catch |err| {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
             return .install;
         },
-        .portable, .linux_archive => {
-            swap.apply(io, arena, executable_dir, staging, asset.name, executable_path) catch |err| {
+        .portable, .linux_archive, .macos_arm64_archive, .macos_x86_64_archive => {
+            swap.apply(io, arena, parent_dir, staging, asset.name, executable_path) catch |err| {
                 slog.err("Failed to put {s} in place: {}", .{ job.version, err });
                 return .install;
             };
@@ -267,7 +267,7 @@ fn downloadAsset(install: *Install, job: *Job, session: *const http_client.Sessi
 }
 
 fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, installer_name: []const u8) !void {
-    const installer_path = try Dir.path.join(arena, &.{ executable_dir_path, swap.STAGING_DIR, installer_name });
+    const installer_path = try Dir.path.join(arena, &.{ executable_dir_path, os_release.STAGING_DIR, installer_name });
     try detached_start.start(arena, installer_path, &INSTALLER_ARGUMENTS);
 }
 

@@ -1,10 +1,11 @@
-//! Noticing files created in or renamed into a folder, without waiting: a change notification on Windows, inotify on Linux.
+//! Noticing files created in or renamed into a folder, without waiting: a change notification on Windows, inotify on Linux, kqueue on macOS.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/folder_watch.zig"),
     .linux => @import("linux/folder_watch.zig"),
+    .macos => @import("macos/folder_watch.zig"),
     else => @compileError("Unsupported OS"),
 };
 

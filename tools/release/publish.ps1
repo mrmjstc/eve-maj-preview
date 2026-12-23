@@ -13,13 +13,15 @@
 # The updater's signing key comes from UPDATE_SIGNING_KEY, or locally from tools\update-signing-key.ps1's
 # saved one; -RequireSignature fails without one rather than releasing what the app won't install itself.
 # -LinuxArchive adds tools\release\package-linux.sh's archive, built elsewhere, to the assets and their checksums.
+# -MacFiles does the same with tools\release\package-macos.sh's archives and disk images.
 
 param(
     [Parameter(Mandatory)][string]$Tag,
     [switch]$DryRun,
     [switch]$RequireInstaller,
     [switch]$RequireSignature,
-    [string]$LinuxArchive
+    [string]$LinuxArchive,
+    [string[]]$MacFiles
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,6 +49,10 @@ try {
         if (-not (Test-Path $LinuxArchive)) { throw "Linux archive '$LinuxArchive' not found" }
         $assets += $LinuxArchive
     }
+    foreach ($file in $MacFiles) {
+        if (-not (Test-Path $file)) { throw "macOS file '$file' not found" }
+        $assets += $file
+    }
     $sums = New-Checksums $assets
     $assets += $sums
     $signingKey = $env:UPDATE_SIGNING_KEY
@@ -59,6 +65,7 @@ try {
 
     $notes = Get-ChangelogSection $(if ($isDev) { "Unreleased" } else { $version })
     if (-not $notes -and -not $isDev -and $DryRun) { $notes = Get-ChangelogSection "Unreleased" }
+    if ($notes -and $MacFiles) { $notes += "`n`n### macOS`n- The macOS version is released by ZanReal" }
 
     if ($isDev) {
         $title = "v$version (dev build)"

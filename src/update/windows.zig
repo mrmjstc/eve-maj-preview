@@ -12,6 +12,13 @@ const UNINSTALL_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\
 const INSTALL_PATH_VALUE = "Inno Setup: App Path";
 
 pub const LEAVES_OUT_NEW_ENTRIES = false;
+pub const IS_BUNDLE = false;
+pub const IS_ZANREAL_RELEASE = false;
+pub const STAGING_DIR = "update";
+
+pub fn stagingParent(executable_path: []const u8) ?[]const u8 {
+    return Dir.path.dirname(executable_path);
+}
 
 pub fn detectKind() release.Kind {
     var executable_dir_buffer: [Dir.max_path_bytes]u8 = undefined;

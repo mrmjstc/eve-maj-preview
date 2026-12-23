@@ -11,9 +11,9 @@ pub const PERCENT = .{ 0, 100 };
 pub const WINDOW_SECONDS = .{ 1, 3600 };
 /// How far any text (labels, overlays, notifications) can be nudged from its anchor, in pixels.
 pub const TEXT_OFFSET = .{ -500, 500 };
-/// Where a saved position may lie: a 4K monitor either side of, and above or below, a 4K primary.
-pub const SCREEN_X = .{ -3840, 7680 };
-pub const SCREEN_Y = .{ -2160, 4320 };
+/// Where a saved position may lie: three 4K monitors either side of, and above or below, a 4K primary, at the two pixels a point that macOS positions count.
+pub const SCREEN_X = .{ -23040, 30720 };
+pub const SCREEN_Y = .{ -12960, 17280 };
 /// The largest a single window (thumbnail, panel) may be: one 4K monitor.
 pub const MAX_WINDOW_WIDTH = 3840;
 pub const MAX_WINDOW_HEIGHT = 2160;

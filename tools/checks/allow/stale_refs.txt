@@ -49,7 +49,6 @@ MultiPreview  # a predecessor app
 ZoomAnchor  # EVE-O Preview's setting
 ClientsOrder  # EVE-O Preview's setting
 connectionId  # EVE's core_public__.yaml key shape
-device  # EVE's core_public__.yaml section
 days_from_civil  # Howard Hinnant's algorithm
 press_drag_threshold_sq  # knots' constant, outside src/
 stb_image  # the image decoder the Linux build uses for portraits and logos
@@ -62,6 +61,16 @@ drm  # the kernel's drm-* fdinfo keys
 vram  # drm-memory-vram, the kernel's fdinfo key for video memory
 # The app's command line.
 p  # the -p short form of --profile
+# macOS terms the macOS code explains against.
+macOS  # the operating system
+AppKit  # its window and event framework
+ScreenCaptureKit  # its screen capture framework
+CoreText  # its font framework
+LaunchServices  # what opens links with their app
+TrueType  # the font format
+ZanReal  # the company that signs the macOS version
+kVK_  # Carbon's prefix for hardware key codes
+PROC_PIDPATHINFO_MAXSIZE  # libproc's longest path
 # D-Bus interfaces the Linux tray speaks.
 StatusNotifierItem  # the freedesktop D-Bus tray interface
 StatusNotifierWatcher  # the D-Bus service trays run to collect StatusNotifierItems

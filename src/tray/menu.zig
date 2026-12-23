@@ -92,6 +92,8 @@ pub const Entry = struct {
     /// Borrowed from `lang`, the profile list or the arena the menu was built in.
     label: []const u8,
     is_checked: bool = false,
+    /// Turns something on or off, so macOS keeps the menu open for the next one.
+    is_switch: bool = false,
     is_enabled: bool = true,
     /// What double-clicking the icon runs, which Windows shows in bold.
     is_default: bool = false,
@@ -138,27 +140,27 @@ pub const Commands = struct {
         };
         // Simple Mode turns off the panels and features most of the items below show and switch.
         const is_simple_mode = config.is_simple_mode;
-        if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_checked = are_thumbnails_shown, .has_rule_below = is_simple_mode });
+        if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_switch = true, .is_checked = are_thumbnails_shown, .has_rule_below = is_simple_mode });
         if (!is_simple_mode) {
             const panels = &app.persistent.panels;
             const presence = app.panelPresence();
-            try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_checked = panels.isShown(.map, config, presence) });
-            try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_checked = panels.isShown(.intel, config, presence) });
-            try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_checked = panels.isShown(.history, config, presence) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_MAP_PANEL, .label = lang.text("Show Map"), .is_switch = true, .is_checked = panels.isShown(.map, config, presence) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_INTEL_PANEL, .label = lang.text("Show Intel Panel"), .is_switch = true, .is_checked = panels.isShown(.intel, config, presence) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_NOTIFICATION_HISTORY, .label = lang.text("Show Alert History"), .is_switch = true, .is_checked = panels.isShown(.history, config, presence) });
             try entries.append(arena, .{ .id = ID_CLEAR_NOTIFICATION_HISTORY, .label = lang.text("Clear Alert History"), .has_rule_below = true });
 
             // Dragging only moves thumbnails, so the item is hidden when the view has none or Click Through is on.
             if (view_mode.showsThumbnails() and !config.interaction.click_through) {
-                try entries.append(arena, .{ .id = ID_TOGGLE_DRAGGING, .label = lang.text("Enable Dragging"), .is_checked = config.interaction.enable_dragging });
+                try entries.append(arena, .{ .id = ID_TOGGLE_DRAGGING, .label = lang.text("Enable Dragging"), .is_switch = true, .is_checked = config.interaction.enable_dragging });
             }
-            try entries.append(arena, .{ .id = ID_TOGGLE_AUTO_MINIMIZE, .label = lang.text("Enable Auto-Minimize"), .is_checked = app.persistent.auto_minimizer.isEnabled(config) });
-            try entries.append(arena, .{ .id = ID_TOGGLE_TRAVEL_MODE, .label = lang.text("Enable Travel Mode"), .is_checked = config.travel.enabled, .has_rule_below = true });
+            try entries.append(arena, .{ .id = ID_TOGGLE_AUTO_MINIMIZE, .label = lang.text("Enable Auto-Minimize"), .is_switch = true, .is_checked = app.persistent.auto_minimizer.isEnabled(config) });
+            try entries.append(arena, .{ .id = ID_TOGGLE_TRAVEL_MODE, .label = lang.text("Enable Travel Mode"), .is_switch = true, .is_checked = config.travel.enabled, .has_rule_below = true });
         }
 
         if (app.rebuilt.hotkey_manager) |manager| {
-            try entries.append(arena, .{ .id = ID_SUSPEND_HOTKEYS, .label = lang.text("Suspend Hotkeys"), .is_checked = manager.areHotkeysSuspended(), .has_rule_below = is_simple_mode });
+            try entries.append(arena, .{ .id = ID_SUSPEND_HOTKEYS, .label = lang.text("Suspend Hotkeys"), .is_switch = true, .is_checked = manager.areHotkeysSuspended(), .has_rule_below = is_simple_mode });
         }
-        if (!is_simple_mode) try entries.append(arena, .{ .id = ID_TOGGLE_ALERT_MUTE, .label = lang.text("Mute Audio Alerts"), .is_checked = app.persistent.notifications.alert_effects.is_muted, .has_rule_below = true });
+        if (!is_simple_mode) try entries.append(arena, .{ .id = ID_TOGGLE_ALERT_MUTE, .label = lang.text("Mute Audio Alerts"), .is_switch = true, .is_checked = app.persistent.notifications.alert_effects.is_muted, .has_rule_below = true });
 
         // Ordered from least to most destructive, ending with Close All Clients.
         if (!is_simple_mode) try entries.append(arena, .{ .id = ID_MOVE_TO_SAVED_POSITIONS, .label = lang.text("Move Windows to Saved Positions") });

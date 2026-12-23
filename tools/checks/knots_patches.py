@@ -42,7 +42,7 @@ def marked_paths():
         for name in names:
             full = os.path.join(directory, name)
             path = os.path.relpath(full, KNOTS).replace(os.sep, "/")
-            if path == "PATCHES.md" or not name.endswith((".zig", ".zon")):
+            if path == "PATCHES.md" or not name.endswith((".zig", ".zon", ".wgsl")):
                 continue
             if MARKER in read_text(full):
                 found.add(path)

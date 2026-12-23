@@ -1,4 +1,4 @@
-//! The libcurl declarations the app uses, mirroring curl/curl.h for 64-bit Linux, where a C long is 64 bits.
+//! The libcurl declarations the app uses, mirroring curl/curl.h for 64-bit Linux and macOS, where a C long is 64 bits.
 pub const CURL = opaque {};
 pub const CURLcode = c_int;
 

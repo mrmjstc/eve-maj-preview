@@ -1,17 +1,18 @@
-//! How much CPU, memory and video memory a process uses: Windows' process counters and PDH, or Linux's /proc and DRM fdinfo.
+//! How much CPU, memory and video memory a process uses: Windows' process counters and PDH, Linux's /proc and DRM fdinfo, or macOS's libproc.
 const std = @import("std");
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/process_usage.zig"),
     .linux => @import("linux/process_usage.zig"),
+    .macos => @import("macos/process_usage.zig"),
     else => @compileError("Unsupported OS"),
 };
 
 pub const Usage = struct {
     /// User and kernel time together; null if unreadable.
     cpu_time_ms: ?u64,
-    /// The working set on Windows, the resident set on Linux; null if unreadable.
+    /// The working set on Windows, the resident set on Linux, the physical footprint on macOS; null if unreadable.
     resident_bytes: ?u64,
 };
 

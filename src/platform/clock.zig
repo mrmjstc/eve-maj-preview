@@ -1,9 +1,10 @@
-//! The local wall-clock time and the monotonic clocks, on Windows and on Linux.
+//! The local wall-clock time and the monotonic clocks, on Windows, Linux and macOS.
 const builtin = @import("builtin");
 
 const impl = switch (builtin.target.os.tag) {
     .windows => @import("windows/clock.zig"),
     .linux => @import("linux/clock.zig"),
+    .macos => @import("macos/clock.zig"),
     else => @compileError("Unsupported OS"),
 };
 
@@ -22,7 +23,7 @@ pub const LocalTime = struct {
 pub const Ticks = struct {
     ms: u64 = 0,
 
-    /// Zero on Linux if the clock can't be read.
+    /// Zero on Linux and macOS if the clock can't be read.
     pub fn now() Ticks {
         return .{ .ms = impl.millisecondsSinceBoot() };
     }
@@ -47,7 +48,7 @@ pub fn unixSecondsNow() i64 {
     return impl.unixSecondsNow();
 }
 
-/// Null only on Linux, when the clock or the time zone can't be read.
+/// Null only on Linux and macOS, when the clock or the time zone can't be read.
 pub fn localNow() ?LocalTime {
     return impl.localNow();
 }
