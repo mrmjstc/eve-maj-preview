@@ -39,8 +39,8 @@ pub const Text = struct {
 
 /// The header's fonts: the configuration window's, whatever font the panel's rows use.
 pub const HeaderFonts = struct {
-    title: text_mod.CachedFont = .{},
-    small: text_mod.CachedFont = .{},
+    title: text_mod.CachedFont = panel_window.UNMADE_FONT,
+    small: text_mod.CachedFont = panel_window.UNMADE_FONT,
 
     pub fn ensure(self: *HeaderFonts, allocator: std.mem.Allocator) !void {
         try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
@@ -251,14 +251,15 @@ pub fn finish(canvas: Canvas) void {
 
 /// Behind a panel's rows; the header draws over it.
 fn fillBody(canvas: Canvas) void {
-    pixel_buffer.fillRect(canvas, 0, 0, canvas.width, canvas.height, list_look.PANEL);
+    pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = canvas.size().width, .bottom = canvas.size().height }, list_look.PANEL);
 }
 
 /// The bar, its divider while expanded, the hovered button's fill and the glyphs.
 fn fillHeader(canvas: Canvas, header: *const Header) void {
     const layout = &header.layout;
-    pixel_buffer.fillRect(canvas, 0, 0, canvas.width, @intCast(panel_header.HEIGHT), palette.CHROME);
-    if (!header.is_collapsed) pixel_buffer.fillRect(canvas, 0, @intCast(panel_header.HEIGHT - 1), canvas.width, 1, list_look.DIVIDER);
+    const width = canvas.size().width;
+    pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = panel_header.HEIGHT }, palette.CHROME);
+    if (!header.is_collapsed) pixel_buffer.fillBox(canvas, .{ .left = 0, .top = panel_header.HEIGHT - 1, .right = width, .bottom = panel_header.HEIGHT }, list_look.DIVIDER);
     if (header.hovered) |hit| {
         if (layout.boxOf(hit)) |lit_box| pixel_buffer.fillRoundedBox(canvas, lit_box, HEADER_BUTTON_RADIUS, palette.SURFACE);
     }

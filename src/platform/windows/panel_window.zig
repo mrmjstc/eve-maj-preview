@@ -17,6 +17,7 @@ const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("panel_window");
 
 pub const Instance = win32.HINSTANCE;
+pub const CONTENT_SCALE = 1;
 pub const HAS_NATIVE_FRAME = true;
 pub const ABOVE_OVERLAYS_IS_SUPPORTED = true;
 

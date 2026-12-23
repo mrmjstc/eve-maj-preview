@@ -68,7 +68,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         drawn_count: usize = 0,
         hovered_row: ?usize = null,
         /// The configured font in bold, for what leads each row.
-        bold_font: text.CachedFont = .{},
+        bold_font: text.CachedFont = panel_window.UNMADE_FONT,
         header_fonts: panel_chrome.HeaderFonts = .{},
         header_input: header_panel.HeaderInput = .{},
         menu: panel_menu.PanelMenu = .{},
