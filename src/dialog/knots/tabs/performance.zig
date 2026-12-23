@@ -1,4 +1,4 @@
-//! The configuration window's Performance tab: CPU Priority and Ultra Potato Mode; main thread only.
+//! The configuration window's Performance tab: CPU Priority, Ultra Potato Mode and Copy EVE Settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const process_priority = @import("../../../platform/process_priority.zig");
@@ -7,6 +7,7 @@ const scout = @import("../../../clients/scout.zig");
 const settings_lock = @import("../../tools/settings_lock.zig");
 const settings_profiles = @import("../../tools/settings_profiles.zig");
 const ultra_potato = @import("../../tools/ultra_potato.zig");
+const layout_copy = @import("layout_copy.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -73,6 +74,7 @@ pub const State = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (HAS_CPU_PRIORITY) try cpuPriority(window, context);
     try ultraPotato(window, context);
+    try layout_copy.show(window, context);
 }
 
 fn cpuPriority(window: *Window, context: *ui.Frame) !void {

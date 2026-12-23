@@ -22,6 +22,7 @@ const session_mod = @import("session.zig");
 const window_mod = @import("window.zig");
 const form = @import("form.zig");
 const profile_menu = @import("profile_menu.zig");
+const layout_copy = @import("tabs/layout_copy.zig");
 const profiles = @import("profiles.zig");
 const pickers_mod = @import("pickers.zig");
 const portraits_mod = @import("portraits.zig");
@@ -254,9 +255,10 @@ pub const Host = struct {
         };
     }
 
-    /// Redraws the open window once clients log in, out or close, or thumbnails move, which the Characters and Placement tabs show.
+    /// Redraws the open window once clients log in, out or close, or thumbnails move, which the Characters and Placement tabs show, or once a name lookup ends.
     pub fn followTick(self: *Host, scout_result: *const scout.UpdateResult) void {
-        if (self.window == null) return;
+        const window = self.window orelse return;
+        if (layout_copy.takeLookup(window)) self.redraw();
         const has_login_changes = scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
         const placement_hash = if (self.session.thumbnailSet()) |thumbnail_set| thumbnail_set.placementHash() else self.thumbnail_placement_hash;
         if (!has_login_changes and placement_hash == self.thumbnail_placement_hash) return;
