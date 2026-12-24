@@ -71,6 +71,7 @@ test {
     _ = @import("dialog/knots/session.zig");
     _ = @import("dialog/tools/region_math.zig");
     _ = @import("dialog/tools/settings_lock.zig");
+    _ = @import("dialog/tools/settings_profiles.zig");
     _ = @import("dialog/tools/ultra_potato.zig");
     _ = @import("drag/ghost_groups.zig");
     _ = @import("drag/snap_math.zig");

@@ -617,6 +617,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - `region_select.zig`: a full-screen overlay for drawing a thumbnail space. Its window is `platform/region_window.zig`'s `RegionWindow`: a layered popup on Windows, an ARGB override-redirect window holding the keyboard on X11. Its math is in `region_math.zig`.
   - `ultra_potato.zig`: patches EVE's graphics YAML, and keeps dated backups of it to restore.
   - `settings_lock.zig`: locks an EVE settings profile by marking its files read-only.
+  - `settings_profiles.zig`: finds the EVE settings profiles both of those work on, and labels each apart from the rest.
 
 ## Module dependencies
 
@@ -711,6 +712,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/key_capture.zig` | `CaptureInput`: the keys, side buttons and wheel a recording hotkey field binds, decoded from the OS's messages by each OS's `dialog_window.zig`. |
 | `platform/shell.zig` | Opening an http(s) link or a folder in its default app: ShellExecute on Windows (`windows/shell.zig`); on Linux `xdg-open` (`linux/shell.zig`), started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. |
 | `platform/documents_folder.zig` | The Documents folder EVE logs into, which fills an empty log folder setting: the shell's known folder on Windows, falling back to `USERPROFILE` (`windows/documents_folder.zig`); on Linux a Wine or Proton prefix's (`linux/documents_folder.zig`, through `linux/wine_documents.zig`). `findForProcess` is a running client's prefix, always null on Windows. |
+| `platform/local_app_data.zig` | The folders EVE keeps its settings under: `LOCALAPPDATA` on Windows (`windows/local_app_data.zig`); on Linux every Wine or Proton prefix's that has any (`linux/local_app_data.zig`, through `linux/wine_documents.zig`). |
 | `platform/detached_start.zig` | Starting a program that outlives the app from its own folder, as an update hands over to the new build or its installer: ShellExecute on Windows (`windows/detached_start.zig`); on Linux `linux/detached_process.zig`'s double fork, which changes into the folder before exec (`linux/detached_start.zig`). |
 | `platform/read_only_file.zig` | Whether a file can be written to, which the EVE settings lock and Ultra Potato Mode set: the read-only attribute on Windows (`windows/read_only_file.zig`), the write permissions on Linux (`linux/read_only_file.zig`), where unlocking gives back only the owner's. |
 | `platform/secrets.zig` | The Eve Stars token kept to the user: DPAPI with the app's entropy on Windows (`windows/secrets.zig`). Linux has nothing comparable, so `IS_ENCRYPTED` is false and the settings files `atomic_file.zig` writes are owner-only (`FILE_PERMISSIONS`). |
@@ -779,7 +781,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 
 - `proc.zig`: what `/proc` says about a process: its program, its environment, and when it started.
 - `desktop_entry.zig` *(pure, tested)*: the autostart and link-handler desktop entries' text, and the default handler `mimeapps.list` names. `desktop_files.zig` saves them, rewritten only when this executable has moved; `xdg_dirs.zig` *(pure)* finds XDG's config and data homes.
-- `wine_documents.zig`: where EVE under Wine or Proton logs.
+- `wine_documents.zig`: where EVE under Wine or Proton logs, and keeps its settings (`findLocalAppData`, which looks in every one of the prefixes below).
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.

@@ -5,6 +5,7 @@ const process_priority = @import("../../../platform/process_priority.zig");
 const config = @import("../../../config.zig");
 const scout = @import("../../../clients/scout.zig");
 const settings_lock = @import("../../tools/settings_lock.zig");
+const settings_profiles = @import("../../tools/settings_profiles.zig");
 const ultra_potato = @import("../../tools/ultra_potato.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -26,7 +27,7 @@ const PotatoScan = union(enum) {
     found: struct {
         arena: std.heap.ArenaAllocator,
         /// Owned by `arena`.
-        profiles: []const ultra_potato.Profile,
+        profiles: []const settings_profiles.Profile,
         selected_index: u32 = 0,
     },
 };
@@ -213,7 +214,7 @@ fn scanPotato(window: *Window) void {
         return;
     };
     var arena: std.heap.ArenaAllocator = .init(window.allocator);
-    const profiles = ultra_potato.scanProfiles(arena.allocator(), window.session.appContext().io, environ_map) catch |err| {
+    const profiles = settings_profiles.scan(arena.allocator(), window.session.appContext().io, environ_map) catch |err| {
         arena.deinit();
         slog.err("Failed to scan EVE settings profiles: {}", .{err});
         window.performance.potato = .failed;
