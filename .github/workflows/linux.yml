@@ -22,7 +22,7 @@ jobs:
 
       - name: Fetch dependencies
         run: |
-          for i in 1 2 3; do zig build --fetch=all -Dtarget=x86_64-linux-musl && exit 0; done
+          for pause in 0 15 30 45 60 75; do sleep $pause; zig build --fetch=all -Dtarget=x86_64-linux-musl && exit 0; done
           exit 1
 
       - name: Run the unit tests
