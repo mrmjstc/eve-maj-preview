@@ -252,6 +252,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `update.Status`. |
 | Update install | `update/install.zig` (one-shot, from Update Now or at startup; App's `Install`, lent to the dialog) | Atomics on `Install`. Update Now's also posts a `knots_command` event per stage and every 256 KB, then one to exit; the startup install's wait reads the atomics. |
 | Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/background.zig` `Queue`, then a `knots_command` event. |
+| EVE settings scan | `dialog/knots/tabs/settings_characters.zig` (one-shot, as the EVE Settings tab opens) | A `Queue`, then a `knots_command` event. |
 | Character names | `eve_settings/character_names.zig` (one-shot, from the EVE Settings tab's Look Up Names) | A `Job`, taken as the open dialog follows the tick. |
 | Copy rules | `eve_settings/copy_pass.zig` (one-shot, whenever `LayoutCopier` finds a pass due or the user asks for one) | A `Job`, taken on the tick. |
 | Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/background.zig` `Queue`, then an `ore_prices_fetched` event. |

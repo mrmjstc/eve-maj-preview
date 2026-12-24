@@ -1,10 +1,15 @@
-//! The characters and EVE settings profiles found on disk, as the EVE Settings tab names and lists them; main thread only.
+//! The characters and EVE settings profiles found on disk, as the EVE Settings tab names and lists them; main thread only, bar the scan thread.
 const std = @import("std");
+const clock = @import("../../../platform/clock.zig");
+const mailbox_mod = @import("../../../platform/mailbox.zig");
 const config = @import("../../../config.zig");
 const copy_pass = @import("../../../eve_settings/copy_pass.zig");
 const copy_plan = @import("../../../eve_settings/copy_plan.zig");
 const running_clients = @import("../../../eve_settings/running_clients.zig");
 const settings_file = @import("../../../eve_settings/settings_file.zig");
+const background = @import("../../../util/background.zig");
+const events = @import("../../../events.zig");
+const host = @import("../host.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
@@ -14,40 +19,25 @@ const Owner = settings_file.Owner;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
+const ScanQueue = background.Queue(Scan, destroyScan);
+
+/// Waits in a Scans until the main thread takes it.
 pub const Scan = struct {
+    allocator: std.mem.Allocator,
+    /// Holds the rest.
     arena: std.heap.ArenaAllocator,
-    /// Owned by `arena`.
-    folders: []const Folder,
-    /// Everyone with settings in any of `folders`, sorted by name; owned by `arena`.
-    characters: []const CharacterId,
+    folders: []const Folder = &.{},
+    /// Everyone with settings in any of `folders`, sorted by name once taken.
+    characters: []CharacterId = &.{},
+    /// Logged.
+    has_failed: bool = false,
+    /// The next result, linked by the scans' queue.
+    next: ?*Scan = null,
 
-    /// Null, once logged, if it failed.
-    pub fn read(window: *Window) ?Scan {
-        const environ_map = config.environMap() orelse {
-            slog.err("Failed to scan EVE settings profiles: the environment isn't loaded yet", .{});
-            return null;
-        };
-        var arena: std.heap.ArenaAllocator = .init(window.allocator);
-        return readInto(window, &arena, environ_map) catch |err| {
-            arena.deinit();
-            slog.err("Failed to scan EVE settings profiles: {}", .{err});
-            return null;
-        };
-    }
-
-    fn readInto(window: *Window, arena_state: *std.heap.ArenaAllocator, environ_map: *const std.process.Environ.Map) !Scan {
-        const arena = arena_state.allocator();
-        const folders = try copy_pass.findFolders(arena, window.session.appContext().io, environ_map);
-        var characters: std.array_hash_map.Auto(CharacterId, void) = .empty;
-        for (folders) |folder| {
-            for (folder.characters) |file| try characters.put(arena, file.character, {});
-        }
-        try sortByName(window, characters.keys());
-        return .{ .folders = folders, .characters = characters.keys(), .arena = arena_state.* };
-    }
-
-    pub fn deinit(self: *Scan) void {
+    pub fn destroy(self: *Scan) void {
+        const allocator = self.allocator;
         self.arena.deinit();
+        allocator.destroy(self);
     }
 
     /// Those whose name isn't known, in `arena`.
@@ -57,6 +47,38 @@ pub const Scan = struct {
             if (try nameOf(window, arena, character) == null) try characters.append(arena, character);
         }
         return characters.items;
+    }
+};
+
+/// Scans on a background thread, as reading EVE's folders can take long enough to freeze the window.
+pub const Scans = struct {
+    queue: ScanQueue = .{},
+    /// From start until take has its result.
+    is_scanning: bool = false,
+
+    /// A scan still going frees what it finds.
+    pub fn deinit(self: *Scans) void {
+        self.queue.deinit();
+    }
+
+    /// While not scanning; the window draws a frame once it's done.
+    pub fn start(self: *Scans, window: *Window) !void {
+        const environ_map = config.environMap() orelse return error.EnvironmentNotLoaded;
+        const mailbox = window.session.mailbox() orelse return error.MissingMailbox;
+        const allocator = window.allocator;
+        const scan = try allocator.create(Scan);
+        errdefer allocator.destroy(scan);
+        scan.* = .{ .allocator = allocator, .arena = .init(allocator) };
+        try self.queue.start(allocator, scanThread, .{ window.session.appContext().io, environ_map, mailbox, scan });
+        self.is_scanning = true;
+    }
+
+    /// The finished scan, which the caller destroys; null while there's none.
+    pub fn take(self: *Scans, window: *Window) ?*Scan {
+        const scan = self.queue.takeAll() orelse return null;
+        self.is_scanning = false;
+        sortByName(window, scan.characters) catch |err| slog.warn("Failed to sort the characters with EVE settings by name: {}", .{err});
+        return scan;
     }
 };
 
@@ -126,4 +148,34 @@ fn sortByName(window: *Window, characters: []CharacterId) !void {
     for (characters, named) |character, *entry| entry.* = .{ .character = character, .label = try labelOf(window, arena, character) };
     std.mem.sort(Named, named, {}, Named.isBefore);
     for (named, characters) |entry, *character| character.* = entry.character;
+}
+
+fn destroyScan(_: std.mem.Allocator, scan: *Scan) void {
+    scan.destroy();
+}
+
+fn scanThread(run: ScanQueue.Run, io: std.Io, environ_map: *const std.process.Environ.Map, mailbox: mailbox_mod.Mailbox, scan: *Scan) void {
+    const started_at: clock.Ticks = .now();
+    if (readInto(scan, io, environ_map)) |_| {
+        slog.debug("Found {d} character(s) in {d} EVE settings profile(s) in {d} ms", .{ scan.characters.len, scan.folders.len, clock.Ticks.now().elapsedSince(started_at) });
+    } else |err| {
+        slog.err("Failed to scan EVE settings profiles: {}", .{err});
+        scan.has_failed = true;
+    }
+    run.push(scan);
+    // `scan` belongs to the queue now, and the main thread may already have freed it.
+    events.AppEvent.post(.{ .knots_command = @backingInt(host.Command.settings_scanned) }, mailbox) catch |err| {
+        slog.warn("Failed to pass on the EVE settings profiles found, they wait for the window's next frame: {}", .{err});
+    };
+}
+
+fn readInto(scan: *Scan, io: std.Io, environ_map: *const std.process.Environ.Map) !void {
+    const arena = scan.arena.allocator();
+    const folders = try copy_pass.findFolders(arena, io, environ_map);
+    var characters: std.array_hash_map.Auto(CharacterId, void) = .empty;
+    for (folders) |folder| {
+        for (folder.characters) |file| try characters.put(arena, file.character, {});
+    }
+    scan.folders = folders;
+    scan.characters = characters.keys();
 }

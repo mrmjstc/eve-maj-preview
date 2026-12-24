@@ -33,9 +33,10 @@ const LINE_KEY: ui.Key = .str("knots.copy_rules.line");
 
 /// One window's, reset as each opens.
 pub const State = struct {
-    /// Null until read, or if that failed.
-    scan: ?Scan = null,
-    /// Done before the next frame's lists, since a rescan frees what this frame drew.
+    /// Null until read, or if that failed; owned, freed in deinit.
+    scan: ?*Scan = null,
+    scans: settings_characters.Scans = .{},
+    /// Started by the next frame that finds no scan going.
     is_rescan_due: bool = true,
     names: character_names.Lookup = .{},
     /// LayoutCopier's report_count as last shown; null until the first look, which only takes note.
@@ -43,7 +44,8 @@ pub const State = struct {
     backups: settings_backups.State = .{},
 
     pub fn deinit(self: *State) void {
-        if (self.scan) |*scan| scan.deinit();
+        if (self.scan) |scan| scan.destroy();
+        self.scans.deinit();
         self.names.deinit();
         self.backups.deinit();
     }
@@ -57,19 +59,17 @@ pub const Kept = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const state = &window.copy_rules;
-    if (state.is_rescan_due) {
+    // Before the lists, since it frees what the last frame drew.
+    takeScan(window);
+    if (state.is_rescan_due and !state.scans.is_scanning) {
         state.is_rescan_due = false;
-        if (state.scan) |*scan| scan.deinit();
-        state.scan = .read(window);
-        state.backups.is_rescan_due = true;
+        state.scans.start(window) catch |err| slog.err("Failed to scan EVE settings profiles: {}", .{err});
     }
     const profile = window.session.profile();
     const rules = profile.target.copy_rules.items;
     const section = try window.widgets.openSection(context, "Copy EVE Settings", "Gives your other characters the overview and in-game window layout of one, whenever its client closes.", if (rules.len == 0) &style.section else &style.card_columns_fit);
     if (rules.len == 0) {
-        const empty = try window.widgets.openEmptyState(context, .str("knots.copy_rules.empty"), "Set one character up, and the others follow", "Add a rule and pick the character to copy from. Everyone else gets its overview and window layout.");
-        if (try widgets.glyphButton(context, .str("knots.copy_rules.empty.add"), .add, "Add Rule", &style.add_button, false)) addRule(window, profile);
-        try empty.close(context);
+        if (try window.widgets.emptyListRow(context, .src(@src()), "Add a rule and pick the character to copy from. Everyone else gets its overview and window layout.", "Add Rule")) addRule(window, profile);
     } else {
         const index = selectedIndex(window, rules);
         try roster(window, context, profile, index);
@@ -79,7 +79,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         try stack.close(context);
     }
     try section.close(context);
-    if (state.scan) |*scan| {
+    if (state.scan) |scan| {
         if (scan.folders.len > 0) try settings_backups.show(window, context, scan.folders);
     }
 }
@@ -97,6 +97,16 @@ pub fn takeNews(window: *Window) bool {
         copy_state.showOutcome(window, &report.outcome);
     }
     return true;
+}
+
+fn takeScan(window: *Window) void {
+    const state = &window.copy_rules;
+    const scan = state.scans.take(window) orelse return;
+    if (state.scan) |previous| previous.destroy();
+    state.scan = null;
+    if (scan.has_failed) return scan.destroy();
+    state.scan = scan;
+    state.backups.is_rescan_due = true;
 }
 
 fn takeLookup(window: *Window) bool {
@@ -253,7 +263,7 @@ fn sourceSelect(window: *Window, context: *ui.Frame, rule: RuleRef) !void {
 
 /// Only pressing it goes online.
 fn lookupRow(window: *Window, context: *ui.Frame) !void {
-    const scan = if (window.copy_rules.scan) |*scan| scan else return;
+    const scan = window.copy_rules.scan orelse return;
     const unnamed = try scan.unnamed(window, context.arena());
     if (unnamed.len == 0) return;
     const is_busy = window.copy_rules.names.isBusy();
@@ -311,11 +321,14 @@ fn characterPills(window: *Window, context: *ui.Frame, key: ui.Key, rule: RuleRe
         try shown.append(arena, .{ .label = try sourceLabel(window, arena, name), .is_held = true });
         try listed_at.append(arena, index);
     }
-    if (shown.items.len == 0) return window.widgets.paragraph(context, key, "No other character has played on this computer yet.");
+    if (shown.items.len == 0) {
+        const is_first_scan = window.copy_rules.scan == null and window.copy_rules.scans.is_scanning;
+        return window.widgets.paragraph(context, key, if (is_first_scan) "Scanning for EVE settings profiles..." else "No other character has played on this computer yet.");
+    }
     const clicked = try pills.show(window, context, key, shown.items) orelse return;
     if (listed_at.items[clicked]) |index| rule.remove(field, index) else rule.appendString(field, shown.items[clicked].label);
 }
 
 fn scannedCharacters(window: *Window) []const CharacterId {
-    return if (window.copy_rules.scan) |*scan| scan.characters else &.{};
+    return if (window.copy_rules.scan) |scan| scan.characters else &.{};
 }

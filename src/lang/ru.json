@@ -850,7 +850,6 @@
   "They already match.": "Они уже совпадают.",
   "EVE Settings": "Настройки EVE",
   "Gives your other characters the overview and in-game window layout of one, whenever its client closes.": "Передаёт остальным персонажам овервью и расположение окон в игре одного из них каждый раз, когда закрывается его клиент.",
-  "Set one character up, and the others follow": "Настройте одного персонажа, остальные последуют за ним",
   "Add a rule and pick the character to copy from. Everyone else gets its overview and window layout.": "Добавьте правило и выберите персонажа, от которого копировать. Все остальные получат его овервью и расположение окон.",
   "Add Rule": "Добавить правило",
   "New Rule": "Новое правило",

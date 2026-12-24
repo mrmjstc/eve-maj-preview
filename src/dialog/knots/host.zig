@@ -75,6 +75,8 @@ pub const Command = enum(usize) {
     picked,
     /// Load results wait in Portraits.takeAll.
     portrait_loaded,
+    /// The EVE Settings tab's scan ended; the frame it draws takes what it found.
+    settings_scanned,
     /// Another language was picked: the window takes its width and title.
     fit_language,
     /// The update check started as the window opened has finished; the frame it draws shows what it found.
@@ -303,7 +305,7 @@ pub const Host = struct {
             .picked => self.applyPicked(),
             .portrait_loaded => self.applyPortraits(),
             .fit_language => self.fitLanguage(),
-            .update_checked, .update_progress => {},
+            .settings_scanned, .update_checked, .update_progress => {},
             .update_ready => if (!self.closeForExit()) self.session.run(.quit),
         }
         self.redraw();
