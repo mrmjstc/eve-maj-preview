@@ -305,14 +305,14 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 - **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `AutoColorStore`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
 - **`thumbnail/window.zig` (`ThumbnailWindow`):** One per client in `thumbnails` and `thumbnails_and_list` modes, keyed by `source_window` to its roster client. Its two windows are a `platform/thumbnail_windows.zig` `Pair`, which the hover zoom, arrange, drag and snapping also go through rather than an `HWND`:
   1. The picture, with the client's live preview (`platform/live_preview.zig`), or a plain fill when live preview is off for that character, which `Pair.setBackground` keeps on the window: painted on `WM_ERASEBKGND` on Windows, the window's own background on X11. `applyLivePreview()` starts or stops it when settings change.
-  2. The overlay on top (border, texts, alerts), drawn into the pair's `OverlayBitmap` and shown with `present`.
+  2. The overlay on top (border, texts, alerts), drawn into an `OverlayBitmap` that every overlay of its size shares (`thumbnail/overlay_tools.zig`) and shown with `present`. X11 can lose what a window shows, so an exposed overlay is drawn again.
   - In `client_list` and `nothing` modes the set holds no thumbnails.
   - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails.
   - A thumbnail's render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` works it out on each render.
   - Hover isn't a render state: `is_hovered`, which only `ThumbnailSet.setHovered` writes, swaps in the hover border alone, redrawing just that thumbnail.
 - Two `ThumbnailWindow` fields belong to other modules, which alone write them: `render_cache` to `thumbnail/overlay.zig`, and `is_dragged` to `drag/thumbnail.zig`, which also alone writes `ThumbnailSet.drag_grab`.
 - **Rendering:**
-  - `thumbnail/renderer.zig`: owns `FontCache` and `HoverZoom`; skips a redraw when `RenderSettings` are unchanged.
+  - `thumbnail/renderer.zig`: owns the overlays' `Tools` (the `FontCache` and shared bitmaps) and `HoverZoom`; skips a redraw when `RenderSettings` are unchanged.
   - `thumbnail/look.zig` (pure, tested): decides `RenderSettings`, everything the overlay shows, from the profile and a `Subject` (the thumbnail's state as plain values). Settings are compared by walking their fields at comptime, so a newly added field is never left out of the comparison.
   - `thumbnail/overlay.zig`: reads what only Win32 can tell (DPI, client size, minimized, the clock) into that `Subject`, then paints.
     - Its `render_cache` points into the thumbnail's strings rather than copying them. So those strings are only replaced through `ThumbnailWindow.replaceText`, which clears `render_cache.settings` first so the cache never reads a freed string.
@@ -758,7 +758,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - **X11:** override-redirect windows, the overlay an ARGB one, with opacity through `_NET_WM_WINDOW_OPACITY`, click-through as an empty XFixes input shape, and the source client in a window property. `handleNativeEvent` decodes X events for the `Handler`.
 - **`platform/overlay_bitmap.zig` (`OverlayBitmap`):** the premultiplied pixels a layered window shows, which thumbnails, panels, the region select, the drag ghosts and the tray icon draw into, with `pen()` for their text.
   - A DIB section in its own memory DC on Windows (`windows/gdi_overlay.zig`); plain memory on X11 (`x11/overlay_bitmap.zig`), which `argb_window.zig` uploads.
-  - Each bitmap keeps its rows' hashes as last shown (`util/dirty_rows.zig`, pure), so a thumbnail's overlay sends only the band of rows that changed: `UpdateLayeredWindowIndirect`'s dirty rectangle on Windows, part of the image through `XPutImage` on X11.
+  - Each thumbnail keeps its overlay's row hashes as last shown (`util/dirty_rows.zig`, pure), so it sends only the band of rows that changed: `UpdateLayeredWindowIndirect`'s dirty rectangle on Windows, part of the image through `XPutImage` on X11.
 
 ### X11 backend (`platform/x11/`)
 

@@ -5,25 +5,25 @@ const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
 const look = @import("look.zig");
-const font_cache_mod = @import("font_cache.zig");
+const overlay_tools = @import("overlay_tools.zig");
 const hover_zoom_mod = @import("hover_zoom.zig");
 const roster = @import("../clients/roster.zig");
 
 const Config = config_mod.Config;
 const ThumbnailWindow = window.ThumbnailWindow;
 
-/// The fonts every overlay draws with, and the hover zoom, whose text is redrawn whenever its thumbnail's is.
+/// What every overlay is drawn with, and the hover zoom, whose text is redrawn whenever its thumbnail's is.
 pub const Renderer = struct {
-    font_cache: font_cache_mod.FontCache,
+    tools: overlay_tools.Tools,
     hover_zoom: hover_zoom_mod.HoverZoom = .{},
 
     pub fn init(allocator: std.mem.Allocator) Renderer {
-        return .{ .font_cache = .init(allocator) };
+        return .{ .tools = .init(allocator) };
     }
 
     pub fn deinit(self: *Renderer) void {
-        self.font_cache.deinit();
-        self.hover_zoom.deinit();
+        self.hover_zoom.deinit(self.tools.allocator);
+        self.tools.deinit();
     }
 
     /// `readings` are the thumbnail's client's.
@@ -41,11 +41,11 @@ pub const Renderer = struct {
 
         thumbnail.show(settings.shows_thumbnail);
         if (settings.shows_thumbnail) {
-            try overlay.renderThumbnailOverlay(&self.font_cache, thumbnail, settings, config);
-            self.hover_zoom.renderOverlay(&self.font_cache, thumbnail, settings, config);
+            try overlay.renderThumbnailOverlay(&self.tools, thumbnail, settings, config);
+            self.hover_zoom.renderOverlay(&self.tools, thumbnail, settings, config);
         }
 
-        // Only settings the bitmap was drawn with, or showing it again would skip the redraw and show stale content.
+        // Only settings the overlay was drawn with, or showing it again would skip the redraw and show stale content.
         thumbnail.render_cache.settings = if (settings.shows_thumbnail) settings else null;
     }
 };

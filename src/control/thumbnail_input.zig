@@ -20,7 +20,7 @@ const slog = log.Scoped("thumbnail_input");
 /// ThumbnailSet.init registers it for every pair's windows.
 pub const HANDLER: thumbnail_windows.Handler = .{
     .input = handleInput,
-    .exposed = presentExposed,
+    .exposed = redrawExposed,
     .activated = raiseTextOverlay,
     .dpi_changed = handleDpiChanged,
     .destroyed = removeDestroyed,
@@ -91,9 +91,9 @@ fn handleInput(own: OwnWindow, event: WindowEvent) bool {
     return handle(own, event);
 }
 
-fn presentExposed(own: OwnWindow) void {
+fn redrawExposed(own: OwnWindow) void {
     const thumbnail_set = app.currentThumbnailSet() orelse return;
-    thumbnail_set.presentExposed(own);
+    thumbnail_set.redrawExposed(own);
 }
 
 /// Batched with the hover zoom's raise, so the text is never composited above the zoom in between.

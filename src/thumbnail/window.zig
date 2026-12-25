@@ -203,20 +203,14 @@ pub const ThumbnailWindow = struct {
         slog.info("Started the live preview of '{s}' again", .{self.character_name});
     }
 
-    /// Shows the overlay as last rendered again, after X11 lost it; nothing before the first render.
-    pub fn presentOverlay(self: *const ThumbnailWindow) void {
-        const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
-        self.windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
-    }
-
     fn setThumbnailRect(self: *ThumbnailWindow, size: Size) void {
         if (self.live_preview) |*preview| preview.resize(size);
     }
 };
 
-/// Render cache bitmap first, and the live preview before the window it draws into.
-pub fn destroy(thumbnail: *ThumbnailWindow) void {
-    thumbnail.render_cache.deinit();
+/// The live preview goes before the window it draws into; `allocator` is the thumbnail set's.
+pub fn destroy(allocator: std.mem.Allocator, thumbnail: *ThumbnailWindow) void {
+    thumbnail.render_cache.deinit(allocator);
     if (thumbnail.live_preview) |preview| preview.stop();
     thumbnail.windows.destroy();
 }

@@ -2,15 +2,16 @@
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
-const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const dirty_rows = @import("../util/dirty_rows.zig");
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const format = @import("../util/format.zig");
 const draw = @import("draw.zig");
-const font_cache_mod = @import("font_cache.zig");
+const font_cache = @import("font_cache.zig");
+const overlay_tools = @import("overlay_tools.zig");
 const window = @import("window.zig");
 const look = @import("look.zig");
 const stats_mod = @import("../activity/stats.zig");
@@ -28,7 +29,8 @@ const TextStyle = look.TextStyle;
 const TextPosition = types.TextPosition;
 const TextDimensions = draw.TextDimensions;
 const TextOrigin = draw.TextOrigin;
-const FontCache = font_cache_mod.FontCache;
+const FontCache = font_cache.FontCache;
+const Tools = overlay_tools.Tools;
 const Corners = pixel_buffer.Corners;
 const Font = text_mod.Font;
 const scalePixels = geometry.scalePixels;
@@ -73,8 +75,8 @@ const Placement = struct {
 };
 
 pub const RenderCache = struct {
-    /// Recreated only on resize.
-    bitmap: ?overlay_bitmap.OverlayBitmap = null,
+    /// What the overlay's window shows, so a frame sends only the rows that changed.
+    shown_rows: dirty_rows.ShownRows = .{},
     /// Skips redundant redraws; borrows the thumbnail's strings, so whatever frees one must null this.
     settings: ?RenderSettings = null,
     character_name: MeasuredText = .{},
@@ -85,7 +87,7 @@ pub const RenderCache = struct {
 
     /// Also drops font-name slices borrowed from config, which a preview edit may have freed, and sends the next frame whole.
     pub fn invalidate(self: *RenderCache) void {
-        if (self.bitmap) |*bitmap| bitmap.shown_rows.forget();
+        self.shown_rows.forget();
         self.shown_alpha = null;
         self.settings = null;
         self.character_name = .{};
@@ -93,8 +95,9 @@ pub const RenderCache = struct {
         self.group_badge = .{};
     }
 
-    pub fn deinit(self: *RenderCache) void {
-        if (self.bitmap) |*bitmap| bitmap.deinit();
+    /// `allocator` is the one its overlay's Tools hold.
+    pub fn deinit(self: *RenderCache, allocator: std.mem.Allocator) void {
+        self.shown_rows.deinit(allocator);
     }
 };
 
@@ -232,25 +235,22 @@ const Fonts = struct {
     dpi: u32,
     scale: f32,
 
-    fn get(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
+    fn get(self: Fonts, slot: font_cache.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, size, weight);
     }
 
-    fn scaled(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
+    fn scaled(self: Fonts, slot: font_cache.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, scalePixels(size, self.scale), weight);
     }
 };
 
-pub fn renderThumbnailOverlay(font_cache: *FontCache, thumbnail: *ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
-    try renderOverlay(font_cache, &thumbnail.render_cache, &thumbnail.windows, thumbnail, settings, config);
+pub fn renderThumbnailOverlay(tools: *Tools, thumbnail: *ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
+    try renderOverlay(tools, &thumbnail.render_cache, &thumbnail.windows, thumbnail, settings, config);
 }
 
-/// `cache` must belong to `target`, since it holds that pair's bitmap.
-pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
-    // Only the first: a live size edit resizes every thumbnail each frame.
-    const is_first = cache.bitmap == null;
-    const overlay = try overlay_bitmap.OverlayBitmap.ensureSize(&cache.bitmap, settings.overlay_width, settings.overlay_height);
-    if (is_first) slog.debug("Allocated overlay bitmap {}x{} for {s}", .{ settings.overlay_width, settings.overlay_height, thumbnail.character_name });
+/// `cache` must belong to `target`, since it holds what that pair shows.
+pub fn renderOverlay(tools: *Tools, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
+    const overlay = try tools.bitmapOfSize(settings.overlay_width, settings.overlay_height);
     overlay.clear();
 
     if (settings.shows_exclusion_overlay) {
@@ -261,8 +261,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     }
 
     const dpi = thumbnail.windows.dpi();
-    const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = geometry.dpiToScale(dpi) };
-    const pen = overlay.pen();
+    const fonts: Fonts = .{ .cache = &tools.font_cache, .dpi = dpi, .scale = geometry.dpiToScale(dpi) };
     const pixels = overlay.canvas();
     var layout: Layout = .{ .width = pixels.width, .height = pixels.height };
 
@@ -281,6 +280,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     }
     const notifications = try layoutNotifications(&layout, fonts, settings);
 
+    const pen = overlay.pen();
     const lines = layout.lines[0..layout.line_count];
     // Before the border, so it paints over them.
     for (lines) |line| {
@@ -316,7 +316,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         }
     }
 
-    var change = overlay.shown_rows.change(overlay.canvas());
+    var change = try cache.shown_rows.change(tools.allocator, overlay.canvas());
     if (cache.shown_alpha != settings.overlay_alpha) change = .whole;
     cache.shown_alpha = settings.overlay_alpha;
     switch (change) {
@@ -377,7 +377,7 @@ fn addSessionTimer(layout: *Layout, fonts: Fonts, settings: RenderSettings) !voi
 }
 
 /// Measured through `cache` when given, for a text that rarely changes.
-fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
+fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache.FontSlot, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
     const font = try fonts.get(slot, text_style.font_name, text_style.font_size, text_style.font_weight);
     const dimensions = if (cache) |measured| measured.measure(font, text, text_style) else draw.measureText(font, text);
     layout.addAt(font, text, dimensions, .{

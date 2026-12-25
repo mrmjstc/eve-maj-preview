@@ -135,11 +135,21 @@ pub const ThumbnailSet = struct {
         thumbnail_windows.handleNativeEvent(event);
     }
 
-    /// Shows a thumbnail's or the hover zoom's overlay again, after X11 lost it.
-    pub fn presentExposed(self: *ThumbnailSet, own: OwnWindow) void {
-        const thumbnail = self.thumbnailByWindow(own) orelse return self.renderer.hover_zoom.presentExposed(own);
+    /// Draws a thumbnail's or the hover zoom's overlay again, after X11 lost it.
+    pub fn redrawExposed(self: *ThumbnailSet, own: OwnWindow) void {
+        const thumbnail = self.thumbnailByWindow(own) orelse return self.redrawExposedZoom(own);
         // The picture's live preview redraws itself.
-        if (own != thumbnail.windows.picture()) thumbnail.presentOverlay();
+        if (own == thumbnail.windows.picture()) return;
+        thumbnail.render_cache.invalidate();
+        self.renderThumbnailLogged(thumbnail, "exposed");
+    }
+
+    fn redrawExposedZoom(self: *ThumbnailSet, own: OwnWindow) void {
+        const zoom = &self.renderer.hover_zoom;
+        if (!zoom.ownsOverlay(own)) return;
+        const thumbnail = self.thumbnailBySource(zoom.source_window orelse return) orelse return;
+        const settings = thumbnail.render_cache.settings orelse return;
+        zoom.renderOverlay(&self.renderer.tools, thumbnail, settings, self.config);
     }
 
     /// For the once-a-second forced scan: checks one thumbnail in turn, and repairs every one once that one is broken, since a DWM restart drops them all.
@@ -174,7 +184,7 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn showHoverZoom(self: *ThumbnailSet, thumbnail: *const ThumbnailWindow) void {
-        self.renderer.hover_zoom.show(self.allocator, &self.renderer.font_cache, thumbnail, self.config);
+        self.renderer.hover_zoom.show(self.allocator, &self.renderer.tools, thumbnail, self.config);
     }
 
     pub fn hideHoverZoom(self: *ThumbnailSet) void {
@@ -189,7 +199,7 @@ pub const ThumbnailSet = struct {
     /// Once per drag of either of `dragging`'s pair's windows.
     pub fn showDragOverlays(self: *ThumbnailSet, dragging: OwnWindow) void {
         const dragged_character = if (self.thumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
-        self.drag_overlays.show(&self.renderer.font_cache, self.config, dragging, dragged_character);
+        self.drag_overlays.show(&self.renderer.tools.font_cache, self.config, dragging, dragged_character);
     }
 
     pub fn hideDragOverlays(self: *ThumbnailSet) void {
@@ -488,7 +498,7 @@ pub const ThumbnailSet = struct {
     }
 
     fn destroyThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) void {
-        window.destroy(thumbnail);
+        window.destroy(self.allocator, thumbnail);
         self.freeThumbnailData(thumbnail.*);
     }
 
@@ -661,8 +671,8 @@ pub const ThumbnailSet = struct {
         errdefer self.freeThumbnailData(thumbnail);
         try thumbnail.applyLivePreview();
         errdefer thumbnail.dropLivePreview();
-        // Before rendering, which can fail after creating the overlay bitmap.
-        errdefer thumbnail.render_cache.deinit();
+        // Before rendering, which can fail after filling the cache.
+        errdefer thumbnail.render_cache.deinit(self.allocator);
         try self.renderThumbnail(&thumbnail);
         const is_shown = if (thumbnail.render_cache.settings) |settings| settings.shows_thumbnail else false;
         if (is_shown) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));

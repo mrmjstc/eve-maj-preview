@@ -8,7 +8,7 @@ const config_mod = @import("../config.zig");
 const window = @import("window.zig");
 const overlay = @import("overlay.zig");
 const look = @import("look.zig");
-const font_cache_mod = @import("font_cache.zig");
+const overlay_tools = @import("overlay_tools.zig");
 const zoom = @import("../layout/zoom.zig");
 const monitors = @import("../layout/monitors.zig");
 const log = @import("../log.zig");
@@ -16,7 +16,7 @@ const log = @import("../log.zig");
 const LivePreview = live_preview_mod.LivePreview;
 const ThumbnailWindow = window.ThumbnailWindow;
 const Config = config_mod.Config;
-const FontCache = font_cache_mod.FontCache;
+const Tools = overlay_tools.Tools;
 const slog = log.Scoped("hover_zoom");
 
 pub const HoverZoom = struct {
@@ -31,7 +31,7 @@ pub const HoverZoom = struct {
 
     /// Cheap to repeat on every mouse move: does nothing while `thumbnail` is already shown.
     /// `allocator`: for the windows' first creation only.
-    pub fn show(self: *HoverZoom, allocator: std.mem.Allocator, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, config: *const Config) void {
+    pub fn show(self: *HoverZoom, allocator: std.mem.Allocator, tools: *Tools, thumbnail: *const ThumbnailWindow, config: *const Config) void {
         if (self.source_window == thumbnail.source_window) return;
         self.hide();
         // A blank thumbnail has no picture to enlarge.
@@ -67,13 +67,13 @@ pub const HoverZoom = struct {
 
         // Null before the thumbnail's first render; renderOverlay draws the text then.
         const settings = thumbnail.render_cache.settings orelse return;
-        self.drawOverlay(font_cache, thumbnail, settings, config);
+        self.drawOverlay(tools, thumbnail, settings, config);
     }
 
     /// Call after any thumbnail's overlay is redrawn; ignores all but the zoomed one.
-    pub fn renderOverlay(self: *HoverZoom, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
+    pub fn renderOverlay(self: *HoverZoom, tools: *Tools, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
         if (self.source_window != thumbnail.source_window) return;
-        self.drawOverlay(font_cache, thumbnail, settings, config);
+        self.drawOverlay(tools, thumbnail, settings, config);
     }
 
     /// Goes last in a batch that raises thumbnails, so none is composited above the zoom; false once the batch has failed.
@@ -96,12 +96,10 @@ pub const HoverZoom = struct {
         if (self.live_preview) |*preview| preview.handleNativeEvent(event);
     }
 
-    /// Shows the overlay again if `own` is it, after X11 lost it.
-    pub fn presentExposed(self: *const HoverZoom, own: window_id.OwnWindow) void {
-        const windows = if (self.windows) |*created| created else return;
-        if (own == windows.picture() or !windows.owns(own)) return;
-        const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
-        windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
+    /// Whether `own` is the overlay rather than the picture under it.
+    pub fn ownsOverlay(self: *const HoverZoom, own: window_id.OwnWindow) bool {
+        const windows = if (self.windows) |*created| created else return false;
+        return own != windows.picture() and windows.owns(own);
     }
 
     /// Hides the zoom unless the cursor still rests on its live thumbnail; also run per tick, since a hidden or moved thumbnail sends no mouse leave.
@@ -115,15 +113,16 @@ pub const HoverZoom = struct {
         self.hide();
     }
 
-    pub fn deinit(self: *HoverZoom) void {
+    /// `allocator` is the one its Tools hold.
+    pub fn deinit(self: *HoverZoom, allocator: std.mem.Allocator) void {
         self.hide();
         if (self.windows) |*windows| windows.destroy();
         self.windows = null;
-        self.render_cache.deinit();
+        self.render_cache.deinit(allocator);
     }
 
     /// Text keeps the thumbnail's font sizes; only the canvas grows.
-    fn drawOverlay(self: *HoverZoom, font_cache: *FontCache, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
+    fn drawOverlay(self: *HoverZoom, tools: *Tools, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
         const windows = self.windows orelse return;
         const width = self.rect.width();
         const height = self.rect.height();
@@ -132,7 +131,7 @@ pub const HoverZoom = struct {
         zoomed.overlay_height = height;
         // Its measured text is keyed by font only, and nothing clears it on a rename.
         self.render_cache.invalidate();
-        overlay.renderOverlay(font_cache, &self.render_cache, &windows, thumbnail, zoomed, config) catch |err| {
+        overlay.renderOverlay(tools, &self.render_cache, &windows, thumbnail, zoomed, config) catch |err| {
             slog.err("Failed to render the hover zoom overlay for '{s}': {}", .{ thumbnail.character_name, err });
             return;
         };
