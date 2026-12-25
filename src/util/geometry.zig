@@ -72,6 +72,21 @@ pub const Rect = extern struct {
         return other.left >= self.left and other.top >= self.top and other.right <= self.right and other.bottom <= self.bottom;
     }
 
+    /// The smallest rect holding both.
+    pub fn enclosing(self: Rect, other: Rect) Rect {
+        return .{
+            .left = @min(self.left, other.left),
+            .top = @min(self.top, other.top),
+            .right = @max(self.right, other.right),
+            .bottom = @max(self.bottom, other.bottom),
+        };
+    }
+
+    /// The same rect with `origin` as its 0,0.
+    pub fn relativeTo(self: Rect, origin: Point) Rect {
+        return .{ .left = self.left - origin.x, .top = self.top - origin.y, .right = self.right - origin.x, .bottom = self.bottom - origin.y };
+    }
+
     /// A negative `amount` grows it.
     pub fn inset(self: Rect, amount: i32) Rect {
         return .{ .left = self.left + amount, .top = self.top + amount, .right = self.right - amount, .bottom = self.bottom - amount };
@@ -150,6 +165,14 @@ test "contains takes a rect flush with its edges, not one past them" {
     try testing.expect(TEST_RECT.contains(.{ .left = 50, .top = 30, .right = 110, .bottom = 70 }));
     try testing.expect(!TEST_RECT.contains(.{ .left = 50, .top = 30, .right = 111, .bottom = 70 }));
     try testing.expect(!TEST_RECT.contains(.{ .left = 0, .top = 0, .right = 200, .bottom = 200 }));
+}
+
+test "enclosing takes in both rects, and relativeTo moves one without resizing it" {
+    const first: Rect = .{ .left = 10, .top = 40, .right = 50, .bottom = 60 };
+    const second: Rect = .{ .left = 30, .top = 20, .right = 90, .bottom = 50 };
+    const both = first.enclosing(second);
+    try testing.expectEqual(Rect{ .left = 10, .top = 20, .right = 90, .bottom = 60 }, both);
+    try testing.expectEqual(Rect{ .left = 0, .top = 20, .right = 40, .bottom = 40 }, first.relativeTo(both.topLeft()));
 }
 
 test "inset shrinks every side and a negative amount grows it" {

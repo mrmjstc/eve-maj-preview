@@ -529,7 +529,7 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 
 ### intelPanel
 
-The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing an auto-hidden map as the tray toggle does; a map that's turned off stays off. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
+The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing an auto-hidden map as the tray toggle does; a map that's turned off stays off. Right-clicking a row opens a menu on its system: Set Destination, as on the map, Show on Map while the map is on, the system's page on each site, and Copy System. The map's Intel card opens the map's own menu instead. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -934,8 +934,8 @@ A window must pass both lists; a filter with both empty matches nothing. Non-EVE
 | `oreTable` | `[{name, price}]` | `[]` | ISK/unit overrides, 0–1e12. A name also covers its grade variants (`Veldspar` → `Veldspar II-Grade`). Others use built-in Jita prices. |
 | `orePriceRefresh` | enum | `Never` | `Never`, `OneDay`, `SevenDays`, `ThirtyDays`. Prices older than this, or never fetched, are fetched again in the background and saved. Checked hourly, and only while no EVE client is open. |
 | `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last price fetch. |
-| `evestarsEnabled` | bool | `true` | Off, the map drops its right-click destinations and Avoid System, whatever `evestarsToken` holds. |
-| `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's right-click destinations, Spread Over Constellation, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
+| `evestarsEnabled` | bool | `true` | Off, the map and Intel Panel drop their right-click destinations, and the map its Avoid System, whatever `evestarsToken` holds. |
+| `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's and Intel Panel's right-click destinations, and to the map Spread Over Constellation, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
 | `evestarsTokenProtected` | string | `""` | `evestarsToken` encrypted with Windows DPAPI, in base64. Only the Windows account that saved it can decrypt it, so after moving this file to another account or PC, enter the token again. |
 
 ### chatlog

@@ -7,6 +7,7 @@ const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
+const history = @import("../../notifications/history.zig");
 const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const menu_mod = @import("menu.zig");
@@ -374,9 +375,14 @@ fn pressToggle(window: *MapPanelWindow, toggle: look.Toggle) void {
 }
 
 fn openIntelRow(window: *MapPanelWindow, row_index: usize) void {
-    const intel_history = window.intel_history orelse return;
-    const entry = intel_history.entryFromNewest(window.state.intel_rows[row_index].first_index) orelse return;
+    const entry = intelEntryAt(window, row_index) orelse return;
     if (entry.system) |system| window.pingSystem(system);
+}
+
+/// The newest report a row of the Intel card lists; borrows from the history until its next report.
+fn intelEntryAt(window: *const MapPanelWindow, row_index: usize) ?*const history.Entry {
+    const intel_history = window.intel_history orelse return null;
+    return intel_history.entryFromNewest(window.state.intel_rows[row_index].first_index);
 }
 
 fn openWormholeRow(window: *MapPanelWindow, row_index: usize) void {
@@ -428,6 +434,7 @@ fn listedSystemAt(window: *const MapPanelWindow, hit: Hover) ?SystemIndex {
     if (hit == .wormhole_row) return (window.state.wormholeEntryAt(hit.wormhole_row) orelse return null).system;
     if (hit == .timer_row) return (window.state.timerEntryAt(hit.timer_row) orelse return null).system;
     if (hit == .pinned_row) return window.state.pinnedEntryAt(hit.pinned_row);
+    if (hit == .intel_row) return (intelEntryAt(window, hit.intel_row) orelse return null).system;
     return null;
 }
 
@@ -517,6 +524,8 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: system_menu.
     switch (panel_action) {
         .show_route => planRoute(window, &actions, menu.system),
         .toggle_pin => togglePin(window, &actions, menu.system),
+        // Only the Intel Panel's menu has it.
+        .show_on_map => {},
         .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
     }
 }

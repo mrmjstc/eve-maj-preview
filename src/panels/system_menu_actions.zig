@@ -1,4 +1,4 @@
-//! What a system's right-click menu does wherever it's opened: copying the name, opening sites, the route's settings and Eve Stars' sends; main thread only.
+//! What a system's right-click menu does wherever it's opened: copying its name, opening sites, the route's settings and Eve Stars' sends; main thread only.
 const std = @import("std");
 const clipboard = @import("../platform/clipboard.zig");
 const shell = @import("../platform/shell.zig");

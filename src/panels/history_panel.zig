@@ -116,6 +116,7 @@ const Content = struct {
     pub const header_actions = [_]panel_header.Action{ .clear, .pin, .menu };
     pub const settings_label = "Alert History Settings\u{2026}";
     pub const History = *history.History;
+    pub const Links = struct {};
 
     /// Each row's oldest entry's timestamp in ms, which newer repeats joining the row don't change.
     row_keys: [history.CAPACITY]u64 = undefined,
@@ -126,7 +127,7 @@ const Content = struct {
     /// The expanded merged row's key from row_keys.
     expanded_key: ?u64 = null,
 
-    pub fn init() Content {
+    pub fn init(_: Content.Links) Content {
         return .{ .seen_ms = clock.Ticks.now().ms };
     }
 

@@ -37,8 +37,9 @@ pub const Scene = struct {
 };
 
 /// `Content` is one panel's part: its rows' own state, and how it builds, hashes and draws them and takes the mouse.
-/// `Content` decls: `section`, naming its Config field and SettingsPage tag, then `name`, `History`, its class, title and header.
+/// `Content` decls: `section`, naming its Config field and SettingsPage tag, then `name`, `History`, `Links`, its class, title and header.
 /// `Content` functions: `init`, `isListed`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
+/// `Content` menu functions: `onRightClick`, `closeMenu` and `deinit`, for a menu on its rows.
 pub fn HistoryWindow(comptime Content: type) type {
     return struct {
         const Self = @This();
@@ -50,6 +51,8 @@ pub fn HistoryWindow(comptime Content: type) type {
             host: panel_host.Host,
             /// Outlives the panel.
             history: Content.History,
+            /// What only this panel's `Content` needs.
+            content: Content.Links,
         };
 
         panel: PanelWindow,
@@ -101,12 +104,13 @@ pub fn HistoryWindow(comptime Content: type) type {
                 .host = links.host,
                 .instance = context.instance,
                 .history = links.history,
-                .content = .init(),
+                .content = .init(links.content),
             };
         }
 
         pub fn deinit(self: *Self) void {
             self.menu.deinit(self.panel.panelAllocator());
+            if (comptime @hasDecl(Content, "deinit")) Content.deinit(self);
             self.header_fonts.deinit(self.panel.panelAllocator());
             self.bold_font.deinit(self.panel.panelAllocator());
             self.panel.deinit();
@@ -117,16 +121,21 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn hide(self: *Self) void {
-            self.menu.close();
+            self.closeMenus();
             self.panel.hide();
         }
 
-        /// Turned on, it closes the menu and clears the hover, which the panel's own input can no longer do.
+        fn closeMenus(self: *Self) void {
+            self.menu.close();
+            if (comptime @hasDecl(Content, "closeMenu")) Content.closeMenu(self);
+        }
+
+        /// Turned on, it closes the menus and clears the hover, which the panel's own input can no longer do.
         pub fn setClickThrough(self: *Self, is_click_through: bool) void {
             self.panel.setClickThrough(is_click_through);
             // A hidden panel's new rows haven't been seen, and its hover clears when the mouse next reaches it.
             if (!is_click_through or !self.panel.isShown()) return;
-            self.menu.close();
+            self.closeMenus();
             _ = self.header_input.leave();
             Content.onMouseLeave(self);
         }
@@ -199,7 +208,11 @@ pub fn HistoryWindow(comptime Content: type) type {
                 .pointer_move => |point| Content.onMouseMove(self, point.x, point.y),
                 .pointer_leave => Content.onMouseLeave(self),
                 .left_press => |point| if (!self.section().collapsed) Content.onLeftClick(self, point.x, point.y),
-                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
+                .right_press => |point| {
+                    if (comptime !@hasDecl(Content, "onRightClick")) return false;
+                    if (!self.section().collapsed) Content.onRightClick(self, point.x, point.y);
+                },
+                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
             }
             return true;
         }

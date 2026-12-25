@@ -1,4 +1,4 @@
-//! Eve Stars' route API: its addresses, and what its answers mean to the Map Panel; no I/O.
+//! Eve Stars' route API: its addresses, and what its answers mean to the panels; no I/O.
 const std = @import("std");
 const types = @import("../config/types.zig");
 const universe = @import("universe.zig");
@@ -16,7 +16,7 @@ const BASE_URL = SITE_URL ++ "/api/v1";
 /// More groups and characters than this go unlisted.
 pub const MAX_TARGETS = 64;
 /// Room for a send's result and the Ansiblex warning.
-const NOTICE_MAX_LINES = 2;
+pub const NOTICE_MAX_LINES = 2;
 pub const ANSIBLEX_ZONE_COUNT = 5;
 
 pub const CHARACTERS_URL = BASE_URL ++ "/characters";

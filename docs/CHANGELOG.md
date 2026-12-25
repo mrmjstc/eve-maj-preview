@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Intel Panel: right-click a report to set its system as a destination, show it on the map, open it on a site or copy it
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it
@@ -14,6 +15,7 @@
 - Lower memory use, and less CPU while dragging the Map
 - Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
+- Intel Panel: a row's map and copy buttons moved to its right-click menu, leaving more room for the message
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 
 ### Fixed

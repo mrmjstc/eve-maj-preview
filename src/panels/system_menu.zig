@@ -40,7 +40,7 @@ const SPREAD_ALL_ROW = 1;
 const ZONE_DISTANCES = [evestars.ANSIBLEX_ZONE_COUNT][]const u8{ "<5 ly", "5–10 ly", "10–15 ly", "15–20 ly", "20+ ly" };
 
 /// The main list's rows, in the order they show.
-const Row = enum { heading, set_destination, spread_constellation, show_route, open_site, jump_range, pin_system, avoid_system, copy_name };
+const Row = enum { heading, set_destination, spread_constellation, show_route, show_on_map, open_site, jump_range, pin_system, avoid_system, copy_name };
 
 /// The main rows a context shows.
 const ShownRows = struct {
@@ -77,6 +77,19 @@ pub const Nested = enum { characters, zones };
 /// One of the menu's lists: its own rows, a row's submenu, or the list beside one of the submenu's rows.
 pub const Level = union(enum) { main, branch: Branch, nested: Nested };
 
+/// Every set of lists the menu can have open, for a window that has to hold them all.
+pub const OPENINGS = [_]struct { branch: ?Branch, nested: ?Nested = null }{
+    .{ .branch = null },
+    .{ .branch = .destination, .nested = .characters },
+    .{ .branch = .destination, .nested = .zones },
+    .{ .branch = .spread },
+    .{ .branch = .sites },
+    .{ .branch = .jump_range },
+};
+
+/// Whose menu it is, as the Map Panel's does more.
+pub const Panel = enum { map, intel };
+
 /// Room for every list the menu can have open.
 pub const RowBuffers = struct {
     main: [MAX_ROWS]PopupRow = undefined,
@@ -86,6 +99,9 @@ pub const RowBuffers = struct {
 
 /// What the rows show and do, besides the menu itself.
 pub const Context = struct {
+    panel: Panel = .map,
+    /// The Map Panel is on, so the Intel Panel's menu can show the system there.
+    is_map_on: bool = false,
     /// Colours the heading's security; borrowed for one call.
     colors: *const MapColors = &security.EVE_COLORS,
     has_eve_stars: bool,
@@ -115,6 +131,7 @@ pub const Context = struct {
 /// What only the panel showing the menu can do.
 pub const PanelAction = union(enum) {
     show_route,
+    show_on_map,
     toggle_pin,
     /// Null turns the range off.
     show_range: ?jump_range.Ship,
@@ -176,7 +193,7 @@ pub const Menu = struct {
                 self.branch = .jump_range;
                 self.nested = null;
             },
-            .show_route, .pin_system, .avoid_system, .copy_name => {
+            .show_route, .show_on_map, .pin_system, .avoid_system, .copy_name => {
                 self.branch = null;
                 self.nested = null;
             },
@@ -202,6 +219,7 @@ pub const Menu = struct {
         return switch (rows.items[row_index]) {
             .heading, .set_destination, .spread_constellation, .open_site, .jump_range => .none,
             .show_route => .{ .panel = .show_route },
+            .show_on_map => .{ .panel = .show_on_map },
             .pin_system => .{ .panel = .toggle_pin },
             .avoid_system => .avoid_system,
             .copy_name => .copy_name,
@@ -292,6 +310,12 @@ pub const Menu = struct {
         return index;
     }
 
+    /// Whether the row the open submenu hangs off is shown; true with none open.
+    pub fn hasParentRow(self: *const Menu, context: Context) bool {
+        const branch = self.branch orelse return true;
+        return isRowShown(context, parentRow(branch));
+    }
+
     pub fn hash(self: *const Menu, hasher: *std.hash.Wyhash) void {
         hasher.update(std.mem.asBytes(&self.system));
         hasher.update(std.mem.asBytes(&self.anchor.x));
@@ -318,11 +342,12 @@ pub const Menu = struct {
             .set_destination => .{ .text = .print("Set Destination", .{}), .glyph = .set_destination, .has_submenu = true },
             .spread_constellation => .{ .text = .print("Spread Over Constellation", .{}), .glyph = .tiles, .has_submenu = true },
             .show_route => .{ .text = .print("Show Route", .{}), .glyph = .route },
+            .show_on_map => .{ .text = .print("Show on Map", .{}), .glyph = .map },
             .open_site => .{ .text = .print("Open", .{}), .glyph = .open_window, .has_submenu = true },
             .jump_range => .{ .text = .print("Jump Range", .{}), .glyph = .jump_range, .has_submenu = true },
             .pin_system => .{ .text = .print("{s}", .{if (context.is_pinned) "Unpin System" else "Pin System"}), .glyph = .pin },
             .avoid_system => .{ .text = avoidLabel(context.avoidance, context.avoided_area), .glyph = .avoid },
-            .copy_name => .{ .text = .print("Copy Name", .{}), .glyph = .copy },
+            .copy_name => .{ .text = .print("Copy System", .{}), .glyph = .copy },
         };
     }
 };
@@ -351,16 +376,19 @@ fn hoveredIn(hovered: ?popup_menu.Hit, comptime list: std.meta.Tag(popup_menu.Hi
 }
 
 /// The main row `branch` hangs off.
-fn branchRowIndex(context: Context, branch: Branch) usize {
-    const row: Row = switch (branch) {
+fn parentRow(branch: Branch) Row {
+    return switch (branch) {
         .destination => .set_destination,
         .spread => .spread_constellation,
         .sites => .open_site,
         .jump_range => .jump_range,
     };
-    // The token can go while the menu's open, taking its row along.
+}
+
+fn branchRowIndex(context: Context, branch: Branch) usize {
     const rows: ShownRows = .init(context);
-    return rows.indexOf(row) orelse 0;
+    // The token can go while the menu's open, taking its row along.
+    return rows.indexOf(parentRow(branch)) orelse 0;
 }
 
 /// A character listed beside "Individual"; one past the list asks for nothing.
@@ -394,10 +422,14 @@ fn rowCount(context: Context, level: Level) usize {
 
 /// With Eve Stars off or no token, nothing can be sent.
 fn isRowShown(context: Context, row: Row) bool {
+    const is_map = context.panel == .map;
     return switch (row) {
-        .heading, .open_site, .jump_range, .pin_system, .copy_name => true,
-        .set_destination, .show_route, .avoid_system => context.has_eve_stars,
-        .spread_constellation => context.has_eve_stars and context.has_timer,
+        .heading, .open_site, .copy_name => true,
+        .set_destination => context.has_eve_stars,
+        .show_on_map => !is_map and context.is_map_on,
+        .jump_range, .pin_system => is_map,
+        .show_route, .avoid_system => is_map and context.has_eve_stars,
+        .spread_constellation => is_map and context.has_eve_stars and context.has_timer,
     };
 }
 
@@ -636,6 +668,28 @@ test "without Eve Stars the menu drops its destination and avoid rows, and the s
     try testing.expectEqual(4, branchRowIndex(WITH_EVE_STARS, .jump_range));
 }
 
+test "the Intel Panel's menu keeps to what works away from the map, and offers the map only while it's on" {
+    const with_map: Context = .{ .panel = .intel, .is_map_on = true, .has_eve_stars = true, .targets = &.{}, .has_timer = true };
+    const rows: ShownRows = .init(with_map);
+    try testing.expectEqualSlices(Row, &.{ .heading, .set_destination, .show_on_map, .open_site, .copy_name }, rows.slice());
+    var menu = testMenu();
+    try testing.expectEqual(Action{ .panel = .show_on_map }, menu.pressRow(with_map, 2));
+    const alone: Context = .{ .panel = .intel, .has_eve_stars = false, .targets = &.{} };
+    const rows_alone: ShownRows = .init(alone);
+    try testing.expectEqualSlices(Row, &.{ .heading, .open_site, .copy_name }, rows_alone.slice());
+    menu.branch = .destination;
+    try testing.expect(menu.hasParentRow(with_map));
+    try testing.expect(!menu.hasParentRow(alone));
+}
+
+test "every submenu is among the openings a window is sized for" {
+    for (std.enums.values(Branch)) |branch| {
+        for (OPENINGS) |opening| {
+            if (opening.branch == branch) break;
+        } else return error.MissingOpening;
+    }
+}
+
 test "hovering a row opens its submenu, and the heading leaves what's open alone" {
     var menu = testMenu();
     menu.followRow(WITH_EVE_STARS, 1);
@@ -646,7 +700,7 @@ test "hovering a row opens its submenu, and the heading leaves what's open alone
     try testing.expectEqual(null, menu.branch);
 }
 
-test "pressing Show Route, Pin, Avoid or Copy Name asks for it, while a row with a submenu only opens it" {
+test "pressing Show Route, Pin, Avoid or Copy System asks for it, while a row with a submenu only opens it" {
     var menu = testMenu();
     try testing.expectEqual(Action.none, menu.pressRow(WITH_EVE_STARS, 1));
     try testing.expectEqual(.destination, menu.branch);

@@ -59,8 +59,12 @@ pub const Panels = struct {
     pub fn start(self: *Panels, context: panel_host.Context, sources: Sources) void {
         self.global = sources.global;
         self.followClickThrough(context);
-        self.history.start(context, .{ .host = self.map.host, .history = sources.notifications });
-        self.intel.start(context, .{ .host = self.map.host, .history = &sources.intel.history });
+        self.history.start(context, .{ .host = self.map.host, .history = sources.notifications, .content = .{} });
+        self.intel.start(context, .{
+            .host = self.map.host,
+            .history = &sources.intel.history,
+            .content = .{ .global = sources.global, .destinations = &self.destinations },
+        });
         self.map.start(context, sources.intel, sources.global, &self.destinations);
     }
 

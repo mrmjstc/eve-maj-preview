@@ -6,6 +6,7 @@ const list_look = @import("../list_look.zig");
 const look = @import("look.zig");
 const ownership = @import("ownership.zig");
 const panel_look = @import("../panel_look.zig");
+const popup_look = @import("../popup_look.zig");
 const universe = @import("../../map/universe.zig");
 const jump_range = @import("../../map/jump_range.zig");
 const storms_mod = @import("../../map/storms.zig");
@@ -53,8 +54,6 @@ const LEGEND_NAMED_ROWS = LEGEND_MAX_ROWS - 2;
 const MAX_CHARACTERS_NAMED = 4;
 /// A count of systems, in a legend or a tooltip.
 const SYSTEMS_FORMAT = "{d} systems";
-/// The title of a notice that something failed; a red of its own, as intel's is the user's to change.
-const FAILURE_TITLE: u32 = 0xFFFF4B3E;
 /// The widest a sov timer's text under a name gets, for the room names keep for it.
 pub const TIMER_TEXT_SAMPLES = [_][]const u8{ "23h 59m", "99d 23h", "def 100%" };
 /// What a legend sums up past the ones it names.
@@ -536,7 +535,7 @@ pub fn mapControlTooltip(control: look.MapControl, is_always_on_top: bool) Toolt
 }
 
 pub fn noticeTooltip(notice: *const evestars.Notice) Tooltip {
-    var tooltip: Tooltip = .{ .title_color = if (notice.is_failure) FAILURE_TITLE else list_look.NAME };
+    var tooltip: Tooltip = .{ .title_color = if (notice.is_failure) popup_look.NOTICE_FAILURE else list_look.NAME };
     for (0..notice.line_count) |index| tooltip.add("{s}", .{notice.line(index)});
     return tooltip;
 }

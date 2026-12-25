@@ -1,4 +1,5 @@
-//! A menu with two levels of submenu, drawn inside a panel as TrackPopupMenu needs a foreground the panels never take.
+//! A menu with two levels of submenu, drawn by its owner as TrackPopupMenu needs a foreground the panels never take.
+const std = @import("std");
 const text_mod = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const geometry = @import("../util/geometry.zig");
@@ -50,6 +51,21 @@ pub const DrawOptions = struct {
     submenu: ?Submenu = null,
     /// A submenu of `submenu`, so set only alongside it.
     nested: ?Submenu = null,
+
+    /// What the lists' pixels depend on besides where they are, for a render signature.
+    pub fn hash(self: *const DrawOptions, hasher: *std.hash.Wyhash) void {
+        std.hash.autoHash(hasher, .{ self.check_color, self.min_column_width, self.lit_row, self.flat_lit_color, self.row_height });
+        for (self.rows) |*row| row.hash(hasher);
+        for ([_]?Submenu{ self.submenu, self.nested }) |maybe_list| {
+            const list = maybe_list orelse continue;
+            std.hash.autoHash(hasher, .{ list.parent_index, list.lit_row, list.has_check_column });
+            for (list.rows) |*row| row.hash(hasher);
+        }
+    }
+
+    fn mainKind(self: *const DrawOptions) Kind {
+        return if (self.flat_lit_color == null) .menu else .list;
+    }
 };
 
 /// How a list's rows are laid out.
@@ -97,78 +113,107 @@ pub const PopupMenu = struct {
         return .{ .main = row_index };
     }
 
-    /// Measures the rows here, so hit testing goes by this render; inside `area`, beside `anchor`.
+    /// Inside a list's box, its padding included.
+    pub fn containsPoint(self: *const PopupMenu, point: geometry.Point) bool {
+        for ([_]?PopupGrid{ self.main, self.submenu, self.nested }) |maybe_grid| {
+            const grid = maybe_grid orelse continue;
+            if (grid.box.containsPoint(point)) return true;
+        }
+        return false;
+    }
+
+    /// Round every list laid out; null while there are none.
+    pub fn bounds(self: *const PopupMenu) ?Rect {
+        var enclosing = (self.main orelse return null).box;
+        for ([_]?PopupGrid{ self.submenu, self.nested }) |maybe_grid| {
+            const grid = maybe_grid orelse continue;
+            enclosing = enclosing.enclosing(grid.box);
+        }
+        return enclosing;
+    }
+
+    /// Places the lists inside `area`, beside `anchor`, without drawing them.
+    pub fn layOut(self: *PopupMenu, fonts: Fonts, area: Rect, anchor: geometry.Point, options: *const DrawOptions) void {
+        self.clear();
+        const row_height = if (options.row_height) |wanted| @max(wanted, fonts.chrome.name_height) else popup_look.MENU_ROW_HEIGHT;
+        const width = columnWidth(fonts, options.rows, options.min_column_width, options.mainKind());
+        const main: PopupGrid = .init(area, anchor.x, anchor.y, options.rows.len, width, row_height);
+        self.main = main;
+        const submenu = if (options.submenu) |*open| open else return;
+        const beside = gridBeside(fonts, area, &main, submenu);
+        self.submenu = beside;
+        const nested = if (options.nested) |*open| open else return;
+        self.nested = gridBeside(fonts, area, &beside, nested);
+    }
+
+    /// Lays the lists out as layOut does, so hit testing goes by this render.
     pub fn draw(self: *PopupMenu, bitmap: *const OverlayBitmap, fonts: Fonts, area: Rect, anchor: geometry.Point, options: DrawOptions) void {
+        self.layOut(fonts, area, anchor, &options);
         var writer: Writer = .init(bitmap);
-        const main_kind: Kind = if (options.flat_lit_color == null) .menu else .list;
-        const main_row_height = if (options.row_height) |wanted| @max(wanted, fonts.chrome.name_height) else popup_look.MENU_ROW_HEIGHT;
-        const main_width = columnWidth(&writer, fonts, options.rows, options.min_column_width, main_kind);
-
-        const grid: PopupGrid = .init(area, anchor.x, anchor.y, options.rows.len, main_width, main_row_height);
-        self.main = grid;
-        self.submenu = null;
-        self.nested = null;
-        const main_lit_color = options.flat_lit_color orelse popup_look.MENU_LIT;
-        drawBox(bitmap, &writer, fonts, &grid, options.rows, .{
+        if (self.main) |*grid| drawBox(bitmap, &writer, fonts, grid, options.rows, .{
             .lit_row = options.lit_row,
-            .lit_color = main_lit_color,
+            .lit_color = options.flat_lit_color orelse popup_look.MENU_LIT,
             .check_color = options.check_color,
-        }, main_kind);
-
-        const submenu = options.submenu orelse return;
-        const submenu_grid = drawBeside(bitmap, &writer, fonts, area, &grid, &submenu, options.check_color);
-        self.submenu = submenu_grid;
-
-        const nested = options.nested orelse return;
-        self.nested = drawBeside(bitmap, &writer, fonts, area, &submenu_grid, &nested, options.check_color);
+        }, options.mainKind());
+        const beside = [_]struct { ?PopupGrid, ?Submenu }{ .{ self.submenu, options.submenu }, .{ self.nested, options.nested } };
+        for (beside) |pair| {
+            const maybe_grid, const maybe_list = pair;
+            const grid = maybe_grid orelse continue;
+            const list = maybe_list orelse continue;
+            drawBox(bitmap, &writer, fonts, &grid, list.rows, .{
+                .lit_row = list.lit_row,
+                .lit_color = popup_look.MENU_LIT,
+                .check_color = options.check_color,
+            }, submenuKind(&list));
+        }
     }
 };
 
-fn drawBeside(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, area: Rect, parent: *const PopupGrid, submenu: *const Submenu, check_color: u32) PopupGrid {
+fn gridBeside(fonts: Fonts, area: Rect, parent: *const PopupGrid, submenu: *const Submenu) PopupGrid {
     const row_top = parent.cell(submenu.parent_index).top;
-    const kind: Kind = if (submenu.has_check_column) .menu else .menu_without_checks;
-    const width = columnWidth(writer, fonts, submenu.rows, 0, kind);
-    const grid: PopupGrid = .beside(area, parent.box, row_top, submenu.rows.len, width, popup_look.MENU_ROW_HEIGHT);
-    drawBox(bitmap, writer, fonts, &grid, submenu.rows, .{ .lit_row = submenu.lit_row, .lit_color = popup_look.MENU_LIT, .check_color = check_color }, kind);
-    return grid;
+    const width = columnWidth(fonts, submenu.rows, 0, submenuKind(submenu));
+    return .beside(area, parent.box, row_top, submenu.rows.len, width, popup_look.MENU_ROW_HEIGHT);
 }
 
-fn accentColumns(writer: *Writer, rows: []const PopupRow) AccentColumns {
+fn submenuKind(submenu: *const Submenu) Kind {
+    return if (submenu.has_check_column) .menu else .menu_without_checks;
+}
+
+fn textWidth(font: Font, text: []const u8) i32 {
+    return font.measure(text).width;
+}
+
+fn accentColumns(font: Font, rows: []const PopupRow) AccentColumns {
     var columns: AccentColumns = .{};
     for (rows) |*row| {
         const accent = row.accent orelse continue;
         const text = row.text.slice();
-        columns.lead = @max(columns.lead, writer.width(text[0..accent.start]));
-        columns.accent = @max(columns.accent, writer.width(text[accent.start..accent.end]));
-        columns.tail = @max(columns.tail, writer.width(text[accent.end..]));
+        columns.lead = @max(columns.lead, textWidth(font, text[0..accent.start]));
+        columns.accent = @max(columns.accent, textWidth(font, text[accent.start..accent.end]));
+        columns.tail = @max(columns.tail, textWidth(font, text[accent.end..]));
     }
     return columns;
 }
 
-/// Leaves `writer` holding the name font.
-fn columnWidth(writer: *Writer, fonts: Fonts, rows: []const PopupRow, min_width: i32, kind: Kind) i32 {
+fn columnWidth(fonts: Fonts, rows: []const PopupRow, min_width: i32, kind: Kind) i32 {
     const text = fonts.chrome;
     var column_width = min_width;
-    const arrow_room = arrowRoom(rows);
     switch (kind) {
         .list => {
-            writer.select(text.name_font);
-            const columns = accentColumns(writer, rows);
+            const columns = accentColumns(text.name_font, rows);
             column_width = @max(column_width, columns.lead + columns.accent + columns.tail + 2 * popup_look.POPUP_TEXT_INSET);
-            for (rows) |*row| column_width = @max(column_width, writer.width(row.text.slice()) + 2 * popup_look.POPUP_TEXT_INSET);
+            for (rows) |*row| column_width = @max(column_width, textWidth(text.name_font, row.text.slice()) + 2 * popup_look.POPUP_TEXT_INSET);
         },
-        .menu, .menu_without_checks => for (rows) |*row| {
-            writer.select(rowFont(fonts, row.role));
-            var width = menuTextLeft(row.role, kind) + writer.width(row.text.slice()) + rightRoom(row.role, arrow_room);
-            if (row.accent != null) width += popup_look.MENU_PART_GAP;
-            if (row.value.length > 0) {
-                writer.select(text.small_font);
-                width += writer.width(row.value.slice()) + valueGap(row.role);
+        .menu, .menu_without_checks => {
+            const arrow_room = arrowRoom(rows);
+            for (rows) |*row| {
+                var width = menuTextLeft(row.role, kind) + textWidth(rowFont(fonts, row.role), row.text.slice()) + rightRoom(row.role, arrow_room);
+                if (row.accent != null) width += popup_look.MENU_PART_GAP;
+                if (row.value.length > 0) width += textWidth(text.small_font, row.value.slice()) + valueGap(row.role);
+                column_width = @max(column_width, width);
             }
-            column_width = @max(column_width, width);
         },
     }
-    writer.select(text.name_font);
     return column_width;
 }
 
@@ -200,7 +245,7 @@ fn drawBox(bitmap: *const OverlayBitmap, writer: *Writer, fonts: Fonts, grid: *c
     switch (kind) {
         .list => {
             writer.select(text.name_font);
-            const columns = accentColumns(writer, rows);
+            const columns = accentColumns(text.name_font, rows);
             for (rows, 0..) |*row, index| {
                 const cell = grid.cell(index);
                 const y = cell.top + @divTrunc(cell.height() - text.name_height, 2);

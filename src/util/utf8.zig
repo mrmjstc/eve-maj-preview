@@ -9,6 +9,13 @@ pub fn prefixLength(text: []const u8, limit: usize) usize {
     return length;
 }
 
+/// How much of `text` a line at most `max_width` wide holds, broken at a space where it has one; `measurer` as for fittedLength.
+pub fn lineLength(text: []const u8, measurer: anytype, max_width: i32) usize {
+    const fitted = fittedLength(text, measurer, max_width);
+    if (fitted == text.len or text[fitted] == ' ') return fitted;
+    return std.mem.findScalarLast(u8, text[0..fitted], ' ') orelse fitted;
+}
+
 /// The longest prefix at most `max_width` wide that doesn't split a character.
 /// `measurer` method: `width`, how wide a text is; a longer text must never be narrower.
 pub fn fittedLength(text: []const u8, measurer: anytype, max_width: i32) usize {
@@ -90,6 +97,13 @@ test "prefixLength cuts a long text without splitting a character" {
     try testing.expectEqual(1, prefixLength("a\u{0416}b", 2));
     try testing.expectEqual(3, prefixLength("a\u{0416}b", 3));
     try testing.expectEqual(2, prefixLength("ab", 5));
+}
+
+test "lineLength breaks at the last space that fits, and inside a word too long for a line" {
+    try testing.expectEqual(3, lineLength("one two", TestMeasurer{}, 60));
+    try testing.expectEqual(3, lineLength("one two", TestMeasurer{}, 30));
+    try testing.expectEqual(7, lineLength("one two", TestMeasurer{}, 70));
+    try testing.expectEqual(4, lineLength("longest", TestMeasurer{}, 40));
 }
 
 test "fittedLength keeps every character that fits, however many bytes each takes" {

@@ -44,6 +44,8 @@ pub const POPUP_PART_GAP = "  ";
 const BOX_RADIUS: usize = palette.RADIUS;
 /// A lit row's corners, as the dialog's menu rows.
 pub const ROW_RADIUS: usize = palette.RADIUS;
+/// The text of a notice that something failed; a red of its own, as intel's on the map is the user's to change.
+pub const NOTICE_FAILURE: u32 = 0xFFFF4B3E;
 
 // The colours below are 0xAARRGGBB, not premultiplied, and the dialog's menu's, so every popup looks alike.
 const MENU_FILL: u32 = palette.PANEL;
@@ -82,6 +84,14 @@ pub const PopupRow = struct {
     role: RowRole = .item,
     has_submenu: bool = false,
     has_rule_below: bool = false,
+
+    /// What its pixels depend on, for a render signature.
+    pub fn hash(self: *const PopupRow, hasher: *std.hash.Wyhash) void {
+        // The lengths keep a text apart from the value after it.
+        std.hash.autoHash(hasher, .{ self.text.length, self.value.length, self.color, self.accent, self.glyph, self.is_checked, self.role, self.has_submenu, self.has_rule_below });
+        hasher.update(self.text.slice());
+        hasher.update(self.value.slice());
+    }
 };
 
 /// Rows over a panel, running on into more columns if the area is too short.

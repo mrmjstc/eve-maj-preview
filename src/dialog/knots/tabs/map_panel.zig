@@ -41,7 +41,7 @@ fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     if (clicked.is_flipped) global.set("evestars_enabled", is_enabled);
     if (clicked.is_action_clicked) shell.openUrl(evestars.SITE_URL) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ evestars.SITE_URL, err });
     try window.widgets.hintText(context, .src(@src()), "Applies to every profile.");
-    try window.widgets.hintText(context, .src(@src()), "Right-click a system on the map to set it as a group's or character's destination.");
+    try window.widgets.hintText(context, .src(@src()), "Right-click a system on the map, or a report in the Intel Panel, to set it as a group's or character's destination.");
     try enable.close(context);
     const options = try window.widgets.openGroup(context, .src(@src()), is_shown and global.get("evestars_enabled"));
     try window.bind.text(context, global, "evestars_token", "API Token", "evestars_...");

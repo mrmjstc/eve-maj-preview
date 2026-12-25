@@ -1218,7 +1218,7 @@
   "Plans routes and sets destinations in your game clients through evestars.net.": "Planuje trasy i ustawia cele w klientach gry przez evestars.net.",
   "API Token": "Token API",
   "Make one on the Eve Stars site, under Pilot then API. It's kept on this PC, outside your profiles.": "Utwórz go na stronie Eve Stars, w sekcji Pilot, a następnie API. Jest przechowywany na tym komputerze, poza profilami.",
-  "Right-click a system on the map to set it as a group's or character's destination.": "Kliknij prawym przyciskiem system na mapie, aby ustawić go jako cel grupy lub postaci.",
+  "Right-click a system on the map, or a report in the Intel Panel, to set it as a group's or character's destination.": "Kliknij prawym przyciskiem system na mapie lub raport w panelu intelu, aby ustawić system jako cel grupy lub postaci.",
   "Route Preference": "Preferencja trasy",
   "Shorter": "Krótsza",
   "Safer": "Bezpieczniejsza",
