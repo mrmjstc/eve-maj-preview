@@ -376,13 +376,7 @@ fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const 
     };
     const row = Rect{ .key = key, .style = header_style };
     _ = try row.open(context);
-    const glyph_style = try arena.create(ui.Style);
-    glyph_style.* = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
-    try context.e(Canvas{
-        .key = key.indexed(1),
-        .commands = try glyphs.commands(arena, .chevron_down, glyphs.ICON_SIZE, color_convert.fromArgb(palette.MUTED).value),
-        .style = glyph_style,
-    });
+    try panelGlyph(context, key.indexed(1), .chevron_down, scaled(scale, glyphs.ICON_SIZE), palette.MUTED);
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, palette.TEXT, scaled(scale, palette.FONT_SIZE), .{ .is_bold = true }) });
     if (count.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count, .style = try widgets.textStyle(arena, palette.MUTED, scaled(scale, palette.SMALL_FONT_SIZE), .{}) });
     try row.close(context);
