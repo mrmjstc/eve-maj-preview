@@ -35,6 +35,7 @@
 - Overview: Place Your Thumbnails ticked with Thumbnail Spaces on but no space drawn
 - Characters tab: a row added but left empty staying after an import
 - A crash when a character's saved thumbnail position was far past any screen
+- Linux: renaming a profile replacing another whose name differs only in case
 
 ## [1.0.12] - 2026-12-22
 
