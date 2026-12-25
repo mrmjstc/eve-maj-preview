@@ -21,7 +21,7 @@ pub const NAME_MAX_PERCENT = 50;
 /// Fits mergedText's and clientsText's longest results, for any usize.
 pub const COUNT_TEXT_MAX = 28;
 /// Fits every character a merged row can name, ", " apart.
-const NAMES_TEXT_MAX = history.CAPACITY * 16;
+const NAMES_TEXT_MAX = history.CAPACITY * (history.CHARACTER_NAME_MAX + ", ".len);
 /// A row's sides.
 pub const PADDING_X: i32 = palette.PADDING_X;
 /// The square behind a row's category glyph.
@@ -267,7 +267,7 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
     return shown_count;
 }
 
-/// The distinct characters of `row`'s entries; any that won't fit the buffer are left out.
+/// The distinct characters of `row`'s entries, of which there may be history.CAPACITY at most.
 pub fn mergedNames(entries: []const history.Entry, row: Row) Names {
     var names: Names = .{};
     const first = &entries[row.first_index];
@@ -276,7 +276,6 @@ pub fn mergedNames(entries: []const history.Entry, row: Row) Names {
         const name = entry.characterName();
         if (containsName(names.text(), name)) continue;
         const separator = if (names.length == 0) "" else ", ";
-        if (names.length + separator.len + name.len > names.buffer.len) break;
         @memcpy(names.buffer[names.length..][0..separator.len], separator);
         names.length += separator.len;
         @memcpy(names.buffer[names.length..][0..name.len], name);
@@ -346,6 +345,17 @@ test "a merged row names each character once, newest first" {
     const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
     try testing.expectEqual(2, names.count);
+}
+
+test "a merged row names and counts every character, however long their names" {
+    var entries: [history.CAPACITY]history.Entry = undefined;
+    for (&entries, 0..) |*entry, i| {
+        var name: [history.CHARACTER_NAME_MAX]u8 = @splat('x');
+        name[0] = @intCast('0' + i);
+        entry.* = testEntry(.taking_damage, &name, "Under fire", 1_000);
+    }
+    const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = entries.len, .first_index = 0, .last_index = entries.len - 1 });
+    try testing.expectEqual(history.CAPACITY, names.count);
 }
 
 test "layOutChips keeps chips on one line while they fit, then wraps" {

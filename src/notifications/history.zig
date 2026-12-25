@@ -12,7 +12,7 @@ const WindowId = window_id.WindowId;
 /// Both panels list from this many; the History Panel's max_rows can't ask for more.
 pub const CAPACITY = 30;
 /// Longer names and texts are cut to fit.
-const CHARACTER_NAME_MAX = 64;
+pub const CHARACTER_NAME_MAX = 64;
 const TEXT_MAX = 96;
 
 comptime {
