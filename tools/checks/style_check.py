@@ -45,7 +45,7 @@ BACKEND_NAMES = {"windows", "x11", "linux", "freetype"}
 OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "tests.zig"}
 OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.target\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
-BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
+BOOL_PREFIXES = ("is_", "are_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
 TIME_WORDS = re.compile(r"^(?:.*_)?(delay|interval|timeout|duration|elapsed|age|period|now|until|since|deadline|expiry|ttl|throttle|cooldown|retention|volume)$")
 # §3: a doc line giving a parameter's or member's contract, `name`: ... or `Window` methods: ...
