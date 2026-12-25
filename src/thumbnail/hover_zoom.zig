@@ -39,7 +39,7 @@ pub const HoverZoom = struct {
 
         const windows = self.windows orelse blk: {
             // Click-through, so the thumbnail underneath keeps the mouse and decides when the zoom closes.
-            const created = thumbnail_windows.Pair.create(allocator, .{ .is_click_through = true }) catch |err| {
+            const created = thumbnail_windows.Pair.init(allocator, .{ .is_click_through = true }) catch |err| {
                 slog.err("Failed to create the hover zoom windows: {}", .{err});
                 return;
             };
@@ -116,7 +116,7 @@ pub const HoverZoom = struct {
     /// `allocator` is the one its Tools hold.
     pub fn deinit(self: *HoverZoom, allocator: std.mem.Allocator) void {
         self.hide();
-        if (self.windows) |*windows| windows.destroy();
+        if (self.windows) |*windows| windows.deinit();
         self.windows = null;
         self.render_cache.deinit(allocator);
     }

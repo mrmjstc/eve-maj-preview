@@ -122,7 +122,7 @@ pub const ThumbnailSet = struct {
         self.drag_overlays.deinit();
         self.renderer.deinit();
 
-        for (self.thumbnails.items) |*thumbnail| self.destroyThumbnail(thumbnail);
+        for (self.thumbnails.items) |*thumbnail| thumbnail.deinit(self.allocator);
         self.thumbnails.deinit(self.allocator);
     }
 
@@ -454,7 +454,7 @@ pub const ThumbnailSet = struct {
     pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
         self.view_mode = view_mode;
         if (view_mode.showsThumbnails()) return;
-        for (self.thumbnails.items) |*thumbnail| self.destroyThumbnail(thumbnail);
+        for (self.thumbnails.items) |*thumbnail| thumbnail.deinit(self.allocator);
         self.thumbnails.clearRetainingCapacity();
     }
 
@@ -487,7 +487,7 @@ pub const ThumbnailSet = struct {
     }
 
     /// After a group drag: every thumbnail's position, in one profile write.
-    pub fn saveAllThumbnailPositions(self: *ThumbnailSet) void {
+    pub fn saveAllThumbnailPositions(self: *const ThumbnailSet) void {
         var entries: std.ArrayList(config_mod.ProfileStore.CharacterPosition) = .empty;
         defer entries.deinit(self.allocator);
         for (self.thumbnails.items) |*thumbnail| {
@@ -500,21 +500,9 @@ pub const ThumbnailSet = struct {
         self.store.setCharacterPositions(entries.items);
     }
 
-    fn destroyThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) void {
-        window.destroy(self.allocator, thumbnail);
-        self.freeThumbnailData(thumbnail.*);
-    }
-
-    /// Only its strings, not its windows.
-    fn freeThumbnailData(self: *ThumbnailSet, thumbnail: ThumbnailWindow) void {
-        self.allocator.free(thumbnail.character_name);
-        self.allocator.free(thumbnail.system_name);
-        self.allocator.free(thumbnail.cached_group_badge_label);
-    }
-
     fn removeThumbnailAt(self: *ThumbnailSet, index: usize) void {
         var removed = self.thumbnails.orderedRemove(index);
-        self.destroyThumbnail(&removed);
+        removed.deinit(self.allocator);
     }
 
     /// Shows the new thumbnails at once, after they're placed and drawn, so they don't pop in one by one.
@@ -650,7 +638,7 @@ pub const ThumbnailSet = struct {
     }
 
     /// The caller supplies the windows and owns the result's strings.
-    fn newThumbnailRecord(self: *ThumbnailSet, eve_window: *const scout.EveWindow, initial_system_name: []const u8, windows: thumbnail_windows.Pair) !ThumbnailWindow {
+    fn newThumbnailRecord(self: *const ThumbnailSet, eve_window: *const scout.EveWindow, initial_system_name: []const u8, windows: thumbnail_windows.Pair) !ThumbnailWindow {
         const strings = try self.dupeThumbnailStrings(eve_window.character_name, initial_system_name);
         var thumbnail: ThumbnailWindow = .{
             .windows = windows,
@@ -679,7 +667,7 @@ pub const ThumbnailSet = struct {
         const place = try arrange.newPlace(self, name, monitor_bounds, scale);
         const position = place.position;
 
-        var windows: thumbnail_windows.Pair = try .create(self.allocator, .{
+        var windows: thumbnail_windows.Pair = try .init(self.allocator, .{
             .title = name,
             .x = position.x,
             .y = position.y,
@@ -688,13 +676,13 @@ pub const ThumbnailSet = struct {
             .is_click_through = self.config.interaction.click_through,
             .source = eve_window.window,
         });
-        errdefer windows.destroy();
+        errdefer windows.deinit();
         // Its monitor's DPI may not be the one it was placed for, and Windows reports that only when a window moves.
         const size = if (place.is_space_cell) place.size else arrange.handPlacedSize(self, name, geometry.dpiToScale(windows.dpi()));
         if (!std.meta.eql(size, place.size)) windows.resize(size);
 
         var thumbnail = try self.newThumbnailRecord(eve_window, initial_system_name, windows);
-        errdefer self.freeThumbnailData(thumbnail);
+        errdefer thumbnail.freeStrings(self.allocator);
         try thumbnail.applyLivePreview();
         errdefer thumbnail.dropLivePreview();
         // Before rendering, which can fail after filling the cache.

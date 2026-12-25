@@ -37,7 +37,7 @@ pub const Pair = struct {
     /// Layered, drawn by present.
     overlay: win32.HWND,
 
-    pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
+    pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
@@ -58,7 +58,7 @@ pub const Pair = struct {
         return .{ .picture = picture, .overlay = overlay };
     }
 
-    pub fn destroy(self: *const Pair) void {
+    pub fn deinit(self: *Pair) void {
         _ = win32.DestroyWindow(self.overlay);
         _ = win32.DestroyWindow(self.picture);
     }

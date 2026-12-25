@@ -61,12 +61,12 @@ pub const Pair = struct {
     impl: impl.Pair,
 
     /// Both hidden until shown.
-    pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
-        return .{ .impl = try .create(allocator, options) };
+    pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
+        return .{ .impl = try .init(allocator, options) };
     }
 
-    pub fn destroy(self: *Pair) void {
-        self.impl.destroy();
+    pub fn deinit(self: *Pair) void {
+        self.impl.deinit();
     }
 
     /// A live preview's destination.

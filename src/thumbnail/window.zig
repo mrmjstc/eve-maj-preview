@@ -28,7 +28,7 @@ pub const ThumbnailWindow = struct {
     live_preview: ?LivePreview = null,
     /// The roster client it shows.
     source_window: window_id.WindowId,
-    /// Owned; ThumbnailSet frees it when it removes or renames the thumbnail.
+    /// Owned; freed by freeStrings, or by replaceText on a rename.
     character_name: []const u8,
     /// Owned; the roster client's system as last drawn, which ThumbnailSet replaces when it differs.
     system_name: []const u8,
@@ -60,6 +60,22 @@ pub const ThumbnailWindow = struct {
     cached_blank_color: u32 = 0,
     /// Owned; the badge-enabled groups this character is in, comma-joined ("1, 3"), or "" for none.
     cached_group_badge_label: []const u8,
+
+    /// `allocator`: the one its strings and render cache were made with.
+    pub fn deinit(self: *ThumbnailWindow, allocator: std.mem.Allocator) void {
+        self.render_cache.deinit(allocator);
+        // The live preview goes before the window it draws into.
+        if (self.live_preview) |preview| preview.stop();
+        self.windows.deinit();
+        self.freeStrings(allocator);
+    }
+
+    /// Part of deinit, on its own for a thumbnail whose creation fails partway.
+    pub fn freeStrings(self: *const ThumbnailWindow, allocator: std.mem.Allocator) void {
+        allocator.free(self.character_name);
+        allocator.free(self.system_name);
+        allocator.free(self.cached_group_badge_label);
+    }
 
     /// Sole writer of the config-derived cached_* fields, all but the group badge label.
     pub fn refreshConfigCache(self: *ThumbnailWindow, config: *const config_mod.Config, auto_colors: *AutoColorStore) void {
@@ -217,13 +233,6 @@ pub const ThumbnailWindow = struct {
         if (self.live_preview) |*preview| preview.resize(size);
     }
 };
-
-/// The live preview goes before the window it draws into; `allocator` is the thumbnail set's.
-pub fn destroy(allocator: std.mem.Allocator, thumbnail: *ThumbnailWindow) void {
-    thumbnail.render_cache.deinit(allocator);
-    if (thumbnail.live_preview) |preview| preview.stop();
-    thumbnail.windows.destroy();
-}
 
 /// The configured colour while `system_name` is empty, i.e. unknown.
 pub fn systemColor(config: *const config_mod.Config, auto_colors: *AutoColorStore, system_name: []const u8) u32 {

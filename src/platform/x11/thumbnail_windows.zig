@@ -36,7 +36,7 @@ pub const Pair = struct {
     picture: xlib.Window,
     overlay: ArgbWindow,
 
-    pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
+    pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const connection = try currentConnection();
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
@@ -56,7 +56,7 @@ pub const Pair = struct {
         return pair;
     }
 
-    pub fn destroy(self: *Pair) void {
+    pub fn deinit(self: *Pair) void {
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.picture);
         ceiling.forget(connection, self.overlay.window);
