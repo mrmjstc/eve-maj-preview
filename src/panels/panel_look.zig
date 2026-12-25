@@ -52,7 +52,7 @@ pub const Visibility = struct {
         });
     }
 
-    /// The tray toggle or hotkey asked for the panel, past whatever would hide it.
+    /// The user asked for the panel, by the tray, a hotkey or an Intel Panel row, past whatever would hide it.
     pub fn force(self: *Visibility) void {
         self.is_forced_visible = true;
         self.is_focus_forced = true;

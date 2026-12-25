@@ -115,9 +115,12 @@ pub const MapPanel = struct {
         return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
-    /// Selects and ripples `system`, opening its region unless that's shown, for an Intel Panel row.
+    /// Selects and ripples `system` for an Intel Panel row, opening its region if needed; brings up an auto-hidden map, but not one turned off.
     pub fn showSystem(self: *MapPanel, system: SystemIndex) void {
         const window = if (self.window) |*w| w else return;
+        // The window can outlast the map being turned off.
+        if (!window.config.map_panel.show) return;
+        self.visibility.force();
         window.pingSystem(system);
         self.redraw();
     }
