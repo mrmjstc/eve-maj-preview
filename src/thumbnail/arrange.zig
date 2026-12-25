@@ -1,7 +1,7 @@
 //! Placing, sizing and restyling the thumbnail windows from the running profile.
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const geometry = @import("../util/geometry.zig");
-const config_mod = @import("../config.zig");
+const config = @import("../config.zig");
 const set = @import("set.zig");
 const window = @import("window.zig");
 const placement = @import("../layout/placement.zig");
@@ -15,7 +15,7 @@ const Size = geometry.Size;
 const slog = log.Scoped("arrange");
 
 pub const Place = struct {
-    position: config_mod.Position,
+    position: config.Position,
     size: Size,
     /// A space's cell keeps its size on any monitor.
     is_space_cell: bool,

@@ -1,6 +1,6 @@
 //! When the History, Map and Intel panels have a window: their `show` setting makes one, which the tray and hotkeys turn on and off; main thread only.
 const geometry = @import("../util/geometry.zig");
-const config_mod = @import("../config.zig");
+const config = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
 const log = @import("../log.zig");
 
@@ -38,7 +38,7 @@ pub fn show(panel: anytype, context: panel_host.Context) void {
 }
 
 /// Turns the panel's `show` setting off but leaves its window to `sync`, so showing it again soon finds it as it was; `panel` as for toggle.
-pub fn hide(panel: anytype, store: *config_mod.ProfileStore) void {
+pub fn hide(panel: anytype, store: *config.ProfileStore) void {
     panel.setShown(store, false);
     panel.visibility.release();
     panel.hideWindow();

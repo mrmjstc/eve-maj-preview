@@ -17,8 +17,9 @@ pub const PADDING_X: i32 = 12;
 pub const TITLE_BAR_HEIGHT: i32 = 36;
 /// A title bar's minimize, maximize and close, as wide as Windows' own.
 pub const CAPTION_BUTTON_WIDTH: i32 = 46;
-/// A menu's width, and the room inside its border round its rows.
+/// Fits a panel menu's Order label beside its buttons.
 pub const MENU_WIDTH: i32 = 272;
+/// Inside a menu's border, round its rows.
 pub const MENU_PADDING: i32 = 6;
 /// The body text's size.
 pub const FONT_SIZE: i32 = 12;

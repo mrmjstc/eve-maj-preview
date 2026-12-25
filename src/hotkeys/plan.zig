@@ -1,20 +1,20 @@
 //! What the hotkeys do before Win32 is involved: which ones a profile binds, in registration order, and whether a press runs; no Win32.
 const std = @import("std");
-const config_mod = @import("../config.zig");
+const config = @import("../config.zig");
 const bindings = @import("bindings.zig");
 const cycle_order = @import("cycle_order.zig");
 
-const Character = config_mod.Character;
+const Character = config.Character;
 const HotkeyAction = bindings.HotkeyAction;
-const HotkeyGroup = config_mod.HotkeyGroup;
-const KeyList = config_mod.KeyList;
+const HotkeyGroup = config.HotkeyGroup;
+const KeyList = config.KeyList;
 
 /// The settings a plan is built from; each borrowed for the build, and names in the plan borrow from them.
 pub const Settings = struct {
     characters: []const Character,
     groups: []const HotkeyGroup,
-    hotkeys: *const config_mod.Hotkeys,
-    global: *const config_mod.Global,
+    hotkeys: *const config.Hotkeys,
+    global: *const config.Global,
 };
 
 /// One hotkey to hook: each of `keys` posts `id`, which runs `action`.
@@ -319,7 +319,7 @@ const testing = std.testing;
 const F1 = 0x70;
 const F2 = 0x71;
 const F3 = 0x72;
-const NO_HOTKEYS: config_mod.Hotkeys = .{};
+const NO_HOTKEYS: config.Hotkeys = .{};
 const QUIET_PRESS: PressFacts = .{
     .is_repeat = false,
     .allows_repeat = false,
@@ -330,7 +330,7 @@ const QUIET_PRESS: PressFacts = .{
     .has_eve_focus = true,
 };
 
-fn testSettings(characters: []const Character, groups: []const HotkeyGroup, global: *const config_mod.Global) Settings {
+fn testSettings(characters: []const Character, groups: []const HotkeyGroup, global: *const config.Global) Settings {
     return .{ .characters = characters, .groups = groups, .hotkeys = &NO_HOTKEYS, .global = global };
 }
 
@@ -342,7 +342,7 @@ fn findEntry(plan: *const Plan, id: c_int) ?Entry {
 }
 
 test "characters sharing a hotkey become one activate_character entry" {
-    const global: config_mod.Global = .{ .allocator = testing.allocator };
+    const global: config.Global = .{ .allocator = testing.allocator };
     const characters = [_]Character{ .{ .name = "Alpha", .hotkey = .one(F1) }, .{ .name = "Bravo", .hotkey = .one(F2) }, .{ .name = "Charlie", .hotkey = .one(F1) } };
     var plan = try build(testing.allocator, testSettings(&characters, &.{}, &global));
     defer plan.deinit();
@@ -354,7 +354,7 @@ test "characters sharing a hotkey become one activate_character entry" {
 }
 
 test "a group's forward and backward keys take adjacent cycle slots" {
-    const global: config_mod.Global = .{ .allocator = testing.allocator };
+    const global: config.Global = .{ .allocator = testing.allocator };
     const groups = [_]HotkeyGroup{.{ .name = "Miners", .forward_key = .one(F1), .backward_key = .one(F2) }};
     var plan = try build(testing.allocator, testSettings(&.{}, &groups, &global));
     defer plan.deinit();
@@ -367,7 +367,7 @@ test "a group's forward and backward keys take adjacent cycle slots" {
 }
 
 test "group chains past CYCLE_GROUP_SLOT_COUNT are reported, not planned" {
-    const global: config_mod.Global = .{ .allocator = testing.allocator };
+    const global: config.Global = .{ .allocator = testing.allocator };
     const chain_count = bindings.CYCLE_GROUP_SLOT_COUNT / 2 + 1;
     var groups: [chain_count]HotkeyGroup = undefined;
     for (&groups, 0..) |*group, index| group.* = .{ .name = "Group", .forward_key = .one(@intCast(0x10000 + index)) };
@@ -380,7 +380,7 @@ test "group chains past CYCLE_GROUP_SLOT_COUNT are reported, not planned" {
 }
 
 test "global bindings are planned before groups and characters" {
-    var global: config_mod.Global = .{ .allocator = testing.allocator };
+    var global: config.Global = .{ .allocator = testing.allocator };
     global.hotkey_next_profile = .one(F3);
     const characters = [_]Character{.{ .name = "Alpha", .hotkey = .one(F1) }};
     const groups = [_]HotkeyGroup{.{ .name = "Miners", .forward_key = .one(F2) }};
@@ -392,7 +392,7 @@ test "global bindings are planned before groups and characters" {
 }
 
 test "unbound group, profile, app and url hotkeys get no entry" {
-    var global: config_mod.Global = .{ .allocator = testing.allocator };
+    var global: config.Global = .{ .allocator = testing.allocator };
     defer global.profile_switch_hotkeys.deinit(testing.allocator);
     try global.profile_switch_hotkeys.append(testing.allocator, .{ .target_profile = "Other" });
     const groups = [_]HotkeyGroup{.{ .name = "Idle" }};
@@ -404,7 +404,7 @@ test "unbound group, profile, app and url hotkeys get no entry" {
 }
 
 test "Simple Mode plans only the hotkeys its pages show" {
-    var global: config_mod.Global = .{ .allocator = testing.allocator, .simple_mode = true };
+    var global: config.Global = .{ .allocator = testing.allocator, .simple_mode = true };
     defer global.profile_switch_hotkeys.deinit(testing.allocator);
     try global.profile_switch_hotkeys.append(testing.allocator, .{ .target_profile = "Other", .hotkey = .one(F3) });
     global.hotkey_cycle_all_clients_forward = .one(F1);
@@ -446,7 +446,7 @@ test "a press needing EVE focus is dropped when no EVE window is in front" {
 }
 
 test "characters sharing a combo, or groups sharing a cycle key, don't conflict" {
-    const global: config_mod.Global = .{ .allocator = testing.allocator };
+    const global: config.Global = .{ .allocator = testing.allocator };
     const characters = [_]Character{ .{ .name = "Alpha", .hotkey = .one(F1) }, .{ .name = "Bravo", .hotkey = .one(F1) } };
     const groups = [_]HotkeyGroup{ .{ .name = "Miners", .forward_key = .one(F2) }, .{ .name = "Haulers", .forward_key = .one(F2) } };
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
@@ -455,7 +455,7 @@ test "characters sharing a combo, or groups sharing a cycle key, don't conflict"
 }
 
 test "a combo held by bindings of different kinds conflicts" {
-    var global: config_mod.Global = .{ .allocator = testing.allocator };
+    var global: config.Global = .{ .allocator = testing.allocator };
     global.hotkey_next_profile = .one(F3);
     const characters = [_]Character{.{ .name = "Alpha", .hotkey = .one(F1) }};
     const groups = [_]HotkeyGroup{.{ .name = "Miners", .forward_key = .one(F1), .backward_key = .one(F2), .assign_key = .one(F3) }};
@@ -465,7 +465,7 @@ test "a combo held by bindings of different kinds conflicts" {
 }
 
 test "a group's forward key on another group's backward key conflicts" {
-    const global: config_mod.Global = .{ .allocator = testing.allocator };
+    const global: config.Global = .{ .allocator = testing.allocator };
     const groups = [_]HotkeyGroup{ .{ .name = "Miners", .forward_key = .one(F1) }, .{ .name = "Haulers", .backward_key = .one(F1) } };
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -473,7 +473,7 @@ test "a group's forward key on another group's backward key conflicts" {
 }
 
 test "a binding listing one combo twice doesn't conflict with itself" {
-    const global: config_mod.Global = .{ .allocator = testing.allocator };
+    const global: config.Global = .{ .allocator = testing.allocator };
     var keys: KeyList = .one(F1);
     _ = keys.append(F1);
     const groups = [_]HotkeyGroup{.{ .name = "Miners", .assign_key = keys }};
