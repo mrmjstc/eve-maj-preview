@@ -105,27 +105,7 @@ pub const RenderSettings = struct {
     overlay_width: c_int,
     overlay_height: c_int,
 
-    // -1 stands in for a rate still being calculated (null); no real rate is negative.
-    dps_incoming: f32 = 0.0,
-    dps_outgoing: f32 = 0.0,
-    mining_rate: f32 = 0.0,
-    mining_isk_rate: f32 = 0.0,
-    /// Zero while the lasers aren't shown.
-    mining_active_lasers: u8 = 0,
-    mining_fitted_lasers: u8 = 0,
-    bounty_isk_rate: f32 = 0.0,
-    resource_cpu_percent: f32 = 0.0,
-    resource_ram_mb: f32 = 0.0,
-    resource_vram_mb: f32 = 0.0,
-    ping_ms: ?u32 = null,
-    // So a tracker's first report redraws even when the (sentinel) rate itself didn't change.
-    has_dps_data: bool = false,
-    has_mining_data: bool = false,
-    has_bounty_data: bool = false,
-    has_resource_data: bool = false,
-    has_vram_data: bool = false,
-    has_ping_data: bool = false,
-    /// Copied, so the overlay and the hover zoom draw from these settings alone.
+    /// Only the readings the texts show, so a change to any other isn't a redraw.
     stats: ActivityStats = .{},
 };
 
@@ -183,9 +163,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     const forces_opaque_backgrounds = forcesOpaqueBackgrounds(thumbnail_config, subject.opacity);
     const border = resolveBorder(config, subject, state_config, hides_all);
     const dpi_scale = subject.dpi_scale;
-    const stats = subject.stats;
     const session_minutes = if (shows_text and thumbnail_config.session_timer_text.shown) subject.session_minutes else null;
-    const shows_lasers = thumbnail_config.mining_text.shown and thumbnail_config.mining_text.show_lasers;
 
     var settings: RenderSettings = .{
         .shows_text = shows_text,
@@ -231,24 +209,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .overlay_alpha = if (forces_opaque_backgrounds) subject.opacity else OVERLAY_ALPHA,
         .overlay_width = subject.overlay_width,
         .overlay_height = subject.overlay_height,
-        .dps_incoming = if (config.thumbnail.combat_text.shown) (stats.incoming_dps orelse -1.0) else 0.0,
-        .dps_outgoing = if (config.thumbnail.combat_text.shown) (stats.outgoing_dps orelse -1.0) else 0.0,
-        .mining_rate = if (config.thumbnail.mining_text.shown) (stats.mining_rate orelse -1.0) else 0.0,
-        .mining_isk_rate = if (config.thumbnail.mining_text.shown and config.thumbnail.mining_text.show_isk_rate) (stats.mining_isk_rate orelse -1.0) else 0.0,
-        .mining_active_lasers = if (shows_lasers) stats.active_laser_count else 0,
-        .mining_fitted_lasers = if (shows_lasers) stats.fitted_laser_count else 0,
-        .bounty_isk_rate = if (config.thumbnail.bounty_text.shown) (stats.bounty_isk_rate orelse -1.0) else 0.0,
-        .resource_cpu_percent = if (config.thumbnail.resources_text.shown) stats.cpu_percent else 0.0,
-        .resource_ram_mb = if (config.thumbnail.resources_text.shown) stats.ram_mb else 0.0,
-        .resource_vram_mb = if (config.thumbnail.resources_text.shown) stats.vram_mb else 0.0,
-        .ping_ms = if (config.thumbnail.ping_text.shown) stats.ping_ms else null,
-        .has_dps_data = stats.has_dps,
-        .has_mining_data = stats.has_mining,
-        .has_bounty_data = stats.has_bounty,
-        .has_resource_data = config.thumbnail.resources_text.shown and stats.has_resources,
-        .has_vram_data = stats.has_vram,
-        .has_ping_data = config.thumbnail.ping_text.shown and stats.has_ping,
-        .stats = stats.*,
+        .stats = if (shows_text) shownStats(thumbnail_config, subject.stats) else .{},
     };
     if (settings.shows_notifications) {
         settings.notification_line_count = notificationLines(&settings.notification_lines, subject.notifications, subject.is_focused, config.notifications.color);
@@ -319,6 +280,41 @@ fn valuesEqual(comptime T: type, first: T, second: T) bool {
         },
         else => return first == second,
     }
+}
+
+/// The readings the texts are set to show, the rest left as if never reported.
+fn shownStats(thumbnail_config: *const config_mod.Thumbnail, stats: *const ActivityStats) ActivityStats {
+    const combat = &thumbnail_config.combat_text;
+    const mining = &thumbnail_config.mining_text;
+    const resources = &thumbnail_config.resources_text;
+    var shown: ActivityStats = .{};
+    if (combat.shown) {
+        if (combat.incoming.shown) shown.incoming_dps = stats.shownIncoming();
+        if (combat.outgoing.shown) shown.outgoing_dps = stats.shownOutgoing();
+    }
+    if (mining.shown) {
+        shown.mining_rate = stats.shownMining();
+        if (mining.show_isk_rate) shown.mining_isk_rate = stats.shownMiningIsk();
+        if (mining.show_lasers) {
+            shown.active_laser_count = stats.active_laser_count;
+            shown.fitted_laser_count = stats.fitted_laser_count;
+        }
+    }
+    if (thumbnail_config.bounty_text.shown) shown.bounty_isk_rate = stats.shownBounty();
+    if (resources.shown) {
+        shown.has_resources = stats.has_resources;
+        if (resources.show_cpu) shown.cpu_percent = stats.cpu_percent;
+        if (resources.show_ram) shown.ram_mb = stats.ram_mb;
+        if (resources.show_vram) {
+            shown.has_vram = stats.has_vram;
+            shown.vram_mb = stats.vram_mb;
+        }
+    }
+    if (thumbnail_config.ping_text.shown) {
+        shown.has_ping = stats.has_ping;
+        shown.ping_ms = stats.ping_ms;
+    }
+    return shown;
 }
 
 /// `style` points at a config TextStyle.
@@ -811,16 +807,65 @@ test "the session timer shows only for a logged-in character with the timer on" 
     try testing.expect(!renderSettings(&config, &subject).shows_session_timer);
 }
 
-test "a rate still being calculated is sent as -1, and one from a disabled tracker as 0" {
+test "a change to a reading the thumbnail doesn't show isn't a redraw" {
     var config = try testConfig();
     defer config.deinit();
-    const stats: ActivityStats = .{ .has_dps = true };
+    const calm: ActivityStats = .{ .incoming_dps = 10, .outgoing_dps = 5, .has_dps = true };
+    const hurt: ActivityStats = .{ .incoming_dps = 20, .outgoing_dps = 5, .has_dps = true };
+    var first = testSubject(.inactive);
+    first.stats = &calm;
+    var second = testSubject(.inactive);
+    second.stats = &hurt;
+    config.thumbnail.combat_text.shown = false;
+    try testing.expect(renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
+    config.thumbnail.combat_text.shown = true;
+    try testing.expect(!renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
+    config.thumbnail.combat_text.incoming.shown = false;
+    try testing.expect(renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
+}
+
+test "the overlay gets only the readings its texts show" {
+    var config = try testConfig();
+    defer config.deinit();
+    const stats: ActivityStats = .{
+        .incoming_dps = 10,
+        .outgoing_dps = 5,
+        .mining_rate = 3,
+        .mining_isk_rate = 900,
+        .bounty_isk_rate = 70,
+        .active_laser_count = 1,
+        .fitted_laser_count = 2,
+        .cpu_percent = 4,
+        .ram_mb = 1024,
+        .vram_mb = 256,
+        .ping_ms = 30,
+        .has_resources = true,
+        .has_vram = true,
+        .has_ping = true,
+    };
     var subject = testSubject(.inactive);
     subject.stats = &stats;
-    config.thumbnail.combat_text.shown = false;
-    try testing.expectEqual(0.0, renderSettings(&config, &subject).dps_incoming);
-    config.thumbnail.combat_text.shown = true;
-    try testing.expectEqual(-1.0, renderSettings(&config, &subject).dps_incoming);
+    try testing.expectEqual(ActivityStats{}, renderSettings(&config, &subject).stats);
+    const thumbnail = &config.thumbnail;
+    thumbnail.combat_text.shown = true;
+    thumbnail.mining_text.shown = true;
+    thumbnail.bounty_text.shown = true;
+    thumbnail.resources_text.shown = true;
+    thumbnail.ping_text.shown = true;
+    try testing.expectEqual(stats, renderSettings(&config, &subject).stats);
+    thumbnail.mining_text.show_isk_rate = false;
+    thumbnail.mining_text.show_lasers = false;
+    thumbnail.resources_text.show_ram = false;
+    thumbnail.resources_text.show_vram = false;
+    const some = renderSettings(&config, &subject).stats;
+    try testing.expectEqual(3, some.mining_rate);
+    try testing.expectEqual(null, some.mining_isk_rate);
+    try testing.expectEqual(0, some.fitted_laser_count);
+    try testing.expectEqual(4, some.cpu_percent);
+    try testing.expectEqual(0, some.ram_mb);
+    try testing.expect(!some.has_vram);
+    thumbnail.show_text = false;
+    try testing.expectEqual(ActivityStats{}, renderSettings(&config, &subject).stats);
 }
 
 test "font sizes scale with the window's DPI" {

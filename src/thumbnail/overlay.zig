@@ -392,9 +392,7 @@ fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache.FontSlot, text:
 
 fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const combat = &config.thumbnail.combat_text;
-    if (!combat.shown) return;
-    const incoming = if (combat.incoming.shown) stats.shownIncoming() else null;
-    if (incoming) |rate| {
+    if (stats.shownIncoming()) |rate| {
         const style = &combat.incoming.style;
         const font = try fonts.scaled(.combat, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
@@ -407,8 +405,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
             .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
-    const outgoing = if (combat.outgoing.shown) stats.shownOutgoing() else null;
-    if (outgoing) |rate| {
+    if (stats.shownOutgoing()) |rate| {
         const style = &combat.outgoing.style;
         const font = try fonts.scaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
@@ -425,7 +422,6 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
 
 fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const mining = &config.thumbnail.mining_text;
-    if (!mining.shown) return;
     const rate = stats.shownMining() orelse return;
     const font = try fonts.scaled(.mining, mining.style.font_name, mining.style.font_size, mining.style.font_weight);
 
@@ -434,15 +430,14 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const unit = config.mining.m3_rate_unit;
     texts[0] = statText(layout, .{ .kind = .mining_volume, .value = rate * unit.seconds(), .has_prefix = mining.show_prefix, .unit = unit });
 
-    const isk_rate = if (mining.show_isk_rate) stats.shownMiningIsk() else null;
-    if (isk_rate) |isk_per_second| {
+    if (stats.shownMiningIsk()) |isk_per_second| {
         const isk_unit = config.mining.isk_rate_unit;
         texts[text_count] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
         text_count += 1;
     }
     var laser_line: ?LaserLine = null;
-    if (settings.mining_fitted_lasers > 0) {
-        const lasers: laser_glyphs.Lasers = .{ .active_count = settings.mining_active_lasers, .fitted_count = settings.mining_fitted_lasers };
+    if (stats.fitted_laser_count > 0) {
+        const lasers: laser_glyphs.Lasers = .{ .active_count = stats.active_laser_count, .fitted_count = stats.fitted_laser_count };
         laser_line = .{ .lasers = lasers, .size = .forFont(@floatFromInt(scalePixels(mining.style.font_size, fonts.scale))) };
     }
     layout.addStack(font, texts[0..text_count], laser_line, .{
@@ -457,7 +452,6 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
 
 fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const bounty = &config.thumbnail.bounty_text;
-    if (!bounty.shown) return;
     const isk_per_second = stats.shownBounty() orelse return;
     const font = try fonts.scaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
     const unit = config.bounty.isk_rate_unit;
@@ -480,7 +474,7 @@ fn statText(layout: *Layout, reading: stat_text.Reading) []const u8 {
 
 fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const resources = &config.thumbnail.resources_text;
-    if (!resources.shown or !stats.has_resources) return;
+    if (!stats.has_resources) return;
     const font = try fonts.scaled(.resources, resources.style.font_name, resources.style.font_size, resources.style.font_weight);
 
     var texts: [MAX_STACK_LINES][]const u8 = undefined;
@@ -493,7 +487,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
         texts[text_count] = layout.print("RAM: {d:.0}MB", .{stats.ram_mb});
         text_count += 1;
     }
-    if (resources.show_vram and stats.has_vram) {
+    if (stats.has_vram) {
         texts[text_count] = layout.print("VRAM: {d:.0}MB", .{stats.vram_mb});
         text_count += 1;
     }
@@ -509,7 +503,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
 
 fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const ping = &config.thumbnail.ping_text;
-    if (!ping.shown or !stats.has_ping) return;
+    if (!stats.has_ping) return;
     const font = try fonts.scaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
     const text = if (stats.ping_ms) |ms| layout.print("{d} ms", .{ms}) else layout.print("?? ms", .{});
     layout.addAt(font, text, draw.measureText(font, text), .{
