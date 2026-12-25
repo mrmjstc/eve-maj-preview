@@ -133,7 +133,6 @@ pub const Connection = struct {
         return xlib.XConnectionNumber(self.display);
     }
 
-    /// Sends queued requests, as the main loop does before it waits.
     pub fn flush(self: *const Connection) void {
         _ = xlib.XFlush(self.display);
     }
@@ -146,10 +145,15 @@ pub const Connection = struct {
         return g_error_code;
     }
 
+    /// Whether an event is already read or waiting on the socket; sends queued requests if none was read.
+    pub fn hasEvents(self: *const Connection) bool {
+        return xlib.XPending(self.display) > 0;
+    }
+
     /// Hands every event already read or waiting on the socket to `handle`.
     pub fn drainEvents(self: *const Connection, handle: *const fn (*const xlib.XEvent) void) void {
         var event: xlib.XEvent = undefined;
-        while (xlib.XPending(self.display) > 0) {
+        while (self.hasEvents()) {
             _ = xlib.XNextEvent(self.display, &event);
             handle(&event);
         }

@@ -65,10 +65,9 @@ const MainLoop = struct {
     /// Null when the session bus couldn't be reached.
     bus: ?*const Bus,
 
-    /// Until a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra` is ready, whose `revents` it fills in; then handles what came.
+    /// Waits for a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra`, whose `revents` it fills in; then handles what came.
     fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
         ceiling.settle(self.connection);
-        self.connection.flush();
         var watched: [MAX_OWN_FDS + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
         if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
@@ -79,7 +78,9 @@ const MainLoop = struct {
             own_count += 1;
         }
         @memcpy(watched[own_count..][0..extra.len], extra);
-        try self.loop.wait(watched[0 .. own_count + extra.len], timeout_ms, self.app, deliver);
+        // Asked last before the wait, as Xlib may already have read an event off the socket, which then stays quiet.
+        const wait_ms = if (self.connection.hasEvents()) 0 else timeout_ms;
+        try self.loop.wait(watched[0 .. own_count + extra.len], wait_ms, self.app, deliver);
         @memcpy(extra, watched[own_count..][0..extra.len]);
         // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
         self.connection.drainEvents(onXEvent);
@@ -242,7 +243,7 @@ fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, 
     slog.info("Forwarded '{s}' to the running instance", .{text});
 }
 
-/// Commands later launches left for this instance.
+/// `text`: a command a later launch left for this instance.
 fn runForwardedCommand(text: []const u8) void {
     const app = app_mod.g_app orelse return;
     app.wake();
