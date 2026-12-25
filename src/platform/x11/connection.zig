@@ -80,7 +80,7 @@ pub const Atoms = struct {
     }
 };
 
-/// A property's items as Xlib returned them.
+/// A property's items as Xlib returned them; owns them.
 pub const Property = struct {
     items: [*]u8,
     item_count: usize,
@@ -95,7 +95,7 @@ pub const Property = struct {
         return self.items[0..self.item_count];
     }
 
-    pub fn free(self: Property) void {
+    pub fn deinit(self: *Property) void {
         _ = xlib.XFree(self.items);
     }
 };
@@ -189,8 +189,8 @@ pub const Connection = struct {
 
     /// Whether `window` has the app's WM_CLASS, as every window it shows does.
     pub fn isOwnWindow(self: *const Connection, window: xlib.Window) bool {
-        const class = self.property(window, xlib.XA_WM_CLASS, xlib.XA_STRING) orelse return false;
-        defer class.free();
+        var class = self.property(window, xlib.XA_WM_CLASS, xlib.XA_STRING) orelse return false;
+        defer class.deinit();
         const names = class.bytes();
         const instance_end = std.mem.findScalar(u8, names, 0) orelse names.len;
         return std.mem.eql(u8, names[0..instance_end], APP_INSTANCE);

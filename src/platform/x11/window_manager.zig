@@ -46,8 +46,8 @@ pub fn activeWindow(connection: *const Connection) ?xlib.Window {
 
 /// The desktop or one of its panels, by EWMH's window type.
 pub fn isDesktopShell(connection: *const Connection, window: xlib.Window) bool {
-    const types = connection.property(window, connection.atoms.net_wm_window_type, xlib.XA_ATOM) orelse return false;
-    defer types.free();
+    var types = connection.property(window, connection.atoms.net_wm_window_type, xlib.XA_ATOM) orelse return false;
+    defer types.deinit();
     for (types.longs()) |window_type| {
         if (window_type == connection.atoms.net_wm_window_type_desktop or window_type == connection.atoms.net_wm_window_type_dock) return true;
     }
@@ -58,7 +58,7 @@ pub fn isMinimized(connection: *const Connection, window: xlib.Window) bool {
     return hasState(connection, window, connection.atoms.net_wm_state_hidden);
 }
 
-/// Either way, across or down.
+/// True if it's maximized across, down or both.
 pub fn isMaximized(connection: *const Connection, window: xlib.Window) bool {
     return hasState(connection, window, connection.atoms.net_wm_state_maximized_horz) or hasState(connection, window, connection.atoms.net_wm_state_maximized_vert);
 }
@@ -154,8 +154,8 @@ pub fn requestClose(connection: *const Connection, window: xlib.Window) !void {
 
 /// All zero without _NET_FRAME_EXTENTS.
 fn frameExtents(connection: *const Connection, window: xlib.Window) Extents {
-    const property = connection.property(window, connection.atoms.net_frame_extents, xlib.XA_CARDINAL) orelse return .{};
-    defer property.free();
+    var property = connection.property(window, connection.atoms.net_frame_extents, xlib.XA_CARDINAL) orelse return .{};
+    defer property.deinit();
     const sides = property.longs();
     if (sides.len < 4) return .{};
     var widths: [4]i32 = undefined;
@@ -184,15 +184,15 @@ fn sendToWindowManager(connection: *const Connection, window: xlib.Window, messa
 }
 
 fn readActiveWindow(connection: *const Connection) ?xlib.Window {
-    const active = connection.property(connection.root, connection.atoms.net_active_window, xlib.XA_WINDOW) orelse return null;
-    defer active.free();
+    var active = connection.property(connection.root, connection.atoms.net_active_window, xlib.XA_WINDOW) orelse return null;
+    defer active.deinit();
     const window = active.longs()[0];
     return if (window == 0) null else window;
 }
 
 fn hasState(connection: *const Connection, window: xlib.Window, wanted: xlib.Atom) bool {
-    const states = connection.property(window, connection.atoms.net_wm_state, xlib.XA_ATOM) orelse return false;
-    defer states.free();
+    var states = connection.property(window, connection.atoms.net_wm_state, xlib.XA_ATOM) orelse return false;
+    defer states.deinit();
     for (states.longs()) |state| {
         if (state == wanted) return true;
     }

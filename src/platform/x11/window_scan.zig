@@ -81,14 +81,15 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
 /// The window manager's clients, front to back, or in its own order if it doesn't publish their stacking.
 pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, WindowId) void) !void {
     const connection = connection_mod.current() orelse return error.MissingConnection;
-    if (connection.property(connection.root, connection.atoms.net_client_list_stacking, xlib.XA_WINDOW)) |stacking| {
-        defer stacking.free();
+    var published_stacking = connection.property(connection.root, connection.atoms.net_client_list_stacking, xlib.XA_WINDOW);
+    if (published_stacking) |*stacking| {
+        defer stacking.deinit();
         var it = std.mem.reverseIterator(stacking.longs());
         while (it.next()) |window| visit(context, .fromInt(window));
         return;
     }
-    const clients = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
-    defer clients.free();
+    var clients = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
+    defer clients.deinit();
     for (clients.longs()) |window| visit(context, .fromInt(window));
 }
 
@@ -109,8 +110,8 @@ pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]cons
 pub fn processId(window: WindowId) u32 {
     const connection = connection_mod.current() orelse return 0;
     if (connection.clientProcessId(window.toInt())) |process_id| return process_id;
-    const property = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
-    defer property.free();
+    var property = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
+    defer property.deinit();
     return std.math.cast(u32, property.longs()[0]) orelse 0;
 }
 
@@ -123,9 +124,9 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
 /// _NET_WM_NAME's UTF-8, else WM_NAME, cut to fit `buffer`.
 pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
     const connection = connection_mod.current() orelse return error.MissingConnection;
-    const name = connection.property(window.toInt(), connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse
+    var name = connection.property(window.toInt(), connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse
         connection.property(window.toInt(), connection.atoms.wm_name, xlib.AnyPropertyType) orelse return error.MissingWindowTitle;
-    defer name.free();
+    defer name.deinit();
     const length = @min(name.item_count, buffer.len);
     @memcpy(buffer[0..length], name.bytes()[0..length]);
     return buffer[0..length];

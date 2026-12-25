@@ -250,8 +250,8 @@ pub fn handleNativeEvent(event: NativeEvent) void {
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {
     const connection = connection_mod.current() orelse return null;
-    const property = connection.property(window.toInt(), connection.atoms.source_window, xlib.XA_WINDOW) orelse return null;
-    defer property.free();
+    var property = connection.property(window.toInt(), connection.atoms.source_window, xlib.XA_WINDOW) orelse return null;
+    defer property.deinit();
     const values = property.longs();
     if (values.len == 0) return null;
     return .fromInt(values[0]);
