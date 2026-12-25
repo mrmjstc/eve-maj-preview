@@ -11,6 +11,8 @@ const MASK_DEPTH_STEPS: f32 = 16;
 const EDGE_STEPS: f32 = MASK_DEPTH_STEPS / 2;
 /// The squares fillHoles floods in, a sixteenth of the work of flooding pixels.
 const HOLE_BLOCK = 4;
+/// Every other channel of a pixel, each with 16 bits to itself.
+const CHANNEL_PAIR: u32 = 0x00FF_00FF;
 
 pub const Corner = enum { top_left, top_right, bottom_left, bottom_right };
 
@@ -278,6 +280,26 @@ const ClippedBox = struct {
     fn height(self: ClippedBox) usize {
         return self.bottom - self.top;
     }
+
+    /// `row` counts from the box's top.
+    fn canvasRow(self: ClippedBox, canvas: Canvas, row: usize) []u32 {
+        return canvas.pixels[(self.top + row) * canvas.width + self.left ..][0..self.width()];
+    }
+};
+
+/// The part of an image that lands on a canvas.
+const ClippedSource = struct {
+    /// On the canvas.
+    box: ClippedBox,
+    /// Where the box's top left is in the image's values.
+    start: usize,
+    /// The image's whole width.
+    stride: usize,
+
+    /// `row` counts from the box's top.
+    fn rowStart(self: ClippedSource, row: usize) usize {
+        return self.start + row * self.stride;
+    }
 };
 
 /// No-ops if the rect would overrun the buffer's row width or its height.
@@ -480,18 +502,22 @@ pub fn hatchMask(canvas: Canvas, mask: *const Mask, spacing: usize, stripe_width
 
 /// `coverage` is rows `width` wide of 0 for none up to 255 for all of `argb`, its corner at `left` and `top`; clipped to the canvas.
 pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, width: i32, argb: u32) void {
-    for (coverage, 0..) |value, index| {
-        if (value == 0) continue;
-        const offset: i32 = @intCast(index);
-        blendPixel(canvas, left + @mod(offset, width), top + @divTrunc(offset, width), argb, @as(f32, @floatFromInt(value)) / 255);
+    const source = clippedSource(canvas, left, top, coverage.len, width) orelse return;
+    const color_alpha = argb >> 24;
+    for (0..source.box.height()) |row| {
+        const values = coverage[source.rowStart(row)..][0..source.box.width()];
+        for (source.box.canvasRow(canvas, row), values) |*pixel, value| {
+            if (value > 0) pixel.* = blended(pixel.*, argb, dividedBy255(value * color_alpha));
+        }
     }
 }
 
 /// `pixels` is straight 0xAARRGGBB in rows `width` wide, its corner at `left` and `top`; clipped to the canvas.
 pub fn blendImage(canvas: Canvas, left: i32, top: i32, pixels: []const u32, width: i32) void {
-    for (pixels, 0..) |pixel, index| {
-        const offset: i32 = @intCast(index);
-        blendPixel(canvas, left + @mod(offset, width), top + @divTrunc(offset, width), pixel, 1);
+    const source = clippedSource(canvas, left, top, pixels.len, width) orelse return;
+    for (0..source.box.height()) |row| {
+        const over_row = pixels[source.rowStart(row)..][0..source.box.width()];
+        for (source.box.canvasRow(canvas, row), over_row) |*pixel, over| pixel.* = blended(pixel.*, over, over >> 24);
     }
 }
 
@@ -514,7 +540,6 @@ fn stillUncovered(uncovered: u32, coverage: u8) u32 {
     return (uncovered * (255 - coverage) + 127) / 255;
 }
 
-/// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
 /// `fill_argb`: whole pixels.
 /// `edge_argb`: blended into the arcs' partly covered pixels.
 fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners, fill_argb: u32, edge_argb: u32) void {
@@ -551,24 +576,29 @@ fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners
     }
 }
 
+/// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
 fn blendPixel(canvas: Canvas, x: i32, y: i32, argb: u32, coverage: f32) void {
     if (x < 0 or y < 0) return;
     const pixel_x: usize = @intCast(x);
     const pixel_y: usize = @intCast(y);
     if (pixel_x >= canvas.width or pixel_y >= canvas.height) return;
-    // In 255ths from here, as whole numbers blend faster than floats; +127 rounds each division.
     const alpha: u32 = @intFromFloat(@round(std.math.clamp(coverage, 0, 1) * @as(f32, @floatFromInt(argb >> 24))));
-    if (alpha == 0) return;
-
     const pixel = &canvas.pixels[pixel_y * canvas.width + pixel_x];
-    const under_alpha = pixel.* >> 24;
-    var blended: u32 = (under_alpha + ((255 - under_alpha) * alpha + 127) / 255) << 24;
-    for ([_]u5{ 16, 8, 0 }) |shift| {
-        const over = (argb >> shift) & 0xFF;
-        const under = (pixel.* >> shift) & 0xFF;
-        blended |= ((over * alpha + under * (255 - alpha) + 127) / 255) << shift;
-    }
-    pixel.* = blended;
+    pixel.* = blended(pixel.*, argb, alpha);
+}
+
+/// `argb`'s colour over a premultiplied pixel; `alpha`, 0 to 255, stands in for `argb`'s own.
+fn blended(under: u32, argb: u32, alpha: u32) u32 {
+    const over = argb | 0xFF00_0000;
+    const red_blue = (over & CHANNEL_PAIR) * alpha + (under & CHANNEL_PAIR) * (255 - alpha);
+    const alpha_green = ((over >> 8) & CHANNEL_PAIR) * alpha + ((under >> 8) & CHANNEL_PAIR) * (255 - alpha);
+    return dividedBy255(red_blue) | (dividedBy255(alpha_green) << 8);
+}
+
+/// Each 16-bit half of `pair`, at most 255 * 255, divided by 255 and rounded; done by shifts, as dividing is slower.
+fn dividedBy255(pair: u32) u32 {
+    const rounded = pair + 0x0080_0080;
+    return ((rounded + ((rounded >> 8) & CHANNEL_PAIR)) >> 8) & CHANNEL_PAIR;
 }
 
 /// `content` and `border` premultiplied, weighted by how much of the pixel each covers; the rest is clear.
@@ -607,6 +637,17 @@ fn clippedBox(canvas: Canvas, box: Rect) ?ClippedBox {
     return .{ .left = @intCast(left), .top = @intCast(top), .right = @intCast(right), .bottom = @intCast(bottom) };
 }
 
+/// For an image of `length` values in rows `width` wide; null when none of it is inside the canvas.
+fn clippedSource(canvas: Canvas, left: i32, top: i32, length: usize, width: i32) ?ClippedSource {
+    if (width <= 0) return null;
+    const stride: usize = @intCast(width);
+    const height: i32 = @intCast(length / stride);
+    const box = clippedBox(canvas, .fromSized(.{ .left = left, .top = top, .width = width, .height = height })) orelse return null;
+    const first_column: usize = @intCast(@max(0, -left));
+    const first_row: usize = @intCast(@max(0, -top));
+    return .{ .box = box, .start = first_row * stride + first_column, .stride = stride };
+}
+
 /// Null when nothing of the rect is inside the canvas.
 fn clipToCanvas(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize) ?ClippedRect {
     const left: usize = @intCast(std.math.clamp(x, 0, @as(i32, @intCast(canvas.width))));
@@ -642,6 +683,27 @@ test "blendImage blends each pixel by its own alpha and clips what falls off the
     const canvas: Canvas = .{ .pixels = &buffer, .width = 2, .height = 2 };
     blendImage(canvas, 1, 0, &.{ 0xFFFFFFFF, 0xFFFF0000, 0x80FFFFFF, 0x00FFFFFF }, 2);
     try testing.expectEqualSlices(u32, &.{ 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFF808080 }, &buffer);
+}
+
+test "blended rounds each channel to the nearest whole number" {
+    for (0..256) |alpha_index| {
+        const alpha: u32 = @intCast(alpha_index);
+        for (0..256) |under_index| {
+            const under: u32 = @intCast(under_index);
+            const over = 255 - under;
+            const expected = (over * alpha + under * (255 - alpha) + 127) / 255;
+            const expected_alpha = (255 * alpha + under * (255 - alpha) + 127) / 255;
+            const pixel = blended(under * 0x0101_0101, over * 0x0001_0101, alpha);
+            try testing.expectEqual(expected_alpha << 24 | expected * 0x0001_0101, pixel);
+        }
+    }
+}
+
+test "fillCoverage keeps to its own part when it hangs off the top left" {
+    var buffer: [2 * 2]u32 = @splat(0xFF000000);
+    const canvas: Canvas = .{ .pixels = &buffer, .width = 2, .height = 2 };
+    fillCoverage(canvas, -1, -1, &.{ 255, 255, 255, 255, 0, 255, 255, 255, 0 }, 3, 0xFFFFFFFF);
+    try testing.expectEqualSlices(u32, &.{ 0xFF000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF000000 }, &buffer);
 }
 
 test "a halo covers a pixel's four neighbours but not the pixel or its corners" {
