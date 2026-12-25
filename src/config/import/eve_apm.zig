@@ -26,6 +26,7 @@ const EVENT_TYPES = [_]struct { []const u8, []const u8 }{
 
 const SKIPPED_NON_EVE_NOTE = "Skipped {n} non-EVE window item(s) (tracked via EVE-APM's non-EVE window overlay - not real characters).";
 const SUPPORTED_BORDER_STYLE_COUNT = 4;
+const ENCODED_UNIT_LENGTH = "%UXXXX".len;
 
 const Keys = std.array_hash_map.String([]const u8);
 
@@ -131,12 +132,16 @@ fn decodeKey(arena: std.mem.Allocator, key: []const u8) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
     while (i < key.len) {
-        if (key[i] == '%' and i + 6 <= key.len and key[i + 1] == 'U') {
-            if (std.fmt.parseInt(u16, key[i + 2 .. i + 6], 16)) |unit| {
+        if (encodedUnit(key, i)) |unit| {
+            i += ENCODED_UNIT_LENGTH;
+            const next_unit = encodedUnit(key, i) orelse 0;
+            if (std.unicode.utf16IsHighSurrogate(unit) and std.unicode.utf16IsLowSurrogate(next_unit)) {
+                try appendCodepoint(arena, &out, try std.unicode.utf16DecodeSurrogatePair(&.{ unit, next_unit }));
+                i += ENCODED_UNIT_LENGTH;
+            } else {
                 try appendCodepoint(arena, &out, unit);
-                i += 6;
-                continue;
-            } else |_| {}
+            }
+            continue;
         }
         if (key[i] == '%' and i + 3 <= key.len) {
             if (std.fmt.parseInt(u8, key[i + 1 .. i + 3], 16)) |byte| {
@@ -149,6 +154,13 @@ fn decodeKey(arena: std.mem.Allocator, key: []const u8) ![]const u8 {
         i += 1;
     }
     return out.items;
+}
+
+/// The UTF-16 unit of a "%UXXXX" at `index`; null when there's none.
+fn encodedUnit(key: []const u8, index: usize) ?u16 {
+    const rest = key[index..];
+    if (rest.len < ENCODED_UNIT_LENGTH or !std.mem.startsWith(u8, rest, "%U")) return null;
+    return std.fmt.parseInt(u16, rest["%U".len..ENCODED_UNIT_LENGTH], 16) catch null;
 }
 
 fn appendCodepoint(arena: std.mem.Allocator, out: *std.ArrayList(u8), codepoint: u21) !void {
@@ -585,10 +597,19 @@ test "decodeKey reads QSettings' %XX Latin-1 bytes and %UXXXX UTF-16 units" {
     try testing.expectEqualStrings("%ZZ", try decodeKey(arena, "%ZZ"));
 }
 
+test "decodeKey joins a surrogate pair into one character" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    try testing.expectEqualStrings("Miners \u{26cf}\u{1f600}!", try decodeKey(arena_state.allocator(), "Miners%20%U26CF%UD83D%UDE00!"));
+}
+
 test "decodeKey replaces a lone surrogate half" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
-    try testing.expectEqualStrings("a\u{fffd}b", try decodeKey(arena_state.allocator(), "a%UD800b"));
+    const arena = arena_state.allocator();
+    try testing.expectEqualStrings("a\u{fffd}b", try decodeKey(arena, "a%UD800b"));
+    try testing.expectEqualStrings("\u{fffd}\u{4e2d}", try decodeKey(arena, "%UD83D%U4E2D"));
+    try testing.expectEqualStrings("\u{fffd}\u{fffd}", try decodeKey(arena, "%UDE00%UD83D"));
 }
 
 test "qtPoint reads @Point(x y), including negative coordinates" {
