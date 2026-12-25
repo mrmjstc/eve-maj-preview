@@ -64,6 +64,11 @@ pub const ProfileStore = struct {
         self.persist();
     }
 
+    /// Adds those not listed yet to the end, in order.
+    pub fn addCharacters(self: *ProfileStore, names: []const []const u8) void {
+        if (addCharactersInBoth(&self.live, &self.saved, &self.ids, names)) self.persist();
+    }
+
     /// A null name sets every character's; clearing a missing character is a no-op.
     pub fn setWindowPosition(self: *ProfileStore, character_name: ?[]const u8, position: ?config_mod.Position, size: ?config_mod.WindowSize) !void {
         try setWindowPositionInBoth(&self.live, &self.saved, &self.ids, character_name, position, size);
@@ -150,6 +155,19 @@ const GroupToggle = struct {
     /// False for a temporary group, whose membership is never saved.
     should_save: bool,
 };
+
+/// True if any was added, so a login of a listed character doesn't rewrite the profile.
+fn addCharactersInBoth(live: *Config, saved: *Config, ids: *patch_mod.Ids, names: []const []const u8) bool {
+    const count_before = live.characters.items.len + saved.characters.items.len;
+    for (names) |name| {
+        for ([_]*Config{ live, saved }) |config| _ = config.findOrCreateCharacter(name) catch |err| {
+            slog.err("Failed to add '{s}' to profile '{s}': {}", .{ name, config.profile_name, err });
+        };
+    }
+    if (live.characters.items.len + saved.characters.items.len == count_before) return false;
+    giveNewCharactersIds(live, saved, ids);
+    return true;
+}
 
 fn setCharacterPositionsInBoth(live: *Config, saved: *Config, ids: *patch_mod.Ids, entries: []const ProfileStore.CharacterPosition) void {
     for (entries) |entry| {
@@ -376,6 +394,22 @@ test "a window position without a name sets every character's" {
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
         for (config.characters.items) |character| try testing.expectEqual(position, character.window_position);
     }
+}
+
+test "added characters go last in both copies under one id, and listed ones aren't added again" {
+    var store = try testStore(
+        \\{"characters": [{"name": "Alpha"}]}
+    );
+    defer store.deinit();
+
+    try testing.expect(addCharactersInBoth(&store.live, &store.saved, &store.ids, &.{ "Alpha", "Beta" }));
+    try testing.expect(!addCharactersInBoth(&store.live, &store.saved, &store.ids, &.{ "Alpha", "Beta" }));
+    for ([_]*const Config{ &store.live, &store.saved }) |config| {
+        try testing.expectEqual(2, config.characters.items.len);
+        try testing.expectEqualStrings("Beta", config.characters.items[1].name);
+        try testing.expectEqual(store.live.characters.items[1].id, config.characters.items[1].id);
+    }
+    try testing.expect(!store.isDirty());
 }
 
 test "a character created by a position has the same id in both copies" {

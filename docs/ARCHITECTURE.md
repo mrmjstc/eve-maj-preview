@@ -206,7 +206,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 2. alert_effects.releaseUnused      on full-scan ticks only: stop audio threads no alert uses
 3. Scout.update(should_scan)        hook events, plus a full EnumWindows at least once a second
 4. Roster.sync / refreshConfig / setActive
-                                    mirror Scout's windows, read new names' settings, record the foreground window
+                                    mirror Scout's windows, list newly logged-in characters in the profile (character_list.addTo), read new names' settings, record the foreground window
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
 6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
 7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients) and doesn't peek at them (block_taskbar_peek): all on a setting change or Explorer restart, else new ones
@@ -220,7 +220,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
 16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
 17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
-18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
+18. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
 19. ListWindow.render               the client list, when shown
 20. AutoMinimizer.check             minimize idle clients on the roster
 21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
@@ -343,6 +343,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
+  - Its Custom order is the profile's `characters` order, which Cycle All Clients and thumbnail spaces ordered by characters follow too. It's reordered in the Characters tab's roster, which the setting links to.
 - Shared by the panels in `panels/`:
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font; `drawSpaced` tracks the map's legend headings.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
@@ -562,7 +563,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 - **`store.zig` (`ProfileStore`):** the only writer of the running profile.
   - `live`: what the app shows, including unsaved dialog edits. Read by `ThumbnailSet` and panels.
   - `saved`: what's on disk. Read by setup-once consumers: `Scout` filters, hotkey bindings, chatlog, trackers, the tick timer.
-  - Runtime changes (drags, tray toggles, group membership, pinned systems) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .start_x = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
+  - Runtime changes (drags, tray toggles, group membership, pinned systems, characters listed at login) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .start_x = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
   - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
 - **Other modules:**
   - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.

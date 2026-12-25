@@ -63,9 +63,9 @@ pub const UpdateResult = struct {
         freeNameChanges(allocator, &self.name_changes);
     }
 
-    /// A client joined, left, or logged in or out since the roster last synced; `roster_count` is how many it holds.
-    pub fn hasClientChanges(self: *const UpdateResult, roster_count: usize) bool {
-        return self.windows.len != roster_count or self.name_changes.items.len > 0 or self.closed_windows.items.len > 0;
+    /// A client joined, left, or logged in or out since the caller last looked, when there were `known_count`.
+    pub fn hasClientChanges(self: *const UpdateResult, known_count: usize) bool {
+        return self.windows.len != known_count or self.name_changes.items.len > 0 or self.closed_windows.items.len > 0;
     }
 };
 

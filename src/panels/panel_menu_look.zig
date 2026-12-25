@@ -205,7 +205,7 @@ pub fn percentText(buffer: *[PERCENT_TEXT_MAX]u8, opacity: u8) []const u8 {
 /// Short enough for the menu, and the configuration window's words too.
 pub fn orderLabel(order: ListViewOrder) []const u8 {
     return switch (order) {
-        .configured_characters => "Setup",
+        .configured_characters => "Custom",
         .alphabetical => "A\u{2013}Z",
         .tracked => "Found",
     };

@@ -394,14 +394,20 @@ pub const Bind = struct {
 
     /// An enum setting with few options, as a row of buttons; `option_labels` names each tag in declaration order.
     pub fn segmented(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8) !void {
-        const F = FieldOf(@TypeOf(ref), field);
-        const values = comptime std.enums.values(F);
-        comptime std.debug.assert(option_labels.len == values.len);
         const key = fieldKey(ref, field);
         const row = try self.widgets.openBinding(context, key, label);
-        const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
-        if (try self.widgets.segmented(context, key.indexed(2), option_labels, current)) |picked| ref.set(field, values[picked]);
+        try self.segments(context, ref, field, option_labels);
         try row.close(context);
+    }
+
+    /// segmented with a link before its options, both under the label where they don't fit beside it; returns whether the link was clicked.
+    pub fn segmentedWithLink(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8, link_label: []const u8) !bool {
+        const key = fieldKey(ref, field);
+        const row = try self.widgets.openWrappingBinding(context, key, label);
+        const is_clicked = try widgets_mod.link(context, key.indexed(3), lang.text(link_label));
+        try self.segments(context, ref, field, option_labels);
+        try row.close(context);
+        return is_clicked;
     }
 
     /// Several bool settings as one row of buttons, each on or off by itself; `option_labels` names each of `fields` in order.
@@ -582,6 +588,15 @@ pub const Bind = struct {
             .percent_of_255 => value_typed / 100.0 * 255.0,
         };
         return std.math.clamp(raw, range.min, range.max);
+    }
+
+    /// Just segmented's buttons, in the caller's row.
+    fn segments(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime option_labels: []const []const u8) !void {
+        const F = FieldOf(@TypeOf(ref), field);
+        const values = comptime std.enums.values(F);
+        comptime std.debug.assert(option_labels.len == values.len);
+        const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
+        if (try self.widgets.segmented(context, fieldKey(ref, field).indexed(2), option_labels, current)) |picked| ref.set(field, values[picked]);
     }
 
     /// `is_row_only` widens it to widgets.rowSelect's floor.

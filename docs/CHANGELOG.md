@@ -9,12 +9,14 @@
 
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
+- Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
 - The Map coming back after a restart once closed or hidden (thanks Z4NR34L)
 - Alert History not marking alerts as new if they arrived while it was hidden from the tray or a hotkey
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
+- Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
 
 ## [1.0.12] - 2026-12-22
 

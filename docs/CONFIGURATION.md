@@ -384,7 +384,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
 | `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. One that leaves less than a 50 px square of the panel on every monitor is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. |
-| `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Also set from the header's ⋯ menu. |
+| `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Custom, Found and A–Z. `ConfiguredCharacters` is `characters` order, with login screens last. Also set from the header's ⋯ menu. |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the active client and any alerts. |
 | `groupBySystem` | bool | `false` | | Rows under a heading per system, systems in the order of their first row. Also set from the header's ⋯ menu. |
 | `lockPosition` | bool | `false` | | The header no longer drags the list. Also set from the header's ⋯ menu. |
@@ -778,7 +778,7 @@ Groups sharing a `forwardKey` (or `backwardKey`) cycle as one list in group orde
 
 ### characters
 
-Matched by exact `name`. Positions are saved automatically on drag.
+Matched by exact `name`. Each character is added as its client logs in, or when a profile without it is switched to. Their order is the Client List's Custom order, also followed by the cycle-all-clients hotkeys and by thumbnail spaces whose `order` is `Characters`. Positions are saved automatically on drag.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|

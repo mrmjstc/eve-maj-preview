@@ -65,7 +65,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(
         context,
         "Character List",
-        "Settings for each character. Characters are added when they log in.",
+        "Settings for each character, added when they log in. Drag them into the order the Client List and the Logged-In Clients hotkeys use.",
         if (character_count == 0) &style.fill_section else &style.card_columns,
     );
     if (character_count == 0) {

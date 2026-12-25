@@ -8,6 +8,7 @@ const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
 const roster_mod = @import("clients/roster.zig");
 const auto_colors_mod = @import("clients/auto_colors.zig");
+const character_list = @import("clients/character_list.zig");
 const exclusions_mod = @import("clients/exclusions.zig");
 const auto_move_mod = @import("clients/auto_move.zig");
 const actions = @import("clients/actions.zig");
@@ -637,6 +638,7 @@ pub const App = struct {
     /// Mirrors `windows` into the roster, and takes the foreground window as its active one.
     pub fn syncRoster(self: *App, windows: []const scout_mod.EveWindow) void {
         self.persistent.roster.sync(windows);
+        character_list.addTo(&self.store, self.persistent.roster.clients.items, .newly_named);
         self.persistent.roster.refreshConfig(&self.store.live, &self.persistent.auto_colors, .stale);
         self.persistent.roster.setActive(.foreground());
     }
@@ -780,6 +782,8 @@ pub const App = struct {
         if (profile_changed) self.persistent.auto_minimizer.reset();
         try restart.run(self, new_store, null);
 
+        // The clients already running logged in under another profile.
+        character_list.addTo(&self.store, self.persistent.roster.clients.items, .running);
         if (profile_changed) {
             self.notifier().notifyAll(.{ .notification_type = .profile_switch, .target = config.profileDisplayName(self.store.live.profile_name) });
             self.persistent.auto_move.moveAllFor(.profile_switch, &self.store.live, &self.global_settings, self.scout.eveWindows());

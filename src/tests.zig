@@ -22,6 +22,7 @@ test {
     _ = @import("chatlog/tail_math.zig");
     _ = @import("chatlog/utf16.zig");
     _ = @import("clients/auto_colors.zig");
+    _ = @import("clients/character_list.zig");
     _ = @import("clients/exclusions.zig");
     _ = @import("clients/name_book.zig");
     _ = @import("clients/roster.zig");

@@ -291,8 +291,12 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 
 /// The list's order, grouping and columns.
 fn arrangement(window: *Window, context: *ui.Frame, list_view: ListRef, shows_grouping: bool) !void {
-    try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
-    try window.widgets.hintText(context, .src(@src()), "Setup follows the Characters tab; Found is the order clients were found.");
+    if (list_view.get("order") == .configured_characters) {
+        if (try window.bind.segmentedWithLink(context, list_view, "order", "Order", &ORDER_LABELS, "Edit Order \u{203A}")) window.widgets.requestTab(context, .characters);
+    } else {
+        try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
+    }
+    try window.widgets.hintText(context, .src(@src()), "Custom is the Characters tab's order, also used by the Logged-In Clients hotkeys and by thumbnail spaces ordered by Characters. Found is the order clients were found.");
     if (shows_grouping) {
         try window.bind.toggle(context, list_view, "group_by_system", "Group by System");
         try window.widgets.hintText(context, .src(@src()), "Lists clients under a heading for each system.");
