@@ -118,7 +118,7 @@ pub const Display = enum {
 };
 
 /// What an optional number control changed: nothing, unset, or a new value.
-pub const Typed = union(enum) { unchanged, cleared, value: f64 };
+pub const Typed = union(enum) { unchanged, cleared, value: i32 };
 
 pub const Bind = struct {
     allocator: std.mem.Allocator,
@@ -257,7 +257,7 @@ pub const Bind = struct {
     }
 
     /// optionalValueBox with `unit` inside the box, e.g. "px"; draws its frame and unit with `key` indices 5 and 6.
-    pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?f64, placeholder: []const u8, unit: []const u8) !Typed {
+    pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, unit: []const u8) !Typed {
         const shown_unit = lang.text(unit);
         const field_rect = try openUnitField(context, key.indexed(6), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.optionalValueBox(context, key, value, placeholder, &style.unit_field_input);
@@ -374,7 +374,7 @@ pub const Bind = struct {
     pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
         const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;
         var typed: Typed = .unchanged;
-        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = @round(changed) };
+        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = numberFrom(i32, changed) };
         const tip = Tooltip{ .key = key.indexed(7), .content = lang.text(reset_tip) };
         _ = try tip.open(context);
         const reset_key = widgets_mod.partKey(key, .wrapped);
@@ -475,7 +475,7 @@ pub const Bind = struct {
     }
 
     /// For an optional number that isn't one setting, e.g. half a size override; empty is unset.
-    fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?f64, placeholder: []const u8, box_style: *const ui.Style) !Typed {
+    fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, box_style: *const ui.Style) !Typed {
         const edit: Edit = try .begin(self, context, key);
         var typed: Typed = .unchanged;
         if (edit.left_holding) |left| {
@@ -483,15 +483,15 @@ pub const Bind = struct {
             if (trimmed.len == 0) {
                 typed = .cleared;
             } else if (std.fmt.parseFloat(f64, trimmed)) |parsed| {
-                typed = .{ .value = parsed };
+                typed = .{ .value = numberFrom(i32, parsed) };
             } else |err| {
                 logNotANumber(trimmed, err);
             }
         }
-        const shown: ?f64 = switch (typed) {
+        const shown: ?i32 = switch (typed) {
             .unchanged => value,
             .cleared => null,
-            .value => |parsed| parsed,
+            .value => |number_typed| number_typed,
         };
         try edit.follow(if (shown) |figure| try context.arena().print("{d}", .{figure}) else "");
         try edit.draw(context, box_style, lang.text(placeholder));

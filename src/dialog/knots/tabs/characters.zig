@@ -218,23 +218,19 @@ fn thumbnailSize(window: *Window, context: *ui.Frame, character: CharacterRef) !
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
     const size: config.CharacterThumbnailSize = character.get("thumbnail_size") orelse .{};
     var next = size;
-    switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.width").indexed(character.index), toFloat(size.width), try arena.print("{d}", .{inherited.width}), "px")) {
+    switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.width").indexed(character.index), size.width, try arena.print("{d}", .{inherited.width}), "px")) {
         .unchanged => {},
         .cleared => next.width = null,
-        .value => |width| next.width = @intFromFloat(@round(width)),
+        .value => |width| next.width = width,
     }
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "\u{00D7}", .style = &style.muted_text });
-    switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.height").indexed(character.index), toFloat(size.height), try arena.print("{d}", .{inherited.height}), "px")) {
+    switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.height").indexed(character.index), size.height, try arena.print("{d}", .{inherited.height}), "px")) {
         .unchanged => {},
         .cleared => next.height = null,
-        .value => |height| next.height = @intFromFloat(@round(height)),
+        .value => |height| next.height = height,
     }
     try row.close(context);
     if (!std.meta.eql(next, size)) character.set("thumbnail_size", if (next.width == null and next.height == null) null else next);
-}
-
-fn toFloat(value: ?i32) ?f64 {
-    return if (value) |number| @floatFromInt(number) else null;
 }
 
 /// Unset follows the Appearance tab's opacity; moving the slider gives the character its own.
@@ -246,7 +242,7 @@ fn opacity(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     switch (try window.bind.optionalPercentSlider(context, key, character.get("opacity"), inherited, range, "Use the Appearance tab's opacity")) {
         .unchanged => {},
         .cleared => character.set("opacity", null),
-        .value => |value| character.set("opacity", @as(u8, @intFromFloat(value))),
+        .value => |value| character.set("opacity", @as(u8, @intCast(value))),
     }
     try row.close(context);
 }

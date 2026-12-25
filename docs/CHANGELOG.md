@@ -21,6 +21,7 @@
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
 - Linux: hotkeys, clicks and newly opened clients occasionally taking up to a second to respond
 - Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
+- A crash when a very large number was typed as a character's Thumbnail Size
 
 ## [1.0.12] - 2026-12-22
 
