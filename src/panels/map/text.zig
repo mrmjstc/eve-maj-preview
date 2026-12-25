@@ -38,8 +38,8 @@ const Storms = storms_mod.Storms;
 const SystemIndex = universe.SystemIndex;
 const TrafficSpan = types.TrafficSpan;
 
-/// The most lines a tooltip holds, for a system with everything to report, two overlapping storms included.
-pub const TOOLTIP_MAX_LINES = 15;
+/// Room for the 19 lines of a system with everything to report, and a few more storms, wormholes or Ansiblex gates.
+pub const TOOLTIP_MAX_LINES = 24;
 /// Fits a line's longest text, cut to size past that.
 pub const TOOLTIP_LINE_MAX = 128;
 /// Below a legend's title and scale.
@@ -1075,6 +1075,48 @@ test "a system just past the regions offers to peer through it, or to stop" {
     try testing.expectEqualStrings("Shift+click to show 5 jumps past this border", systemTooltip(.{ .system = jita, .peering = .available }).line(3));
     try testing.expectEqualStrings("Shift+click to hide the systems past this border", systemTooltip(.{ .system = jita, .peering = .peered }).line(3));
     try testing.expectEqual(3, systemTooltip(.{ .system = jita }).line_count);
+}
+
+test "a system with everything to report still names its characters and intel" {
+    var snapshot: Snapshot = try .init(testing.allocator);
+    defer snapshot.deinit();
+    try snapshot.applyKills("[{\"npc_kills\":40,\"pod_kills\":2,\"ship_kills\":7,\"system_id\":30000439}]");
+    try snapshot.applyJumps("[{\"ship_jumps\":12,\"system_id\":30000439}]");
+    try snapshot.applySovereignty("[{\"alliance_id\":99,\"system_id\":30000439}]");
+    try snapshot.applyCampaigns("[{\"attackers_score\":0.4,\"defender_id\":99,\"defender_score\":0.6,\"event_type\":\"ihub_defense\",\"solar_system_id\":30000439,\"start_time\":\"2026-11-09T22:00:00Z\"}]");
+    try snapshot.applyNames("[{\"id\":99,\"name\":\"Defenders\"}]");
+    const system = universe.findSystemById(30000439).?;
+    const reach: jump_range.Reach = .measure(system, .titan);
+    const storms: Storms = try .parse(testing.allocator,
+        \\[{"observation_type":"gamma_a","observation_category":"storm","hours_in_system":17,"system_id":30000439},
+        \\{"observation_type":"plasma_a","observation_category":"storm","hours_in_system":3,"system_id":30000439}]
+    );
+    const incursions: Incursions = try .parse(testing.allocator,
+        \\[{"infested_solar_systems":[30000439],"influence":0.5,"staging_solar_system_id":30000439,"state":"mobilizing"}]
+    );
+    var connections: Connections = .{};
+    try connections.add(testing.allocator, "[{\"in_system_id\":30000439}]", .thera);
+    var bridges: Bridges = .{ .is_ready = true };
+    bridges.bridges[0] = .{ .from = system, .to = universe.findSystem("Jita").? };
+    bridges.count = 1;
+
+    const tooltip = systemTooltip(.{
+        .system = system,
+        .stats = &snapshot,
+        .characters = &.{"Bravo"},
+        .intel_message = "hostile",
+        .avoided_area = "",
+        .reach = &reach,
+        .storms = &storms,
+        .incursions = &incursions,
+        .campaigns = &snapshot.campaigns,
+        .wormholes = &connections,
+        .bridges = &bridges,
+        .peering = .available,
+    });
+    try testing.expectEqual(19, tooltip.line_count);
+    try testing.expectEqualStrings("Here", tooltip.label(16));
+    try testing.expectEqualStrings("Intel", tooltip.label(17));
 }
 
 test "a long intel line is cut to its buffer" {
