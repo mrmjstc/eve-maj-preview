@@ -1170,6 +1170,8 @@
   "Right": "Right",
   "Color System Names": "Color System Names",
   "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.": "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.",
+  "Look Up Pilots": "Look Up Pilots",
+  "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.": "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.",
   "Shows or hides the intel panel.": "Shows or hides the intel panel.",
   "Lets you use the panels set to Click Through, then lets clicks through them again.": "Lets you use the panels set to Click Through, then lets clicks through them again.",
   "Intel Panel": "Intel Panel",

@@ -122,6 +122,16 @@ pub fn findSystem(name: []const u8) ?SystemIndex {
     return null;
 }
 
+/// For typed text: a name with a digit or hyphen matches in any case, but one that's a word ("Pain") only as it's spelled.
+pub fn mentionedSystem(text: []const u8) ?SystemIndex {
+    const system = findSystem(text) orelse return null;
+    const name = systemName(system);
+    for (name) |byte| {
+        if (byte == '-' or std.ascii.isDigit(byte)) return system;
+    }
+    return if (std.mem.eql(u8, name, text)) system else null;
+}
+
 /// By CCP's ID, as ESI gives it; null for what has no gates.
 pub fn findSystemById(id: u32) ?SystemIndex {
     var low: usize = 0;
@@ -244,6 +254,12 @@ fn jumpsBetween(from: []const u8, to: []const u8) !u8 {
     var distances: Distances = undefined;
     measureDistances(findSystem(from) orelse return error.TestExpectedSystem, UNREACHED - 1, &distances);
     return distances[(findSystem(to) orelse return error.TestExpectedSystem).toInt()];
+}
+
+test "mentionedSystem takes a name with a digit or hyphen in any case, and one like a word only as it's spelled" {
+    try testing.expectEqualStrings("C-J6MT", systemName(mentionedSystem("c-j6mt").?));
+    try testing.expectEqualStrings("Pain", systemName(mentionedSystem("Pain").?));
+    try testing.expect(mentionedSystem("pain") == null);
 }
 
 test "findSystem ignores case and misses what isn't a gated system" {

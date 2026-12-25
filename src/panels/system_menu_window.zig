@@ -15,6 +15,7 @@ const log = @import("../log.zig");
 
 const Action = system_menu.Action;
 const Context = system_menu.Context;
+const Menu = system_menu.Menu;
 const PanelWindow = panel_window.PanelWindow;
 const PopupMenu = popup_menu.PopupMenu;
 const Rect = geometry.Rect;
@@ -35,7 +36,7 @@ pub const Owner = struct {
     /// Takes what the rows wait on, such as Eve Stars' replies.
     poll: *const fn (context: *anyopaque) void,
     /// What it returns is borrowed for one render or press.
-    contents: *const fn (context: *anyopaque, system: SystemIndex) Context,
+    contents: *const fn (context: *anyopaque, menu: *const Menu) Context,
     run: *const fn (context: *anyopaque, action: Action, system: SystemIndex) void,
     /// The rows' ticks', as the panels' other menus draw them in the accent.
     check_color: u32,
@@ -54,11 +55,11 @@ pub const SystemMenuWindow = struct {
         return self.shown != null;
     }
 
-    /// Opens a menu on `system` beside `point`, in screen pixels, in place of any already open.
-    pub fn open(self: *SystemMenuWindow, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, system: SystemIndex, point: geometry.Point) void {
+    /// Opens `menu`, anchored in screen pixels, in place of any already open.
+    pub fn open(self: *SystemMenuWindow, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, menu: Menu) void {
         self.close();
-        self.create(allocator, instance, owner, .{ .system = system, .anchor = point }) catch |err| {
-            slog.err("Failed to open a menu for '{s}': {}", .{ universe.systemName(system), err });
+        self.create(allocator, instance, owner, menu) catch |err| {
+            slog.err("Failed to open a menu for '{s}': {}", .{ universe.systemName(menu.system), err });
             self.close();
         };
     }
@@ -81,7 +82,7 @@ pub const SystemMenuWindow = struct {
     }
 
     /// `menu`'s anchor is in screen pixels.
-    fn create(self: *SystemMenuWindow, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, menu: system_menu.Menu) !void {
+    fn create(self: *SystemMenuWindow, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, menu: Menu) !void {
         try Class.register(instance);
         try self.name_font.ensure(allocator, "system menu", palette.FACE, palette.FONT_SIZE, .regular);
         try self.small_font.ensure(allocator, "system menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
@@ -208,7 +209,7 @@ const Shown = struct {
     window: PanelWindow,
     owner: Owner,
     /// Anchored where it was opened, in screen pixels.
-    menu: system_menu.Menu,
+    menu: Menu,
     /// The lists as last drawn, in the window's pixels.
     popup: PopupMenu = .{},
     hovered: ?popup_menu.Hit = null,
@@ -221,7 +222,7 @@ const Shown = struct {
     is_tracking_leave: bool = false,
 
     fn contents(self: *const Shown) Context {
-        return self.owner.contents(self.owner.context, self.menu.system);
+        return self.owner.contents(self.owner.context, &self.menu);
     }
 
     /// Takes in every list the menu could open, and never shrinks, so the window doesn't move under the pointer; `buffers` is overwritten.
@@ -231,7 +232,7 @@ const Shown = struct {
         for (system_menu.OPENINGS) |opening| {
             trial.branch = opening.branch;
             trial.nested = opening.nested;
-            if (!trial.hasParentRow(context)) continue;
+            if (trial.shownBranch(context) != opening.branch) continue;
             const options = trial.drawOptions(context, null, 0, buffers);
             popup.layOut(fonts, self.area, trial.anchor, &options);
             const lists = popup.bounds() orelse continue;

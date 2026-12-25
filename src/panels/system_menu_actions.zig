@@ -1,4 +1,4 @@
-//! What a system's right-click menu does wherever it's opened: copying its name, opening sites, the route's settings and Eve Stars' sends; main thread only.
+//! What a system's right-click menu shows and does wherever it's opened: copying its name, opening sites, the route's settings and Eve Stars' sends; main thread only.
 const std = @import("std");
 const clipboard = @import("../platform/clipboard.zig");
 const shell = @import("../platform/shell.zig");
@@ -7,10 +7,14 @@ const destinations_mod = @import("destinations.zig");
 const system_menu = @import("system_menu.zig");
 const universe = @import("../map/universe.zig");
 const evestars = @import("../map/evestars.zig");
+const linked_names = @import("../map/linked_names.zig");
+const pilots_feed = @import("../map/pilots_feed.zig");
 const system_links = @import("../map/system_links.zig");
 const log = @import("../log.zig");
 
 const Destinations = destinations_mod.Destinations;
+const LinkedNames = linked_names.LinkedNames;
+const PilotsFeed = pilots_feed.PilotsFeed;
 const SystemIndex = universe.SystemIndex;
 const slog = log.Scoped("system_menu");
 
@@ -34,6 +38,7 @@ pub const Actions = struct {
             .panel => |panel_action| return panel_action,
             .avoid_system => destinations.toggleAvoid(self.allocator, self.token, system, self.now_ms),
             .copy_name => copySystemName(destinations, system, self.now_ms),
+            .open_pilot => |id| openUrl(destinations, .zkillboard, system_links.pilotUrl(id), self.now_ms),
             .open_site => |site| openUrl(destinations, site, system_links.siteUrl(site, system), self.now_ms),
             .cycle_preference => self.store.update(.{ .map_panel = .{ .route_preference = system_menu.nextPreference(map_settings.route_preference) } }),
             .toggle_ansiblex => self.store.update(.{ .map_panel = .{ .route_ansiblex = !map_settings.route_ansiblex } }),
@@ -66,14 +71,24 @@ pub const Actions = struct {
     }
 };
 
-/// What a menu on `system` shows in every panel; the map adds what only it knows.
-pub fn menuContext(config: *const config_mod.Config, destinations: *const Destinations, has_eve_stars: bool, system: SystemIndex) system_menu.Context {
+/// Of a report's names, what to open its menu with: none once ESI has said that no pilot is among them.
+pub fn menuNames(config: *const config_mod.Config, pilots: *const PilotsFeed, names: *const LinkedNames) LinkedNames {
+    if (!config.intel_panel.look_up_pilots) return .{};
+    const found = pilots.book.find(names);
+    return if (found.count > 0 or found.is_incomplete) names.* else .{};
+}
+
+/// What `menu` shows in every panel, borrowing its linked names; the map adds what only it knows.
+pub fn menuContext(config: *const config_mod.Config, destinations: *const Destinations, pilots: *const PilotsFeed, has_eve_stars: bool, menu: *const system_menu.Menu) system_menu.Context {
     const map_settings = &config.map_panel;
+    const system = menu.system;
     const avoidance = destinations.avoid.avoidanceOf(system);
     return .{
         .has_eve_stars = has_eve_stars,
         .targets = &destinations.targets,
         .is_loading = destinations.feed.characters.isBusy(),
+        .pilots = if (menu.linked_names.isEmpty()) null else pilots.book.find(&menu.linked_names),
+        .has_pilot_lookup_failed = pilots.has_failed,
         .avoidance = avoidance,
         .avoided_area = if (avoidance == .in_area) destinations.avoid.areaName(system) orelse "" else "",
         .preference = map_settings.route_preference,

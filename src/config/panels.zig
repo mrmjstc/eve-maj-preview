@@ -291,6 +291,8 @@ pub const IntelPanel = struct {
     merge_window_sec: i32 = 10,
     /// Draws each row's system in its name colour, whatever the chat rule's color_system_name says.
     color_system_names: bool = true,
+    /// Asks ESI which names linked in its reports are pilots, for their rows' menus.
+    look_up_pilots: bool = false,
     /// Set by the range filter over the rows.
     range: types.IntelRange = .all,
     /// Silences intel alerts' sounds and speech, from the header's speaker.

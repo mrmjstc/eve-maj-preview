@@ -529,7 +529,7 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 
 ### intelPanel
 
-The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing an auto-hidden map as the tray toggle does; a map that's turned off stays off. Right-clicking a row opens a menu on its system: Set Destination, as on the map, Show on Map while the map is on, the system's page on each site, and Copy System. The map's Intel card opens the map's own menu instead. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
+The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing an auto-hidden map as the tray toggle does; a map that's turned off stays off. Right-clicking a row opens a menu on its system: the pilots the report links, on zKillboard (with `lookUpPilots` on), Set Destination, as on the map, Show on Map while the map is on, the system's page on each site, and Copy System. The map's Intel card opens the map's own menu instead, with those pilots added. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -554,6 +554,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 | `mergeEnabled` | bool | `false` | | Merge identical back-to-back reports into one row marked `×N`; also the map's Intel card. |
 | `mergeWindowSec` | int | `10` | 1–300 | Max gap to merge. |
 | `colorSystemNames` | bool | `true` | | Draw each row's system in its name colour: `systemColors`, then unique colours if on, then the default. Doesn't need a rule's `colorSystemName`. |
+| `lookUpPilots` | bool | `false` | | While the panel shows, alone or as the map's card, asks ESI which names linked in the reports are pilots, so a report's menu can open them on zKillboard. The names of characters with a client running aren't sent. |
 | `range` | enum | `All` | `OneJump` `FiveJumps` `TenJumps` `All` | *Detached.* Lists only reports this close to the nearest client; set by the range filter. Reports no client can reach show only under `All`. |
 | `muteSounds` | bool | `false` | | Silences intel alerts' sound and speech; the detached panel's speaker button. |
 

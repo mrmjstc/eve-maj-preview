@@ -8,7 +8,6 @@ const intel_mod = @import("../map/intel.zig");
 const dispatch = @import("dispatch.zig");
 const alert_effects_mod = @import("alert_effects.zig");
 const notification_mod = @import("notification.zig");
-const universe = @import("../map/universe.zig");
 const log = @import("../log.zig");
 
 const Roster = roster_mod.Roster;
@@ -44,9 +43,9 @@ pub const Notifier = struct {
         dispatch.notifyAll(self.context(), self.roster.clients.items, notification);
     }
 
-    /// For the Intel Panel, which lists every report; `message` is copied.
-    pub fn listIntel(self: *const Notifier, system: universe.SystemIndex, message: []const u8, is_clear: bool) void {
-        dispatch.listIntel(self.context(), &self.intel.history, self.roster.clients.items, system, message, is_clear);
+    /// For the Intel Panel, which lists every report.
+    pub fn listIntel(self: *const Notifier, report: dispatch.IntelReport) void {
+        dispatch.listIntel(self.context(), &self.intel.history, self.roster.clients.items, report);
     }
 
     /// Empties the History Panel's list and the Intel Panel's.

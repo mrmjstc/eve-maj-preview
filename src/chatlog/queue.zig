@@ -1,6 +1,7 @@
 //! What the main thread and the chatlog worker send each other.
 const std = @import("std");
 const notification_mod = @import("../notifications/notification.zig");
+const linked_names_mod = @import("../map/linked_names.zig");
 const universe = @import("../map/universe.zig");
 
 /// Main thread to worker; each name is owned by the command.
@@ -57,6 +58,8 @@ pub const IntelSighting = struct {
     is_pinned: bool,
     /// The first system its message names, so the Intel Panel lists the message once.
     is_message_first: bool,
+    /// The names linked in the message that may be pilots'.
+    linked_names: linked_names_mod.LinkedNames,
 
     pub fn deinit(self: *IntelSighting, allocator: std.mem.Allocator) void {
         allocator.free(self.message);

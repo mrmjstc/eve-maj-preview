@@ -22,10 +22,10 @@ const intel_pins = @import("../map/intel_pins.zig");
 const intel_mod = @import("../map/intel.zig");
 const zkill = @import("../map/zkill.zig");
 const zkill_feed = @import("../map/zkill_feed.zig");
+const pilots_feed = @import("../map/pilots_feed.zig");
 const drag = @import("drag.zig");
 const log = @import("../log.zig");
 
-const Destinations = destinations_mod.Destinations;
 const LogoColors = holder_colors.LogoColors;
 const MapPanelWindow = window_mod.MapPanelWindow;
 const Scene = scene_mod.Scene;
@@ -53,6 +53,18 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
+/// What the panel reads from outside itself; each outlives it.
+pub const Links = struct {
+    /// App's pins, and the reports the Intel Panel lists, drawn here while it's inside the map.
+    intel: *const intel_mod.Intel,
+    /// Holds the Eve Stars token.
+    global: *const config_mod.Global,
+    /// Shared with the other panels.
+    destinations: *destinations_mod.Destinations,
+    /// Shared with the Intel Panel.
+    pilots: *pilots_feed.PilotsFeed,
+};
+
 /// Owns the Map Panel window and its figures: map_panel.show creates the window, and the stats outlive it.
 pub const MapPanel = struct {
     /// App's PANEL_HOST.
@@ -74,12 +86,8 @@ pub const MapPanel = struct {
     logo_colors: ?*LogoColors = null,
     /// Changes with each new logo_colors.
     logo_revision: u64 = 0,
-    /// App's pins, and the reports the Intel Panel lists, drawn here while it's inside the map; borrowed, outlives the panel.
-    intel: ?*const intel_mod.Intel = null,
-    /// Holds the Eve Stars token; borrowed, outlives the panel.
-    global: ?*const config_mod.Global = null,
-    /// Panels', for the windows made here; null until start.
-    destinations: ?*Destinations = null,
+    /// Null until start.
+    links: ?Links = null,
     traffic: traffic_mod.Traffic = .{},
     kill_feed: zkill_feed.ZkillFeed = .{},
     /// zKillboard's kills within their lifetime; freed in deinit.
@@ -88,10 +96,8 @@ pub const MapPanel = struct {
     kill_names: zkill.Names = .{},
 
     /// Creates the window if the context's profile shows it.
-    pub fn start(self: *MapPanel, context: panel_host.Context, intel: *const intel_mod.Intel, global: *const config_mod.Global, destinations: *Destinations) void {
-        self.intel = intel;
-        self.global = global;
-        self.destinations = destinations;
+    pub fn start(self: *MapPanel, context: panel_host.Context, links: Links) void {
+        self.links = links;
         panel_lifecycle.sync(self, context);
     }
 
@@ -254,13 +260,15 @@ pub const MapPanel = struct {
     /// For panel_lifecycle.
     pub fn createWindow(self: *MapPanel, context: panel_host.Context) void {
         // Linked to the panel rather than the window, as the window's input reaches the panel's feeds.
+        const links = self.links orelse {
+            slog.err("Failed to create Map Panel window: the panel wasn't started", .{});
+            return;
+        };
         const sources: window_mod.Sources = .{
-            .intel_history = if (self.intel) |intel| &intel.history else null,
-            .global = self.global,
-            .destinations = self.destinations orelse {
-                slog.err("Failed to create Map Panel window: the panel wasn't started", .{});
-                return;
-            },
+            .intel_history = &links.intel.history,
+            .global = links.global,
+            .destinations = links.destinations,
+            .pilots = links.pilots,
         };
         panel_lifecycle.install(MapPanelWindow, &self.window, initWindow(context, sources, self.is_click_through), self, "Map Panel");
     }
@@ -284,8 +292,8 @@ pub const MapPanel = struct {
 
     /// App's, or none before start.
     fn shownPins(self: *const MapPanel) *const intel_pins.IntelPins {
-        const intel = self.intel orelse return &NO_PINS;
-        return &intel.pins;
+        const links = self.links orelse return &NO_PINS;
+        return &links.intel.pins;
     }
 
     /// Also from the window's own input, since the tick can be a second apart with no clients running.
@@ -366,8 +374,11 @@ pub const MapPanel = struct {
                 switch (id) {
                     FRAME_TIMER_ID => window.panel.stopTimer(FRAME_TIMER_ID),
                     PUMP_TIMER_ID => {
-                        window.destinations.pump(window.panel.panelAllocator(), window.evestarsToken(), clock.Ticks.now().ms);
-                        self.pump(window.panel.panelAllocator());
+                        const allocator = window.panel.panelAllocator();
+                        const now_ms = clock.Ticks.now().ms;
+                        window.destinations.pump(allocator, window.evestarsToken(), now_ms);
+                        if (self.links) |links| links.pilots.pump(allocator, now_ms);
+                        self.pump(allocator);
                     },
                     else => {},
                 }

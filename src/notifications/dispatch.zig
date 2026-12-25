@@ -11,6 +11,7 @@ const notification_mod = @import("notification.zig");
 const stack = @import("stack.zig");
 const rules = @import("rules.zig");
 const alert_effects_mod = @import("alert_effects.zig");
+const linked_names_mod = @import("../map/linked_names.zig");
 const universe = @import("../map/universe.zig");
 const nearest_mod = @import("../map/nearest.zig");
 const log = @import("../log.zig");
@@ -36,6 +37,16 @@ pub const Records = struct {
 const NearestClient = struct {
     client: *const Client,
     jumps: u8,
+};
+
+/// A message naming a system in a channel an intel rule follows.
+pub const IntelReport = struct {
+    system: universe.SystemIndex,
+    /// Borrowed for the call; listIntel copies it.
+    message: []const u8,
+    /// The message calls the system clear.
+    is_clear: bool,
+    linked_names: linked_names_mod.LinkedNames = .{},
 };
 
 /// Intel lists every report, so assigning there would evict the colours thumbnails show.
@@ -83,10 +94,10 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
 }
 
 /// Lists intel in `intel_history`, shown or not, measured from the nearest client; dropped with no client running.
-pub fn listIntel(context: Context, intel_history: *history_mod.History, clients: []const Client, system: universe.SystemIndex, message: []const u8, is_clear: bool) void {
+pub fn listIntel(context: Context, intel_history: *history_mod.History, clients: []const Client, report: IntelReport) void {
     var distances: universe.Distances = undefined;
     // Any range, and any EVE client, muted or not: the panel lists every report.
-    universe.measureDistances(system, universe.UNREACHED - 1, &distances);
+    universe.measureDistances(report.system, universe.UNREACHED - 1, &distances);
     var positions: [nearest_mod.MAX_POSITIONS]?universe.SystemIndex = undefined;
     const client_count = @min(clients.len, positions.len);
     for (clients[0..client_count], positions[0..client_count]) |*candidate, *position| {
@@ -104,8 +115,8 @@ pub fn listIntel(context: Context, intel_history: *history_mod.History, clients:
     const jumps = std.mem.print(&jumps_buffer, "{d}", .{nearest.jumps}) catch unreachable;
     const notification: notification_mod.Notification = .{
         .notification_type = .chat_intel,
-        .target = universe.systemName(system),
-        .message = message,
+        .target = universe.systemName(report.system),
+        .message = report.message,
         .jumps = jumps,
     };
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
@@ -119,8 +130,8 @@ pub fn listIntel(context: Context, intel_history: *history_mod.History, clients:
         .timestamp = .now(),
         .character_color = client.character_color,
         .lead = systemLead(context, notification, text, .known_only),
-        .system = system,
-        .intel = .{ .jumps = nearest.jumps, .is_clear = is_clear },
+        .system = report.system,
+        .intel = .{ .jumps = nearest.jumps, .is_clear = report.is_clear, .linked_names = report.linked_names },
     });
 }
 

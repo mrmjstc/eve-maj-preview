@@ -5,7 +5,6 @@ const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
-const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const history = @import("../../notifications/history.zig");
 const look = @import("look.zig");
@@ -22,6 +21,7 @@ const system_menu = @import("../system_menu.zig");
 const system_menu_actions = @import("../system_menu_actions.zig");
 const universe = @import("../../map/universe.zig");
 const evestars = @import("../../map/evestars.zig");
+const linked_names = @import("../../map/linked_names.zig");
 const layout = @import("../../map/layout.zig");
 const system_links = @import("../../map/system_links.zig");
 const zkill = @import("../../map/zkill.zig");
@@ -142,7 +142,7 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
         if (window.state.search) |*open| open.picked_index = row;
     }
     if (window.state.menu) |*menu| {
-        const menu_context = window.menuContext(context.destinations, menu.system);
+        const menu_context = window.menuContext(context.destinations, menu);
         if (window.state.hoveredRow(.popup_row)) |row| menu.followRow(menu_context, row);
         if (window.state.hoveredRow(.submenu_row)) |row| menu.followSubmenuRow(menu_context, row);
         followMenu(window);
@@ -418,7 +418,7 @@ fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) v
     }
     // A listed system may be off the map, so its menu opens at the cursor.
     if (listedSystemAt(window, hit)) |system| {
-        openSystemMenu(window, context, system, .{ .x = x, .y = y });
+        openSystemMenu(window, context, .{ .system = system, .anchor = .{ .x = x, .y = y }, .linked_names = reportNamesAt(window, hit) });
         return;
     }
     const node_index = nodeWithMenuAt(window, hit, x, y) orelse {
@@ -426,7 +426,7 @@ fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) v
         return;
     };
     const node = window.state.layout.nodes[node_index.toInt()];
-    openSystemMenu(window, context, node.system, .{ .x = node.x, .y = node.y });
+    openSystemMenu(window, context, .{ .system = node.system, .anchor = .{ .x = node.x, .y = node.y } });
 }
 
 /// The system a card row under `hit` lists; null off the rows.
@@ -438,10 +438,18 @@ fn listedSystemAt(window: *const MapPanelWindow, hit: Hover) ?SystemIndex {
     return null;
 }
 
-/// Selects `system` and opens its right-click menu beside `anchor`.
-fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex, anchor: geometry.Point) void {
-    window.state.focus_system = system;
-    window.state.menu = .{ .system = system, .anchor = anchor };
+/// The names a report under `hit` may give pilots by; none off the Intel card.
+fn reportNamesAt(window: *const MapPanelWindow, hit: Hover) linked_names.LinkedNames {
+    if (hit != .intel_row) return .{};
+    const entry = intelEntryAt(window, hit.intel_row) orelse return .{};
+    const facts = if (entry.intel) |*intel| intel else return .{};
+    return system_menu_actions.menuNames(window.config, window.pilots, &facts.linked_names);
+}
+
+/// Selects the menu's system too.
+fn openSystemMenu(window: *MapPanelWindow, context: Context, menu: system_menu.Menu) void {
+    window.state.focus_system = menu.system;
+    window.state.menu = menu;
     window.state.hover = .none;
     if (!window.hasEveStars()) return;
     const now_ms = clock.Ticks.now().ms;
@@ -479,7 +487,7 @@ fn pressPopupRow(window: *MapPanelWindow, context: Context, row_index: usize) vo
     if (window.state.region_menu) |region_menu| return pressRegionRow(window, context, region_menu, row_index);
     if (window.state.layers_menu) |*layers_menu| return toggleLayer(window, layers_menu.layerAt(row_index) orelse return);
     const menu = if (window.state.menu) |*open| open else return pickHit(window, context, row_index);
-    const action = menu.pressRow(window.menuContext(context.destinations, menu.system), row_index);
+    const action = menu.pressRow(window.menuContext(context.destinations, menu), row_index);
     followMenu(window);
     runMenuAction(window, context, action);
 }
@@ -506,7 +514,7 @@ fn pressRegionRow(window: *MapPanelWindow, context: Context, region_menu: menu_m
 
 fn pressSubmenuRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
     const menu = if (window.state.menu) |*open| open else return;
-    const action = menu.pressSubmenuRow(window.menuContext(context.destinations, menu.system), row_index);
+    const action = menu.pressSubmenuRow(window.menuContext(context.destinations, menu), row_index);
     followMenu(window);
     runMenuAction(window, context, action);
 }

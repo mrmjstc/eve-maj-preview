@@ -34,6 +34,7 @@ const palette = @import("../../palette.zig");
 const universe = @import("../../map/universe.zig");
 const layout = @import("../../map/layout.zig");
 const campaigns_mod = @import("../../map/campaigns.zig");
+const pilots_feed = @import("../../map/pilots_feed.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const security = @import("../../map/security.zig");
 const scout = @import("../../clients/scout.zig");
@@ -52,6 +53,7 @@ const Writer = panel_chrome.Writer;
 const MapState = state_mod.MapState;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
+const PilotsFeed = pilots_feed.PilotsFeed;
 const Regions = layout.Regions;
 const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
@@ -75,6 +77,7 @@ pub const Sources = struct {
     /// The settings every profile shares.
     global: ?*const config_mod.Global,
     destinations: *Destinations,
+    pilots: *const PilotsFeed,
 };
 
 /// What the cards sized to their text show this render.
@@ -140,6 +143,8 @@ pub const MapPanelWindow = struct {
     global: ?*const config_mod.Global,
     /// Shared with the other panels; borrowed, outlives the window.
     destinations: *Destinations,
+    /// Shared with the Intel Panel, for the menus of the Intel card's rows; borrowed, outlives the window.
+    pilots: *const PilotsFeed,
     /// What had the keyboard before the search, to hand it back.
     search_return: ?window_id.WindowId = null,
     /// The panel's pump timer is running.
@@ -170,6 +175,7 @@ pub const MapPanelWindow = struct {
             .intel_history = sources.intel_history,
             .global = sources.global,
             .destinations = sources.destinations,
+            .pilots = sources.pilots,
             .frame_interval_us = frameIntervalOf(&panel),
         };
     }
@@ -620,8 +626,9 @@ pub const MapPanelWindow = struct {
         return settings.evestars_token;
     }
 
-    pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, system: SystemIndex) system_menu.Context {
-        var context = system_menu_actions.menuContext(self.config, destinations, self.hasEveStars(), system);
+    pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, menu: *const system_menu.Menu) system_menu.Context {
+        const system = menu.system;
+        var context = system_menu_actions.menuContext(self.config, destinations, self.pilots, self.hasEveStars(), menu);
         context.colors = &self.config.map_panel.colors;
         context.has_timer = self.state.showsTimerAt(system);
         context.has_reach = self.state.reach != null;
@@ -669,6 +676,8 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
         self.title_bar.hash(&hasher, &self.panel);
         hasher.update(std.mem.asBytes(&scene.destinations.revision));
+        // Only an open menu shows ESI's answers.
+        if (self.state.menu != null) hasher.update(std.mem.asBytes(&self.pilots.revision));
         hasher.update(std.mem.asBytes(&scene.traffic.revision));
         if (scene.stats) |stats| {
             hasher.update(std.mem.asBytes(&stats.fetched_ms));
@@ -1005,7 +1014,7 @@ pub const MapPanelWindow = struct {
             .areas = areas,
             .has_eve_stars = self.hasEveStars(),
             .is_map_only = is_map_only,
-            .menu = if (self.state.menu) |*menu| .{ .menu = menu, .context = self.menuContext(scene.destinations, menu.system) } else null,
+            .menu = if (self.state.menu) |*menu| .{ .menu = menu, .context = self.menuContext(scene.destinations, menu) } else null,
             .label_sprites = &self.label_sprites,
             .mask = &self.mask,
         };

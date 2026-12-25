@@ -8,6 +8,7 @@ const scout = @import("../clients/scout.zig");
 const roster_mod = @import("../clients/roster.zig");
 const history_mod = @import("../notifications/history.zig");
 const intel_mod = @import("../map/intel.zig");
+const pilots_feed = @import("../map/pilots_feed.zig");
 const click_through_mod = @import("click_through.zig");
 const destinations_mod = @import("destinations.zig");
 const history_panel = @import("history_panel.zig");
@@ -44,8 +45,10 @@ pub const Panels = struct {
     map: map_panel.MapPanel,
     /// Eve Stars, for every panel's menu on a system.
     destinations: destinations_mod.Destinations = .{},
-    /// Holds the Eve Stars token; borrowed, outlives the panels, and null until start.
-    global: ?*const config_mod.Global = null,
+    /// Which names in the reports are pilots, for the menus on them.
+    pilots: pilots_feed.PilotsFeed = .{},
+    /// Null until start.
+    sources: ?Sources = null,
     /// On here rather than saved, so a restart starts unpaused.
     click_through: click_through_mod.ClickThrough = .{},
     /// The monitors followScreens last kept the panels on; empty until its first call.
@@ -57,23 +60,24 @@ pub const Panels = struct {
 
     /// Creates the windows the context's profile shows; in place, as each window links back to where its panel is stored.
     pub fn start(self: *Panels, context: panel_host.Context, sources: Sources) void {
-        self.global = sources.global;
+        self.sources = sources;
         self.followClickThrough(context);
         self.history.start(context, .{ .host = self.map.host, .history = sources.notifications, .content = .{} });
         self.intel.start(context, .{
             .host = self.map.host,
             .history = &sources.intel.history,
-            .content = .{ .global = sources.global, .destinations = &self.destinations },
+            .content = .{ .global = sources.global, .destinations = &self.destinations, .pilots = &self.pilots },
         });
-        self.map.start(context, sources.intel, sources.global, &self.destinations);
+        self.map.start(context, .{ .intel = sources.intel, .global = sources.global, .destinations = &self.destinations, .pilots = &self.pilots });
     }
 
-    /// Only once the map's feed threads have finished; `allocator` is the one update was given.
+    /// Only once the feeds' threads have finished; `allocator` is the one update was given.
     pub fn deinit(self: *Panels, allocator: std.mem.Allocator) void {
         self.map.deinit(allocator);
         self.history.deinit();
         self.intel.deinit();
         self.destinations.deinit();
+        self.pilots.deinit(allocator);
     }
 
     /// Matches every panel to the running profile, after a dialog edit or a new profile.
@@ -84,9 +88,14 @@ pub const Panels = struct {
         self.intel.sync(context);
     }
 
-    /// Per tick: Eve Stars' replies and the map's new figures come in, then every panel renders or hides.
+    /// Per tick: Eve Stars' and ESI's replies and the map's new figures come in, then every panel renders or hides.
     pub fn update(self: *Panels, allocator: std.mem.Allocator, io: std.Io, config: *const config_mod.Config, presence: Presence) void {
-        if (self.global) |global| self.destinations.pump(allocator, global.evestars_token, clock.Ticks.now().ms);
+        if (self.sources) |*sources| {
+            const now_ms = clock.Ticks.now().ms;
+            self.destinations.pump(allocator, sources.global.evestars_token, now_ms);
+            self.pilots.pump(allocator, now_ms);
+            if (config.intel_panel.look_up_pilots and self.isShown(.intel, config, presence)) self.pilots.ask(allocator, &sources.intel.history, now_ms);
+        }
         self.map.update(allocator, io, config, presence);
         self.updateAlerts(config, presence);
     }

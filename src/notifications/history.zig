@@ -4,6 +4,7 @@ const window_id = @import("../platform/window_id.zig");
 const clock = @import("../platform/clock.zig");
 const notification = @import("notification.zig");
 const template = @import("template.zig");
+const linked_names_mod = @import("../map/linked_names.zig");
 const universe = @import("../map/universe.zig");
 const config = @import("../config.zig");
 
@@ -25,6 +26,8 @@ pub const IntelFacts = struct {
     jumps: u8,
     /// The report calls its system clear.
     is_clear: bool,
+    /// The names linked in the report that may be pilots', for the row's menu.
+    linked_names: linked_names_mod.LinkedNames = .{},
 };
 
 /// One past notification a panel lists; fixed-size buffers avoid a heap allocation per notification.

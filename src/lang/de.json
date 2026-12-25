@@ -1170,6 +1170,8 @@
   "Right": "Rechts",
   "Color System Names": "Systemnamen einfärben",
   "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.": "Zeigt jedes System in derselben Farbe wie seinen Namen auf Thumbnails: zuerst Systemfarben, dann eindeutige Farben, falls aktiviert.",
+  "Look Up Pilots": "Piloten nachschlagen",
+  "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.": "Fragt CCP, welche in Meldungen verlinkten Namen Piloten sind, damit das Rechtsklickmenü einer Meldung sie auf zKillboard öffnen kann. Deine laufenden Charaktere werden ausgelassen.",
   "Shows or hides the intel panel.": "Zeigt oder verbirgt das Intel-Panel.",
   "Lets you use the panels set to Click Through, then lets clicks through them again.": "Macht Panels mit 'Durchklicken' wieder bedienbar und lässt Klicks beim nächsten Drücken wieder durch.",
   "Intel Panel": "Intel-Panel",

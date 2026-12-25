@@ -9,6 +9,8 @@ const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const history = @import("../notifications/history.zig");
 const evestars = @import("../map/evestars.zig");
+const linked_names = @import("../map/linked_names.zig");
+const pilots_feed = @import("../map/pilots_feed.zig");
 const universe = @import("../map/universe.zig");
 const destinations_mod = @import("destinations.zig");
 const history_look = @import("history_look.zig");
@@ -36,6 +38,8 @@ const Destinations = destinations_mod.Destinations;
 const Rect = geometry.Rect;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Font = text_mod.Font;
+const LinkedNames = linked_names.LinkedNames;
+const PilotsFeed = pilots_feed.PilotsFeed;
 const SystemIndex = universe.SystemIndex;
 const Writer = panel_chrome.Writer;
 const slog = log.Scoped("intel_panel");
@@ -150,11 +154,15 @@ const Content = struct {
         global: *const config_mod.Global,
         /// Shared with the other panels; borrowed, outlives the panel.
         destinations: *Destinations,
+        /// Shared with the map; borrowed, outlives the panel.
+        pilots: *PilotsFeed,
     };
 
     links: Content.Links,
     /// Each row's system, for clicks after the history has moved on.
     row_systems: [history.CAPACITY]?SystemIndex = undefined,
+    /// Each row's names that may be pilots', for its menu.
+    row_names: [history.CAPACITY]LinkedNames = undefined,
     /// From the last render, for clicks; null while the bar isn't drawn.
     range_layout: ?intel_look.RangeLayout = null,
     hovered_range: ?types.IntelRange = null,
@@ -192,7 +200,12 @@ const Content = struct {
         }
         const entries = buffer[0..shown_count];
         window.row_count = history_look.build(&window.rows, entries, history.CAPACITY, history_look.buildOptions(intel_settings.merge_enabled, intel_settings.merge_window_sec, null));
-        for (window.rows[0..window.row_count], window.content.row_systems[0..window.row_count]) |row, *system| system.* = entries[row.first_index].system;
+        const content = &window.content;
+        for (window.rows[0..window.row_count], content.row_systems[0..window.row_count], content.row_names[0..window.row_count]) |row, *system, *names| {
+            const entry = &entries[row.first_index];
+            system.* = entry.system;
+            names.* = if (entry.intel) |facts| facts.linked_names else .{};
+        }
         return entries;
     }
 
@@ -231,7 +244,11 @@ const Content = struct {
         };
         const links = &content.links;
         if (links.global.hasEveStars()) links.destinations.refreshTargets(window.panel.panelAllocator(), links.global.evestars_token, 0, clock.Ticks.now().ms);
-        content.menu.open(window.panel.panelAllocator(), window.instance, menuOwner(window), system, cursor);
+        content.menu.open(window.panel.panelAllocator(), window.instance, menuOwner(window), .{
+            .system = system,
+            .anchor = cursor,
+            .linked_names = system_menu_actions.menuNames(window.config, links.pilots, &content.row_names[row_index]),
+        });
     }
 
     pub fn onMouseMove(window: *Window, x: i32, y: i32) void {
@@ -518,13 +535,14 @@ fn pollMenu(context: *anyopaque) void {
     const allocator = window.panel.panelAllocator();
     const now_ms = clock.Ticks.now().ms;
     links.destinations.pump(allocator, links.global.evestars_token, now_ms);
+    links.pilots.pump(allocator, now_ms);
     if (links.global.hasEveStars()) links.destinations.refreshTargets(allocator, links.global.evestars_token, destinations_mod.TARGETS_STALE_MS, now_ms);
 }
 
-fn menuContents(context: *anyopaque, system: SystemIndex) system_menu.Context {
+fn menuContents(context: *anyopaque, menu: *const system_menu.Menu) system_menu.Context {
     const window = windowOf(context);
     const links = &window.content.links;
-    var shown = system_menu_actions.menuContext(window.config, links.destinations, links.global.hasEveStars(), system);
+    var shown = system_menu_actions.menuContext(window.config, links.destinations, links.pilots, links.global.hasEveStars(), menu);
     shown.panel = .intel;
     shown.is_map_on = window.config.map_panel.show;
     return shown;

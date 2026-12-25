@@ -1,4 +1,4 @@
-//! Where a system or region can be looked up on the web; no I/O.
+//! Where a system, region or pilot can be looked up on the web; no I/O.
 const std = @import("std");
 const evestars = @import("evestars.zig");
 const universe = @import("universe.zig");
@@ -40,6 +40,11 @@ pub fn regionUrl(site: Site, region: RegionIndex) evestars.Text {
     };
 }
 
+/// By character ID, on zKillboard.
+pub fn pilotUrl(id: u64) evestars.Text {
+    return .print("https://zkillboard.com/character/{d}/", .{id});
+}
+
 fn dotlanName(buffer: *[MAX_NAME_LENGTH]u8, name: []const u8) []const u8 {
     const copy = buffer[0..name.len];
     @memcpy(copy, name);
@@ -72,6 +77,10 @@ test "Dotlan swaps a name's spaces for underscores" {
 test "zKillboard goes by the system's id" {
     const url = siteUrl(.zkillboard, universe.findSystem("Jita").?);
     try testing.expectEqualStrings("https://zkillboard.com/system/30000142/", url.slice());
+}
+
+test "a pilot's link goes by its character ID" {
+    try testing.expectEqualStrings("https://zkillboard.com/character/90000001/", pilotUrl(90000001).slice());
 }
 
 test "a region's links go by its name, or zKillboard's by its id" {

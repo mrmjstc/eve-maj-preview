@@ -321,13 +321,13 @@ fn mentionedSystems(body: []const u8, out: []SystemIndex) []const SystemIndex {
     while (mention_count < out.len) {
         const first = words.next() orelse break;
         const start = words.index - first.len;
-        var system = mentionedSystem(first);
+        var system = universe.mentionedSystem(first);
 
         // The longest name wins, so "Old Man Star" isn't taken for a word of it.
         var ahead = words;
         for (1..MAX_NAME_WORDS) |_| {
             _ = ahead.next() orelse break;
-            if (mentionedSystem(body[start..ahead.index])) |longer| {
+            if (universe.mentionedSystem(body[start..ahead.index])) |longer| {
                 system = longer;
                 words = ahead;
             }
@@ -339,16 +339,6 @@ fn mentionedSystems(body: []const u8, out: []SystemIndex) []const SystemIndex {
         mention_count += 1;
     }
     return out[0..mention_count];
-}
-
-/// A name with a digit or hyphen is unmistakable in any case; one that's an ordinary word ("Pain", "Reset") must be written as it's spelled.
-fn mentionedSystem(text: []const u8) ?SystemIndex {
-    const system = universe.findSystem(text) orelse return null;
-    const name = universe.systemName(system);
-    for (name) |c| {
-        if (c == '-' or std.ascii.isDigit(c)) return system;
-    }
-    return if (std.mem.eql(u8, name, text)) system else null;
 }
 
 /// Both already case-folded.

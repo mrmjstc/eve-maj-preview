@@ -8,6 +8,7 @@ const activity_lines = @import("../activity/lines.zig");
 const lasers = @import("../activity/lasers.zig");
 const ores = @import("../activity/ores.zig");
 const config = @import("../config.zig");
+const linked_names = @import("../map/linked_names.zig");
 const universe = @import("../map/universe.zig");
 const lines = @import("lines.zig");
 const alert_rules_mod = @import("alert_rules.zig");
@@ -213,9 +214,10 @@ pub const Interpreter = struct {
         const alert_rules = if (self.alert_rules) |*alert_rules| alert_rules else return;
         if (!alert_rules.followsChannel(file.channel_name)) return;
         var message = lines.parseChatMessage(line) orelse return;
+        const logged_body = message.body;
         var body_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        message.body = lines.collapseSpaces(message.body, &body_buffer);
-        self.queueIntelSightings(alert_rules, file.channel_name, message, now);
+        message.body = lines.collapseSpaces(logged_body, &body_buffer);
+        self.queueIntelSightings(alert_rules, file.channel_name, message, logged_body, now);
 
         var client_buffer: [alert_rules_mod.MAX_CLIENTS]alert_rules_mod.Client = undefined;
         const clients = self.client_systems.alertable(alert_rules, &client_buffer);
@@ -248,7 +250,8 @@ pub const Interpreter = struct {
     }
 
     /// One per system named, however far off: the map and Intel Panel show intel a client's alert range doesn't reach.
-    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: clock.Ticks) void {
+    /// `logged_body`: the body before its spaces were collapsed, since they show where its links end.
+    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, logged_body: []const u8, now: clock.Ticks) void {
         const message_key = alert_rules_mod.messageKey(message);
         // Before reading the systems, as every client's log repeats the message.
         if (self.recent_sightings.contains(message_key, now.ms)) return;
@@ -256,6 +259,7 @@ pub const Interpreter = struct {
         const report = alert_rules.intelReport(channel, message, &mention_buffer);
         if (report.systems.len == 0) return;
         if (self.recent_sightings.isRepeat(message_key, now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
+        const names = linked_names.parse(logged_body, self.own_characters);
         for (report.systems, 0..) |system, index| {
             const owned = self.allocator.dupe(u8, message.body) catch |err| {
                 slog.warn("Failed to copy intel for the map: {}", .{err});
@@ -267,6 +271,7 @@ pub const Interpreter = struct {
                 .is_clear = report.is_clear and index == 0,
                 .is_pinned = index < report.pin_count,
                 .is_message_first = index == 0,
+                .linked_names = names,
             }) catch |err| {
                 slog.warn("Failed to queue intel for the map: {}", .{err});
             };
@@ -689,6 +694,24 @@ test "intel near a client alerts it and goes on the map" {
     const sighting = fixture.intelSightings()[0];
     try testing.expectEqual(universe.findSystem("Maurasi").?, sighting.system);
     try testing.expect(sighting.is_message_first);
+}
+
+test "a pilot linked in intel goes with it, but not a character of the user's" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    try listenToFleetIntel(&fixture, &.{"Alpha"});
+    try fixture.own_characters.put(testing.allocator, "Hatsashin Purvanen", {});
+    var file = chatlog("Alpha", "Fleet");
+
+    fixture.interpreter.interpret(&file, "[ 2026.10.29 21:27:12 ] Some Pilot > Maurasi  Ormu Tash  Hatsashin Purvanen", NOW);
+
+    try testing.expectEqual(1, fixture.intelSightings().len);
+    const sighting = &fixture.intelSightings()[0];
+    try testing.expectEqualStrings("Maurasi Ormu Tash Hatsashin Purvanen", sighting.message);
+    var parts = sighting.linked_names.parts();
+    try testing.expectEqualStrings("Ormu Tash", parts.next().?);
+    try testing.expect(parts.next() == null);
 }
 
 test "the same intel heard through a second client's log alerts and maps once" {

@@ -11,6 +11,8 @@ const universe = @import("../map/universe.zig");
 const jump_range = @import("../map/jump_range.zig");
 const evestars = @import("../map/evestars.zig");
 const constellation_split = @import("../map/constellation_split.zig");
+const linked_names_mod = @import("../map/linked_names.zig");
+const pilots_mod = @import("../map/pilots.zig");
 const system_links = @import("../map/system_links.zig");
 const security = @import("../map/security.zig");
 const fixed_text = @import("../util/fixed_text.zig");
@@ -40,7 +42,7 @@ const SPREAD_ALL_ROW = 1;
 const ZONE_DISTANCES = [evestars.ANSIBLEX_ZONE_COUNT][]const u8{ "<5 ly", "5–10 ly", "10–15 ly", "15–20 ly", "20+ ly" };
 
 /// The main list's rows, in the order they show.
-const Row = enum { heading, set_destination, spread_constellation, show_route, show_on_map, open_site, jump_range, pin_system, avoid_system, copy_name };
+const Row = enum { heading, pilots, set_destination, spread_constellation, show_route, show_on_map, open_site, jump_range, pin_system, avoid_system, copy_name };
 
 /// The main rows a context shows.
 const ShownRows = struct {
@@ -69,7 +71,7 @@ const ShownRows = struct {
 };
 
 /// A menu row's submenu.
-pub const Branch = enum { destination, spread, sites, jump_range };
+pub const Branch = enum { pilots, destination, spread, sites, jump_range };
 
 /// The list beside a destination submenu row: the characters beside "Individual", or the zones beside "Avoid Zones".
 pub const Nested = enum { characters, zones };
@@ -80,6 +82,7 @@ pub const Level = union(enum) { main, branch: Branch, nested: Nested };
 /// Every set of lists the menu can have open, for a window that has to hold them all.
 pub const OPENINGS = [_]struct { branch: ?Branch, nested: ?Nested = null }{
     .{ .branch = null },
+    .{ .branch = .pilots },
     .{ .branch = .destination, .nested = .characters },
     .{ .branch = .destination, .nested = .zones },
     .{ .branch = .spread },
@@ -113,6 +116,10 @@ pub const Context = struct {
     is_loading: bool = false,
     /// A jump range is showing, which adds "Off" to its submenu.
     has_reach: bool = false,
+    /// The pilots its report names, as far as ESI has answered; null for a menu without a row for them.
+    pilots: ?pilots_mod.Found = null,
+    /// ESI couldn't be asked about the names still unanswered.
+    has_pilot_lookup_failed: bool = false,
     /// The menu's system is on the Pinned card.
     is_pinned: bool = false,
     /// How the menu's system stands on the account's avoid list.
@@ -126,6 +133,12 @@ pub const Context = struct {
     sets_every_waypoint: bool = false,
     /// While names are hidden, the account's characters show as their stand-ins.
     name_book: ?*const NameBook = null,
+
+    /// One pilot is a row of its own, and none leaves that row saying why.
+    fn hasPilotList(self: *const Context) bool {
+        const found = if (self.pilots) |*pilots| pilots else return false;
+        return found.count > 1;
+    }
 };
 
 /// What only the panel showing the menu can do.
@@ -143,6 +156,8 @@ pub const Action = union(enum) {
     panel: PanelAction,
     avoid_system,
     copy_name,
+    /// By character ID, on zKillboard.
+    open_pilot: u64,
     open_site: system_links.Site,
     cycle_preference,
     toggle_ansiblex,
@@ -160,7 +175,7 @@ pub const Action = union(enum) {
     pub fn closesMenu(self: Action) bool {
         return switch (self) {
             .none, .cycle_preference, .toggle_ansiblex, .toggle_zone, .toggle_waypoints => false,
-            .panel, .avoid_system, .copy_name, .open_site, .send_to_all, .send, .spread_to_all, .spread => true,
+            .panel, .avoid_system, .copy_name, .open_pilot, .open_site, .send_to_all, .send, .spread_to_all, .spread => true,
         };
     }
 };
@@ -169,6 +184,8 @@ pub const Action = union(enum) {
 pub const Menu = struct {
     system: SystemIndex,
     anchor: geometry.Point,
+    /// Its report's, where any may be a pilot's; set once at opening, so the pilots' row never comes or goes under the pointer.
+    linked_names: linked_names_mod.LinkedNames = .{},
     /// Null while no submenu is open.
     branch: ?Branch = null,
     /// Null while no list is open beside the destination submenu.
@@ -180,6 +197,10 @@ pub const Menu = struct {
         if (row_index >= rows.count) return;
         switch (rows.items[row_index]) {
             .heading => {},
+            .pilots => {
+                self.branch = if (context.hasPilotList()) .pilots else null;
+                self.nested = null;
+            },
             .set_destination => self.branch = .destination,
             .spread_constellation => {
                 self.branch = .spread;
@@ -218,6 +239,8 @@ pub const Menu = struct {
         if (row_index >= rows.count) return .none;
         return switch (rows.items[row_index]) {
             .heading, .set_destination, .spread_constellation, .open_site, .jump_range => .none,
+            // Several are picked from their submenu.
+            .pilots => if (context.hasPilotList()) .none else pilotAction(context, 0),
             .show_route => .{ .panel = .show_route },
             .show_on_map => .{ .panel = .show_on_map },
             .pin_system => .{ .panel = .toggle_pin },
@@ -231,6 +254,7 @@ pub const Menu = struct {
         self.followSubmenuRow(context, row_index);
         const branch = self.branch orelse return .none;
         return switch (branch) {
+            .pilots => pilotAction(context, row_index),
             .destination => destinationAction(context.targets, row_index),
             .spread => spreadAction(context.targets, row_index),
             .sites => if (row_index < system_links.SITES.len) .{ .open_site = system_links.SITES[row_index] } else .none,
@@ -266,7 +290,7 @@ pub const Menu = struct {
             .check_color = check_color,
             .lit_row = self.litRow(context, hoveredIn(hovered, .main)),
         };
-        if (self.branch) |branch| options.submenu = .{
+        if (self.shownBranch(context)) |branch| options.submenu = .{
             .rows = self.fill(context, .{ .branch = branch }, &buffers.submenu),
             .parent_index = branchRowIndex(context, branch),
             .lit_row = self.litSubmenuRow(context.targets, branch, hoveredIn(hovered, .submenu)),
@@ -294,7 +318,7 @@ pub const Menu = struct {
         if (hovered_index) |index| {
             if (index > 0) return index;
         }
-        const branch = self.branch orelse return null;
+        const branch = self.shownBranch(context) orelse return null;
         return branchRowIndex(context, branch);
     }
 
@@ -304,16 +328,17 @@ pub const Menu = struct {
         const all_row: ?usize = switch (branch) {
             .destination => ALL_ROW,
             .spread => SPREAD_ALL_ROW,
-            .sites, .jump_range => null,
+            .pilots, .sites, .jump_range => null,
         };
         if (index == all_row and targets.count == 0) return null;
         return index;
     }
 
-    /// Whether the row the open submenu hangs off is shown; true with none open.
-    pub fn hasParentRow(self: *const Menu, context: Context) bool {
-        const branch = self.branch orelse return true;
-        return isRowShown(context, parentRow(branch));
+    /// The open submenu, unless what it hung off has gone since, as its row does with the Eve Stars token.
+    pub fn shownBranch(self: *const Menu, context: Context) ?Branch {
+        const branch = self.branch orelse return null;
+        if (branch == .pilots and !context.hasPilotList()) return null;
+        return if (isRowShown(context, parentRow(branch))) branch else null;
     }
 
     pub fn hash(self: *const Menu, hasher: *std.hash.Wyhash) void {
@@ -339,6 +364,7 @@ pub const Menu = struct {
         const rows: ShownRows = .init(context);
         return switch (rows.items[index]) {
             .heading => headingRow(context.colors, self.system),
+            .pilots => pilotsRow(context),
             .set_destination => .{ .text = .print("Set Destination", .{}), .glyph = .set_destination, .has_submenu = true },
             .spread_constellation => .{ .text = .print("Spread Over Constellation", .{}), .glyph = .tiles, .has_submenu = true },
             .show_route => .{ .text = .print("Show Route", .{}), .glyph = .route },
@@ -378,6 +404,7 @@ fn hoveredIn(hovered: ?popup_menu.Hit, comptime list: std.meta.Tag(popup_menu.Hi
 /// The main row `branch` hangs off.
 fn parentRow(branch: Branch) Row {
     return switch (branch) {
+        .pilots => .pilots,
         .destination => .set_destination,
         .spread => .spread_constellation,
         .sites => .open_site,
@@ -385,10 +412,16 @@ fn parentRow(branch: Branch) Row {
     };
 }
 
+/// The heading's for a branch whose row isn't shown.
 fn branchRowIndex(context: Context, branch: Branch) usize {
     const rows: ShownRows = .init(context);
-    // The token can go while the menu's open, taking its row along.
     return rows.indexOf(parentRow(branch)) orelse 0;
+}
+
+/// A row past the pilots found asks for nothing.
+fn pilotAction(context: Context, index: usize) Action {
+    const found = if (context.pilots) |*pilots| pilots.slice() else return .none;
+    return if (index < found.len) .{ .open_pilot = found[index].id } else .none;
 }
 
 /// A character listed beside "Individual"; one past the list asks for nothing.
@@ -408,6 +441,7 @@ fn rowCount(context: Context, level: Level) usize {
     return switch (level) {
         .main => ShownRows.init(context).count,
         .branch => |branch| switch (branch) {
+            .pilots => if (context.pilots) |pilots| pilots.count else 0,
             .destination => destinationRowCount(context.targets),
             .spread => SPREAD_ALL_ROW + 1 + context.targets.groupCount(),
             .sites => system_links.SITES.len,
@@ -425,6 +459,7 @@ fn isRowShown(context: Context, row: Row) bool {
     const is_map = context.panel == .map;
     return switch (row) {
         .heading, .open_site, .copy_name => true,
+        .pilots => context.pilots != null,
         .set_destination => context.has_eve_stars,
         .show_on_map => !is_map and context.is_map_on,
         .jump_range, .pin_system => is_map,
@@ -467,6 +502,7 @@ fn rangeRowCount(has_reach: bool) usize {
 /// The destination submenu's ALL_ROW is a status line while there are no targets.
 fn branchRow(context: Context, system: SystemIndex, branch: Branch, index: usize) PopupRow {
     switch (branch) {
+        .pilots => return .{ .text = .print("{s}", .{pilotLabel(context, index)}), .glyph = .person },
         .sites => return siteRow(system_links.SITES[index]),
         .jump_range => return rangeRow(index),
         .spread => return spreadRow(context, system, index),
@@ -566,6 +602,23 @@ fn headingRow(colors: *const MapColors, system: SystemIndex) PopupRow {
     };
 }
 
+/// The one pilot, a submenu of several, or a status line while there are none.
+fn pilotsRow(context: Context) PopupRow {
+    if (context.hasPilotList()) return .{ .text = .print("Pilots on zKillboard", .{}), .glyph = .crosshair, .has_submenu = true };
+    const found: pilots_mod.Found = context.pilots orelse .{};
+    if (found.count == 1) return .{ .text = .print("{s} on zKillboard", .{pilotLabel(context, 0)}), .glyph = .crosshair };
+    const status = if (!found.is_incomplete) "No pilots found" else if (context.has_pilot_lookup_failed) "Couldn't look up pilots" else "Looking up pilots...";
+    return .{ .text = .print("{s}", .{status}), .color = list_look.MUTED };
+}
+
+/// A character of the user's shows as its stand-in while names are hidden, as one can log in after the report; `index` is below the pilots' count.
+fn pilotLabel(context: Context, index: usize) []const u8 {
+    const found = if (context.pilots) |*pilots| pilots.slice() else unreachable;
+    const name = found[index].name;
+    const book = context.name_book orelse return name;
+    return book.labelFor(name) orelse name;
+}
+
 fn sectionRow(comptime label: []const u8) PopupRow {
     return .{ .text = .print(label, .{}), .color = list_look.MUTED, .role = .heading };
 }
@@ -659,6 +712,14 @@ fn testTargets(group_count: usize, character_count: usize) Targets {
     return targets;
 }
 
+/// An Intel Panel menu on a report naming `count` pilots, whose IDs run from 100.
+fn testPilots(count: usize) Context {
+    const names = [_][]const u8{ "Pilot0", "Pilot1", "Pilot2" };
+    var found: pilots_mod.Found = .{ .count = count };
+    for (names[0..count], found.items[0..count], 100..) |name, *pilot, id| pilot.* = .{ .name = name, .id = id };
+    return .{ .panel = .intel, .has_eve_stars = false, .targets = &.{}, .pilots = found };
+}
+
 test "without Eve Stars the menu drops its destination and avoid rows, and the submenus follow their rows" {
     try testing.expectEqual(5, rowCount(WITHOUT_EVE_STARS, .main));
     try testing.expectEqual(1, branchRowIndex(WITHOUT_EVE_STARS, .sites));
@@ -678,8 +739,38 @@ test "the Intel Panel's menu keeps to what works away from the map, and offers t
     const rows_alone: ShownRows = .init(alone);
     try testing.expectEqualSlices(Row, &.{ .heading, .open_site, .copy_name }, rows_alone.slice());
     menu.branch = .destination;
-    try testing.expect(menu.hasParentRow(with_map));
-    try testing.expect(!menu.hasParentRow(alone));
+    try testing.expectEqual(.destination, menu.shownBranch(with_map));
+    try testing.expectEqual(null, menu.shownBranch(alone));
+}
+
+test "one pilot is a row that opens it, and several are picked from a submenu" {
+    var menu = testMenu();
+    var context = testPilots(1);
+    try testing.expectEqualStrings("Pilot0 on zKillboard", pilotsRow(context).text.slice());
+    try testing.expectEqual(Action{ .open_pilot = 100 }, menu.pressRow(context, 1));
+    try testing.expectEqual(null, menu.branch);
+
+    context = testPilots(3);
+    try testing.expect(pilotsRow(context).has_submenu);
+    try testing.expectEqual(Action.none, menu.pressRow(context, 1));
+    try testing.expectEqual(.pilots, menu.shownBranch(context));
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    const rows = menu.fill(context, .{ .branch = .pilots }, &buffer);
+    try testing.expectEqual(3, rows.len);
+    try testing.expectEqualStrings("Pilot2", rows[2].text.slice());
+    try testing.expectEqual(Action{ .open_pilot = 102 }, menu.pressSubmenuRow(context, 2));
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, 3));
+}
+
+test "with no pilot found yet, the row says why and does nothing" {
+    var menu = testMenu();
+    var context = testPilots(0);
+    try testing.expectEqualStrings("No pilots found", pilotsRow(context).text.slice());
+    try testing.expectEqual(Action.none, menu.pressRow(context, 1));
+    context.pilots.?.is_incomplete = true;
+    try testing.expectEqualStrings("Looking up pilots...", pilotsRow(context).text.slice());
+    context.has_pilot_lookup_failed = true;
+    try testing.expectEqualStrings("Couldn't look up pilots", pilotsRow(context).text.slice());
 }
 
 test "every submenu is among the openings a window is sized for" {
