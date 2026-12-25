@@ -54,7 +54,7 @@ pub const AutoColorStore = struct {
 
         self.load();
 
-        var overrides: [color_mod.AutoColors.MAX_AVOIDED]u32 = undefined;
+        var overrides: [color_mod.AutoColors.max_avoided]u32 = undefined;
         const override_count = @min(config.system_colors.items.len, overrides.len);
         for (config.system_colors.items[0..override_count], 0..) |system_color, i| overrides[i] = system_color.color;
 
@@ -104,7 +104,7 @@ pub const AutoColorStore = struct {
     fn characterColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) u32 {
         self.load();
 
-        var overrides: [color_mod.AutoColors.MAX_AVOIDED]u32 = undefined;
+        var overrides: [color_mod.AutoColors.max_avoided]u32 = undefined;
         var override_count: usize = 0;
         collect: for (config.characters.items) |character| {
             const border_color = if (character.border_colors) |border| border.active_border_color else null;

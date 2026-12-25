@@ -22,8 +22,8 @@ const DistinctPalette = struct {
 
 /// Names mapped to colors that stay fixed once assigned, least recently seen first; persistence is the owner's job (see `is_dirty`).
 pub const AutoColors = struct {
-    const MAX_ENTRIES = 64;
-    pub const MAX_AVOIDED = 32;
+    const max_entries = 64;
+    pub const max_avoided = 32;
 
     pub const Entry = struct {
         /// Owned; freed on eviction or in deinit.
@@ -55,7 +55,7 @@ pub const AutoColors = struct {
         return null;
     }
 
-    /// The name's existing color, or a new one: the palette color farthest from `avoid` (at most `MAX_AVOIDED` used) and every entry already assigned.
+    /// The name's existing color, or a new one: the palette color farthest from `avoid` (at most `max_avoided` used) and every entry already assigned.
     pub fn colorFor(self: *AutoColors, allocator: std.mem.Allocator, name: []const u8, avoid: []const u32) u32 {
         for (self.entries.items, 0..) |entry, i| {
             if (!std.ascii.eqlIgnoreCase(entry.name, name)) continue;
@@ -65,8 +65,8 @@ pub const AutoColors = struct {
             return seen.color;
         }
 
-        var taken: [MAX_AVOIDED + MAX_ENTRIES]u32 = undefined;
-        const avoided = avoid[0..@min(avoid.len, MAX_AVOIDED)];
+        var taken: [max_avoided + max_entries]u32 = undefined;
+        const avoided = avoid[0..@min(avoid.len, max_avoided)];
         @memcpy(taken[0..avoided.len], avoided);
         var taken_count = avoided.len;
         for (self.entries.items) |entry| {
@@ -81,7 +81,7 @@ pub const AutoColors = struct {
     }
 
     fn record(self: *AutoColors, allocator: std.mem.Allocator, name: []const u8, color: u32) void {
-        while (self.entries.items.len >= MAX_ENTRIES) {
+        while (self.entries.items.len >= max_entries) {
             const evicted = self.entries.orderedRemove(0);
             allocator.free(evicted.name);
         }
@@ -313,15 +313,15 @@ test "AutoColors.existingColor neither assigns a color nor reorders" {
     try testing.expect(!colors.is_dirty);
 }
 
-test "AutoColors evicts the least recently seen name past MAX_ENTRIES" {
+test "AutoColors evicts the least recently seen name past max_entries" {
     var colors: AutoColors = .{};
     defer colors.deinit(testing.allocator);
 
     var name_buffer: [16]u8 = undefined;
-    for (0..AutoColors.MAX_ENTRIES + 1) |i| {
+    for (0..AutoColors.max_entries + 1) |i| {
         const name = std.mem.print(&name_buffer, "Pilot {d}", .{i}) catch unreachable;
         _ = colors.colorFor(testing.allocator, name, &.{});
     }
-    try testing.expectEqual(AutoColors.MAX_ENTRIES, colors.entries.items.len);
+    try testing.expectEqual(AutoColors.max_entries, colors.entries.items.len);
     try testing.expectEqualStrings("Pilot 1", colors.entries.items[0].name);
 }

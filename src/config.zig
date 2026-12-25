@@ -188,7 +188,7 @@ pub const Config = struct {
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
-        .window_filters = &[_]WindowFilter.Wire{WindowFilter.DEFAULT},
+        .window_filters = &[_]WindowFilter.Wire{WindowFilter.default},
     };
 
     pub const Wire = wire.Wire(Config);

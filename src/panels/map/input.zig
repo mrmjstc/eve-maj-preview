@@ -614,7 +614,7 @@ fn togglePeered(window: *MapPanelWindow, destinations: *Destinations, system: Sy
 /// A full list drops its earliest to make room.
 fn togglePeeredId(window: *MapPanelWindow, id: u32) !void {
     const peered = window.config.map_panel.peered_system_ids.items;
-    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config_mod.MapPanel.MAX_PEERED_SYSTEMS) {
+    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config_mod.MapPanel.max_peered_systems) {
         _ = try window.store.toggleMapSystem(.peered_system_ids, peered[0]);
     }
     _ = try window.store.toggleMapSystem(.peered_system_ids, id);

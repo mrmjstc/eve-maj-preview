@@ -101,8 +101,8 @@ catch-fallback platform/windows/win32.zig std.mem.printSentinel(  # win32.zig do
 message-quote hotkeys/windows/hook_bindings.zig slog.err("Failed to install low-level {s} hook: error {d}"  # name is the fixed word "keyboard" or "mouse", read as an adjective, never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to create the {s} window: {}"  # name is a fixed panel name like "Map Panel", never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to link the {s} window to its panel: {}"  # name is a fixed panel name like "Map Panel", never user text
-message-quote panels/history_window.zig slog.err("Failed to create {s} window: the panel wasn't started"  # Content.NAME is a fixed panel name, never user text
-message-quote panels/history_window.zig slog.err("Failed to redraw {s} window: {}"  # Content.NAME is a fixed panel name, never user text
+message-quote panels/history_window.zig slog.err("Failed to create {s} window: the panel wasn't started"  # Content.name is a fixed panel name, never user text
+message-quote panels/history_window.zig slog.err("Failed to redraw {s} window: {}"  # Content.name is a fixed panel name, never user text
 
 # §6 receivers that change state the struct owns in a way the check can't see (an aliased capture, a slot or client passed in, an iterator).
 receiver activity/runtime.zig fn reconcile(  # writes the tracker slot it's handed, a field of self

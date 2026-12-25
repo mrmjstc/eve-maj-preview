@@ -16,7 +16,7 @@ const CHARACTER_NAME_MAX = 64;
 const TEXT_MAX = 96;
 
 comptime {
-    if (config.HistoryPanel.MAX_ROWS[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
+    if (config.HistoryPanel.max_rows_range[1] > CAPACITY) @compileError("historyPanel.maxRows reaches past the history's CAPACITY");
 }
 
 /// What an intel report's entry knows besides its text.

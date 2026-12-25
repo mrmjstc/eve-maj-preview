@@ -130,13 +130,13 @@ pub const IntelPanel = struct {
 
 /// The Intel Panel's part of its window: the range bar and the hovered row's buttons.
 const Content = struct {
-    pub const SECTION = "intel_panel";
-    pub const NAME = "Intel Panel";
-    pub const CLASS_NAME = "EVE_INTEL_PANEL_CLASS";
-    pub const WINDOW_TITLE = "EVE Intel";
-    pub const HEADER_TEXT = intel_look.HEADER_TEXT;
-    pub const HEADER_ACTIONS = [_]panel_header.Action{ .mute, .pin, .menu };
-    pub const SETTINGS_LABEL = "Intel Panel Settings\u{2026}";
+    pub const section = "intel_panel";
+    pub const name = "Intel Panel";
+    pub const class_name = "EVE_INTEL_PANEL_CLASS";
+    pub const window_title = "EVE Intel";
+    pub const header_text = intel_look.HEADER_TEXT;
+    pub const header_actions = [_]panel_header.Action{ .mute, .pin, .menu };
+    pub const settings_label = "Intel Panel Settings\u{2026}";
     pub const History = *const history.NotificationHistory;
 
     /// Each row's system, for clicks after the history has moved on.

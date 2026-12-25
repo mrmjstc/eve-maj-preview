@@ -257,12 +257,12 @@ pub const Thumbnail = struct {
         };
     }
 
-    pub const WIDTH = .{ 50, ranges_mod.MAX_WINDOW_WIDTH };
-    pub const HEIGHT = .{ 50, ranges_mod.MAX_WINDOW_HEIGHT };
+    pub const width_range = .{ 50, ranges_mod.MAX_WINDOW_WIDTH };
+    pub const height_range = .{ 50, ranges_mod.MAX_WINDOW_HEIGHT };
 
     pub const ranges = .{
-        .width = WIDTH,
-        .height = HEIGHT,
+        .width = width_range,
+        .height = height_range,
         .border_width = BORDER_WIDTH,
         .inactive_border_width = BORDER_WIDTH,
         .hover_border_width = BORDER_WIDTH,

@@ -48,7 +48,7 @@ pub const Alert = struct {
     }
 
     /// A const, not a fn: evaluated once instead of per comptime Wire field default, which exceeded the branch quota.
-    pub const DEFAULTS_BY_TYPE = blk: {
+    pub const defaults_by_type = blk: {
         var map: std.enums.EnumArray(notification.Kind, Alert) = .initFill(.{});
         for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, defaultFor(notification_type));
         break :blk map;
@@ -70,7 +70,7 @@ pub const Alert = struct {
 pub const Alerts = struct {
     const Map = std.enums.EnumArray(notification.Kind, Alert);
 
-    map: Map = Alert.DEFAULTS_BY_TYPE,
+    map: Map = Alert.defaults_by_type,
 
     pub fn get(self: *const Alerts, notification_type: notification.Kind) Alert {
         return self.map.get(notification_type);
@@ -100,12 +100,12 @@ pub const Alerts = struct {
     }
 
     pub const Wire = struct {
-        map: std.enums.EnumArray(notification.Kind, Alert.Wire) = DEFAULT_WIRE_MAP,
+        map: std.enums.EnumArray(notification.Kind, Alert.Wire) = default_wire_map,
 
-        const DEFAULT_WIRE_MAP = blk: {
+        const default_wire_map = blk: {
             @setEvalBranchQuota(10_000_000);
             var map: std.enums.EnumArray(notification.Kind, Alert.Wire) = .initFill(.{});
-            for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, wire.encode(Alert, Alert.DEFAULTS_BY_TYPE.get(notification_type)));
+            for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, wire.encode(Alert, Alert.defaults_by_type.get(notification_type)));
             break :blk map;
         };
 
@@ -135,7 +135,7 @@ pub const Alerts = struct {
                 if (wire_value.customText) |custom_text| wire_value.customText = try allocator.dupe(u8, custom_text);
                 if (wire_value.customTextAlt) |custom_text_alt| wire_value.customTextAlt = try allocator.dupe(u8, custom_text_alt);
                 // A field left out takes this type's default, not Alert's: they differ for throttle_ms and duration_ms.
-                const type_defaults = DEFAULT_WIRE_MAP.get(notification_type);
+                const type_defaults = default_wire_map.get(notification_type);
                 inline for (@typeInfo(Alert.Wire).@"struct".field_names) |name| {
                     if (!entry.value_ptr.object.contains(name)) @field(wire_value, name) = @field(type_defaults, name);
                 }

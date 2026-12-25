@@ -138,7 +138,7 @@ pub fn applyToGroup(eve_windows: []const scout.EveWindow, config: *const config_
         return;
     }
     const group = &groups[group_index];
-    var name_buffer: [config_mod.HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
+    var name_buffer: [config_mod.HotkeyGroup.display_name_size]u8 = undefined;
     const group_name = group.displayName(&name_buffer, group_index);
 
     var applied_count: usize = 0;

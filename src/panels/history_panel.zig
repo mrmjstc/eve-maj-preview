@@ -108,13 +108,13 @@ pub const HistoryPanel = struct {
 
 /// The History Panel's part of its window: the chips, which rows are new, and the expanded merged row.
 const Content = struct {
-    pub const SECTION = "history_panel";
-    pub const NAME = "History Panel";
-    pub const CLASS_NAME = "EVE_HISTORY_PANEL_CLASS";
-    pub const WINDOW_TITLE = "EVE Alert History";
-    pub const HEADER_TEXT = history_look.HEADER_TEXT;
-    pub const HEADER_ACTIONS = [_]panel_header.Action{ .clear, .pin, .menu };
-    pub const SETTINGS_LABEL = "Alert History Settings\u{2026}";
+    pub const section = "history_panel";
+    pub const name = "History Panel";
+    pub const class_name = "EVE_HISTORY_PANEL_CLASS";
+    pub const window_title = "EVE Alert History";
+    pub const header_text = history_look.HEADER_TEXT;
+    pub const header_actions = [_]panel_header.Action{ .clear, .pin, .menu };
+    pub const settings_label = "Alert History Settings\u{2026}";
     pub const History = *history.NotificationHistory;
 
     /// Each row's oldest entry's timestamp in ms, which newer repeats joining the row don't change.

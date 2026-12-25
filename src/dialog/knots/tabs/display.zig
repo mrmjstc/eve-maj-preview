@@ -106,8 +106,8 @@ fn dimensions(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !voi
     var width: f32 = @floatFromInt(thumbnail.get("width"));
     const ratio = sliderRatio(window, thumbnail);
     // Stops where either side hits its bound, or saving clamps that side alone and breaks the ratio.
-    const min_width = @max(@as(f32, config.Thumbnail.WIDTH[0]), @as(f32, config.Thumbnail.HEIGHT[0]) * ratio);
-    const max_width = @max(min_width, @min(@as(f32, MAX_SIZE_SLIDER), @as(f32, config.Thumbnail.HEIGHT[1]) * ratio));
+    const min_width = @max(@as(f32, config.Thumbnail.width_range[0]), @as(f32, config.Thumbnail.height_range[0]) * ratio);
+    const max_width = @max(min_width, @min(@as(f32, MAX_SIZE_SLIDER), @as(f32, config.Thumbnail.height_range[1]) * ratio));
     if (try window.widgets.slider(context, .str("knots.thumbnails.size.slider"), &width, .{ .min = min_width, .max = max_width })) {
         const new_width: i32 = @intFromFloat(@round(width));
         const new_height: i32 = @intFromFloat(@round(width / ratio));

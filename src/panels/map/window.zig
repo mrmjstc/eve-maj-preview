@@ -63,8 +63,8 @@ const AGE_BUCKET_MS: u64 = 15_000;
 const FALLBACK_REFRESH_HZ: u64 = 60;
 
 comptime {
-    std.debug.assert(config_mod.MapPanel.MAX_BORDER_JUMPS == layout.MAX_BORDER_JUMPS);
-    std.debug.assert(config_mod.MapPanel.MAX_PEERED_SYSTEMS == layout.MAX_PEERED);
+    std.debug.assert(config_mod.MapPanel.max_border_jumps == layout.MAX_BORDER_JUMPS);
+    std.debug.assert(config_mod.MapPanel.max_peered_systems == layout.MAX_PEERED);
 }
 
 /// What the cards sized to their text show this render.
@@ -1076,7 +1076,7 @@ fn initPanel(context: panel_host.Context, class_name: [*:0]const u8, is_click_th
     const rect = panel_lifecycle.windowRect(map_settings);
     if (!is_click_through) {
         var panel: PanelWindow = try .initNative(context.allocator, context.instance, class_name, "EVE Map", rect, map_settings.always_on_top);
-        panel.setMinimumSize(config_mod.MapPanel.MIN_WIDTH, config_mod.MapPanel.MIN_HEIGHT);
+        panel.setMinimumSize(config_mod.MapPanel.min_width, config_mod.MapPanel.min_height);
         return panel;
     }
     const place = overlayPlace(rect.topLeft());
@@ -1136,7 +1136,7 @@ fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer:
 }
 
 fn regionFromSettings(region_id: u32) RegionIndex {
-    return universe.findRegionById(region_id) orelse universe.findRegionById(config_mod.MapPanel.DEFAULT_REGION_ID) orelse .fromInt(0);
+    return universe.findRegionById(region_id) orelse universe.findRegionById(config_mod.MapPanel.default_region_id) orelse .fromInt(0);
 }
 
 /// A saved region the map no longer has is left out, and a lost first one becomes The Forge.

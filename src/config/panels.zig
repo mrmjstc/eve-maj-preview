@@ -112,14 +112,14 @@ pub const HistoryPanel = struct {
     show_chat: bool = true,
     show_general: bool = true,
 
-    pub const MAX_ROWS = .{ 1, 30 };
+    pub const max_rows_range = .{ 1, 30 };
 
     pub const ranges = .{
         .x = SCREEN_POSITION,
         .y = SCREEN_POSITION,
         .width = .{ 100, ranges_mod.MAX_WINDOW_WIDTH },
         .height = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
-        .max_rows = MAX_ROWS,
+        .max_rows = max_rows_range,
         .merge_window_sec = MERGE_WINDOW_SEC,
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
@@ -159,7 +159,7 @@ pub const MapPanel = struct {
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .bold,
     /// The first region shown, by CCP's ID, which outlasts a map update; The Forge by default.
-    region_id: u32 = DEFAULT_REGION_ID,
+    region_id: u32 = default_region_id,
     /// A second region shown beside region_id, by CCP's ID; 0 for none.
     extra_region_id1: u32 = 0,
     /// A third region shown, by CCP's ID; 0 for none.
@@ -212,31 +212,31 @@ pub const MapPanel = struct {
     route_avoid_zone5: bool = false,
     /// The Pinned card's systems, by CCP's ID, in the order pinned.
     pinned_system_ids: std.ArrayList(u32) = .empty,
-    /// Systems just past a region, by CCP's ID, each showing MAX_BORDER_JUMPS past the region through it while a region it borders shows; earliest first.
+    /// Systems just past a region, by CCP's ID, each showing max_border_jumps past the region through it while a region it borders shows; earliest first.
     peered_system_ids: std.ArrayList(u32) = .empty,
 
     /// The Forge.
-    pub const DEFAULT_REGION_ID = 10000002;
+    pub const default_region_id = 10000002;
     /// The most the Pinned card lists.
-    pub const MAX_PINNED_SYSTEMS = 32;
+    pub const max_pinned_systems = 32;
     /// As far as the map lays out border systems; a comptime check in its window holds the two together.
-    pub const MAX_BORDER_JUMPS = 5;
+    pub const max_border_jumps = 5;
     /// The most peered_system_ids the map lays out; a comptime check in its window holds the two together.
-    pub const MAX_PEERED_SYSTEMS = 32;
+    pub const max_peered_systems = 32;
     /// Also the smallest the map's window can be dragged to; the bars along the bottom keep clear of the zoom controls.
-    pub const MIN_WIDTH = 520;
+    pub const min_width = 520;
     /// Also the smallest the map's window can be dragged to; the Intel card's minimum rows, under the title bar, keep clear of the map controls.
-    pub const MIN_HEIGHT = 374;
+    pub const min_height = 374;
 
     pub const ranges = .{
         .x = SCREEN_POSITION,
         .y = SCREEN_POSITION,
-        .width = .{ MIN_WIDTH, ranges_mod.MAX_WINDOW_WIDTH },
-        .height = .{ MIN_HEIGHT, ranges_mod.MAX_WINDOW_HEIGHT },
+        .width = .{ min_width, ranges_mod.MAX_WINDOW_WIDTH },
+        .height = .{ min_height, ranges_mod.MAX_WINDOW_HEIGHT },
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
         .kill_lifetime_min = .{ 1, 120 },
-        .border_jumps = .{ 0, MAX_BORDER_JUMPS },
+        .border_jumps = .{ 0, max_border_jumps },
         .hide_debounce_ms = HIDE_DEBOUNCE_MS,
     };
 

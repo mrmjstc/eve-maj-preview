@@ -37,13 +37,13 @@ pub const Scene = struct {
 };
 
 /// `Content` is one panel's part: its rows' own state, and how it builds, hashes and draws them and takes the mouse.
-/// `Content` decls: `SECTION`, naming its Config field and SettingsPage tag, then `NAME`, `History`, its class, title and header.
+/// `Content` decls: `section`, naming its Config field and SettingsPage tag, then `name`, `History`, its class, title and header.
 /// `Content` functions: `init`, `isListed`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
 pub fn HistoryWindow(comptime Content: type) type {
     return struct {
         const Self = @This();
-        const Settings = @FieldType(config_mod.Config, Content.SECTION);
-        const Class = header_panel.HeaderPanel(Self, Content.CLASS_NAME);
+        const Settings = @FieldType(config_mod.Config, Content.section);
+        const Class = header_panel.HeaderPanel(Self, Content.class_name);
 
         /// What the window borrows from App.
         pub const Links = struct {
@@ -78,10 +78,10 @@ pub fn HistoryWindow(comptime Content: type) type {
         /// For panel_lifecycle: makes the window in `slot`, or logs why not and leaves it null.
         pub fn create(slot: *?Self, context: panel_host.Context, links: ?Links) void {
             const started = links orelse {
-                slog.err("Failed to create {s} window: the panel wasn't started", .{Content.NAME});
+                slog.err("Failed to create {s} window: the panel wasn't started", .{Content.name});
                 return;
             };
-            panel_lifecycle.install(Self, slot, init(context, started), null, Content.NAME);
+            panel_lifecycle.install(Self, slot, init(context, started), null, Content.name);
         }
 
         /// For panel_lifecycle.
@@ -91,9 +91,9 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         fn init(context: panel_host.Context, links: Links) !Self {
-            const settings = &@field(context.store.live, Content.SECTION);
+            const settings = &@field(context.store.live, Content.section);
             try Class.register(context.instance);
-            const panel: PanelWindow = try .init(context.allocator, context.instance, Content.CLASS_NAME, Content.WINDOW_TITLE, panel_lifecycle.windowRect(settings), settings.always_on_top);
+            const panel: PanelWindow = try .init(context.allocator, context.instance, Content.class_name, Content.window_title, panel_lifecycle.windowRect(settings), settings.always_on_top);
             return .{
                 .panel = panel,
                 .store = context.store,
@@ -113,7 +113,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn section(self: *const Self) *const Settings {
-            return &@field(self.config, Content.SECTION);
+            return &@field(self.config, Content.section);
         }
 
         pub fn hide(self: *Self) void {
@@ -132,19 +132,19 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn headerLayout(self: *const Self) panel_header.Layout {
-            return .init(@max(1, self.section().width), &Content.HEADER_ACTIONS);
+            return .init(@max(1, self.section().width), &Content.header_actions);
         }
 
         pub fn toggleCollapsed(self: *Self) void {
-            panel_section.toggleCollapsed(self.store, Content.SECTION);
+            panel_section.toggleCollapsed(self.store, Content.section);
             self.redraw();
         }
 
         pub fn runHeaderAction(self: *Self, action: panel_header.Action) void {
             switch (action) {
-                .pin => panel_section.toggleOnTop(self.store, Content.SECTION),
+                .pin => panel_section.toggleOnTop(self.store, Content.section),
                 .menu => self.menu.toggle(self.panel.panelAllocator(), self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
-                .mute => if (comptime @hasField(Settings, "mute_sounds")) self.store.updateSection(Content.SECTION, .{ .mute_sounds = !self.section().mute_sounds }),
+                .mute => if (comptime @hasField(Settings, "mute_sounds")) self.store.updateSection(Content.section, .{ .mute_sounds = !self.section().mute_sounds }),
                 .clear => if (comptime @hasDecl(Content, "clear")) Content.clear(self),
             }
             self.redraw();
@@ -158,15 +158,15 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn menuContents(self: *const Self) panel_menu_look.Contents {
-            return panel_section.menuContents(self.config, Content.SECTION, Content.SETTINGS_LABEL, true);
+            return panel_section.menuContents(self.config, Content.section, Content.settings_label, true);
         }
 
         pub fn runMenuAction(self: *Self, action: panel_menu_look.Action) void {
-            if (!panel_section.runMenuAction(self.store, Content.SECTION, action)) switch (action) {
+            if (!panel_section.runMenuAction(self.store, Content.section, action)) switch (action) {
                 .command => |command| switch (command) {
-                    .settings => self.host.run(.{ .open_settings = @field(panel_host.SettingsPage, Content.SECTION) }),
+                    .settings => self.host.run(.{ .open_settings = @field(panel_host.SettingsPage, Content.section) }),
                     .hide => {
-                        self.store.updateSection(Content.SECTION, .{ .show = false });
+                        self.store.updateSection(Content.section, .{ .show = false });
                         self.hide();
                         return;
                     },
@@ -181,7 +181,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn saveWindowPosition(self: *const Self) void {
-            panel_section.savePosition(self.store, Content.SECTION, &self.panel);
+            panel_section.savePosition(self.store, Content.section, &self.panel);
         }
 
         /// Now, for input that changed what the panel shows, rather than on the next tick.
@@ -189,7 +189,7 @@ pub fn HistoryWindow(comptime Content: type) type {
             // A frame would re-show a hidden panel, which can still be told the mouse left it.
             if (!self.panel.isShown()) return;
             self.render() catch |err| {
-                slog.err("Failed to redraw {s} window: {}", .{ Content.NAME, err });
+                slog.err("Failed to redraw {s} window: {}", .{ Content.name, err });
             };
         }
 
@@ -216,7 +216,7 @@ pub fn HistoryWindow(comptime Content: type) type {
             const settings = self.section();
             return .{
                 .layout = self.headerLayout(),
-                .title = Content.HEADER_TEXT,
+                .title = Content.header_text,
                 .is_collapsed = settings.collapsed,
                 .hovered = self.header_input.hovered,
                 .lit = .init(.{ .pin = settings.always_on_top, .mute = isMuted(settings) }),
@@ -251,7 +251,7 @@ pub fn HistoryWindow(comptime Content: type) type {
             const settings = self.section();
             self.panel.followTopmost(settings.always_on_top);
             try panel_chrome.ensureFonts(&self.panel, settings.font_name, settings.font_size, settings.font_weight);
-            try self.bold_font.ensure(self.panel.panelAllocator(), Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
+            try self.bold_font.ensure(self.panel.panelAllocator(), Content.name ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
             try self.header_fonts.ensure(self.panel.panelAllocator());
 
             const panel_header_state = self.header();

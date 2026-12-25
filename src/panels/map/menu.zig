@@ -273,11 +273,11 @@ pub const RegionMenu = struct {
     anchor: geometry.Point,
 
     /// The heading, then one row per site.
-    const ROW_COUNT = 1 + system_links.SITES.len;
+    const row_count = 1 + system_links.SITES.len;
 
     /// Null for the heading, or a row past the list.
     pub fn siteAt(_: *const RegionMenu, row_index: usize) ?system_links.Site {
-        if (row_index == 0 or row_index >= ROW_COUNT) return null;
+        if (row_index == 0 or row_index >= row_count) return null;
         return system_links.SITES[row_index - 1];
     }
 
@@ -288,11 +288,11 @@ pub const RegionMenu = struct {
             .role = .title,
             .has_rule_below = true,
         };
-        for (buffer[1..ROW_COUNT], system_links.SITES) |*row, site| row.* = .{
+        for (buffer[1..row_count], system_links.SITES) |*row, site| row.* = .{
             .text = .print("Open in {s}", .{system_links.siteName(site)}),
             .glyph = siteGlyph(site),
         };
-        return buffer[0..ROW_COUNT];
+        return buffer[0..row_count];
     }
 
     /// The hovered row, past the heading.
@@ -816,7 +816,7 @@ test "the region menu's rows past its heading open each site, under a title like
     const menu: RegionMenu = .{ .region = .fromInt(0), .anchor = .{ .x = 0, .y = 0 } };
     try testing.expectEqual(null, menu.siteAt(0));
     try testing.expectEqual(system_links.SITES[0], menu.siteAt(1));
-    try testing.expectEqual(null, menu.siteAt(RegionMenu.ROW_COUNT));
+    try testing.expectEqual(null, menu.siteAt(RegionMenu.row_count));
     var buffer: [MAX_ROWS]PopupRow = undefined;
     const rows = menu.fill(&buffer);
     try testing.expectEqual(headingRow(universe.findSystem("Jita").?).role, rows[0].role);

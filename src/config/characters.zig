@@ -27,8 +27,8 @@ pub const CharacterThumbnailSize = struct {
     height: ?i32 = null,
 
     pub const ranges = .{
-        .width = thumbnail.Thumbnail.WIDTH,
-        .height = thumbnail.Thumbnail.HEIGHT,
+        .width = thumbnail.Thumbnail.width_range,
+        .height = thumbnail.Thumbnail.height_range,
     };
 
     pub fn validate(self: *CharacterThumbnailSize) void {

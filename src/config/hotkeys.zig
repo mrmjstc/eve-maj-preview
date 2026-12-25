@@ -62,12 +62,12 @@ pub const HotkeyGroup = struct {
     pub const runtime_fields = .{"id"};
 
     /// Fits "Hotkey Group " and any usize.
-    pub const DISPLAY_NAME_SIZE = 40;
+    pub const display_name_size = 40;
 
     pub const Wire = wire.Wire(HotkeyGroup);
 
     /// Its name, or English "Hotkey Group N" counting from 1 when unnamed; borrows from self or `buffer`.
-    pub fn displayName(self: HotkeyGroup, buffer: *[DISPLAY_NAME_SIZE]u8, index: usize) []const u8 {
+    pub fn displayName(self: HotkeyGroup, buffer: *[display_name_size]u8, index: usize) []const u8 {
         if (self.name.len > 0) return self.name;
         return std.mem.print(buffer, "Hotkey Group {}", .{index + 1}) catch unreachable;
     }
@@ -83,7 +83,7 @@ pub const HotkeyGroup = struct {
 const testing = std.testing;
 
 test "displayName numbers an unnamed group from 1 and keeps a given name" {
-    var buffer: [HotkeyGroup.DISPLAY_NAME_SIZE]u8 = undefined;
+    var buffer: [HotkeyGroup.display_name_size]u8 = undefined;
     try testing.expectEqualStrings("Hotkey Group 3", (HotkeyGroup{}).displayName(&buffer, 2));
     try testing.expectEqualStrings("Miners", (HotkeyGroup{ .name = "Miners" }).displayName(&buffer, 2));
 }

@@ -20,12 +20,12 @@ pub const Display = struct {
 
     honor_saved_positions: bool = true,
 
-    const SPACING = .{ 0, 200 };
+    const spacing_range = .{ 0, 200 };
 
     pub const ranges = .{
         .start_x = ranges_mod.SCREEN_POSITION,
         .start_y = ranges_mod.SCREEN_POSITION,
-        .new_thumbnail_spacing = SPACING,
+        .new_thumbnail_spacing = spacing_range,
         .monitor_index = .{ 0, 9 },
     };
 

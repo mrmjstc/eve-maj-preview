@@ -326,6 +326,9 @@ def check_names(s):
         m = re.match(r"^(?:pub\s+)?const\s+(\w+)(?:\s*:\s*[^=]+)?\s*=\s*(-?\d|\")", line)
         if m and re.search(r"[a-z]", m.group(1)) and path not in HEADER_FILES:
             s.add(i, "constant-case", f"module-level constant '{m.group(1)}' should be SCREAMING_SNAKE")
+        m = re.match(r"^\s+(?:pub\s+)?const\s+([A-Z][A-Z0-9_]+)\b(?!\s*=\s*(?:packed\s+|extern\s+)?(?:struct|enum|union|opaque)\b)", line)
+        if m and not is_schema_file:
+            s.add(i, "constant-case", f"constant '{m.group(1)}' is inside a type or function, so it's snake_case")
         m = re.match(r"^(?:pub\s+)?var\s+(\w+)", line)
         if m and not m.group(1).startswith("g_"):
             s.add(i, "global-prefix", f"mutable global '{m.group(1)}' needs the g_ prefix")
