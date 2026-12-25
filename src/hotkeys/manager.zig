@@ -126,12 +126,19 @@ pub const HotkeyManager = struct {
         return entry.keys.len - registered.len;
     }
 
-    /// Replaces whatever is registered, so resuming restores exactly the saved bindings.
+    /// Replaces whatever is registered with the saved bindings, or while suspended with the suspend hotkey alone.
     pub fn registerHotkeys(self: *HotkeyManager) !void {
         hooks.hold();
         defer hooks.releaseHold();
         self.unregisterAll();
         hooks.setExactModifiers(self.config.hotkeys.exact_hotkey_modifiers);
+
+        if (self.are_hotkeys_suspended) {
+            // The rest stay unbound, since the hooks would otherwise keep swallowing their keys system-wide.
+            if (plan_mod.globalEntry(self.planSettings(), bindings.SUSPEND_BINDING)) |entry| _ = self.registerKeys(entry);
+            slog.debug("Registered only the suspend hotkey while hotkeys are suspended", .{});
+            return;
+        }
 
         var built = try plan_mod.build(self.allocator, self.planSettings());
         if (built.isEmpty()) {
@@ -216,18 +223,9 @@ pub const HotkeyManager = struct {
         const state = if (self.are_hotkeys_suspended) "suspended" else "resumed";
         slog.info("Hotkeys {s}", .{state});
 
-        if (self.are_hotkeys_suspended) {
-            hooks.hold();
-            defer hooks.releaseHold();
-            // Unbound, since the hooks would otherwise keep swallowing these keys system-wide.
-            self.unregisterAll();
-            // Pressing it again must still be able to resume everything else.
-            if (plan_mod.globalEntry(self.planSettings(), bindings.SUSPEND_BINDING)) |entry| _ = self.registerKeys(entry);
-        } else {
-            self.registerHotkeys() catch |err| {
-                slog.err("Failed to re-register hotkeys after resuming: {}", .{err});
-            };
-        }
+        self.registerHotkeys() catch |err| {
+            slog.err("Failed to re-register hotkeys once {s}: {}", .{ state, err });
+        };
         events.AppEvent.post(.hotkeys_state_changed, self.mailbox) catch |err| {
             slog.warn("Failed to show that hotkeys were {s}: {}", .{ state, err });
         };

@@ -28,6 +28,7 @@
 - The Map flashing up for a moment when an Intel Panel row is clicked while it's hidden; it now stays up
 - Quitting while an alert sound plays no longer waits for the sound to end
 - Ultra Potato Mode acting on another EVE profile or backup than the one shown, after a refresh or after deleting a backup
+- Suspended hotkeys blocking their keys in other programs again after a hotkey is recorded in the settings window
 
 ## [1.0.12] - 2026-12-22
 
