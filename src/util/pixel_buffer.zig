@@ -5,7 +5,7 @@ const color_mod = @import("color.zig");
 
 const Rect = geometry.Rect;
 
-/// A Mask's steps to the pixel, which caps how deep it can tell apart at about 16 pixels.
+/// How many steps of a Mask's depth make a pixel; a depth is a byte, so past about 16 pixels all count the same.
 const MASK_DEPTH_STEPS: f32 = 16;
 /// Where fillMask paints a pixel half covered; fillHoles takes a pixel this deep or more as the shape's.
 const EDGE_STEPS: f32 = MASK_DEPTH_STEPS / 2;
@@ -13,6 +13,11 @@ const EDGE_STEPS: f32 = MASK_DEPTH_STEPS / 2;
 const HOLE_BLOCK = 4;
 /// Every other channel of a pixel, each with 16 bits to itself.
 const CHANNEL_PAIR: u32 = 0x00FF_00FF;
+/// Pixels measured or blended at once, few enough for plain x86-64's registers.
+const RUN_LENGTH = 4;
+
+/// One value for each pixel of a run.
+const Run = @Vector(RUN_LENGTH, u8);
 
 pub const Corner = enum { top_left, top_right, bottom_left, bottom_right };
 
@@ -30,7 +35,7 @@ pub const Canvas = struct {
 /// A shape built up from discs and bands and then painted as one, so its overlaps don't darken as separate fills would.
 pub const Mask = struct {
     allocator: std.mem.Allocator,
-    /// By pixel, rows packed, how far in from half a pixel outside the edge in MASK_DEPTH_STEPS, 0 being outside; owned, freed in deinit.
+    /// How far in each pixel is from half a pixel outside the edge, in MASK_DEPTH_STEPS, or 0 outside; owned, freed in deinit.
     depth: []u8,
     width: usize,
     height: usize,
@@ -100,27 +105,23 @@ pub const Mask = struct {
             .delta_x = @floatFromInt(to_x - from_x),
             .delta_y = @floatFromInt(to_y - from_y),
         };
-        const length_squared = line.delta_x * line.delta_x + line.delta_y * line.delta_y;
         const reach: i32 = @intFromFloat(@ceil(radius + 1));
-        // From here out a pixel's depth is 0, so it needn't be measured.
-        const outside_squared = (radius + 0.5) * (radius + 0.5);
 
         for (clampedTo(@min(from_y, to_y) - reach, self.height)..clampedTo(@max(from_y, to_y) + reach + 1, self.height)) |pixel_y| {
             const y: f32 = @floatFromInt(pixel_y);
             const span = self.rowSpan(line, y, reach);
             if (span.end <= span.start) continue;
-            for (span.start..span.end) |pixel_x| {
-                const depth = &self.depth[pixel_y * self.width + pixel_x];
-                if (depth.* == 255) continue;
-                const x: f32 = @floatFromInt(pixel_x);
-                const along = if (length_squared == 0) 0 else std.math.clamp(((x - line.start_x) * line.delta_x + (y - line.start_y) * line.delta_y) / length_squared, 0, 1);
-                const offset_x = x - (line.start_x + along * line.delta_x);
-                const offset_y = y - (line.start_y + along * line.delta_y);
-                const distance_squared = offset_x * offset_x + offset_y * offset_y;
-                if (distance_squared >= outside_squared) continue;
-                const steps = std.math.clamp((radius + 0.5 - @sqrt(distance_squared)) * MASK_DEPTH_STEPS, 0, 255);
-                depth.* = @max(depth.*, @as(u8, @intFromFloat(steps)));
+            const depths = self.depth[pixel_y * self.width ..][span.start..span.end];
+            const whole_length = depths.len - depths.len % RUN_LENGTH;
+            var index: usize = 0;
+            while (index < whole_length) : (index += RUN_LENGTH) {
+                const run: Run = depths[index..][0..RUN_LENGTH].*;
+                if (@reduce(.Min, run) == 255) continue;
+                depths[index..][0..RUN_LENGTH].* = @max(run, line.depthRun(@floatFromInt(span.start + index), y, radius));
             }
+            const rest = depths[whole_length..];
+            const rest_depths: [RUN_LENGTH]u8 = line.depthRun(@floatFromInt(span.start + whole_length), y, radius);
+            for (rest, rest_depths[0..rest.len]) |*depth, measured| depth.* = @max(depth.*, measured);
             self.includeRow(pixel_y, span);
         }
     }
@@ -181,6 +182,12 @@ pub const Mask = struct {
         self.bottom = @max(self.bottom, pixel_y + 1);
     }
 
+    /// The depths of the row's touched pixels.
+    fn depthRow(self: *const Mask, pixel_y: usize) []const u8 {
+        const row = self.row_spans[pixel_y];
+        return self.depth[pixel_y * self.width ..][row.start..row.end];
+    }
+
     /// Which pixels of the row at `y` a band can touch, so a long diagonal doesn't measure its whole bounding box.
     fn rowSpan(self: *const Mask, line: BandLine, y: f32, reach: i32) RowSpan {
         const margin: f32 = @floatFromInt(reach);
@@ -196,7 +203,31 @@ pub const Mask = struct {
 };
 
 /// The line down a band's middle.
-const BandLine = struct { start_x: f32, start_y: f32, delta_x: f32, delta_y: f32 };
+const BandLine = struct {
+    start_x: f32,
+    start_y: f32,
+    delta_x: f32,
+    delta_y: f32,
+
+    /// The Mask depths a band of `radius` gives the run of pixels from `x` on in the row at `y`.
+    fn depthRun(self: BandLine, x: f32, y: f32, radius: f32) Run {
+        const Floats = @Vector(RUN_LENGTH, f32);
+        const zeros: Floats = @splat(0);
+        const start_x: Floats = @splat(self.start_x);
+        const start_y: Floats = @splat(self.start_y);
+        const delta_x: Floats = @splat(self.delta_x);
+        const delta_y: Floats = @splat(self.delta_y);
+        const from_x = @as(Floats, @splat(x)) + std.simd.iota(f32, RUN_LENGTH) - start_x;
+        const from_y = @as(Floats, @splat(y)) - start_y;
+        const length_squared = self.delta_x * self.delta_x + self.delta_y * self.delta_y;
+        const along = if (length_squared == 0) zeros else @min(@max((from_x * delta_x + from_y * delta_y) / @as(Floats, @splat(length_squared)), zeros), @as(Floats, @splat(1)));
+        const offset_x = from_x + start_x - (start_x + along * delta_x);
+        const offset_y = @as(Floats, @splat(y)) - (start_y + along * delta_y);
+        const inside = @as(Floats, @splat(radius + 0.5)) - @sqrt(offset_x * offset_x + offset_y * offset_y);
+        const steps = @min(@max(inside * @as(Floats, @splat(MASK_DEPTH_STEPS)), zeros), @as(Floats, @splat(255)));
+        return @intCast(@as(@Vector(RUN_LENGTH, u32), @intFromFloat(steps)));
+    }
+};
 
 /// A step from one block of a BlockGrid to the next.
 const Side = enum { top, right, bottom, left };
@@ -423,9 +454,8 @@ pub fn drawLineExact(canvas: Canvas, from_x: f32, from_y: f32, to_x: f32, to_y: 
     const last_major: i32 = @intFromFloat(@min(@floor(end_major), major_limit - 1));
     while (major <= last_major) : (major += 1) {
         const minor = start_minor + gradient * (@as(f32, @floatFromInt(major)) - start_major);
-        const floor = @floor(minor);
-        const whole: i32 = @intFromFloat(floor);
-        const fraction = minor - floor;
+        const whole = floorOf(minor);
+        const fraction = minor - @as(f32, @floatFromInt(whole));
         blendPixel(canvas, if (is_steep) whole else major, if (is_steep) major else whole, argb, 1 - fraction);
         blendPixel(canvas, if (is_steep) whole + 1 else major, if (is_steep) major else whole + 1, argb, fraction);
     }
@@ -439,47 +469,34 @@ pub fn fillCircle(canvas: Canvas, center_x: i32, center_y: i32, radius: f32, arg
 /// A band `thickness` wide inside `radius`, anti-aliased as fillCircle.
 pub fn drawRing(canvas: Canvas, center_x: i32, center_y: i32, radius: f32, thickness: f32, argb: u32) void {
     const reach: i32 = @intFromFloat(@ceil(radius + 1));
-    const last_x: i32 = @as(i32, @intCast(canvas.width)) - 1 - center_x;
-    const last_y: i32 = @as(i32, @intCast(canvas.height)) - 1 - center_y;
-    var delta_y: i32 = @max(-reach, -center_y);
-    while (delta_y <= @min(reach, last_y)) : (delta_y += 1) {
-        var delta_x: i32 = @max(-reach, -center_x);
-        while (delta_x <= @min(reach, last_x)) : (delta_x += 1) {
-            const distance = @sqrt(@as(f32, @floatFromInt(delta_x * delta_x + delta_y * delta_y)));
+    const box = clippedBox(canvas, .fromSized(.{ .left = center_x - reach, .top = center_y - reach, .width = 2 * reach + 1, .height = 2 * reach + 1 })) orelse return;
+    const color_alpha: f32 = @floatFromInt(argb >> 24);
+    // A pixel outside the ring or in its hole isn't covered at all, so its distance needn't be measured.
+    const outside_squared = (radius + 0.5) * (radius + 0.5);
+    const hole = @max(radius - thickness - 0.5, 0);
+    const hole_squared = hole * hole;
+    for (0..box.height()) |row| {
+        const delta_y = @as(i32, @intCast(box.top + row)) - center_y;
+        for (box.canvasRow(canvas, row), box.left..) |*pixel, pixel_x| {
+            const delta_x = @as(i32, @intCast(pixel_x)) - center_x;
+            const distance_squared: f32 = @floatFromInt(delta_x * delta_x + delta_y * delta_y);
+            if (distance_squared >= outside_squared or distance_squared < hole_squared) continue;
+            const distance = @sqrt(distance_squared);
             const outer = std.math.clamp(radius + 0.5 - distance, 0, 1);
             const inner = std.math.clamp(distance - (radius - thickness) + 0.5, 0, 1);
-            blendPixel(canvas, center_x + delta_x, center_y + delta_y, argb, outer * inner);
+            pixel.* = blended(pixel.*, argb, nearestWhole(outer * inner * color_alpha));
         }
     }
 }
 
 /// `mask` must be the canvas's size.
 pub fn fillMask(canvas: Canvas, mask: *const Mask, argb: u32) void {
-    if (mask.isEmpty()) return;
-    for (mask.top..mask.bottom) |pixel_y| {
-        const row = mask.row_spans[pixel_y];
-        for (row.start..row.end) |pixel_x| {
-            const steps = mask.depth[pixel_y * mask.width + pixel_x];
-            if (steps == 0) continue;
-            const depth: f32 = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
-            blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, @min(depth, 1));
-        }
-    }
+    blendMask(canvas, mask, argb, null);
 }
 
 /// A band `thickness` wide inside the shape's edge, anti-aliased both sides, not drawn where the canvas cuts it off; `mask` is the canvas's size.
 pub fn outlineMask(canvas: Canvas, mask: *const Mask, thickness: f32, argb: u32) void {
-    if (mask.isEmpty()) return;
-    for (mask.top..mask.bottom) |pixel_y| {
-        const row = mask.row_spans[pixel_y];
-        for (row.start..row.end) |pixel_x| {
-            const steps = mask.depth[pixel_y * mask.width + pixel_x];
-            if (steps == 0) continue;
-            const depth: f32 = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
-            const band = @min(depth, 1) * std.math.clamp(thickness + 1 - depth, 0, 1);
-            if (band > 0) blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, band);
-        }
-    }
+    blendMask(canvas, mask, argb, thickness);
 }
 
 /// Diagonal stripes every `spacing` pixels, through `origin` so they move with what's under them; `mask` is the canvas's size.
@@ -487,15 +504,13 @@ pub fn hatchMask(canvas: Canvas, mask: *const Mask, spacing: usize, stripe_width
     if (mask.isEmpty() or spacing == 0) return;
     const period_pixels: i32 = @intCast(spacing);
     const stripe_pixels: i32 = @intCast(stripe_width);
+    const alphas = depthAlphas(argb, null);
     for (mask.top..mask.bottom) |pixel_y| {
         const row = mask.row_spans[pixel_y];
-        for (row.start..row.end) |pixel_x| {
-            const steps = mask.depth[pixel_y * mask.width + pixel_x];
-            if (steps == 0) continue;
+        for (canvas.pixels[pixel_y * canvas.width ..][row.start..row.end], mask.depthRow(pixel_y), row.start..) |*pixel, steps, pixel_x| {
+            if (alphas[steps] == 0) continue;
             const diagonal = @as(i32, @intCast(pixel_x + pixel_y)) - origin.x - origin.y;
-            if (@mod(diagonal, period_pixels) >= stripe_pixels) continue;
-            const depth: f32 = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
-            blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, @min(depth, 1));
+            if (@mod(diagonal, period_pixels) < stripe_pixels) pixel.* = blended(pixel.*, argb, alphas[steps]);
         }
     }
 }
@@ -503,13 +518,7 @@ pub fn hatchMask(canvas: Canvas, mask: *const Mask, spacing: usize, stripe_width
 /// `coverage` is rows `width` wide of 0 for none up to 255 for all of `argb`, its corner at `left` and `top`; clipped to the canvas.
 pub fn fillCoverage(canvas: Canvas, left: i32, top: i32, coverage: []const u8, width: i32, argb: u32) void {
     const source = clippedSource(canvas, left, top, coverage.len, width) orelse return;
-    const color_alpha = argb >> 24;
-    for (0..source.box.height()) |row| {
-        const values = coverage[source.rowStart(row)..][0..source.box.width()];
-        for (source.box.canvasRow(canvas, row), values) |*pixel, value| {
-            if (value > 0) pixel.* = blended(pixel.*, argb, dividedBy255(value * color_alpha));
-        }
-    }
+    for (0..source.box.height()) |row| blendCoverageRow(source.box.canvasRow(canvas, row), argb, coverage[source.rowStart(row)..][0..source.box.width()]);
 }
 
 /// `pixels` is straight 0xAARRGGBB in rows `width` wide, its corner at `left` and `top`; clipped to the canvas.
@@ -534,6 +543,28 @@ pub fn haloCoverage(coverage: []const u8, width: usize, halo: []u8) void {
             halo[y * width + x] = @intCast(255 - uncovered);
         }
     }
+}
+
+/// With `rim_thickness`, it paints only that far in from the shape's edge.
+fn blendMask(canvas: Canvas, mask: *const Mask, argb: u32, rim_thickness: ?f32) void {
+    if (mask.isEmpty()) return;
+    const alphas = depthAlphas(argb, rim_thickness);
+    for (mask.top..mask.bottom) |pixel_y| {
+        const row = mask.row_spans[pixel_y];
+        blendDepthRow(canvas.pixels[pixel_y * canvas.width ..][row.start..row.end], argb, mask.depthRow(pixel_y), &alphas);
+    }
+}
+
+/// `argb`'s alpha at each of a Mask's depths, worked out once rather than for every pixel; `rim_thickness` as blendMask's.
+fn depthAlphas(argb: u32, rim_thickness: ?f32) [256]u8 {
+    const color_alpha: f32 = @floatFromInt(argb >> 24);
+    var alphas: [256]u8 = undefined;
+    for (&alphas, 0..) |*alpha, steps| {
+        const depth = @as(f32, @floatFromInt(steps)) / MASK_DEPTH_STEPS;
+        const inside_rim = if (rim_thickness) |thickness| std.math.clamp(thickness + 1 - depth, 0, 1) else 1;
+        alpha.* = @intCast(nearestWhole(@min(depth, 1) * inside_rim * color_alpha));
+    }
+    return alphas;
 }
 
 fn stillUncovered(uncovered: u32, coverage: u8) u32 {
@@ -582,9 +613,63 @@ fn blendPixel(canvas: Canvas, x: i32, y: i32, argb: u32, coverage: f32) void {
     const pixel_x: usize = @intCast(x);
     const pixel_y: usize = @intCast(y);
     if (pixel_x >= canvas.width or pixel_y >= canvas.height) return;
-    const alpha: u32 = @intFromFloat(@round(std.math.clamp(coverage, 0, 1) * @as(f32, @floatFromInt(argb >> 24))));
+    const alpha = nearestWhole(std.math.clamp(coverage, 0, 1) * @as(f32, @floatFromInt(argb >> 24)));
     const pixel = &canvas.pixels[pixel_y * canvas.width + pixel_x];
     pixel.* = blended(pixel.*, argb, alpha);
+}
+
+/// Blends `argb` into each pixel by its coverage, on top of `argb`'s own alpha.
+fn blendCoverageRow(pixels: []u32, argb: u32, coverage: []const u8) void {
+    const color_alpha: u8 = @truncate(argb >> 24);
+    const whole_length = pixels.len - pixels.len % RUN_LENGTH;
+    var index: usize = 0;
+    while (index < whole_length) : (index += RUN_LENGTH) {
+        const values: Run = coverage[index..][0..RUN_LENGTH].*;
+        // Most of a name's box is empty.
+        if (@as(u32, @bitCast(values)) == 0) continue;
+        blendRun(pixels[index..][0..RUN_LENGTH], argb, if (color_alpha == 255) values else scaledRun(values, color_alpha));
+    }
+    for (pixels[whole_length..], coverage[whole_length..pixels.len]) |*pixel, value| {
+        if (value > 0) pixel.* = blended(pixel.*, argb, dividedBy255(@as(u32, value) * color_alpha));
+    }
+}
+
+/// Blends `argb` into each pixel at its depth's alpha in `alphas`.
+fn blendDepthRow(pixels: []u32, argb: u32, depths: []const u8, alphas: *const [256]u8) void {
+    const whole_length = pixels.len - pixels.len % RUN_LENGTH;
+    var index: usize = 0;
+    while (index < whole_length) : (index += RUN_LENGTH) {
+        const steps = depths[index..][0..RUN_LENGTH];
+        const run_alphas: Run = .{ alphas[steps[0]], alphas[steps[1]], alphas[steps[2]], alphas[steps[3]] };
+        // An outline leaves the whole middle of its shape empty.
+        if (@as(u32, @bitCast(run_alphas)) == 0) continue;
+        blendRun(pixels[index..][0..RUN_LENGTH], argb, run_alphas);
+    }
+    for (pixels[whole_length..], depths[whole_length..pixels.len]) |*pixel, steps| {
+        if (alphas[steps] > 0) pixel.* = blended(pixel.*, argb, alphas[steps]);
+    }
+}
+
+/// `values` * `alpha` / 255, rounded as dividedBy255 does.
+fn scaledRun(values: Run, alpha: u8) Run {
+    const Wide = @Vector(RUN_LENGTH, u16);
+    const rounded = @as(Wide, values) *% @as(Wide, @splat(alpha)) +% @as(Wide, @splat(0x80));
+    return @truncate((rounded +% (rounded >> @splat(8))) >> @splat(8));
+}
+
+/// `blended` on each pixel at its own alpha, all at once.
+fn blendRun(pixels: *[RUN_LENGTH]u32, argb: u32, alphas: Run) void {
+    const Pixels = @Vector(RUN_LENGTH, u32);
+    const Bytes = @Vector(4 * RUN_LENGTH, u8);
+    const Channels = @Vector(4 * RUN_LENGTH, u16);
+    // Each pixel's alpha four times over, one for each of its channels.
+    const alpha: Channels = @as(Bytes, @shuffle(u8, alphas, undefined, [_]i32{ 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3 }));
+    const over: Channels = @as(Bytes, @bitCast(@as(Pixels, @splat(argb | 0xFF00_0000))));
+    const under: Channels = @as(Bytes, @bitCast(@as(Pixels, pixels.*)));
+    // At most 255 * 255 plus the rounding, so nothing wraps; these operators only leave out the checks.
+    const rounded = over *% alpha +% under *% (@as(Channels, @splat(255)) -% alpha) +% @as(Channels, @splat(0x80));
+    const channels: Bytes = @truncate((rounded +% (rounded >> @splat(8))) >> @splat(8));
+    pixels.* = @as(Pixels, @bitCast(channels));
 }
 
 /// `argb`'s colour over a premultiplied pixel; `alpha`, 0 to 255, stands in for `argb`'s own.
@@ -611,6 +696,17 @@ fn framedPixel(content: u32, border: u32, content_weight: f32, border_weight: f3
         out |= channel << shift;
     }
     return out;
+}
+
+/// `value` is 0 or more; plain x86-64 has no rounding instruction, so @round would be a library call for every pixel.
+fn nearestWhole(value: f32) u32 {
+    return @intFromFloat(value + 0.5);
+}
+
+/// @floor without the library call, as nearestWhole.
+fn floorOf(value: f32) i32 {
+    const towards_zero: i32 = @intFromFloat(value);
+    return if (@as(f32, @floatFromInt(towards_zero)) > value) towards_zero - 1 else towards_zero;
 }
 
 /// The next of `columns` x `rows` over to `side`; null past them.
@@ -696,6 +792,50 @@ test "blended rounds each channel to the nearest whole number" {
             const pixel = blended(under * 0x0101_0101, over * 0x0001_0101, alpha);
             try testing.expectEqual(expected_alpha << 24 | expected * 0x0001_0101, pixel);
         }
+    }
+}
+
+test "blendRun blends each pixel as blended does, at every alpha" {
+    const under: [RUN_LENGTH]u32 = .{ 0xFF102030, 0x80402010, 0, 0xFFFFFFFF };
+    for (0..256) |alpha_index| {
+        const alpha: u8 = @intCast(alpha_index);
+        const alphas: Run = .{ alpha, 255 - alpha, alpha / 2, alpha };
+        var pixels = under;
+        blendRun(&pixels, 0x40C08001, alphas);
+        for (under, pixels, @as([RUN_LENGTH]u8, alphas)) |before, pixel, pixel_alpha| {
+            try testing.expectEqual(blended(before, 0x40C08001, pixel_alpha), pixel);
+        }
+    }
+}
+
+test "scaledRun rounds as dividedBy255 does, for every value and alpha" {
+    for (0..256) |value_index| {
+        for (0..256) |alpha_index| {
+            const value: u8 = @intCast(value_index);
+            const scaled: [RUN_LENGTH]u8 = scaledRun(@splat(value), @intCast(alpha_index));
+            try testing.expectEqual(dividedBy255(@intCast(value_index * alpha_index)), scaled[RUN_LENGTH - 1]);
+        }
+    }
+}
+
+test "fillCoverage draws a row the same whichever of its pixels fall past the last whole run" {
+    const coverage = [_]u8{ 0, 40, 255, 0, 0, 0, 0, 9, 128, 200, 1 };
+    for (1..coverage.len + 1) |width| {
+        var pixels: [coverage.len]u32 = @splat(0xFF203040);
+        fillCoverage(.{ .pixels = &pixels, .width = width, .height = 1 }, 0, 0, coverage[0..width], @intCast(width), 0x80FFC000);
+        for (pixels[0..width], coverage[0..width]) |pixel, value| {
+            try testing.expectEqual(blended(0xFF203040, 0x80FFC000, dividedBy255(@as(u32, value) * 0x80)), pixel);
+        }
+        for (pixels[width..]) |pixel| try testing.expectEqual(0xFF203040, pixel);
+    }
+}
+
+test "nearestWhole and floorOf agree with @round and @floor" {
+    for ([_]f32{ 0, 0.25, 0.5, 1.49, 1.5, 254.4, 254.5, 255 }) |value| {
+        try testing.expectEqual(@as(u32, @intFromFloat(@round(value))), nearestWhole(value));
+    }
+    for ([_]f32{ -3, -2.75, -0.1, 0, 0.9, 7, 7.5 }) |value| {
+        try testing.expectEqual(@as(i32, @intFromFloat(@floor(value))), floorOf(value));
     }
 }
 
@@ -821,6 +961,14 @@ test "drawRing leaves the middle untouched" {
     try testing.expectEqual(0xFFFFFFFF, buffer[5 * 11 + 8]);
 }
 
+test "drawRing hanging off the canvas draws the part of it that's left on it" {
+    var whole: [15 * 15]u32 = @splat(0xFF000000);
+    drawRing(.{ .pixels = &whole, .width = 15, .height = 15 }, 7, 7, 5.5, 2, 0xC0FFFFFF);
+    var clipped: [8 * 8]u32 = @splat(0xFF000000);
+    drawRing(.{ .pixels = &clipped, .width = 8, .height = 8 }, 0, 0, 5.5, 2, 0xC0FFFFFF);
+    for (0..8) |y| try testing.expectEqualSlices(u32, whole[(y + 7) * 15 + 7 ..][0..8], clipped[y * 8 ..][0..8]);
+}
+
 test "a translucent colour blends with what's under it" {
     var buffer = [_]u32{0xFF000000};
     fillCircle(.{ .pixels = &buffer, .width = 1, .height = 1 }, 0, 0, 2, 0x80FFFFFF);
@@ -874,6 +1022,24 @@ test "a diagonal band measures the same to either side and reaches its far end" 
     try testing.expectEqual(mask.depth[20 * 50 + 28], mask.depth[28 * 50 + 20]);
     try testing.expect(mask.depth[44 * 50 + 44] > 0);
     try testing.expectEqual(0, mask.depth[5 * 50 + 44]);
+}
+
+test "a band measures each pixel by its distance from the line, whatever width its rows are" {
+    const radius = 3.5;
+    for (17..22) |width| {
+        var mask: Mask = try .init(testing.allocator, width, 20);
+        defer mask.deinit();
+        mask.addBand(4, 3, 4, 14, radius);
+        for (0..20) |pixel_y| {
+            for (0..width) |pixel_x| {
+                const x: f32 = @floatFromInt(pixel_x);
+                const y: f32 = @floatFromInt(pixel_y);
+                const distance = std.math.hypot(x - 4, y - std.math.clamp(y, 3, 14));
+                const steps = std.math.clamp((radius + 0.5 - distance) * MASK_DEPTH_STEPS, 0, 255);
+                try testing.expectApproxEqAbs(steps, @as(f32, @floatFromInt(mask.depth[pixel_y * width + pixel_x])), 1);
+            }
+        }
+    }
 }
 
 test "clearing a mask empties all it touched, and a disc off it touches nothing" {
