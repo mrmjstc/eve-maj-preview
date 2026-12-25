@@ -61,7 +61,7 @@ pub const Icon = struct {
     opcode_atom: xlib.Atom,
     /// The tray it last docked into; None until one takes it.
     docked_tray: xlib.Window = xlib.None,
-    last_dock_attempt: clock.Ticks = .{},
+    last_tray_check: clock.Ticks,
     double_click: double_click_mod.DoubleClick = .{},
     /// While it's open; it points back at this Icon, which mustn't move meanwhile.
     menu: ?Menu = null,
@@ -96,6 +96,7 @@ pub const Icon = struct {
             },
             .tray_selection = xlib.XInternAtom(connection.display, selection_name.ptr, 0),
             .opcode_atom = xlib.XInternAtom(connection.display, "_NET_SYSTEM_TRAY_OPCODE", 0),
+            .last_tray_check = .now(),
         };
         if (session_bus.current()) |bus| icon.is_status_notifier = status_notifier.start(allocator, bus);
         if (icon.is_status_notifier) return icon;
@@ -116,7 +117,8 @@ pub const Icon = struct {
     /// Docks into a tray that has started or restarted since.
     pub fn retryIfMissing(self: *Icon, now: clock.Ticks) void {
         if (self.is_status_notifier) return;
-        if (now.elapsedSince(self.last_dock_attempt) < RETRY_INTERVAL_MS) return;
+        if (now.elapsedSince(self.last_tray_check) < RETRY_INTERVAL_MS) return;
+        self.last_tray_check = now;
         const connection = connection_mod.current() orelse return;
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         if (tray == self.docked_tray) return;
@@ -148,7 +150,6 @@ pub const Icon = struct {
     }
 
     fn dock(self: *Icon, connection: *const Connection) void {
-        self.last_dock_attempt = .now();
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         self.docked_tray = tray;
         if (tray == xlib.None) return;
