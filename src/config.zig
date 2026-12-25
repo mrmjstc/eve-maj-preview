@@ -595,6 +595,19 @@ test "a saved window carries its size only while restoresSize is on" {
     try testing.expectEqual(null, config.savedWindow("Delta"));
 }
 
+test "a character's saved position and window are pulled back within what a screen can have" {
+    var config = try testConfig(
+        \\{"characters": [{"name": "Alpha", "position": {"x": 2147483647, "y": -2147483648},
+        \\ "windowPosition": {"x": 40000, "y": 0}, "windowSize": {"width": 2147483647, "height": -5}}]}
+    );
+    defer config.deinit();
+
+    const alpha = config.findCharacterConst("Alpha").?;
+    try testing.expectEqual(Position{ .x = 32767, .y = -32768 }, alpha.position);
+    try testing.expectEqual(Position{ .x = 32767, .y = 0 }, alpha.window_position);
+    try testing.expectEqual(WindowSize{ .width = 65535, .height = 1 }, alpha.window_size);
+}
+
 test "a character's preview choice overrides the profile's, and Default follows it" {
     var config = try testConfig(
         \\{"thumbnail": {"showLivePreview": false, "blankThumbnailColor": "0xFF102030", "blankDimsBorder": false},

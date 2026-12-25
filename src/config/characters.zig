@@ -14,6 +14,8 @@ pub const Position = geometry.Point;
 /// Saved as {width, height}.
 pub const WindowSize = geometry.Size;
 
+const POSITION_RANGE = .{ .x = ranges_mod.SCREEN_POSITION, .y = ranges_mod.SCREEN_POSITION };
+
 pub const CharacterBorderColors = struct {
     active_border_color: ?u32 = null,
     inactive_border_color: ?u32 = null,
@@ -64,6 +66,9 @@ pub const Character = struct {
     pub const runtime_fields = [_][]const u8{"id"};
 
     pub const ranges = .{
+        .position = POSITION_RANGE,
+        .window_position = POSITION_RANGE,
+        .window_size = .{ .width = ranges_mod.SCREEN_EXTENT, .height = ranges_mod.SCREEN_EXTENT },
         .opacity = ranges_mod.OPACITY,
     };
 

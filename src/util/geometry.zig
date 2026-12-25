@@ -91,10 +91,10 @@ pub fn dpiToScale(dpi: u32) f32 {
     return @as(f32, @floatFromInt(dpi)) / @as(f32, @floatFromInt(DEFAULT_DPI));
 }
 
-/// From logical (96-DPI) pixels, rounded to nearest.
+/// From logical (96-DPI) pixels, rounded to nearest; one too large for an i32 becomes the largest.
 pub fn scalePixels(value: i32, scale: f32) i32 {
     if (scale == 1.0) return value;
-    return @intFromFloat(@round(@as(f32, @floatFromInt(value)) * scale));
+    return std.math.lossyCast(i32, @round(@as(f32, @floatFromInt(value)) * scale));
 }
 
 /// To the nearest point of the line from `start` to `end`, which may be the same point.
@@ -172,4 +172,9 @@ test "scalePixels rounds to the nearest pixel" {
     try testing.expectEqual(15, scalePixels(10, dpiToScale(144)));
     try testing.expectEqual(13, scalePixels(10, 1.25));
     try testing.expectEqual(7, scalePixels(7, 1.0));
+}
+
+test "scalePixels stops at the largest i32" {
+    try testing.expectEqual(std.math.maxInt(i32), scalePixels(std.math.maxInt(i32), 1.5));
+    try testing.expectEqual(std.math.minInt(i32), scalePixels(std.math.minInt(i32), 1.5));
 }
