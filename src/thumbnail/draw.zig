@@ -245,10 +245,12 @@ pub fn drawCheckMarkOverlay(canvas: Canvas, color: u32, style: types.CheckMarkOv
     }
 }
 
-pub fn drawBorder(canvas: Canvas, border_width: usize, color: u32, style: BorderStyle) void {
+/// No wider than half the canvas's shorter side, whatever `requested_width` asks, so opposite edges never cross.
+pub fn drawBorder(canvas: Canvas, requested_width: usize, color: u32, style: BorderStyle) void {
     const pixels = canvas.pixels;
     const width = canvas.width;
     const height = canvas.height;
+    const border_width = @min(requested_width, @min(width, height) / 2);
     switch (style) {
         .solid => {
             @memset(pixels[0 .. border_width * width], color);
@@ -526,6 +528,20 @@ test "a solid border leaves the inside untouched" {
     drawBorder(.{ .pixels = &pixels, .width = 8, .height = 6 }, 1, 0xFFFFFFFF, .solid);
     try std.testing.expectEqual(0xFFFFFFFF, pixels[0]);
     try std.testing.expectEqual(0, pixels[2 * 8 + 3]);
+}
+
+test "a border too wide for a small thumbnail stays inside it, in every style" {
+    for (std.enums.values(BorderStyle)) |style| {
+        for ([_]usize{ 1, 2, 9, 16, 17, 40 }) |height| {
+            var pixels: [30 * 40]u32 = @splat(0);
+            drawBorder(.{ .pixels = &pixels, .width = 30, .height = height }, 50, 0xFFFFFFFF, style);
+            try std.testing.expect(std.mem.allEqual(u32, pixels[30 * height ..], 0));
+        }
+    }
+
+    var pixels: [30 * 16]u32 = @splat(0);
+    drawBorder(.{ .pixels = &pixels, .width = 30, .height = 16 }, 50, 0xFFFFFFFF, .solid);
+    try std.testing.expect(std.mem.allEqual(u32, &pixels, 0xFFFFFFFF));
 }
 
 test "a check mark covers its vertex and leaves the corners clear" {

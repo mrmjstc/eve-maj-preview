@@ -313,16 +313,14 @@ fn focusedBorder(context: *ui.Frame, profile: *const config.Config, stage_size: 
     const border_color = profile.focusedBorderColor();
     const width: usize = @intCast(@max(thumbnail.width, 1));
     const height: usize = @intCast(@max(thumbnail.height, 1));
-    // drawBorder needs room for both sides.
-    const border_width = @min(thumbnail.border_width, @min(width, height) / 2);
     const pixels = try context.arena().alloc(u32, width * height);
     @memset(pixels, 0);
-    draw.drawBorder(.{ .pixels = pixels.ptr, .width = width, .height = height }, border_width, border_color, thumbnail.border_style);
+    draw.drawBorder(.{ .pixels = pixels.ptr, .width = width, .height = height }, thumbnail.border_width, border_color, thumbnail.border_style);
 
     const look = extern struct { width: u32, height: u32, border_width: u32, color: u32, style: u32 }{
         .width = @intCast(width),
         .height = @intCast(height),
-        .border_width = @intCast(border_width),
+        .border_width = thumbnail.border_width,
         .color = border_color,
         .style = @backingInt(thumbnail.border_style),
     };
