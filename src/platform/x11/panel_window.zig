@@ -3,6 +3,7 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const event_decoder = @import("event_decoder.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const argb_window = @import("argb_window.zig");
 const popup_window = @import("popup_window.zig");
 const displays = @import("displays.zig");
@@ -191,7 +192,7 @@ pub const PanelWindow = struct {
             .window = self.window.window,
             .message_type = connection.atoms.wm_protocols,
             .format = 32,
-            .data = .{ @intCast(connection.atoms.wm_delete_window), xlib.CurrentTime, 0, 0, 0 },
+            .data = .{ connection.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 },
         } };
         if (xlib.XSendEvent(connection.display, self.window.window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close a panel", .{});
     }
@@ -307,7 +308,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
-        return .fromInt(self.window.window);
+        return handles.ownWindowOf(self.window.window);
     }
 
     pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
@@ -316,7 +317,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {
-        return .fromInt(self.window.window);
+        return handles.windowIdOf(self.window.window);
     }
 
     pub fn clientPoint(self: *const PanelWindow, screen: geometry.Point) geometry.Point {
@@ -432,7 +433,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
         xlib.ClientMessage => {
             const connection = connection_mod.current() orelse return;
             const message = &event.xclient;
-            if (message.message_type == connection.atoms.wm_protocols and message.data[0] == connection.atoms.wm_delete_window) _ = entry.handler(entry.owner, .close_requested);
+            if (message.message_type == connection.atoms.wm_protocols and message.data[0] == connection.atoms.wm_delete_window.toLong()) _ = entry.handler(entry.owner, .close_requested);
             return;
         },
         xlib.ButtonPress => if (panel.kind == .managed and event.xbutton.button == xlib.Button1) {
@@ -452,7 +453,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
     _ = entry.handler(entry.owner, decoded);
     // X has no WM_SETCURSOR, so the cursor is picked again after each move, unless the move closed the panel.
     if (decoded != .pointer_move or g_entries[slot] == null) return;
-    if (!entry.handler(entry.owner, .set_cursor)) cursor.reset(.fromInt(event.xany.window));
+    if (!entry.handler(entry.owner, .set_cursor)) cursor.reset(handles.windowIdOf(event.xany.window));
 }
 
 /// Whether `delivery` was a panel's timer, which it then hands to its owner.
@@ -480,10 +481,11 @@ pub fn frameInset(_: geometry.Point) i32 {
 }
 
 pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
+    const left_out = handles.windowOf(except.windowId());
     var count: usize = 0;
     for (g_entries) |slot| {
         const entry = slot orelse continue;
-        if (entry.window == except.toInt() or !entry.panel.is_shown) continue;
+        if (entry.window == left_out or !entry.panel.is_shown) continue;
         if (count == buffer.len) break;
         buffer[count] = entry.panel.bounds() orelse continue;
         count += 1;

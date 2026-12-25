@@ -212,5 +212,6 @@ test {
         _ = @import("platform/linux/proc.zig");
         _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/speech.zig");
+        _ = @import("platform/x11/handles.zig");
     }
 }

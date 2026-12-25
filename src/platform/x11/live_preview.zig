@@ -1,6 +1,7 @@
 //! X11's live preview: the source's pixmap, which the Composite extension keeps, scaled into the destination by XRender whenever Damage says it changed.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");
 
@@ -20,34 +21,35 @@ pub const LivePreview = struct {
     source_format: *const xlib.XRenderPictFormat,
     source_size: Size,
     /// None if the source was unmapped (minimized) when last named; kept through a later unmap, holding its last frame.
-    source_pixmap: xlib.Pixmap = xlib.None,
+    source_pixmap: xlib.Pixmap = .none,
     /// None alongside source_pixmap.
-    source_picture: xlib.Picture = xlib.None,
+    source_picture: xlib.Picture = .none,
     destination: xlib.Window,
     destination_picture: xlib.Picture,
     damage: xlib.Damage,
     size: Size,
 
     pub fn init(destination_window: OwnWindow, source: WindowId, size: Size) !LivePreview {
-        const destination = destination_window.toInt();
+        const destination = handles.windowOf(destination_window.windowId());
+        const source_window = handles.windowOf(source);
         const connection = connection_mod.current() orelse return error.MissingConnection;
         if (connection.damage_event_base == null) return error.MissingDamageExtension;
         var source_attributes: xlib.XWindowAttributes = undefined;
-        if (xlib.XGetWindowAttributes(connection.display, source.toInt(), &source_attributes) == 0) return error.GetWindowAttributesFailed;
+        if (xlib.XGetWindowAttributes(connection.display, source_window, &source_attributes) == 0) return error.GetWindowAttributesFailed;
         const source_format = xlib.XRenderFindVisualFormat(connection.display, source_attributes.visual orelse return error.MissingVisual) orelse return error.MissingPictFormat;
         var destination_attributes: xlib.XWindowAttributes = undefined;
         if (xlib.XGetWindowAttributes(connection.display, destination, &destination_attributes) == 0) return error.GetWindowAttributesFailed;
         const destination_format = xlib.XRenderFindVisualFormat(connection.display, destination_attributes.visual orelse return error.MissingVisual) orelse return error.MissingPictFormat;
 
         // The client needs a pixmap of its own, as a compositor redirects only its frame; never undone, since another preview may share it.
-        xlib.XCompositeRedirectWindow(connection.display, source.toInt(), xlib.CompositeRedirectAutomatic);
+        xlib.XCompositeRedirectWindow(connection.display, source_window, xlib.CompositeRedirectAutomatic);
         var preview: LivePreview = .{
-            .source = source.toInt(),
+            .source = source_window,
             .source_format = source_format,
             .source_size = .{ .width = source_attributes.width, .height = source_attributes.height },
             .destination = destination,
-            .destination_picture = xlib.XRenderCreatePicture(connection.display, destination, destination_format, 0, null),
-            .damage = xlib.XDamageCreate(connection.display, source.toInt(), xlib.XDamageReportNonEmpty),
+            .destination_picture = xlib.XRenderCreatePicture(connection.display, destination.drawable(), destination_format, 0, null),
+            .damage = xlib.XDamageCreate(connection.display, source_window.drawable(), xlib.XDamageReportNonEmpty),
             .size = size,
         };
         preview.nameSourcePixmap(connection);
@@ -96,7 +98,7 @@ pub const LivePreview = struct {
             else => {
                 const damage_event_base = connection.damage_event_base orelse return;
                 if (event.type != damage_event_base + xlib.XDamageNotify or event.xdamage.damage != self.damage) return;
-                xlib.XDamageSubtract(connection.display, self.damage, xlib.None, xlib.None);
+                xlib.XDamageSubtract(connection.display, self.damage, .none, .none);
                 // Xwayland may have swapped the window's pixmap; a damaged source is mapped, so naming it needs no round trip.
                 self.freeSourcePixmap(connection);
                 self.takeSourcePixmap(connection, xlib.XCompositeNameWindowPixmap(connection.display, self.source));
@@ -107,10 +109,10 @@ pub const LivePreview = struct {
 
     /// The X server doesn't keep the destination's contents, so each Expose draws it again too.
     fn draw(self: *const LivePreview, connection: *const Connection) void {
-        if (self.source_picture == xlib.None) return;
+        if (self.source_picture == .none) return;
         const width = clampedDimension(self.size.width);
         const height = clampedDimension(self.size.height);
-        xlib.XRenderComposite(connection.display, xlib.PictOpSrc, self.source_picture, xlib.None, self.destination_picture, 0, 0, 0, 0, 0, 0, width, height);
+        xlib.XRenderComposite(connection.display, xlib.PictOpSrc, self.source_picture, .none, self.destination_picture, 0, 0, 0, 0, 0, 0, width, height);
     }
 
     /// Leaves the preview blank while the source is unmapped, until its MapNotify names it again.
@@ -124,21 +126,21 @@ pub const LivePreview = struct {
     /// After freeSourcePixmap.
     fn takeSourcePixmap(self: *LivePreview, connection: *const Connection, pixmap: xlib.Pixmap) void {
         self.source_pixmap = pixmap;
-        self.source_picture = xlib.XRenderCreatePicture(connection.display, pixmap, self.source_format, 0, null);
+        self.source_picture = xlib.XRenderCreatePicture(connection.display, pixmap.drawable(), self.source_format, 0, null);
         xlib.XRenderSetPictureFilter(connection.display, self.source_picture, "bilinear", null, 0);
         self.applyScale(connection);
     }
 
     fn freeSourcePixmap(self: *LivePreview, connection: *const Connection) void {
-        if (self.source_picture != xlib.None) xlib.XRenderFreePicture(connection.display, self.source_picture);
-        if (self.source_pixmap != xlib.None) _ = xlib.XFreePixmap(connection.display, self.source_pixmap);
-        self.source_picture = xlib.None;
-        self.source_pixmap = xlib.None;
+        if (self.source_picture != .none) xlib.XRenderFreePicture(connection.display, self.source_picture);
+        if (self.source_pixmap != .none) _ = xlib.XFreePixmap(connection.display, self.source_pixmap);
+        self.source_picture = .none;
+        self.source_pixmap = .none;
     }
 
     /// XRender's transform maps destination pixels to source ones, so it holds source over destination.
     fn applyScale(self: *const LivePreview, connection: *const Connection) void {
-        if (self.source_picture == xlib.None) return;
+        if (self.source_picture == .none) return;
         var transform: xlib.XTransform = .{ .matrix = .{
             .{ scaleOf(self.source_size.width, self.size.width), 0, 0 },
             .{ 0, scaleOf(self.source_size.height, self.size.height), 0 },

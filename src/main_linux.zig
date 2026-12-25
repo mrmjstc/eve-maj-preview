@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const build_options = @import("build_options");
 const connection_mod = @import("platform/x11/connection.zig");
+const handles = @import("platform/x11/handles.zig");
 const event_loop = @import("platform/linux/event_loop.zig");
 const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
@@ -331,7 +332,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     x11.handleEvent(event);
     const app = app_mod.g_app orelse return;
     if (waking_events.isPointerMove(event.type)) {
-        app.wakeForPointerMove(.fromInt(event.xany.window));
+        app.wakeForPointerMove(handles.ownWindowOf(event.xany.window));
     } else if (waking_events.isWaking(event.type)) {
         app.wake();
     }

@@ -2,6 +2,7 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const window_states = @import("window_states.zig");
 const proc = @import("../linux/proc.zig");
 const window_id = @import("../window_id.zig");
@@ -24,16 +25,16 @@ pub const ProcessWatch = struct {
     pub fn open(window: WindowId, process_id: u32) ProcessWatch {
         _ = process_id;
         if (connection_mod.current()) |connection| {
-            _ = xlib.XSelectInput(connection.display, window.toInt(), xlib.PropertyChangeMask | xlib.StructureNotifyMask);
-            window_states.watch(connection, window.toInt());
+            _ = xlib.XSelectInput(connection.display, handles.windowOf(window), xlib.PropertyChangeMask | xlib.StructureNotifyMask);
+            window_states.watch(connection, handles.windowOf(window));
         }
         return .{ .window = window };
     }
 
     pub fn close(self: ProcessWatch) void {
-        window_states.unwatch(self.window.toInt());
+        window_states.unwatch(handles.windowOf(self.window));
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XSelectInput(connection.display, self.window.toInt(), xlib.NoEventMask);
+        _ = xlib.XSelectInput(connection.display, handles.windowOf(self.window), xlib.NoEventMask);
     }
 
     pub fn hearsRenames(self: ProcessWatch) bool {
@@ -67,11 +68,11 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
     switch (event.type) {
         xlib.PropertyNotify => {
             const atom = event.xproperty.atom;
-            if (atom == connection.atoms.net_wm_name or atom == connection.atoms.wm_name) reports.renamed(.fromInt(event.xproperty.window));
+            if (atom == connection.atoms.net_wm_name or atom == connection.atoms.wm_name) reports.renamed(handles.windowIdOf(event.xproperty.window));
         },
         // A minimized window is unmapped, and mapped again when it's restored.
-        xlib.UnmapNotify, xlib.MapNotify => reports.minimized(.fromInt(event.xdestroywindow.window)),
-        xlib.DestroyNotify => reports.destroyed(.fromInt(event.xdestroywindow.window)),
+        xlib.UnmapNotify, xlib.MapNotify => reports.minimized(handles.windowIdOf(event.xdestroywindow.window)),
+        xlib.DestroyNotify => reports.destroyed(handles.windowIdOf(event.xdestroywindow.window)),
         else => {},
     }
 }
@@ -82,13 +83,13 @@ pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, Window
     var published_stacking = connection.property(connection.root, connection.atoms.net_client_list_stacking, xlib.XA_WINDOW);
     if (published_stacking) |*stacking| {
         defer stacking.deinit();
-        var it = std.mem.reverseIterator(stacking.longs());
-        while (it.next()) |window| visit(context, .fromInt(window));
+        var it = std.mem.reverseIterator(stacking.windows());
+        while (it.next()) |window| visit(context, handles.windowIdOf(window));
         return;
     }
     var clients = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
     defer clients.deinit();
-    for (clients.longs()) |window| visit(context, .fromInt(window));
+    for (clients.windows()) |window| visit(context, handles.windowIdOf(window));
 }
 
 /// Every managed client counts, minimized ones too, as Windows counts a minimized window visible.
@@ -107,8 +108,8 @@ pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]cons
 /// The X server's answer first, as _NET_WM_PID is the ID inside a Flatpak's own process namespace, which /proc doesn't know; 0 if neither says.
 pub fn processId(window: WindowId) u32 {
     const connection = connection_mod.current() orelse return 0;
-    if (connection.clientProcessId(window.toInt())) |process_id| return process_id;
-    var property = connection.property(window.toInt(), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
+    if (connection.clientProcessId(handles.windowOf(window))) |process_id| return process_id;
+    var property = connection.property(handles.windowOf(window), connection.atoms.net_wm_pid, xlib.XA_CARDINAL) orelse return 0;
     defer property.deinit();
     return std.math.cast(u32, property.longs()[0]) orelse 0;
 }
@@ -122,8 +123,8 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
 /// _NET_WM_NAME's UTF-8, else WM_NAME, cut to fit `buffer`.
 pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
     const connection = connection_mod.current() orelse return null;
-    var name = connection.property(window.toInt(), connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse
-        connection.property(window.toInt(), connection.atoms.wm_name, xlib.AnyPropertyType) orelse return null;
+    var name = connection.property(handles.windowOf(window), connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse
+        connection.property(handles.windowOf(window), connection.atoms.wm_name, xlib.AnyPropertyType) orelse return null;
     defer name.deinit();
     const length = @min(name.item_count, buffer.len);
     @memcpy(buffer[0..length], name.bytes()[0..length]);

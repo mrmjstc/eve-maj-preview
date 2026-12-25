@@ -214,7 +214,7 @@ fn grabUnder(connection: *const Connection, input: Input, modifiers: u32) ?u8 {
     const mask = maskOf(modifiers);
     for (LOCK_VARIANTS) |lock| switch (input) {
         .key => |keycode| _ = xlib.XGrabKey(connection.display, keycode, mask | lock, connection.root, 0, xlib.GrabModeAsync, xlib.GrabModeAsync),
-        .button => |button| _ = xlib.XGrabButton(connection.display, button, mask | lock, connection.root, 0, BUTTON_EVENT_MASK, xlib.GrabModeAsync, xlib.GrabModeAsync, xlib.None, xlib.None),
+        .button => |button| _ = xlib.XGrabButton(connection.display, button, mask | lock, connection.root, 0, BUTTON_EVENT_MASK, xlib.GrabModeAsync, xlib.GrabModeAsync, .none, .none),
     };
     return connection.syncErrorCode();
 }

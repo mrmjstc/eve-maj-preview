@@ -91,6 +91,16 @@ pub const Property = struct {
         return first[0..self.item_count];
     }
 
+    /// For a property of type XA_ATOM.
+    pub fn atoms(self: Property) []const xlib.Atom {
+        return @ptrCast(self.longs());
+    }
+
+    /// For a property of type XA_WINDOW.
+    pub fn windows(self: Property) []const xlib.Window {
+        return @ptrCast(self.longs());
+    }
+
     pub fn bytes(self: Property) []const u8 {
         return self.items[0..self.item_count];
     }
@@ -161,20 +171,20 @@ pub const Connection = struct {
 
     /// False once the window has closed; asks the server, so it costs a round trip.
     pub fn windowExists(self: *const Connection, window: xlib.Window) bool {
-        var root: xlib.Window = 0;
+        var root: xlib.Window = .none;
         var x: c_int = 0;
         var y: c_int = 0;
         var width: c_uint = 0;
         var height: c_uint = 0;
         var border_width: c_uint = 0;
         var depth: c_uint = 0;
-        return xlib.XGetGeometry(self.display, window, &root, &x, &y, &width, &height, &border_width, &depth) != 0;
+        return xlib.XGetGeometry(self.display, window.drawable(), &root, &x, &y, &width, &height, &border_width, &depth) != 0;
     }
 
     /// The process the X server says owns `window`'s client; null if it can't tell.
     pub fn clientProcessId(self: *Connection, window: xlib.Window) ?u32 {
         const query = self.process_query orelse return null;
-        const xid = std.math.cast(u32, window) orelse return null;
+        const xid = std.math.cast(u32, @backingInt(window)) orelse return null;
         return query.processId(xid) catch |err| {
             slog.warn("Failed to ask the X server which process owns a window, so clients started from a Flatpak may not be found: {}", .{err});
             query.close();
@@ -198,7 +208,7 @@ pub const Connection = struct {
 
     /// Null if it's missing, empty, or not of `wanted_type` (AnyPropertyType takes any).
     pub fn property(self: *const Connection, window: xlib.Window, atom: xlib.Atom, wanted_type: xlib.Atom) ?Property {
-        var actual_type: xlib.Atom = 0;
+        var actual_type: xlib.Atom = .none;
         var actual_format: c_int = 0;
         var item_count: c_ulong = 0;
         var bytes_after: c_ulong = 0;

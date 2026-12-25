@@ -2,6 +2,7 @@
 const xlib = @import("xlib.zig");
 const window_id = @import("../window_id.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 
 pub const State = struct {
     /// On the screen.
@@ -38,7 +39,7 @@ pub fn isKeysymDown(keysym: u32) bool {
 pub fn grab(window: window_id.OwnWindow) bool {
     const connection = connection_mod.current() orelse return false;
     const mask: c_uint = @intCast(xlib.ButtonReleaseMask | xlib.PointerMotionMask);
-    return xlib.XGrabPointer(connection.display, window.toInt(), 0, mask, xlib.GrabModeAsync, xlib.GrabModeAsync, xlib.None, xlib.None, xlib.CurrentTime) == xlib.GrabSuccess;
+    return xlib.XGrabPointer(connection.display, handles.windowOf(window.windowId()), 0, mask, xlib.GrabModeAsync, xlib.GrabModeAsync, .none, .none, xlib.CurrentTime) == xlib.GrabSuccess;
 }
 
 pub fn ungrab() void {

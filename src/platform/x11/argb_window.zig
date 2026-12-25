@@ -44,9 +44,9 @@ pub const ArgbWindow = struct {
         };
         const mask = xlib.CWBackPixel | xlib.CWBorderPixel | xlib.CWColormap | xlib.CWOverrideRedirect | xlib.CWEventMask;
         const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, dimensionOf(size.width), dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);
-        if (window == xlib.None) return error.CreateWindowFailed;
+        if (window == .none) return error.CreateWindowFailed;
         errdefer _ = xlib.XDestroyWindow(connection.display, window);
-        const gc = xlib.XCreateGC(connection.display, window, 0, null) orelse return error.CreateGcFailed;
+        const gc = xlib.XCreateGC(connection.display, window.drawable(), 0, null) orelse return error.CreateGcFailed;
         _ = xlib.XStoreName(connection.display, window, name);
         connection.setAppClass(window);
         return .{ .window = window, .colormap = colormap, .gc = gc };
@@ -82,7 +82,7 @@ pub const ArgbWindow = struct {
             .blue_mask = 0x000000ff,
         };
         if (xlib.XInitImage(&image) == 0) return error.InitImageFailed;
-        _ = xlib.XPutImage(connection.display, self.window, self.gc, &image, 0, @intCast(rows.top), 0, @intCast(rows.top), @intCast(canvas.width), @intCast(rows.height()));
+        _ = xlib.XPutImage(connection.display, self.window.drawable(), self.gc, &image, 0, @intCast(rows.top), 0, @intCast(rows.top), @intCast(canvas.width), @intCast(rows.height()));
     }
 };
 

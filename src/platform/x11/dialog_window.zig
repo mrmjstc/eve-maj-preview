@@ -2,6 +2,7 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
@@ -69,16 +70,17 @@ pub const DialogWindow = struct {
 
     /// `raw_window` is an X window; without `position`, it goes where beginPlacement was given.
     pub fn attach(self: *DialogWindow, raw_window: usize, position: ?geometry.Point, mailbox: ?Mailbox) void {
+        const window: xlib.Window = @fromBackingInt(raw_window);
         g_window = self;
-        self.window = raw_window;
+        self.window = window;
         self.mailbox = mailbox;
-        if (displays.windowRect(raw_window)) |rect| {
+        if (displays.windowRect(window)) |rect| {
             self.roundCorners(rect.size());
         } else slog.warn("Failed to read the configuration window's size to round its corners", .{});
         const point = position orelse self.placement orelse return;
         self.placement = null;
         const connection = connection_mod.current() orelse return;
-        window_manager.moveTo(connection, raw_window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});
+        window_manager.moveTo(connection, window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});
     }
 
     pub fn detach(self: *DialogWindow) void {
@@ -109,7 +111,7 @@ pub const DialogWindow = struct {
             .window = window,
             .message_type = connection.atoms.wm_protocols,
             .format = 32,
-            .data = .{ @intCast(connection.atoms.wm_delete_window), xlib.CurrentTime, 0, 0, 0 },
+            .data = .{ connection.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 },
         } };
         if (xlib.XSendEvent(connection.display, window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close the knots configuration window", .{});
         connection.flush();
@@ -117,7 +119,7 @@ pub const DialogWindow = struct {
 
     pub fn pickerOwner(self: *const DialogWindow) ?WindowId {
         const window = self.window orelse return null;
-        return .fromInt(window);
+        return handles.windowIdOf(window);
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {
@@ -191,7 +193,7 @@ pub const DialogWindow = struct {
         if (x_event.type == xlib.ClientMessage) {
             const connection = connection_mod.current() orelse return false;
             const message = &x_event.xclient;
-            if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window) return false;
+            if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window.toLong()) return false;
             return route.handle(route.context, .{ .event = .close_requested });
         }
         const input = captureInput(x_event) orelse return false;

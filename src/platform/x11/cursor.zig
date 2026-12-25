@@ -3,6 +3,7 @@ const std = @import("std");
 const cursor = @import("../cursor.zig");
 const window_id = @import("../window_id.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const xlib = @import("xlib.zig");
 
 const Shape = cursor.Shape;
@@ -22,15 +23,15 @@ const Defined = struct {
 };
 
 /// Made on first use and freed with the connection; main thread only.
-var g_font_cursors: std.EnumArray(Shape, xlib.Cursor) = .initFill(xlib.None);
+var g_font_cursors: std.EnumArray(Shape, xlib.Cursor) = .initFill(.none);
 /// The last definition, so a pointer move doesn't send the same one again; main thread only.
 var g_defined: ?Defined = null;
 
 pub fn show(window: WindowId, shape: Shape) bool {
     const connection = connection_mod.current() orelse return false;
     if (std.meta.eql(g_defined, Defined{ .window = window, .shape = shape })) return true;
-    if (g_font_cursors.get(shape) == xlib.None) g_font_cursors.set(shape, xlib.XCreateFontCursor(connection.display, FONT_SHAPES.get(shape)));
-    _ = xlib.XDefineCursor(connection.display, window.toInt(), g_font_cursors.get(shape));
+    if (g_font_cursors.get(shape) == .none) g_font_cursors.set(shape, xlib.XCreateFontCursor(connection.display, FONT_SHAPES.get(shape)));
+    _ = xlib.XDefineCursor(connection.display, handles.windowOf(window), g_font_cursors.get(shape));
     g_defined = .{ .window = window, .shape = shape };
     return true;
 }
@@ -38,6 +39,6 @@ pub fn show(window: WindowId, shape: Shape) bool {
 pub fn reset(window: WindowId) void {
     const connection = connection_mod.current() orelse return;
     if (std.meta.eql(g_defined, Defined{ .window = window, .shape = null })) return;
-    _ = xlib.XUndefineCursor(connection.display, window.toInt());
+    _ = xlib.XUndefineCursor(connection.display, handles.windowOf(window));
     g_defined = .{ .window = window, .shape = null };
 }

@@ -747,7 +747,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 - **`platform/window_id.zig` (`WindowId`):** another app's window as shared code holds it: an `HWND` on Windows, an X11 window on Linux. Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it.
   - It answers what shared code asks of a window (`exists`, `isMinimized`, `foreground`) and does what it asks (`minimize`, `restore`, `moveTo`, `activate`, `requestClose`), through `windows/window_id.zig` or `x11/window_id.zig`.
   - `OwnWindow`, its sibling, is one of the app's own windows as input arrives on it, which thumbnails, panels, drags and pointer capture pass around.
-  - Neither type knows the handle it holds. Windows code converts through `windows/handles.zig` (`windowIdOf`, `hwndOf`, and `MonitorId`'s), and style_check's facade-backend-import rule keeps a facade from importing a backend outside its selector.
+  - Neither type knows the handle it holds. Windows code converts through `windows/handles.zig` (`windowIdOf`, `hwndOf`, and `MonitorId`'s) and X11 code through `x11/handles.zig` (`windowIdOf`, `windowOf`, and `MonitorId`'s), and style_check's facade-backend-import rule keeps a facade from importing a backend outside its selector.
 - **`platform/monitor_id.zig` (`MonitorId`):** a display as shared code holds it: an `HMONITOR` on Windows, an XRandR monitor's name on X11.
   - It offers `list`, `primary`, `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect`, `dpi`, `desktopRect` and `systemDpi`, answered by `windows/monitor_id.zig` or `x11/monitor_id.zig`.
   - `list` keeps the OS's order, which `Display.monitor_index` counts in: enumeration order on Windows, the primary first on X11.
@@ -765,7 +765,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 
 ### X11 backend (`platform/x11/`)
 
-- `xlib.zig` declares the Xlib calls the app links. `connection.zig` holds the one display connection, its atoms and property reads, and the WM_CLASS that marks the app's own windows.
+- `xlib.zig` declares the Xlib calls the app links, each kind of XID an enum of its own, so a window can't pass for an atom or a pixmap. `connection.zig` holds the one display connection, its atoms and property reads, and the WM_CLASS that marks the app's own windows.
 - `window_scan.zig` finds clients through `_NET_CLIENT_LIST` (front to back by `_NET_CLIENT_LIST_STACKING` where the window manager keeps it), each window's process, and `/proc`, and turns watched windows' events into the scout's reports.
   - A window's process comes from the X server first (`client_process.zig`, X-Resource's QueryClientIds over a libxcb connection of its own, declared in `xcb.zig`), then `_NET_WM_PID`, which inside a Flatpak, such as Flatpak Steam's, is an ID in the sandbox's own process namespace that the host's `/proc` doesn't know.
 - `window_states.zig` keeps those windows' minimized and destroyed states from the same events, so `WindowId.isMinimized` and `exists` don't ask the server each tick.

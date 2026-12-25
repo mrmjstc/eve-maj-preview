@@ -123,7 +123,7 @@ pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     var height: c_uint = 0;
     var border_width: c_uint = 0;
     var depth: c_uint = 0;
-    if (xlib.XGetGeometry(connection.display, window, &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
+    if (xlib.XGetGeometry(connection.display, window.drawable(), &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
     // Its geometry is relative to the window manager's frame, so it's translated to the root's.
     var screen_x: c_int = 0;
     var screen_y: c_int = 0;

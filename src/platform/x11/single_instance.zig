@@ -43,9 +43,9 @@ pub fn claim(connection: *const Connection) !Claim {
         connection.flush();
     }
     const holder = xlib.XGetSelectionOwner(display, selection);
-    if (holder != xlib.None) return .{ .running = holder };
+    if (holder != .none) return .{ .running = holder };
     const window = xlib.XCreateSimpleWindow(display, connection.root, -1, -1, 1, 1, 0, 0, 0);
-    if (window == xlib.None) return error.CreateWindowFailed;
+    if (window == .none) return error.CreateWindowFailed;
     _ = xlib.XSelectInput(display, window, xlib.PropertyChangeMask);
     _ = xlib.XSetSelectionOwner(display, selection, window, xlib.CurrentTime);
     g_instance = .{ .window = window, .commands = xlib.XInternAtom(display, COMMANDS_NAME, 0) };
@@ -79,7 +79,7 @@ pub fn handleEvent(event: *const xlib.XEvent, run: *const fn (text: []const u8) 
     if (property.state != xlib.PropertyNewValue) return true;
     const connection = connection_mod.current() orelse return true;
 
-    var actual_type: xlib.Atom = xlib.None;
+    var actual_type: xlib.Atom = .none;
     var actual_format: c_int = 0;
     var item_count: c_ulong = 0;
     var bytes_after: c_ulong = 0;

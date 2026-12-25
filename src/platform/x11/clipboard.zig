@@ -38,7 +38,7 @@ var g_owner: ?Owner = null;
 /// Main thread only, once the connection is open; `allocator` holds copied text.
 pub fn start(connection: *const Connection, allocator: std.mem.Allocator) void {
     const window = xlib.XCreateSimpleWindow(connection.display, connection.root, -1, -1, 1, 1, 0, 0, 0);
-    if (window == xlib.None) return slog.err("Failed to create the clipboard's window, so copying and pasting won't work", .{});
+    if (window == .none) return slog.err("Failed to create the clipboard's window, so copying and pasting won't work", .{});
     g_owner = .{
         .allocator = allocator,
         .window = window,
@@ -74,7 +74,7 @@ pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
     const connection = connection_mod.current() orelse return null;
     const display = connection.display;
     const holder = xlib.XGetSelectionOwner(display, owner.clipboard);
-    if (holder == xlib.None) return null;
+    if (holder == .none) return null;
     if (holder == owner.window) return allocator.dupe(u8, owner.text) catch |err| {
         slog.err("Failed to copy the clipboard's text: {}", .{err});
         return null;
@@ -85,12 +85,12 @@ pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
         slog.warn("Failed to paste: the clipboard's owner didn't send its text within {d} ms", .{PASTE_TIMEOUT_MS});
         return null;
     };
-    if (notify.property == xlib.None) {
+    if (notify.property == .none) {
         slog.debug("The clipboard's owner had no UTF-8 text to paste", .{});
         return null;
     }
 
-    var actual_type: xlib.Atom = xlib.None;
+    var actual_type: xlib.Atom = .none;
     var actual_format: c_int = 0;
     var item_count: c_ulong = 0;
     var bytes_after: c_ulong = 0;
@@ -136,8 +136,8 @@ fn serve(owner: *const Owner, request: *const xlib.XSelectionRequestEvent) void 
     const display = connection.display;
     const utf8_string = connection.atoms.utf8_string;
     // Clients from before ICCCM 2 leave the property out and expect the target's name.
-    const property = if (request.property != xlib.None) request.property else request.target;
-    var answered = xlib.None;
+    const property = if (request.property != .none) request.property else request.target;
+    var answered: xlib.Atom = .none;
     if (request.selection == owner.clipboard) {
         if (request.target == owner.targets) {
             const targets = [_]xlib.Atom{ owner.targets, utf8_string, xlib.XA_STRING };

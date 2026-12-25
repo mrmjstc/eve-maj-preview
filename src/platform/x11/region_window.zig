@@ -4,6 +4,7 @@ const xlib = @import("xlib.zig");
 const event_decoder = @import("event_decoder.zig");
 const argb_window = @import("argb_window.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const keysyms = @import("keysyms.zig");
 const pointer = @import("pointer.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
@@ -38,7 +39,7 @@ pub const RegionWindow = struct {
     /// Put back when the window is exposed; borrowed from the overlay, which keeps it until hide.
     presented: ?*const OverlayBitmap = null,
     /// Made on first use, freed by deinit; None until then.
-    cursors: std.EnumArray(Cursor, xlib.Cursor) = .initFill(xlib.None),
+    cursors: std.EnumArray(Cursor, xlib.Cursor) = .initFill(.none),
     shown_cursor: ?Cursor = null,
 
     pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
@@ -84,7 +85,7 @@ pub const RegionWindow = struct {
         const window = self.window orelse return false;
         const connection = connection_mod.current() orelse return false;
         if (self.shown_cursor == cursor) return true;
-        if (self.cursors.get(cursor) == xlib.None) self.cursors.set(cursor, xlib.XCreateFontCursor(connection.display, CURSOR_SHAPES.get(cursor)));
+        if (self.cursors.get(cursor) == .none) self.cursors.set(cursor, xlib.XCreateFontCursor(connection.display, CURSOR_SHAPES.get(cursor)));
         _ = xlib.XDefineCursor(connection.display, window.window, self.cursors.get(cursor));
         self.shown_cursor = cursor;
         return true;
@@ -92,7 +93,7 @@ pub const RegionWindow = struct {
 
     pub fn capturePointer(self: *const RegionWindow) void {
         const window = self.window orelse return;
-        if (!pointer.grab(.fromInt(window.window))) slog.debug("Failed to grab the pointer for the region overlay's drag", .{});
+        if (!pointer.grab(handles.ownWindowOf(window.window))) slog.debug("Failed to grab the pointer for the region overlay's drag", .{});
     }
 
     pub fn releasePointer(self: *const RegionWindow) void {
@@ -104,9 +105,9 @@ pub const RegionWindow = struct {
         self.hide();
         const connection = connection_mod.current() orelse return;
         for (self.cursors.values) |cursor| {
-            if (cursor != xlib.None) _ = xlib.XFreeCursor(connection.display, cursor);
+            if (cursor != .none) _ = xlib.XFreeCursor(connection.display, cursor);
         }
-        self.cursors = .initFill(xlib.None);
+        self.cursors = .initFill(.none);
     }
 };
 

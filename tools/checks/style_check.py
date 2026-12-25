@@ -971,6 +971,11 @@ def check_win32(s):
                 s.add(i, "handle-type", f"'{m.group(1)}' builds the optional in: declare it non-optional and write ?{m.group(1)} where it can be null")
             elif not m.group(3).startswith("*opaque"):
                 s.add(i, "handle-type", f"declare '{m.group(1)}' as its own *opaque {{}}, so the compiler catches another handle passed for it")
+    if s.path == "platform/x11/xlib.zig":
+        for i, code in enumerate(s.codes):
+            alias = re.match(r"^(?:pub\s+)?const\s+(\w+)\s*=\s*XID\s*;", code)
+            if alias:
+                s.add(i, "handle-type", f"declare '{alias.group(1)}' as its own enum(XID) {{ none = 0, _ }}, so the compiler catches another handle passed for it")
     if s.path == "platform/windows/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):

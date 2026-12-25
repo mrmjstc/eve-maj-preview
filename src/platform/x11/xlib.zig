@@ -2,32 +2,61 @@
 pub const Display = opaque {};
 pub const Visual = opaque {};
 pub const Screen = opaque {};
+/// A resource of any kind, as XErrorEvent names one; each kind has an enum of its own, whose `none` is C's None.
 pub const XID = c_ulong;
-pub const Window = XID;
-pub const Atom = XID;
+pub const Window = enum(XID) {
+    none = 0,
+    _,
+
+    pub fn drawable(self: Window) Drawable {
+        return @fromBackingInt(@backingInt(self));
+    }
+
+    /// For a client message's data.
+    pub fn toLong(self: Window) c_long {
+        return @intCast(@backingInt(self));
+    }
+};
+pub const Pixmap = enum(XID) {
+    none = 0,
+    _,
+
+    pub fn drawable(self: Pixmap) Drawable {
+        return @fromBackingInt(@backingInt(self));
+    }
+};
+/// What a request can draw on, either a Window or a Pixmap.
+pub const Drawable = enum(XID) { _ };
+pub const Atom = enum(XID) {
+    none = 0,
+    _,
+
+    /// For a client message's data.
+    pub fn toLong(self: Atom) c_long {
+        return @intCast(@backingInt(self));
+    }
+};
+pub const Colormap = enum(XID) { none = 0, _ };
+pub const Cursor = enum(XID) { none = 0, _ };
+pub const Picture = enum(XID) { none = 0, _ };
+pub const Damage = enum(XID) { _ };
+pub const XserverRegion = enum(XID) { none = 0, _ };
 pub const Time = c_ulong;
 pub const Bool = c_int;
 pub const Status = c_int;
-pub const KeySym = XID;
+pub const KeySym = c_ulong;
 pub const KeyCode = u8;
-pub const Pixmap = XID;
-pub const Colormap = XID;
-pub const Cursor = XID;
-pub const Picture = XID;
-pub const Damage = XID;
-pub const XserverRegion = XID;
 pub const GC = *opaque {};
 /// Names a table of XSaveContext's, kept on the client side.
 pub const XContext = c_int;
 
-pub const None: XID = 0;
 pub const Success = 0;
-pub const AnyPropertyType: Atom = 0;
-pub const XA_ATOM: Atom = 4;
-pub const XA_CARDINAL: Atom = 6;
-pub const XA_STRING: Atom = 31;
-pub const XA_WM_CLASS: Atom = 67;
-pub const XA_WINDOW: Atom = 33;
+pub const AnyPropertyType: Atom = .none;
+pub const XA_ATOM: Atom = @fromBackingInt(4);
+pub const XA_CARDINAL: Atom = @fromBackingInt(6);
+pub const XA_STRING: Atom = @fromBackingInt(31);
+pub const XA_WM_CLASS: Atom = @fromBackingInt(67);
+pub const XA_WINDOW: Atom = @fromBackingInt(33);
 
 pub const KeyPress = 2;
 pub const KeyRelease = 3;
@@ -268,7 +297,7 @@ pub const XDamageNotifyEvent = extern struct {
     serial: c_ulong,
     send_event: Bool,
     display: ?*Display,
-    drawable: XID,
+    drawable: Drawable,
     damage: Damage,
     level: c_int,
     more: Bool,
@@ -295,7 +324,7 @@ pub const XWindowChanges = extern struct {
     width: c_int = 0,
     height: c_int = 0,
     border_width: c_int = 0,
-    sibling: Window = None,
+    sibling: Window = .none,
     stack_mode: c_int = 0,
 };
 
@@ -376,9 +405,9 @@ pub const XWindowAttributes = extern struct {
 
 /// Only the fields a value mask names are read, so the rest default to zero.
 pub const XSetWindowAttributes = extern struct {
-    background_pixmap: Pixmap = None,
+    background_pixmap: Pixmap = .none,
     background_pixel: c_ulong = 0,
-    border_pixmap: Pixmap = None,
+    border_pixmap: Pixmap = .none,
     border_pixel: c_ulong = 0,
     bit_gravity: c_int = 0,
     win_gravity: c_int = 0,
@@ -389,8 +418,8 @@ pub const XSetWindowAttributes = extern struct {
     event_mask: c_long = 0,
     do_not_propagate_mask: c_long = 0,
     override_redirect: Bool = 0,
-    colormap: Colormap = None,
-    cursor: XID = None,
+    colormap: Colormap = .none,
+    cursor: Cursor = .none,
 };
 
 pub const XVisualInfo = extern struct {
@@ -456,7 +485,7 @@ pub extern "X11" fn XRootWindow(display: *Display, screen: c_int) Window;
 pub extern "X11" fn XConnectionNumber(display: *Display) c_int;
 pub extern "X11" fn XInternAtom(display: *Display, name: [*:0]const u8, only_if_exists: Bool) Atom;
 pub extern "X11" fn XGetWindowProperty(display: *Display, window: Window, property: Atom, long_offset: c_long, long_length: c_long, delete: Bool, requested_type: Atom, actual_type: *Atom, actual_format: *c_int, item_count: *c_ulong, bytes_after: *c_ulong, data: *?[*]u8) c_int;
-pub extern "X11" fn XGetGeometry(display: *Display, drawable: XID, root: *Window, x: *c_int, y: *c_int, width: *c_uint, height: *c_uint, border_width: *c_uint, depth: *c_uint) c_int;
+pub extern "X11" fn XGetGeometry(display: *Display, drawable: Drawable, root: *Window, x: *c_int, y: *c_int, width: *c_uint, height: *c_uint, border_width: *c_uint, depth: *c_uint) c_int;
 pub extern "X11" fn XFree(data: ?*anyopaque) c_int;
 pub extern "X11" fn XSelectInput(display: *Display, window: Window, mask: c_long) c_int;
 pub extern "X11" fn XPending(display: *Display) c_int;
@@ -493,10 +522,10 @@ pub extern "X11" fn XLookupString(event: *XKeyEvent, buffer: [*]u8, buffer_lengt
 pub extern "X11" fn XMatchVisualInfo(display: *Display, screen: c_int, depth: c_int, class: c_int, info: *XVisualInfo) c_int;
 pub extern "X11" fn XCreateColormap(display: *Display, window: Window, visual: *Visual, allocate: c_int) Colormap;
 pub extern "X11" fn XFreeColormap(display: *Display, colormap: Colormap) c_int;
-pub extern "X11" fn XCreateGC(display: *Display, drawable: XID, value_mask: c_ulong, values: ?*anyopaque) ?GC;
+pub extern "X11" fn XCreateGC(display: *Display, drawable: Drawable, value_mask: c_ulong, values: ?*anyopaque) ?GC;
 pub extern "X11" fn XFreeGC(display: *Display, gc: GC) c_int;
 pub extern "X11" fn XInitImage(image: *XImage) c_int;
-pub extern "X11" fn XPutImage(display: *Display, drawable: XID, gc: GC, image: *XImage, source_x: c_int, source_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) c_int;
+pub extern "X11" fn XPutImage(display: *Display, drawable: Drawable, gc: GC, image: *XImage, source_x: c_int, source_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XFreePixmap(display: *Display, pixmap: Pixmap) c_int;
 pub extern "X11" fn XUnmapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMoveWindow(display: *Display, window: Window, x: c_int, y: c_int) c_int;
@@ -522,7 +551,7 @@ pub extern "X11" fn XDisplayHeight(display: *Display, screen: c_int) c_int;
 pub extern "X11" fn XIconifyWindow(display: *Display, window: Window, screen: c_int) Status;
 pub extern "X11" fn XQueryPointer(display: *Display, window: Window, root: *Window, child: *Window, root_x: *c_int, root_y: *c_int, window_x: *c_int, window_y: *c_int, mask: *c_uint) Bool;
 pub extern "X11" fn XQueryKeymap(display: *Display, keys: *[32]u8) c_int;
-pub extern "X11" fn XGrabPointer(display: *Display, grab_window: Window, owner_events: Bool, event_mask: c_uint, pointer_mode: c_int, keyboard_mode: c_int, confine_to: Window, cursor: XID, time: Time) c_int;
+pub extern "X11" fn XGrabPointer(display: *Display, grab_window: Window, owner_events: Bool, event_mask: c_uint, pointer_mode: c_int, keyboard_mode: c_int, confine_to: Window, cursor: Cursor, time: Time) c_int;
 pub extern "X11" fn XUngrabPointer(display: *Display, time: Time) c_int;
 pub extern "X11" fn XGrabKeyboard(display: *Display, grab_window: Window, owner_events: Bool, pointer_mode: c_int, keyboard_mode: c_int, time: Time) c_int;
 pub extern "X11" fn XUngrabKeyboard(display: *Display, time: Time) c_int;
@@ -538,16 +567,16 @@ pub extern "Xcomposite" fn XCompositeRedirectWindow(display: *Display, window: W
 pub extern "Xcomposite" fn XCompositeNameWindowPixmap(display: *Display, window: Window) Pixmap;
 
 pub extern "Xrender" fn XRenderFindVisualFormat(display: *Display, visual: *const Visual) ?*XRenderPictFormat;
-pub extern "Xrender" fn XRenderCreatePicture(display: *Display, drawable: XID, format: *const XRenderPictFormat, value_mask: c_ulong, attributes: ?*const anyopaque) Picture;
+pub extern "Xrender" fn XRenderCreatePicture(display: *Display, drawable: Drawable, format: *const XRenderPictFormat, value_mask: c_ulong, attributes: ?*const anyopaque) Picture;
 pub extern "Xrender" fn XRenderFreePicture(display: *Display, picture: Picture) void;
 pub extern "Xrender" fn XRenderSetPictureTransform(display: *Display, picture: Picture, transform: *XTransform) void;
 pub extern "Xrender" fn XRenderSetPictureFilter(display: *Display, picture: Picture, filter: [*:0]const u8, parameters: ?[*]XFixed, parameter_count: c_int) void;
 pub extern "Xrender" fn XRenderComposite(display: *Display, operation: c_int, source: Picture, mask: Picture, destination: Picture, source_x: c_int, source_y: c_int, mask_x: c_int, mask_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) void;
 
 pub extern "Xdamage" fn XDamageQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
-pub extern "Xdamage" fn XDamageCreate(display: *Display, drawable: XID, level: c_int) Damage;
+pub extern "Xdamage" fn XDamageCreate(display: *Display, drawable: Drawable, level: c_int) Damage;
 pub extern "Xdamage" fn XDamageDestroy(display: *Display, damage: Damage) void;
-pub extern "Xdamage" fn XDamageSubtract(display: *Display, damage: Damage, repair: XID, parts: XID) void;
+pub extern "Xdamage" fn XDamageSubtract(display: *Display, damage: Damage, repair: XserverRegion, parts: XserverRegion) void;
 
 pub extern "Xfixes" fn XFixesCreateRegion(display: *Display, rectangles: ?[*]XRectangle, rectangle_count: c_int) XserverRegion;
 pub extern "Xfixes" fn XFixesDestroyRegion(display: *Display, region: XserverRegion) void;
