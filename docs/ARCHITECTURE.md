@@ -263,6 +263,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - Once a second, `alert_effects.releaseUnused` checks the profile with `rules.hasAudibleAlert`. If no alert would still speak (or play a sound), the speech (or sound) thread is stopped along with its engine, provided it has nothing queued.
   - `pushAlert` drops the oldest waiting alerts past a limit (`tts_max_waiting` for speech, 3 for sound), minor alerts first.
   - `push` (voice settings) is never dropped.
+  - At exit, whatever is queued is dropped and a playing sound is cut off, as `SoundPlayer.play` watches the worker's `should_exit`. A phrase being spoken is finished first.
 - **One-shot threads:** Started through `util/detached.zig`, mostly by way of `util/background.zig`, which counts them. At exit each entry point waits up to 2 s for them through `App.waitForBackgroundThreads`; if any are still running, it saves with `App.saveBeforeAbruptExit` and ends the process rather than freeing state they still hold.
 
 ### Cross-thread data

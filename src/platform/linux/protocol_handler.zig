@@ -47,7 +47,7 @@ pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
     // Some desktops find a scheme's handlers only through this cache.
     if (std.Io.Dir.path.dirname(entry_path)) |folder| runQuietly(io, &.{ "update-desktop-database", folder });
     const argv = [_][]const u8{ "xdg-mime", "default", desktop_entry.URL_HANDLER_NAME, desktop_entry.URL_SCHEME_TYPE };
-    child_process.runWithin(io, &argv, CHILD_TIMEOUT_MS) catch |err| {
+    child_process.runWithin(io, &argv, .{ .timeout_ms = CHILD_TIMEOUT_MS }) catch |err| {
         slog.warn("Failed to make '{s}' the default for {s} links: {}", .{ entry_path, desktop_entry.URL_SCHEME_TYPE, err });
         return;
     };
@@ -86,5 +86,5 @@ fn isDefault(allocator: std.mem.Allocator, io: std.Io) bool {
 
 /// For a step that helps but isn't needed, so a missing or failing program is only noted.
 fn runQuietly(io: std.Io, argv: []const []const u8) void {
-    child_process.runWithin(io, argv, CHILD_TIMEOUT_MS) catch |err| slog.debug("Failed to run '{s}': {}", .{ argv[0], err });
+    child_process.runWithin(io, argv, .{ .timeout_ms = CHILD_TIMEOUT_MS }) catch |err| slog.debug("Failed to run '{s}': {}", .{ argv[0], err });
 }

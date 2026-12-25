@@ -4,8 +4,15 @@ const std = @import("std");
 /// How often a running program is checked on.
 const POLL_INTERVAL_MS = 50;
 
-/// Spawns `argv` with its streams ignored and waits for it, killing it past `timeout_ms`; fails unless it exits with 0.
-pub fn runWithin(io: std.Io, argv: []const []const u8, timeout_ms: u64) !void {
+/// What ends a program that hasn't exited by itself.
+pub const Limits = struct {
+    timeout_ms: u64,
+    /// Set by another thread to end it early, with error.Canceled; null if only the timeout does.
+    should_stop: ?*const std.atomic.Value(bool) = null,
+};
+
+/// Spawns `argv` with its streams ignored and waits for it, killing it at one of `limits`; fails unless it exits with 0.
+pub fn runWithin(io: std.Io, argv: []const []const u8, limits: Limits) !void {
     const child = try std.process.spawn(io, .{ .argv = argv, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
     const pid = child.id orelse return error.MissingProcessId;
     var waited_ms: u64 = 0;
@@ -15,10 +22,11 @@ pub fn runWithin(io: std.Io, argv: []const []const u8, timeout_ms: u64) !void {
         // A wait status of 0 is a normal exit with code 0.
         if (reaped == pid) return if (status == 0) {} else error.ProcessFailed;
         if (reaped < 0) return error.WaitFailed;
-        if (waited_ms >= timeout_ms) {
+        const is_stopped = if (limits.should_stop) |should_stop| should_stop.load(.acquire) else false;
+        if (is_stopped or waited_ms >= limits.timeout_ms) {
             _ = std.c.kill(pid, .KILL);
             _ = std.c.waitpid(pid, &status, 0);
-            return error.TimedOut;
+            return if (is_stopped) error.Canceled else error.TimedOut;
         }
         try std.Io.sleep(io, .fromMilliseconds(POLL_INTERVAL_MS), .awake);
         waited_ms += POLL_INTERVAL_MS;

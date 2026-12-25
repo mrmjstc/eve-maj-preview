@@ -1,5 +1,6 @@
 //! Windows' alert sounds: Media Foundation decodes WAV or MP3 to PCM, and winmm plays it to its end.
 const std = @import("std");
+const clock = @import("../clock.zig");
 const win32 = @import("win32.zig");
 
 const GUID = win32.GUID;
@@ -47,8 +48,10 @@ const MF_SOURCE_READERF_ENDOFSTREAM: u32 = 0x2;
 const WAVE_MAPPER: u32 = 0xFFFFFFFF;
 const CALLBACK_EVENT: u32 = 0x00050000;
 const WAVE_FORMAT_PCM: u16 = 1;
-/// Added to the clip's length before giving up on WOM_DONE, so a device that never reports it can't block shutdown.
+/// Added to the clip's length before giving up on WOM_DONE, so a device that never reports it can't hold up the alerts behind it.
 const PLAYBACK_GRACE_MS: u64 = 2000;
+/// How often a playing sound checks whether to stop.
+const STOP_POLL_MS = 50;
 
 extern "mfplat" fn MFStartup(version: u32, flags: u32) callconv(.c) HRESULT;
 extern "mfplat" fn MFShutdown() callconv(.c) HRESULT;
@@ -249,11 +252,11 @@ pub const SoundPlayer = struct {
         _ = MFShutdown();
     }
 
-    /// Decodes and plays `path`, blocking until it ends or times out.
-    pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8) !void {
+    /// Decodes and plays `path`, blocking until it ends, times out or `should_stop` is set.
+    pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8, should_stop: *const std.atomic.Value(bool)) !void {
         _ = self;
         _ = io;
-        try playBlocking(allocator, path, volume_percent);
+        try playBlocking(allocator, path, volume_percent, should_stop);
     }
 };
 
@@ -263,7 +266,7 @@ fn packVolume(volume_percent: u8) u32 {
     return (level << 16) | level;
 }
 
-fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !DecodedPcm {
+fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR, should_stop: *const std.atomic.Value(bool)) !DecodedPcm {
     var reader_pointer: ?*IMFSourceReader = null;
     if (MFCreateSourceReaderFromURL(path_utf16, null, &reader_pointer) < 0) return error.CreateSourceReaderFailed;
     const reader = reader_pointer orelse return error.CreateSourceReaderFailed;
@@ -301,6 +304,7 @@ fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !Deco
     errdefer pcm_data.deinit(allocator);
 
     while (true) {
+        if (should_stop.load(.acquire)) return error.Canceled;
         var sample_flags: u32 = 0;
         var sample_pointer: ?*IMFSample = null;
         const read_result = reader.vtable.ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, null, &sample_flags, null, &sample_pointer);
@@ -330,12 +334,12 @@ fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR) !Deco
     };
 }
 
-/// Decodes and plays `path` (WAV/MP3), blocking until done or timed out; Media Foundation must already be started (see SoundPlayer).
-fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: u8) !void {
+/// Media Foundation must already be started (see SoundPlayer).
+fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: u8, should_stop: *const std.atomic.Value(bool)) !void {
     const path_utf16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
     defer allocator.free(path_utf16);
 
-    var pcm = try decodeToPcm(allocator, path_utf16);
+    var pcm = try decodeToPcm(allocator, path_utf16, should_stop);
     defer pcm.deinit(allocator);
 
     const format: WAVEFORMATEX = .{
@@ -363,12 +367,22 @@ fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: 
     defer _ = waveOutUnprepareHeader(hwo, &header, @sizeOf(WAVEHDR));
 
     if (waveOutWrite(hwo, &header, @sizeOf(WAVEHDR)) != 0) return error.WaveOutWriteFailed;
+    // Returns the header to the app, so the deferred unprepare and close succeed.
+    errdefer _ = waveOutReset(hwo);
 
     const length_ms = @as(u64, pcm.data.len) * 1000 / @max(format.nAvgBytesPerSec, 1);
-    const timeout_ms: u32 = @intCast(@min(length_ms + PLAYBACK_GRACE_MS, win32.INFINITE - 1));
-    if (win32.WaitForSingleObject(event, timeout_ms) != win32.WAIT_OBJECT_0) {
-        // Returns the header to the app, so the deferred unprepare and close succeed.
-        _ = waveOutReset(hwo);
-        return error.PlaybackTimedOut;
+    try waitUntilPlayed(event, length_ms + PLAYBACK_GRACE_MS, should_stop);
+}
+
+/// `played_event`: signalled once the sound ends.
+fn waitUntilPlayed(played_event: HANDLE, timeout_ms: u64, should_stop: *const std.atomic.Value(bool)) !void {
+    const started: clock.Ticks = .now();
+    while (clock.Ticks.now().elapsedSince(started) < timeout_ms) {
+        switch (win32.WaitForSingleObject(played_event, STOP_POLL_MS)) {
+            win32.WAIT_OBJECT_0 => return,
+            win32.WAIT_TIMEOUT => if (should_stop.load(.acquire)) return error.Canceled,
+            else => return error.WaitFailed,
+        }
     }
+    return error.PlaybackTimedOut;
 }

@@ -20,8 +20,8 @@ pub const SoundPlayer = struct {
         self.impl.deinit();
     }
 
-    /// Blocks until the sound ends.
-    pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8) !void {
-        return self.impl.play(io, allocator, path, volume_percent);
+    /// Blocks until the sound ends, or cuts it off with error.Canceled once another thread sets `should_stop`.
+    pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8, should_stop: *const std.atomic.Value(bool)) !void {
+        return self.impl.play(io, allocator, path, volume_percent, should_stop);
     }
 };

@@ -25,7 +25,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
         thread: ?std.Thread = null,
         /// Main thread only; set once the worker can't start, so it isn't retried.
         has_failed: bool = false,
-        /// Set by the main thread under mutex to stop the worker, read by the worker each time it wakes.
+        /// Set by the main thread under mutex to stop the worker, read by the worker each time it wakes and by an engine that can cut a command short.
         should_exit: std.atomic.Value(bool) = .init(false),
         /// Set by the worker when its engine fails to start.
         has_engine_failed: std.atomic.Value(bool) = .init(false),
