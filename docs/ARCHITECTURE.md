@@ -314,7 +314,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 - **Rendering:**
   - `thumbnail/renderer.zig`: owns the overlays' `Tools` (the `FontCache` and shared bitmaps) and `HoverZoom`; skips a redraw when `RenderSettings` are unchanged.
   - `thumbnail/look.zig` (pure, tested): decides `RenderSettings`, everything the overlay shows, from the profile and a `Subject` (the thumbnail's state as plain values). Settings are compared by walking their fields at comptime, so a newly added field is never left out of the comparison.
-  - `thumbnail/overlay.zig`: reads what only Win32 can tell (DPI, client size, minimized, the clock) into that `Subject`, then paints.
+  - `thumbnail/overlay.zig`: reads what only the OS can tell (DPI, client size, minimized, the clock) into that `Subject`, then paints.
     - Its `render_cache` points into the thumbnail's strings rather than copying them. So those strings are only replaced through `ThumbnailWindow.replaceText`, which clears `render_cache.settings` first so the cache never reads a freed string.
   - `thumbnail/draw.zig`: text, border and exclusion primitives; text goes through `platform/text.zig`'s `Pen`, so it compiles for Linux too.
   - `thumbnail/hover_zoom.zig` + `layout/zoom.zig`: click-through enlarged copy under the cursor.

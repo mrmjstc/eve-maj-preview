@@ -540,7 +540,7 @@ pub const App = struct {
         self.persistent.panels.sync(self.panelContext());
     }
 
-    /// Last before publishing, since the trackers read the interval this tick ran at.
+    /// Last in the tick, since the trackers read the interval this tick ran at.
     fn scheduleNextTick(self: *App, window_count: usize) void {
         const wanted_interval = self.tickIntervalFor(window_count);
         if (wanted_interval == self.tick_interval_ms) return;

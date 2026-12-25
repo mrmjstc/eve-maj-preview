@@ -502,7 +502,7 @@ pub const ThumbnailSet = struct {
         self.freeThumbnailData(thumbnail.*);
     }
 
-    /// Frees what it owns in every mode: its strings.
+    /// Only its strings, not its windows.
     fn freeThumbnailData(self: *ThumbnailSet, thumbnail: ThumbnailWindow) void {
         self.allocator.free(thumbnail.character_name);
         self.allocator.free(thumbnail.system_name);

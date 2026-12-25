@@ -135,7 +135,7 @@ pub const Marks = struct {
     is_checked: bool = false,
 };
 
-/// What renderSettings reads off a thumbnail; overlay.zig gathers it, along with what only Win32 can tell.
+/// What renderSettings reads off a thumbnail; overlay.zig gathers it, along with what only the OS can tell.
 pub const Subject = struct {
     state: config_mod.ThumbnailState,
     is_shown: bool,
