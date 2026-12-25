@@ -108,10 +108,10 @@ pub fn parseIntLoose(text: ?[]const u8) ?i64 {
 }
 
 /// A whole number as an integer, so it parses into integer settings.
-pub fn numberValue(n: f64) Value {
-    const rounded = @round(n);
-    if (rounded == n and @abs(n) < 1e15) return .{ .integer = @intFromFloat(rounded) };
-    return .{ .float = n };
+pub fn numberValue(value: f64) Value {
+    const rounded = @round(value);
+    if (rounded == value and @abs(value) < 1e15) return .{ .integer = @intFromFloat(rounded) };
+    return .{ .float = value };
 }
 
 /// "#RRGGBB", "RRGGBB" or "0xRRGGBB" as an opaque colour.
@@ -133,8 +133,8 @@ pub fn colorValue(arena: std.mem.Allocator, color: u32) !Value {
     return .{ .string = try arena.print("0x{X:0>8}", .{color}) };
 }
 
-pub fn keyValue(arena: std.mem.Allocator, combined: u32) !Value {
-    return .{ .string = try arena.print("0x{X:0>2}", .{combined}) };
+pub fn keyValue(arena: std.mem.Allocator, combo: u32) !Value {
+    return .{ .string = try arena.print("0x{X:0>2}", .{combo}) };
 }
 
 /// In the shape a KeyList saves: null, one key string, or an array of them.
@@ -143,7 +143,7 @@ pub fn keysValue(arena: std.mem.Allocator, keys: KeyList) !Value {
     if (items.len == 0) return .null;
     if (items.len == 1) return keyValue(arena, items[0]);
     var array: std.json.Array = .init(arena);
-    for (items) |combined| try array.append(try keyValue(arena, combined));
+    for (items) |combo| try array.append(try keyValue(arena, combo));
     return .{ .array = array };
 }
 
@@ -200,10 +200,10 @@ pub fn ahkHotkey(raw: ?[]const u8) ?u32 {
         }
     }
 
-    if (std.mem.find(u8, rest, " & ")) |amp_index| {
-        const left = std.mem.trim(u8, rest[0..amp_index], " \t");
+    if (std.mem.find(u8, rest, " & ")) |ampersand_index| {
+        const left = std.mem.trim(u8, rest[0..ampersand_index], " \t");
         modifiers |= modifierWord(left) orelse return null;
-        rest = rest[amp_index + " & ".len ..];
+        rest = rest[ampersand_index + " & ".len ..];
     }
 
     const key_name = std.mem.trim(u8, rest, " \t");

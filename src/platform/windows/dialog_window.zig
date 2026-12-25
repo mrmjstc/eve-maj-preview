@@ -165,7 +165,7 @@ fn placeWindowHook(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) cal
     const window = g_window orelse return win32.CallNextHookEx(null, nCode, wParam, lParam);
     if (nCode == win32.HCBT_CREATEWND) {
         if (window.spawn_position) |position| {
-            const create: *win32.CBT_CREATEWND = win32.lparamToPtr(win32.CBT_CREATEWND, lParam);
+            const create: *win32.CBT_CREATEWND = win32.lparamToPointer(win32.CBT_CREATEWND, lParam);
             if (create.lpcs.hwndParent == null) {
                 create.lpcs.x = position.x;
                 create.lpcs.y = position.y;
@@ -222,8 +222,8 @@ fn setIcon(hwnd: win32.HWND) void {
         slog.warn("Failed to load the app icon for the configuration window", .{});
         return;
     };
-    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.ptrToLparam(icon));
-    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.ptrToLparam(icon));
+    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.pointerToLparam(icon));
+    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.pointerToLparam(icon));
 }
 
 /// Every attribute set here is a DWORD-sized BOOL or COLORREF.

@@ -64,6 +64,6 @@ pub fn deliver(findings: *const chatlog.Findings, io: std.Io, targets: Targets) 
             continue;
         };
         // The roster takes the backdated time from Scout on its next sync.
-        _ = targets.scout.backdateLogin(window, session_start.started_at, now_seconds);
+        _ = targets.scout.backdateLogin(window, session_start.started_at_seconds, now_seconds);
     }
 }

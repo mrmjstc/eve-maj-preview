@@ -32,7 +32,7 @@ pub fn send(hwnd: win32.HWND, text: []const u8) !void {
         .cbData = @intCast(text.len),
         .lpData = if (text.len > 0) text.ptr else null,
     };
-    if (win32.SendMessageTimeoutA(hwnd, win32.WM_COPYDATA, 0, win32.ptrToLparam(&copy_data), win32.SMTO_ABORTIFHUNG | win32.SMTO_BLOCK, SEND_TIMEOUT_MS, null) == 0) {
+    if (win32.SendMessageTimeoutA(hwnd, win32.WM_COPYDATA, 0, win32.pointerToLparam(&copy_data), win32.SMTO_ABORTIFHUNG | win32.SMTO_BLOCK, SEND_TIMEOUT_MS, null) == 0) {
         slog.err("Failed to forward '{s}' to the running instance: error {d}", .{ text, win32.GetLastError() });
         return error.SendFailed;
     }

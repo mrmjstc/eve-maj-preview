@@ -35,12 +35,12 @@ pub fn setAllocator(allocator: std.mem.Allocator) void {
     mouse_hook.bindings().setAllocator(allocator);
 }
 
-pub fn register(mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
-    try bindingsFor(combined_vk).register(mailbox, combined_vk, id);
+pub fn register(mailbox: Mailbox, combo: u32, id: c_int) !void {
+    try bindingsFor(combo).register(mailbox, combo, id);
 }
 
-pub fn unregister(combined_vk: u32) void {
-    bindingsFor(combined_vk).unregister(combined_vk);
+pub fn unregister(combo: u32) void {
+    bindingsFor(combo).unregister(combo);
 }
 
 pub fn setExactModifiers(is_exact: bool) void {
@@ -92,6 +92,6 @@ pub fn lastPassedPressMs() u32 {
     return keyboard_hook.lastPassedPressMs();
 }
 
-fn bindingsFor(combined_vk: u32) *HookBindings {
-    return if (vk.isMouseHookVk(vk.extractVk(combined_vk))) mouse_hook.bindings() else keyboard_hook.bindings();
+fn bindingsFor(combo: u32) *HookBindings {
+    return if (vk.isMouseHookVk(vk.extractVk(combo))) mouse_hook.bindings() else keyboard_hook.bindings();
 }

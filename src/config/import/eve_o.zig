@@ -81,12 +81,12 @@ pub fn sections(draft: *Draft, root: Value) ![]const Section {
         values.has(root, "OverlayLabelColor") or values.has(root, "ThumbnailSize");
 
     return draft.arena.dupe(Section, &.{
-        .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border color/thickness, text overlay, opacity, hover zoom" }, .available = has_appearance },
-        .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
-        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
-        .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
-        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients" }, .available = values.has(root, "MinimizeInactiveClients") },
-        .{ .id = "snapping", .title = "Snapping", .hint = .{ .key = "Thumbnail snapping" }, .available = values.has(root, "EnableThumbnailSnap") },
+        .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border color/thickness, text overlay, opacity, hover zoom" }, .is_available = has_appearance },
+        .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .is_available = position_count > 0 },
+        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .is_available = color_count + hotkey_count > 0 },
+        .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .is_available = group_count > 0 },
+        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients" }, .is_available = values.has(root, "MinimizeInactiveClients") },
+        .{ .id = "snapping", .title = "Snapping", .hint = .{ .key = "Thumbnail snapping" }, .is_available = values.has(root, "EnableThumbnailSnap") },
     });
 }
 
@@ -175,11 +175,11 @@ fn boundKeys(arena: std.mem.Allocator, list: []const Value) ![]const []const u8 
 fn groupKeys(draft: *Draft, bound: []const []const u8, group_name: []const u8, failed_note: []const u8) !KeyList {
     var keys: KeyList = .empty;
     for (bound) |raw| {
-        const combined = hotkey(raw) orelse {
+        const combo = hotkey(raw) orelse {
             try draft.note(failed_note, &.{ .{ .name = "name", .value = group_name }, .{ .name = "key", .value = raw } });
             continue;
         };
-        _ = keys.append(combined);
+        _ = keys.append(combo);
     }
     return keys;
 }
@@ -320,11 +320,11 @@ fn colorsAndHotkeys(draft: *Draft, root: Value) !void {
                 continue;
             };
             if (entry.value_ptr.* != .string or !values.hasText(entry.value_ptr.string)) continue;
-            const combined = hotkey(entry.value_ptr.string) orelse {
+            const combo = hotkey(entry.value_ptr.string) orelse {
                 try draft.noteSkippedHotkey(name, entry.value_ptr.string);
                 continue;
             };
-            try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combined));
+            try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combo));
         }
     }
 

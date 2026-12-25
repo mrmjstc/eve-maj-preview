@@ -1,6 +1,6 @@
 //! The title bar's part of the Map Panel's window frame on Windows: hit-testing, and the maximize button Snap Layouts opens over.
 const win32 = @import("../../../platform/windows/win32.zig");
-const windows_panel_window = @import("../../../platform/windows/panel_window.zig");
+const panel_window = @import("../../../platform/windows/panel_window.zig");
 const geometry = @import("../../../util/geometry.zig");
 const title_bar = @import("../../title_bar.zig");
 
@@ -41,7 +41,7 @@ pub fn handleMessage(bar: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: 
 
 /// Windows' frame, the bar's buttons, and the rest of the bar to drag the window by.
 fn hitTest(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
-    const frame_hit = windows_panel_window.hitTestFrame(hwnd, wParam, lParam);
+    const frame_hit = panel_window.hitTestFrame(hwnd, wParam, lParam);
     if (frame_hit != win32.HTCLIENT) return frame_hit;
     var point: geometry.Point = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
     _ = win32.ScreenToClient(hwnd, &point);

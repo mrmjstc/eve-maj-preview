@@ -21,6 +21,6 @@ pub const FontFile = struct {
 };
 
 /// The face the OS would draw `name` in, which may be a substitute; null where installed fonts aren't looked up (Linux).
-pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.FontWeight) !?FontFile {
+pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight) !?FontFile {
     return impl.find(allocator, name, weight);
 }

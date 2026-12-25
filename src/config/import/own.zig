@@ -70,17 +70,17 @@ pub fn sections(draft: *Draft, root: Value) ![]const Section {
                 .id = key,
                 .title = words.title,
                 .hint = try draft.countText(words.hint, item_count),
-                .available = item_count > 0,
+                .is_available = item_count > 0,
             });
         } else {
             const is_in_file = if (raw) |value| value != .null else false;
-            try out.append(draft.arena, .{ .id = key, .title = words.title, .hint = .{ .key = words.hint }, .available = is_in_file });
+            try out.append(draft.arena, .{ .id = key, .title = words.title, .hint = .{ .key = words.hint }, .is_available = is_in_file });
         }
     }
     // Log Monitoring moved into the global settings, but a profile saved before then still holds it.
     if (config_mod.migrateProfileChatlog(migrated)) |_| {
         const words = comptime sectionWords("chatlog");
-        try out.append(draft.arena, .{ .id = "chatlog", .title = words.title, .hint = .{ .key = words.hint }, .available = true });
+        try out.append(draft.arena, .{ .id = "chatlog", .title = words.title, .hint = .{ .key = words.hint }, .is_available = true });
     }
     return out.items;
 }

@@ -13,6 +13,7 @@ const header = @import("header.zig");
 const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
 const lang = @import("../../lang/lang.zig");
+const palette = @import("../../palette.zig");
 const about = @import("tabs/about.zig");
 const backups = @import("backups.zig");
 const general = @import("tabs/general.zig");
@@ -101,7 +102,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         .width = .fixed(@floatFromInt(size.width)),
         .height = .fixed(@floatFromInt(size.height)),
         .direction = .column,
-        .background = .{ .color = style.BG },
+        .background = .{ .color = style.BACKGROUND },
     };
     // Rounded and bordered like the Map Panel where the window manager gives it no frame; it clips its contents to the corners.
     if (window.host.native.drawsOwnFrame()) {
@@ -248,7 +249,7 @@ fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
     const item_padding = comptime style.tab_item.padding.?;
     const category_padding = comptime style.tab_category.padding.?;
     const tabs_padding = comptime style.sidebar_tabs.padding.?;
-    const bar_border = 1;
+    const bar_border = comptime style.sidebar.border_width.?.max();
     var widest: f32 = 0;
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
@@ -425,7 +426,7 @@ fn applyAccent(window: *Window, context: *ui.Frame) void {
     theme.on_primary = if (luminance > 0.55) style.INK_DARK else style.INK_LIGHT;
 }
 
-/// The hover shade: 15% of the way to white.
+/// The hover shade.
 fn towardWhite(channel: u8) u8 {
-    return channel + @as(u8, @intFromFloat(@round(@as(f32, @floatFromInt(255 - channel)) * 0.15)));
+    return channel + @as(u8, @intFromFloat(@round(@as(f32, @floatFromInt(255 - channel)) * palette.HOVER_LIGHTEN_PERCENT / 100.0)));
 }

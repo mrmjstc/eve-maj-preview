@@ -69,7 +69,7 @@ fn onWheel(info: *const win32.MSLLHOOKSTRUCT) bool {
 fn lowLevelMouseProc(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     // A negative nCode must go straight to CallNextHookEx, untouched.
     if (nCode == win32.HC_ACTION) {
-        const info = win32.lparamToPtr(win32.MSLLHOOKSTRUCT, lParam);
+        const info = win32.lparamToPointer(win32.MSLLHOOKSTRUCT, lParam);
         const is_swallowed = switch (wParam) {
             win32.WM_MBUTTONDOWN => onButtonDown(.middle),
             win32.WM_MBUTTONUP => onButtonUp(.middle),

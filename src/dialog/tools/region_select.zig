@@ -55,13 +55,10 @@ pub const FIELD_PREFIX_SIZE = 16;
 
 // Save/Cancel and the size fields draw like the dialog's primary_button, outline_button and text_input: sizes are dialog px scaled by monitor DPI.
 const BUTTON_WIDTH: i32 = 80;
-const BUTTON_HEIGHT: i32 = 28;
 const BUTTON_GAP: i32 = 8;
 const BUTTON_CHAR_WIDTH: i32 = 8;
 const BUTTON_TEXT_PADDING: i32 = 12;
 const BUTTON_MARGIN: i32 = 8;
-/// The dialog theme's radius, which its buttons and boxes use.
-const BUTTON_RADIUS: i32 = 6;
 const TEXT_FONT_PX: i32 = 12;
 /// Save's face, like the dialog's primary buttons.
 const STRONG_FACE = fonts.UI_SEMIBOLD_FACE;
@@ -70,8 +67,6 @@ const HINT_LINE_GAP: i32 = 4;
 // Same per-line padding the thumbnail overlay gives its text runs.
 const HINT_LINE_PADDING_X: i32 = 5;
 const HINT_LINE_PADDING_Y: i32 = 2;
-/// Matches the dialog's accented colour, which form.zig makes 15% toward white.
-const BUTTON_LIGHTEN_PERCENT = 15;
 const EMPTY_RECT: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
 const Handle = enum { none, move, left, right, top, bottom, top_left, top_right, bottom_left, bottom_right };
@@ -533,12 +528,12 @@ pub const Overlay = struct {
         }
     }
 
-    fn scaled(self: *const Overlay, css_px: i32) i32 {
-        return geometry.scalePixels(css_px, self.session.ui_scale);
+    fn scaled(self: *const Overlay, dialog_px: i32) i32 {
+        return geometry.scalePixels(dialog_px, self.session.ui_scale);
     }
 
     /// Estimated wide enough for the longer translated label, CJK glyphs counting double, since hit testing lays out without a font to measure with.
-    fn buttonWidthCss(self: *const Overlay) i32 {
+    fn buttonWidth(self: *const Overlay) i32 {
         var widest: i32 = 0;
         for ([_][]const u8{ labelText(&self.session.labels.save), labelText(&self.session.labels.cancel) }) |label| {
             var units: i32 = 0;
@@ -553,8 +548,8 @@ pub const Overlay = struct {
 
     /// Width/Height over Save/Cancel, right-aligned under the region; flips above it, or inside its bottom edge, when there's no room below.
     fn controlRects(self: *const Overlay, region: Rect) Controls {
-        const width = self.scaled(self.buttonWidthCss());
-        const height = self.scaled(BUTTON_HEIGHT);
+        const width = self.scaled(self.buttonWidth());
+        const height = self.scaled(palette.CONTROL_HEIGHT);
         const gap = self.scaled(BUTTON_GAP);
         const margin = self.scaled(BUTTON_MARGIN);
         const group_width = width * 2 + gap;
@@ -666,7 +661,7 @@ pub const Overlay = struct {
 
         const face = switch (button) {
             .save => blk: {
-                const ink = if (is_hovered) color.lighten(accent, BUTTON_LIGHTEN_PERCENT) else accent;
+                const ink = if (is_hovered) color.lighten(accent, palette.HOVER_LIGHTEN_PERCENT) else accent;
                 break :blk self.controlFace(fill, ink, ink);
             },
             .cancel => self.controlFace(fill, if (is_hovered) accent else palette.BORDER_STRONG, palette.TEXT),
@@ -680,7 +675,7 @@ pub const Overlay = struct {
             .fill = fill,
             .border = border,
             .text_color = text_color,
-            .radius = @intCast(self.scaled(BUTTON_RADIUS)),
+            .radius = @intCast(self.scaled(palette.RADIUS)),
             .border_px = @intCast(@max(1, self.scaled(1))),
         };
     }

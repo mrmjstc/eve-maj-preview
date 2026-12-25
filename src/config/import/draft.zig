@@ -1,4 +1,4 @@
-//! What an import brings in: settings in their saved shape, and notes for the user; `toOps` turns them into edit ops (see config/patch.zig) against the profile being edited, `sectionOps` against another document.
+//! What an import brings in: settings in their saved shape, and notes for the user; `toOperations` turns them into edit operations (see config/patch.zig) against the profile being edited, `sectionOperations` against another document.
 const std = @import("std");
 const config = @import("../../config.zig");
 const legacy_dpi = @import("../legacy_dpi.zig");
@@ -35,12 +35,12 @@ pub const Text = struct {
     parameters: []const Parameter = &.{},
 };
 
-/// A part of a settings file the user can choose to import; `available` is false when the file has nothing for it.
+/// A part of a settings file the user can choose to import; `is_available` is false when the file has nothing for it.
 pub const Section = struct {
     id: []const u8,
     title: []const u8,
     hint: Text,
-    available: bool,
+    is_available: bool,
 };
 
 /// `should_translate` marks `value` as English text to translate too, e.g. the label of the hotkey a note is about.
@@ -179,32 +179,32 @@ pub fn toValue(arena: std.mem.Allocator, comptime T: type, value: *const T, path
 }
 
 /// List items match by name, ignoring case; rows the dialog added but nobody filled in go once real entries arrive.
-pub fn toOps(arena: std.mem.Allocator, draft: *const Draft, doc: *const Config) ![]const patch.Op {
-    var ops: std.ArrayList(patch.Op) = .empty;
+pub fn toOperations(arena: std.mem.Allocator, draft: *const Draft, target: *const Config) ![]const patch.Operation {
+    var operations: std.ArrayList(patch.Operation) = .empty;
     var it = draft.root.iterator();
     while (it.next()) |entry| {
         const key = entry.key_ptr.*;
         const value = entry.value_ptr.*;
         if (findMergedList(key)) |merged| {
             if (value != .array) continue;
-            const existing = try toValue(arena, Config, doc, &.{.{ .string = key }});
+            const existing = try toValue(arena, Config, target, &.{.{ .string = key }});
             if (merged.keeps_ids) {
-                try keyedListOps(arena, &ops, merged, existing.array.items, value.array.items);
+                try keyedListOperations(arena, &operations, merged, existing.array.items, value.array.items);
             } else {
-                try ops.append(arena, try setOp(arena, &.{key}, try mergedList(arena, merged, existing.array.items, value.array.items)));
+                try operations.append(arena, try setOperation(arena, &.{key}, try mergedList(arena, merged, existing.array.items, value.array.items)));
             }
         } else {
-            try fieldOps(arena, Config, &ops, &.{key}, value);
+            try fieldOperations(arena, Config, &operations, &.{key}, value);
         }
     }
-    return ops.items;
+    return operations.items;
 }
 
-/// The ops that bring `value` into a `Doc`'s section `name`, field by field.
-pub fn sectionOps(arena: std.mem.Allocator, comptime Doc: type, name: []const u8, value: Value) ![]const patch.Op {
-    var ops: std.ArrayList(patch.Op) = .empty;
-    try fieldOps(arena, Doc, &ops, &.{name}, value);
-    return ops.items;
+/// The operations that bring `value` into a `Document`'s section `name`, field by field.
+pub fn sectionOperations(arena: std.mem.Allocator, comptime Document: type, name: []const u8, value: Value) ![]const patch.Operation {
+    var operations: std.ArrayList(patch.Operation) = .empty;
+    try fieldOperations(arena, Document, &operations, &.{name}, value);
+    return operations.items;
 }
 
 fn setIn(arena: std.mem.Allocator, root: *ObjectMap, path: []const u8, value: Value) !void {
@@ -235,24 +235,24 @@ fn findMergedList(name: []const u8) ?MergedList {
 }
 
 /// Sections are set field by field; anything else, even a small struct, whole.
-fn fieldOps(arena: std.mem.Allocator, comptime Doc: type, ops: *std.ArrayList(patch.Op), path: []const []const u8, value: Value) !void {
-    if (value != .object or !patch.isSection(Doc, path)) return ops.append(arena, try setOp(arena, path, value));
+fn fieldOperations(arena: std.mem.Allocator, comptime Document: type, operations: *std.ArrayList(patch.Operation), path: []const []const u8, value: Value) !void {
+    if (value != .object or !patch.isSection(Document, path)) return operations.append(arena, try setOperation(arena, path, value));
     var it = value.object.iterator();
     while (it.next()) |entry| {
         const child = try arena.alloc([]const u8, path.len + 1);
         @memcpy(child[0..path.len], path);
         child[path.len] = entry.key_ptr.*;
-        try fieldOps(arena, Doc, ops, child, entry.value_ptr.*);
+        try fieldOperations(arena, Document, operations, child, entry.value_ptr.*);
     }
 }
 
-fn setOp(arena: std.mem.Allocator, names: []const []const u8, value: Value) !patch.Op {
+fn setOperation(arena: std.mem.Allocator, names: []const []const u8, value: Value) !patch.Operation {
     const path = try arena.alloc(Value, names.len);
     for (names, path) |name, *segment| segment.* = .{ .string = name };
-    return .{ .op = "set", .path = path, .value = value };
+    return .{ .kind = .set, .path = path, .value = value };
 }
 
-fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), merged: MergedList, existing: []const Value, incoming: []const Value) !void {
+fn keyedListOperations(arena: std.mem.Allocator, operations: *std.ArrayList(patch.Operation), merged: MergedList, existing: []const Value, incoming: []const Value) !void {
     const list_name = merged.name;
     const key_field = merged.key_field;
     var removed: std.ArrayList(i64) = .empty;
@@ -263,7 +263,7 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), merged:
             const id = (entry.object.get("id") orelse continue).integer;
             try removed.append(arena, id);
             const path = try arena.dupe(Value, &.{ .{ .string = list_name }, .{ .integer = id } });
-            try ops.append(arena, .{ .op = "remove", .path = path });
+            try operations.append(arena, .{ .kind = .remove, .path = path });
         }
     }
 
@@ -271,8 +271,8 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), merged:
         const key = keyOf(item, key_field) orelse continue;
         const match = findByKey(existing, key_field, key, removed.items);
         const target = match orelse {
-            try ops.append(arena, .{
-                .op = "insert",
+            try operations.append(arena, .{
+                .kind = .insert,
                 .path = try arena.dupe(Value, &.{.{ .string = list_name }}),
                 .value = try withoutId(arena, item),
             });
@@ -289,7 +289,7 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), merged:
             else
                 field.value_ptr.*;
             const path = try arena.dupe(Value, &.{ .{ .string = list_name }, id, .{ .string = name } });
-            try ops.append(arena, .{ .op = "set", .path = path, .value = value });
+            try operations.append(arena, .{ .kind = .set, .path = path, .value = value });
         }
     }
 }
@@ -402,17 +402,17 @@ test "mergedList drops an untouched row once the import names real entries" {
     try testing.expectEqualStrings("Jita", merged.array.items[0].object.get("systemName").?.string);
 }
 
-test "toOps removes an untouched character row, but not an unnamed one with a setting" {
+test "toOperations removes an untouched character row, but not an unnamed one with a setting" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var rows = [_]config.Character{ .{ .id = 1 }, .{ .id = 2, .opacity = 50 }, .{ .id = 3, .name = "Pilot" } };
-    const doc: Config = .{ .allocator = arena, .profile_name = "", .characters = .fromOwnedSlice(&rows) };
+    const target: Config = .{ .allocator = arena, .profile_name = "", .characters = .fromOwnedSlice(&rows) };
     var draft: Draft = .init(arena);
     _ = try draft.character("Newcomer");
-    const ops = try toOps(arena, &draft, &doc);
-    try testing.expectEqual(2, ops.len);
-    try testing.expectEqualStrings("remove", ops[0].op);
-    try testing.expectEqual(1, ops[0].path[1].integer);
-    try testing.expectEqualStrings("insert", ops[1].op);
+    const operations = try toOperations(arena, &draft, &target);
+    try testing.expectEqual(2, operations.len);
+    try testing.expectEqual(.remove, operations[0].kind);
+    try testing.expectEqual(1, operations[0].path[1].integer);
+    try testing.expectEqual(.insert, operations[1].kind);
 }

@@ -92,7 +92,7 @@ pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSe
         },
         win32.WM_MOVING => {
             const dragging = panel_drag orelse return null;
-            dragging.place(thumbnail_set, hwnd, win32.lparamToPtr(geometry.Rect, lParam));
+            dragging.place(thumbnail_set, hwnd, win32.lparamToPointer(geometry.Rect, lParam));
             return win32.TRUE;
         },
         win32.WM_ERASEBKGND => return win32.TRUE,

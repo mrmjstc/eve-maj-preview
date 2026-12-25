@@ -24,7 +24,7 @@ pub const CachedFont = struct {
     /// The settings `handle` was made from; owned, since the config frees its own on a rename.
     name: []const u8 = "",
     size: i32 = 0,
-    weight: fonts.FontWeight = .regular,
+    weight: fonts.Weight = .regular,
 
     pub fn deinit(self: *CachedFont, allocator: std.mem.Allocator) void {
         self.release();
@@ -39,7 +39,7 @@ pub const CachedFont = struct {
     }
 
     /// Logs its own failures, naming the font by `context`; a font that can't be made isn't retried until the settings change.
-    pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
+    pub fn ensure(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, size: i32, weight: fonts.Weight) !void {
         // Unset settings have size 0, which no font setting allows, so the first ensure always makes one.
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;
         if (is_unchanged) return;
@@ -73,7 +73,7 @@ pub const CachedFont = struct {
     }
 
     /// The library must be started.
-    fn open(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, pixel_size: u32, weight: fonts.FontWeight) !Font {
+    fn open(self: *CachedFont, allocator: std.mem.Allocator, context: []const u8, name: []const u8, pixel_size: u32, weight: fonts.Weight) !Font {
         const library = &self.library.?;
         if (fonts.bundledFace(name, weight)) |face| return openBundled(allocator, library, face, pixel_size, weight);
         if (self.openInstalled(allocator, library, name, pixel_size, weight)) |installed| {
@@ -85,7 +85,7 @@ pub const CachedFont = struct {
     }
 
     /// Null where installed fonts aren't looked up.
-    fn openInstalled(self: *CachedFont, allocator: std.mem.Allocator, library: *const freetype_font.Library, name: []const u8, pixel_size: u32, weight: fonts.FontWeight) !?Font {
+    fn openInstalled(self: *CachedFont, allocator: std.mem.Allocator, library: *const freetype_font.Library, name: []const u8, pixel_size: u32, weight: fonts.Weight) !?Font {
         const shared = try font_files.acquire(allocator, name, weight) orelse return null;
         errdefer font_files.release(shared);
         const made: Font = try .init(allocator, library, shared.file.data, shared.file.face_index, pixel_size, .{ .is_bold = weight.isBold(), .is_italic = weight.isItalic() });
@@ -104,6 +104,6 @@ pub const Pen = struct {
     }
 };
 
-fn openBundled(allocator: std.mem.Allocator, library: *const freetype_font.Library, face: fonts.BundledFace, pixel_size: u32, weight: fonts.FontWeight) !Font {
+fn openBundled(allocator: std.mem.Allocator, library: *const freetype_font.Library, face: fonts.BundledFace, pixel_size: u32, weight: fonts.Weight) !Font {
     return .init(allocator, library, face.data, 0, pixel_size, .{ .is_bold = weight.isBold() and !face.is_bold, .is_italic = weight.isItalic() });
 }

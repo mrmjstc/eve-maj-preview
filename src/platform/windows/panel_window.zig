@@ -93,8 +93,8 @@ pub const PanelWindow = struct {
         const dark_mode: win32.DWORD = 1;
         _ = win32.DwmSetWindowAttribute(hwnd, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, @sizeOf(win32.DWORD));
         if (win32.LoadIconA(instance, @ptrFromInt(win32.APP_ICON_ID))) |icon| {
-            _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.ptrToLparam(icon));
-            _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.ptrToLparam(icon));
+            _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.pointerToLparam(icon));
+            _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.pointerToLparam(icon));
         }
         return .{
             .hwnd = hwnd,
@@ -122,12 +122,12 @@ pub const PanelWindow = struct {
     }
 
     pub fn refreshHz(self: *const PanelWindow) ?u32 {
-        const dc = win32.GetDC(self.hwnd) orelse {
+        const hdc = win32.GetDC(self.hwnd) orelse {
             slog.warn("Failed to read the screen's refresh rate", .{});
             return null;
         };
-        defer _ = win32.ReleaseDC(self.hwnd, dc);
-        const rate = win32.GetDeviceCaps(dc, win32.VREFRESH);
+        defer _ = win32.ReleaseDC(self.hwnd, hdc);
+        const rate = win32.GetDeviceCaps(hdc, win32.VREFRESH);
         // 0 and 1 stand for the hardware's default rate.
         return if (rate > 1) @intCast(rate) else null;
     }
@@ -255,14 +255,14 @@ pub const PanelWindow = struct {
 
     pub fn paint(self: *const PanelWindow) void {
         var paint_info: win32.PAINTSTRUCT = undefined;
-        const dc = win32.BeginPaint(self.hwnd, &paint_info) orelse {
+        const hdc = win32.BeginPaint(self.hwnd, &paint_info) orelse {
             // Debug only, as it's per paint; the next one tries again.
             slog.debug("Failed to begin painting a panel: error {d}", .{win32.GetLastError()});
             return;
         };
         defer _ = win32.EndPaint(self.hwnd, &paint_info);
         const bitmap = if (self.bitmap) |*shown| &shown.impl else return;
-        _ = win32.BitBlt(dc, 0, 0, @intCast(bitmap.width), @intCast(bitmap.height), bitmap.mem_dc, 0, 0, win32.SRCCOPY);
+        _ = win32.BitBlt(hdc, 0, 0, @intCast(bitmap.width), @intCast(bitmap.height), bitmap.memory_hdc, 0, 0, win32.SRCCOPY);
     }
 
     /// Called every tick, so it leaves ShowWindow alone when nothing changes.
@@ -379,7 +379,7 @@ pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geome
         except: win32.HWND,
 
         fn visit(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-            const context = win32.lparamToPtr(@This(), lParam);
+            const context = win32.lparamToPointer(@This(), lParam);
             if (context.count == context.buffer.len) return win32.FALSE;
             if (hwnd == context.except or !isPanel(hwnd)) return win32.TRUE;
             if (!win32.isWindowVisible(hwnd) or win32.isWindowIconic(hwnd)) return win32.TRUE;
@@ -392,7 +392,7 @@ pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geome
         }
     };
     var context: Context = .{ .buffer = buffer, .except = handles.hwndOf(except.windowId()) };
-    _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.ptrToLparam(&context));
+    _ = win32.EnumThreadWindows(win32.GetCurrentThreadId(), Context.visit, win32.pointerToLparam(&context));
     return buffer[0..context.count];
 }
 
@@ -404,7 +404,7 @@ pub fn isPanel(hwnd: win32.HWND) bool {
 /// A normal window's WM_NCCALCSIZE: Windows' frame on the sides and bottom, and the client area up to the top edge.
 pub fn calcClientArea(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
     if (wParam == 0) return win32.DefWindowProcA(hwnd, win32.WM_NCCALCSIZE, wParam, lParam);
-    const params = win32.lparamToPtr(win32.NCCALCSIZE_PARAMS, lParam);
+    const params = win32.lparamToPointer(win32.NCCALCSIZE_PARAMS, lParam);
     const top = params.rgrc[0].top;
     const result = win32.DefWindowProcA(hwnd, win32.WM_NCCALCSIZE, wParam, lParam);
     params.rgrc[0].top = top;

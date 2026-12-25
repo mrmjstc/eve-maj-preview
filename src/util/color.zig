@@ -225,10 +225,10 @@ fn linearToSrgbByte(linear: f32) u32 {
     return @intFromFloat(@round(encoded * 255.0));
 }
 
-fn oklabDistance(x: Oklab, y: Oklab) f32 {
-    const delta_l = x.l - y.l;
-    const delta_a = x.a - y.a;
-    const delta_b = x.b - y.b;
+fn oklabDistance(first: Oklab, second: Oklab) f32 {
+    const delta_l = first.l - second.l;
+    const delta_a = first.a - second.a;
+    const delta_b = first.b - second.b;
     return @sqrt(delta_l * delta_l + delta_a * delta_a + delta_b * delta_b);
 }
 

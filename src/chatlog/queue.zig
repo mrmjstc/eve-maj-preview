@@ -39,7 +39,7 @@ pub const SessionStart = struct {
     /// Owned; freed in deinit.
     character_name: []const u8,
     /// UTC Unix seconds.
-    started_at: i64,
+    started_at_seconds: i64,
 
     pub fn deinit(self: *SessionStart, allocator: std.mem.Allocator) void {
         allocator.free(self.character_name);
@@ -128,7 +128,7 @@ pub fn Queue(comptime T: type) type {
 const testing = std.testing;
 
 fn sessionStart(allocator: std.mem.Allocator, character_name: []const u8) !SessionStart {
-    return .{ .character_name = try allocator.dupe(u8, character_name), .started_at = 0 };
+    return .{ .character_name = try allocator.dupe(u8, character_name), .started_at_seconds = 0 };
 }
 
 test "drain moves everything queued, in order, and empties the queue" {

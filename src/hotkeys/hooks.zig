@@ -28,12 +28,12 @@ pub fn setAllocator(allocator: std.mem.Allocator) void {
 }
 
 /// Posts the combo's matches to `mailbox` as hotkey events; the caller logs any failure.
-pub fn register(mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
-    try impl.register(mailbox, combined_vk, id);
+pub fn register(mailbox: Mailbox, combo: u32, id: c_int) !void {
+    try impl.register(mailbox, combo, id);
 }
 
-pub fn unregister(combined_vk: u32) void {
-    impl.unregister(combined_vk);
+pub fn unregister(combo: u32) void {
+    impl.unregister(combo);
 }
 
 pub fn setExactModifiers(is_exact: bool) void {

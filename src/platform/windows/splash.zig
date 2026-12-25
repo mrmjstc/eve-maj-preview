@@ -61,12 +61,12 @@ fn createWindow(image: Canvas) !win32.HWND {
 
 /// A null `position` keeps the window where it is.
 fn presentAt(hwnd: win32.HWND, position: ?geometry.Point, image: Canvas) !void {
-    const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
-    defer _ = win32.ReleaseDC(null, screen_dc);
+    const screen_hdc = win32.GetDC(null) orelse return error.GetDCFailed;
+    defer _ = win32.ReleaseDC(null, screen_hdc);
     const width: i32 = @intCast(image.width);
     const height: i32 = @intCast(image.height);
     // UpdateLayeredWindow keeps its own copy, so the bitmap goes once it's shown.
-    var bitmap: gdi_overlay.OverlayBitmap = try .init(screen_dc, width, height);
+    var bitmap: gdi_overlay.OverlayBitmap = try .init(screen_hdc, width, height);
     defer bitmap.deinit();
     const pixel_count = image.width * image.height;
     @memcpy(bitmap.pixels[0..pixel_count], image.pixels[0..pixel_count]);
@@ -80,7 +80,7 @@ fn presentAt(hwnd: win32.HWND, position: ?geometry.Point, image: Canvas) !void {
         .SourceConstantAlpha = 255,
         .AlphaFormat = win32.AC_SRC_ALPHA,
     };
-    if (!win32.toBool(win32.UpdateLayeredWindow(hwnd, screen_dc, if (position == null) null else &destination, &size, bitmap.mem_dc, &source, 0, &blend, win32.ULW_ALPHA))) {
+    if (!win32.toBool(win32.UpdateLayeredWindow(hwnd, screen_hdc, if (position == null) null else &destination, &size, bitmap.memory_hdc, &source, 0, &blend, win32.ULW_ALPHA))) {
         return error.UpdateLayeredWindowFailed;
     }
 }

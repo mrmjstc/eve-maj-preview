@@ -10,13 +10,13 @@ pub const FolderWatch = struct {
 
     /// Logs a failure to watch the folder at debug only, as the caller retries it every worker loop.
     pub fn open(allocator: std.mem.Allocator, dir: []const u8) ?FolderWatch {
-        const wide_dir = std.unicode.utf8ToUtf16LeAllocZ(allocator, dir) catch |err| {
+        const terminated_dir = std.unicode.utf8ToUtf16LeAllocZ(allocator, dir) catch |err| {
             slog.debug("Failed to convert '{s}' to UTF-16 to watch it: {}", .{ dir, err });
             return null;
         };
-        defer allocator.free(wide_dir);
+        defer allocator.free(terminated_dir);
         // Only files being created or renamed, not written to.
-        const handle = win32.FindFirstChangeNotificationW(wide_dir.ptr, win32.FALSE, win32.FILE_NOTIFY_CHANGE_FILE_NAME);
+        const handle = win32.FindFirstChangeNotificationW(terminated_dir.ptr, win32.FALSE, win32.FILE_NOTIFY_CHANGE_FILE_NAME);
         if (handle == win32.INVALID_HANDLE_VALUE) {
             slog.debug("Failed to watch '{s}'", .{dir});
             return null;

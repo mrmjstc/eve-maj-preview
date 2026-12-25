@@ -7,9 +7,9 @@ const types = @import("../config/types.zig");
 const Position = characters.Position;
 
 /// cell_* is the aspect-corrected thumbnail size the grid is positioned by.
-pub const RegionFitGrid = struct { columns: u32, rows: u32, cell_width: i32, cell_height: i32 };
+pub const Grid = struct { columns: u32, rows: u32, cell_width: i32, cell_height: i32 };
 
-/// What stays fixed while calculateRegionFitGrid tries grid shapes.
+/// What stays fixed while fittedGrid tries grid shapes.
 const GridFit = struct {
     region_width: i32,
     region_height: i32,
@@ -18,7 +18,7 @@ const GridFit = struct {
     aspect_ratio: f32,
     max_cell: ?geometry.Size,
 
-    fn gridFor(self: GridFit, columns: u32, rows: u32) RegionFitGrid {
+    fn gridFor(self: GridFit, columns: u32, rows: u32) Grid {
         const box_width = @max(@divTrunc(self.region_width - self.spacing_x * (@as(i32, @intCast(columns)) - 1), @as(i32, @intCast(columns))), 1);
         const box_height = @max(@divTrunc(self.region_height - self.spacing_y * (@as(i32, @intCast(rows)) - 1), @as(i32, @intCast(rows))), 1);
         const fit_width = if (self.max_cell) |cap| @min(box_width, cap.width) else box_width;
@@ -29,7 +29,7 @@ const GridFit = struct {
 };
 
 /// Grows from one full-region cell a column or row at a time, whichever gives the bigger cell.
-pub fn calculateRegionFitGrid(region: geometry.Rect, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?geometry.Size) RegionFitGrid {
+pub fn fittedGrid(region: geometry.Rect, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?geometry.Size) Grid {
     const cell_count: u32 = @intCast(@max(count, 1));
     const region_width = region.width();
     const region_height = region.height();
@@ -71,7 +71,7 @@ pub fn calculateRegionFitGrid(region: geometry.Rect, count: usize, spacing_x: i3
 }
 
 /// The top-left of cell `index` once the grid fills in `direction`.
-pub fn regionFitPositionForGrid(region: geometry.Rect, grid: RegionFitGrid, index: usize, direction: types.RegionFitDirection, spacing: i32) Position {
+pub fn regionFitPositionForGrid(region: geometry.Rect, grid: Grid, index: usize, direction: types.RegionFitDirection, spacing: i32) Position {
     const cell = regionFitColumnRow(direction, index, grid.columns, grid.rows);
     // Stride by cell size, not the wider box, so slack collects at the region's far edge instead of as gaps between thumbnails.
     return .{
@@ -93,11 +93,11 @@ fn fitAspect(box_width: i32, box_height: i32, aspect_ratio: f32) geometry.Size {
     return .{ .width = @max(width, 1), .height = @max(height, 1) };
 }
 
-fn regionFitCellArea(grid: RegionFitGrid) i64 {
+fn regionFitCellArea(grid: Grid) i64 {
     return @as(i64, grid.cell_width) * @as(i64, grid.cell_height);
 }
 
-/// How many cap-sized cells fit along one axis; used only to break area ties under a size cap (see calculateRegionFitGrid).
+/// How many cap-sized cells fit along one axis; used only to break area ties under a size cap (see fittedGrid).
 fn regionFitAxisCapacity(dimension: i32, spacing: i32, cell_dimension: i32) u32 {
     return @intCast(@max(@divTrunc(dimension + spacing, cell_dimension + spacing), 1));
 }
@@ -130,27 +130,27 @@ fn testRegion(width: i32, height: i32) geometry.Rect {
     return .{ .left = 0, .top = 0, .right = width, .bottom = height };
 }
 
-test "calculateRegionFitGrid gives a single thumbnail the whole region" {
-    const grid = calculateRegionFitGrid(testRegion(1600, 900), 1, 0, 0, WIDESCREEN, null);
+test "fittedGrid gives a single thumbnail the whole region" {
+    const grid = fittedGrid(testRegion(1600, 900), 1, 0, 0, WIDESCREEN, null);
     try testing.expectEqual(1, grid.columns);
     try testing.expectEqual(1, grid.rows);
     try testing.expectEqual(1600, grid.cell_width);
     try testing.expectEqual(900, grid.cell_height);
 }
 
-test "calculateRegionFitGrid lays four widescreen thumbnails out 2x2" {
-    const grid = calculateRegionFitGrid(testRegion(1600, 900), 4, 0, 0, WIDESCREEN, null);
+test "fittedGrid lays four widescreen thumbnails out 2x2" {
+    const grid = fittedGrid(testRegion(1600, 900), 4, 0, 0, WIDESCREEN, null);
     try testing.expectEqual(2, grid.columns);
     try testing.expectEqual(2, grid.rows);
     try testing.expectEqual(800, grid.cell_width);
     try testing.expectEqual(450, grid.cell_height);
 }
 
-test "calculateRegionFitGrid fits every count without a spare row or column" {
+test "fittedGrid fits every count without a spare row or column" {
     const region = testRegion(1920, 1080);
     const spacing = 8;
     for (1..25) |count| {
-        const grid = calculateRegionFitGrid(region, count, spacing, spacing, WIDESCREEN, null);
+        const grid = fittedGrid(region, count, spacing, spacing, WIDESCREEN, null);
         const columns: i32 = @intCast(grid.columns);
         const rows: i32 = @intCast(grid.rows);
         try testing.expect(grid.columns * grid.rows >= count);
@@ -160,15 +160,15 @@ test "calculateRegionFitGrid fits every count without a spare row or column" {
     }
 }
 
-test "calculateRegionFitGrid breaks a capped tie toward the axis with more room" {
+test "fittedGrid breaks a capped tie toward the axis with more room" {
     const cap: geometry.Size = .{ .width = 400, .height = 225 };
 
-    const tall = calculateRegionFitGrid(testRegion(800, 1800), 2, 0, 0, WIDESCREEN, cap);
+    const tall = fittedGrid(testRegion(800, 1800), 2, 0, 0, WIDESCREEN, cap);
     try testing.expectEqual(1, tall.columns);
     try testing.expectEqual(2, tall.rows);
     try testing.expectEqual(400, tall.cell_width);
 
-    const wide = calculateRegionFitGrid(testRegion(1800, 800), 2, 0, 0, WIDESCREEN, cap);
+    const wide = fittedGrid(testRegion(1800, 800), 2, 0, 0, WIDESCREEN, cap);
     try testing.expectEqual(2, wide.columns);
     try testing.expectEqual(1, wide.rows);
     try testing.expectEqual(225, wide.cell_height);
@@ -225,7 +225,7 @@ test "regionFitColumnRow puts each index of a full grid in its own cell" {
 
 test "regionFitPositionForGrid strides by cell size plus spacing from the region's corner" {
     const region: geometry.Rect = .{ .left = 100, .top = 50, .right = 1710, .bottom = 960 };
-    const grid: RegionFitGrid = .{ .columns = 2, .rows = 2, .cell_width = 800, .cell_height = 450 };
+    const grid: Grid = .{ .columns = 2, .rows = 2, .cell_width = 800, .cell_height = 450 };
     const bottom_right = regionFitPositionForGrid(region, grid, 3, .RowFirst_LTR_TTB, 10);
     try testing.expectEqual(910, bottom_right.x);
     try testing.expectEqual(510, bottom_right.y);

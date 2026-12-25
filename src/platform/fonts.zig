@@ -20,22 +20,22 @@ pub const BUNDLED_FONTS = [_]BundledFont{
 pub const BundledFont = struct { name: []const u8, data: []const u8 };
 
 /// Saved in profiles by its tags' wire.jsonTag names.
-pub const FontWeight = enum {
+pub const Weight = enum {
     regular,
     bold,
     italic,
     bold_italic,
 
-    pub fn isBold(self: FontWeight) bool {
+    pub fn isBold(self: Weight) bool {
         return self == .bold or self == .bold_italic;
     }
 
-    pub fn isItalic(self: FontWeight) bool {
+    pub fn isItalic(self: Weight) bool {
         return self == .italic or self == .bold_italic;
     }
 
     /// The same, in bold.
-    pub fn bolded(self: FontWeight) FontWeight {
+    pub fn bolded(self: Weight) Weight {
         return switch (self) {
             .regular, .bold => .bold,
             .italic, .bold_italic => .bold_italic,
@@ -51,7 +51,7 @@ pub const BundledFace = struct {
 };
 
 /// `name`'s bundled face, in SemiBold for a bold weight where it has one; null if `name` isn't bundled.
-pub fn bundledFace(name: []const u8, weight: FontWeight) ?BundledFace {
+pub fn bundledFace(name: []const u8, weight: Weight) ?BundledFace {
     if (weight.isBold()) {
         if (findBundled(name, " SemiBold")) |font| return .{ .data = font.data, .is_bold = true };
     }
@@ -60,7 +60,7 @@ pub fn bundledFace(name: []const u8, weight: FontWeight) ?BundledFace {
 }
 
 /// Geist, for a font setting no face can be found for.
-pub fn fallbackFace(weight: FontWeight) BundledFace {
+pub fn fallbackFace(weight: Weight) BundledFace {
     return if (weight.isBold()) .{ .data = GEIST_SEMIBOLD_DATA, .is_bold = true } else .{ .data = GEIST_REGULAR_DATA, .is_bold = false };
 }
 

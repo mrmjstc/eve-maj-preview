@@ -7,6 +7,7 @@ const session = @import("../../session.zig");
 const bind = @import("../../bind.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
+const panel_preview = @import("../panel_preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
@@ -343,28 +344,26 @@ pub fn place(window: *Window, comptime chip: Chip, position: types.TextPosition,
 
 /// [min, max] of a chip's offset settings, in real pixels.
 pub fn offsetRange(comptime chip: Chip) [2]f32 {
-    return bind.rangeOf(StyleType(chip.section), "offset_x") orelse .{ -1000, 1000 };
+    return (comptime bind.rangeOf(StyleType(chip.section), "offset_x")).?;
 }
 
 /// A chip's on switch, for its row in the parts list.
 pub fn showSwitch(window: *Window, context: *ui.Frame, comptime chip: Chip) !void {
-    // At the settings' index, as the search draws every tab too.
     var switch_ref = switchRef(window, chip);
-    switch_ref.index = 1;
+    switch_ref.index = panel_preview.INSPECTOR_INDEX;
     try window.bind.toggle(context, switch_ref, chip.show_field, "");
 }
 
 /// A chip's settings beside the parts list: its notice, then its rows.
 pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, comptime index: usize) !void {
-    // Building the search's index draws every tab in one frame, so a field that another tab shows too needs its own key here.
     var ref = refFor(window, chip.section);
-    ref.index = 1;
+    ref.index = panel_preview.INSPECTOR_INDEX;
     var style_ref = styleRef(window, chip.section);
-    style_ref.index = 1;
+    style_ref.index = panel_preview.INSPECTOR_INDEX;
     var switch_ref = switchRef(window, chip);
-    switch_ref.index = 1;
+    switch_ref.index = panel_preview.INSPECTOR_INDEX;
     var tracking_ref = refFor(window, chip.tracking_section orelse chip.section);
-    tracking_ref.index = 1;
+    tracking_ref.index = panel_preview.INSPECTOR_INDEX;
     window.widgets.restartRows();
     if (chip.chatlog_notice) |notice| {
         if (!window.session.global().target.chatlog.enabled) try window.widgets.notice(context, .str("knots.chip.chatlog:" ++ chip.label), notice);
@@ -379,7 +378,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
         switch (row) {
             .toggle => |toggle| {
                 var toggle_ref = refFor(window, toggle.section orelse chip.section);
-                toggle_ref.index = 1;
+                toggle_ref.index = panel_preview.INSPECTOR_INDEX;
                 try window.bind.toggle(context, toggle_ref, toggle.field, toggle.label);
                 if (toggle.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ toggle.field), hint);
                 if (toggle.disables_color and toggle_ref.get(toggle.field)) is_color_disabled = true;

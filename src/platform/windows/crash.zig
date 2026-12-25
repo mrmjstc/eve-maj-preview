@@ -9,7 +9,7 @@ const MINIDUMP_FILE_NAME = std.unicode.utf8ToUtf16LeStringLiteral(log.MINIDUMP_F
 const LOCATION_LENGTH = 400;
 
 /// MiniDumpWriteDump isn't thread-safe; cleared after each attempt so a later crash can still dump.
-var g_dump_write_in_progress: std.atomic.Value(bool) = .init(false);
+var g_is_writing_dump: std.atomic.Value(bool) = .init(false);
 
 /// Call first thing in main, before anything can fault.
 pub fn install() void {
@@ -41,8 +41,8 @@ fn logStackTrace(first_address: usize) void {
 }
 
 fn writeMinidump(info: *win32.EXCEPTION_POINTERS) void {
-    if (g_dump_write_in_progress.cmpxchgStrong(false, true, .acq_rel, .acquire) != null) return;
-    defer g_dump_write_in_progress.store(false, .release);
+    if (g_is_writing_dump.cmpxchgStrong(false, true, .acq_rel, .acquire) != null) return;
+    defer g_is_writing_dump.store(false, .release);
 
     const file = win32.CreateFileW(MINIDUMP_FILE_NAME, win32.GENERIC_WRITE, win32.FILE_SHARE_READ, null, win32.CREATE_ALWAYS, win32.FILE_ATTRIBUTE_NORMAL, null);
     if (file == win32.INVALID_HANDLE_VALUE) {

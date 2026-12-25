@@ -5,7 +5,7 @@ const build_options = @import("build_options");
 const win32 = @import("platform/windows/win32.zig");
 const handles = @import("platform/windows/handles.zig");
 const clock = @import("platform/clock.zig");
-const windows_mailbox = @import("platform/windows/mailbox.zig");
+const mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const focus_grant = @import("platform/windows/focus_grant.zig");
 const crash = @import("platform/windows/crash.zig");
@@ -24,7 +24,7 @@ const url = @import("protocol/url.zig");
 const update = @import("update.zig");
 const swap = @import("update/swap.zig");
 const startup = @import("update/startup.zig");
-const knots_host = @import("dialog/knots/host.zig");
+const host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
 const events = @import("events.zig");
@@ -122,8 +122,8 @@ fn mainImpl(init: std.process.Init) !void {
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
     defer app.deinit();
-    app.dialog = knots_host.init(app.dialogContext(), app_mod.DIALOG_HOST);
-    defer knots_host.deinit();
+    app.dialog = host.init(app.dialogContext(), app_mod.DIALOG_HOST);
+    defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
@@ -140,7 +140,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) knots_host.open();
+    if (parsed.should_open_config or is_first_run) host.open();
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
@@ -256,7 +256,7 @@ fn setCwdToExecutableDir() bool {
 
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (windows_mailbox.deliveryOf(msg, wParam, lParam)) |delivery| {
+    if (mailbox.deliveryOf(msg, wParam, lParam)) |delivery| {
         if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
         return 0;
     }
@@ -279,7 +279,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         win32.WM_COPYDATA => {
             // Sent, so the message loop never sees it.
             app.wake();
-            const copy_data = win32.lparamToPtr(win32.COPYDATASTRUCT, lParam);
+            const copy_data = win32.lparamToPointer(win32.COPYDATASTRUCT, lParam);
             const text = single_instance.receivedUrl(copy_data) orelse {
                 slog.warn("Failed to read a forwarded command: unknown message kind {}", .{copy_data.dwData});
                 return 0;

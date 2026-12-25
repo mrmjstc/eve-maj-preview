@@ -7,7 +7,7 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
 /// A top-down 32bpp DIB section selected into its own memory DC, which a layered window shows as its alpha-blended source.
 pub const OverlayBitmap = struct {
-    mem_dc: win32.HDC,
+    memory_hdc: win32.HDC,
     bitmap: win32.HBITMAP,
     pixels: [*]u32,
     width: usize,
@@ -18,9 +18,9 @@ pub const OverlayBitmap = struct {
         return .{ .pixels = self.pixels, .width = self.width, .height = self.height };
     }
 
-    pub fn init(screen_dc: win32.HDC, width: i32, height: i32) !OverlayBitmap {
-        const mem_dc = win32.CreateCompatibleDC(screen_dc) orelse return error.CreateDCFailed;
-        errdefer _ = win32.DeleteDC(mem_dc);
+    pub fn init(screen_hdc: win32.HDC, width: i32, height: i32) !OverlayBitmap {
+        const memory_hdc = win32.CreateCompatibleDC(screen_hdc) orelse return error.CreateDCFailed;
+        errdefer _ = win32.DeleteDC(memory_hdc);
 
         var bitmap_info = std.mem.zeroes(win32.BITMAPINFO);
         bitmap_info.bmiHeader.biSize = @sizeOf(win32.BITMAPINFOHEADER);
@@ -32,14 +32,14 @@ pub const OverlayBitmap = struct {
         bitmap_info.bmiHeader.biCompression = win32.BI_RGB;
 
         var pixels: ?*anyopaque = null;
-        const bitmap = win32.CreateDIBSection(mem_dc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return error.CreateBitmapFailed;
+        const bitmap = win32.CreateDIBSection(memory_hdc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return error.CreateBitmapFailed;
         errdefer _ = win32.DeleteObject(bitmap);
 
         const pixel_data: [*]u32 = @ptrCast(@alignCast(pixels orelse return error.CreateBitmapFailed));
-        const old_bitmap = win32.SelectObject(mem_dc, bitmap) orelse return error.SelectObjectFailed;
+        const old_bitmap = win32.SelectObject(memory_hdc, bitmap) orelse return error.SelectObjectFailed;
 
         return .{
-            .mem_dc = mem_dc,
+            .memory_hdc = memory_hdc,
             .bitmap = bitmap,
             .pixels = pixel_data,
             .width = @intCast(width),
@@ -49,16 +49,16 @@ pub const OverlayBitmap = struct {
     }
 
     pub fn deinit(self: *OverlayBitmap) void {
-        _ = win32.SelectObject(self.mem_dc, self.old_bitmap);
+        _ = win32.SelectObject(self.memory_hdc, self.old_bitmap);
         _ = win32.DeleteObject(self.bitmap);
-        _ = win32.DeleteDC(self.mem_dc);
+        _ = win32.DeleteDC(self.memory_hdc);
     }
 
     /// Compatible with the screen.
     pub fn create(width: i32, height: i32) !OverlayBitmap {
-        const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
-        defer _ = win32.ReleaseDC(null, screen_dc);
-        return init(screen_dc, width, height);
+        const screen_hdc = win32.GetDC(null) orelse return error.GetDCFailed;
+        defer _ = win32.ReleaseDC(null, screen_hdc);
+        return init(screen_hdc, width, height);
     }
 
     pub fn hasSize(self: *const OverlayBitmap, width: i32, height: i32) bool {
@@ -142,7 +142,7 @@ fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, di
         .hdcDst = null,
         .pptDst = null,
         .psize = &window_size,
-        .hdcSrc = bitmap.mem_dc,
+        .hdcSrc = bitmap.memory_hdc,
         .pptSrc = &source_point,
         .crKey = 0,
         .pblend = &blend,

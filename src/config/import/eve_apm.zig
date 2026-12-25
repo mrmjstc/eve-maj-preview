@@ -101,15 +101,15 @@ pub fn sections(draft: *Draft, ini: *const Ini) ![]const Section {
     const has_notifications = values.hasText(ini.get("combatMessages", "enabledEventTypes"));
 
     return draft.arena.dupe(Section, &.{
-        .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border/text colors, opacity, font" }, .available = has_appearance },
-        .{ .id = "characterPositions", .title = "Character Positions", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
-        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
-        .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
-        .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Close/minimize-all, toggle visibility, suspend, EVE-focus requirement" }, .available = has_global_hotkeys },
-        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .available = has_auto_minimize },
-        .{ .id = "snapping", .title = "Snapping", .hint = .{ .key = "Thumbnail snapping" }, .available = has_snapping },
-        .{ .id = "chatlog", .title = "Chatlog Monitoring", .hint = .{ .key = "Chatlog/gamelog folders" }, .available = has_chatlog },
-        .{ .id = "notifications", .title = "Fleet/Event Notifications", .hint = .{ .key = "Fleet invite, decloak, mining, etc." }, .available = has_notifications },
+        .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border/text colors, opacity, font" }, .is_available = has_appearance },
+        .{ .id = "characterPositions", .title = "Character Positions", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .is_available = position_count > 0 },
+        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .is_available = color_count + hotkey_count > 0 },
+        .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .is_available = group_count > 0 },
+        .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Close/minimize-all, toggle visibility, suspend, EVE-focus requirement" }, .is_available = has_global_hotkeys },
+        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .is_available = has_auto_minimize },
+        .{ .id = "snapping", .title = "Snapping", .hint = .{ .key = "Thumbnail snapping" }, .is_available = has_snapping },
+        .{ .id = "chatlog", .title = "Chatlog Monitoring", .hint = .{ .key = "Chatlog/gamelog folders" }, .is_available = has_chatlog },
+        .{ .id = "notifications", .title = "Fleet/Event Notifications", .hint = .{ .key = "Fleet invite, decloak, mining, etc." }, .is_available = has_notifications },
     });
 }
 
@@ -425,11 +425,11 @@ fn colorsAndHotkeys(draft: *Draft, ini: *const Ini) !void {
                 continue;
             }
             const name = values.characterName(decoded) orelse continue;
-            const combined = tupleHotkey(entry.value_ptr.*) orelse {
+            const combo = tupleHotkey(entry.value_ptr.*) orelse {
                 if (isBound(entry.value_ptr.*)) try draft.note("Skipped hotkey for \"{name}\": it can't be represented as a keyboard hotkey (mouse button or unsupported).", &.{.{ .name = "name", .value = name }});
                 continue;
             };
-            try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combined));
+            try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combo));
             has_converted = true;
         }
     }
@@ -469,8 +469,8 @@ fn actionHotkey(draft: *Draft, ini: *const Ini, section_name: []const u8, key: [
     var tuples = std.mem.splitScalar(u8, raw, '|');
     while (tuples.next()) |tuple| {
         if (!isBound(tuple)) continue;
-        if (tupleHotkey(tuple)) |combined| {
-            _ = keys.append(combined);
+        if (tupleHotkey(tuple)) |combo| {
+            _ = keys.append(combo);
         } else {
             has_unsupported = true;
         }

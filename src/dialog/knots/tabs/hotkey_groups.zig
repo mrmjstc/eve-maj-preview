@@ -183,15 +183,15 @@ fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u
     if (new_name) |name| if (name.len == 0) return;
     for (0..profile.target.thumbnail_spaces.items.len) |space_index| {
         const space = profile.item("thumbnail_spaces", space_index);
-        const at = space.target.groupIndex(old_name) orelse continue;
+        const group_index = space.target.groupIndex(old_name) orelse continue;
         const renamed = new_name orelse {
-            space.remove("groups", at);
+            space.remove("groups", group_index);
             continue;
         };
         if (space.target.groupIndex(renamed) != null) {
-            space.remove("groups", at);
+            space.remove("groups", group_index);
         } else {
-            space.setStringAt("groups", at, renamed);
+            space.setStringAt("groups", group_index, renamed);
         }
     }
 }

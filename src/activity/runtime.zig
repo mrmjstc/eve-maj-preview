@@ -224,6 +224,6 @@ fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windo
 fn pushPing(tracker: *const ping_mod.Tracker, roster: *Roster, windows: []const scout.EveWindow) void {
     for (windows) |eve_window| {
         const ping = tracker.pingOf(eve_window.process_id);
-        roster.updateStats(eve_window.window, ActivityStats.setPing, .{ ping.is_connected, ping.rtt_ms });
+        roster.updateStats(eve_window.window, ActivityStats.setPing, .{ ping.is_connected, ping.round_trip_ms });
     }
 }

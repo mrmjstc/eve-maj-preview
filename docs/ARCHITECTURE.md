@@ -98,7 +98,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 `main_windows.zig`'s `defer`s run in reverse order of registration:
 
 1. **Process-wide services:** Uninstall the focus grant, shut down the sound and TTS workers, then wait for one-shot threads (see [Worker lifecycles and limits](#worker-lifecycles-and-limits)).
-2. **Dialog host:** `knots_host.deinit` runs before `App.deinit`, while the store it edits still lives.
+2. **Dialog host:** `dialog/knots/host.zig`'s `deinit` runs before `App.deinit`, while the store it edits still lives.
 3. **`App.deinit`:** Tears down everything `App` owns, the `ProfileStore` included, freeing each part before anything it borrows from. Also copes with a startup that failed partway.
 4. **`app.g_app`:** Set to null after `App.deinit`. Window procs and hooks that fire after this see null and do nothing.
 5. **Timer window:** Destroyed after `App.deinit`, which still stops its timers through it.

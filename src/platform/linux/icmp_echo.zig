@@ -73,15 +73,15 @@ pub const Echo = struct {
             if (received < 0) {
                 if (std.c.errno(received) == .AGAIN) break;
                 // A connected socket reports an ICMP error, such as an unreachable host, here.
-                return .{ .rtt_ms = null };
+                return .{ .round_trip_ms = null };
             }
             // A late reply to an earlier echo is skipped.
             if (replySequence(reply[0..@intCast(received)]) == self.sequence) {
-                return .{ .rtt_ms = @intCast(elapsed_us / std.time.us_per_ms) };
+                return .{ .round_trip_ms = @intCast(elapsed_us / std.time.us_per_ms) };
             }
         }
         if (elapsed_us < icmp_echo.TIMEOUT_MS * std.time.us_per_ms) return null;
-        return .{ .rtt_ms = null };
+        return .{ .round_trip_ms = null };
     }
 };
 

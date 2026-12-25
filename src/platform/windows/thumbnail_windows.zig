@@ -287,7 +287,7 @@ fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
         win32.WM_ACTIVATE => handler.activated(handles.ownWindowOf(hwnd)),
         win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
         win32.WM_DPICHANGED => {
-            const suggested = win32.lparamToPtr(geometry.Rect, lParam);
+            const suggested = win32.lparamToPointer(geometry.Rect, lParam);
             handler.dpi_changed(handles.ownWindowOf(hwnd), suggested.topLeft());
             return 0;
         },

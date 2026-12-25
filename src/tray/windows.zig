@@ -6,7 +6,7 @@ const focus_grant = @import("../platform/windows/focus_grant.zig");
 const messages = @import("../platform/windows/messages.zig");
 const geometry = @import("../util/geometry.zig");
 const app_mod = @import("../app.zig");
-const knots_host = @import("../dialog/knots/host.zig");
+const host = @import("../dialog/knots/host.zig");
 const menu_mod = @import("menu.zig");
 const log = @import("../log.zig");
 
@@ -122,7 +122,7 @@ pub const Icon = struct {
             self.showContextMenu(app);
         } else if (lParam == win32.WM_LBUTTONDBLCLK) {
             slog.info("Opening configuration dialog from system tray double-click", .{});
-            knots_host.open();
+            host.open();
         }
     }
 

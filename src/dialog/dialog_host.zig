@@ -65,7 +65,7 @@ pub const Host = struct {
     run: *const fn (request: Request) void,
 };
 
-/// What App asks of the window, which knots_host.init hands back.
+/// What App asks of the window, which knots/host.zig's init hands back.
 pub const DialogHooks = struct {
     /// After each tick's thumbnail update, for what the window shows that nothing announces; `scout_result` is borrowed for the call.
     follow_tick: *const fn (scout_result: *const scout_mod.UpdateResult) void,

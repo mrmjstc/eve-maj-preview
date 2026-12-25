@@ -67,7 +67,9 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     _ = try card.open(context);
     var bench: panel_preview.Bench = try .open(context, PINNED_KEY);
     const room = bench.available_width;
-    const width_scale = if (room > 2 and width > room - 2) (room - 2) / width else 1;
+    const frame_padding = comptime style.stage_frame.padding.?;
+    const stage_room = room - frame_padding.left() - frame_padding.right();
+    const width_scale = if (stage_room > 0 and width > stage_room) stage_room / width else 1;
     const scale = @min(width_scale, MAX_STAGE_HEIGHT / height);
     const stage_size = [2]f32{ @round(width * scale), @round(height * scale) };
 

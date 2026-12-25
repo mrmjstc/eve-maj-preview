@@ -34,7 +34,7 @@ const Placeholders = struct {
 };
 
 /// The language's own file of "English": "translation" pairs; English's lists every string, for translators to start from.
-pub fn file(language: Language) []const u8 {
+pub fn fileText(language: Language) []const u8 {
     return switch (language) {
         .en => ENGLISH,
         .de => @embedFile("de.json"),
@@ -137,7 +137,7 @@ test "every translated string is an English one and keeps its placeholders" {
     const english = try std.json.parseFromSlice(Strings, testing.allocator, ENGLISH, .{});
     defer english.deinit();
     for (std.enums.values(Language)) |language| {
-        const translated = try std.json.parseFromSlice(Strings, testing.allocator, file(language), .{});
+        const translated = try std.json.parseFromSlice(Strings, testing.allocator, fileText(language), .{});
         defer translated.deinit();
         // Compared as strings so a failure names the key.
         try testing.expectEqualStrings("", firstBadKey(&english.value, &translated.value) orelse "");

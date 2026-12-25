@@ -71,6 +71,9 @@ const Look = struct {
     }
 };
 
+/// What a sample row keys under its own key.
+const RowPart = enum(usize) { slot = 1, tile, glyph, name, middle, message, pill, count, time };
+
 /// What a click on the preview selects.
 const Part = enum {
     panel,
@@ -118,9 +121,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try window.notification_history.picker.partList(window, context, &partRows(&profile.history_panel), partSwitch);
     try bench.openInspector(context);
     window.widgets.restartRows();
-    // Building the search's index draws every tab in one frame, so a field that another tab shows too needs its own key here.
     var inspector_ref = ref;
-    inspector_ref.index = 1;
+    inspector_ref.index = panel_preview.INSPECTOR_INDEX;
     try settings(window, context, inspector_ref, window.notification_history.picker.selected);
     try bench.close(context);
     try shown.close(context);
@@ -154,7 +156,7 @@ fn partRows(history_settings: *const config.HistoryPanel) [PART_COUNT]panel_prev
 fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
     var ref = window.session.profile().child("history_panel");
     // At the inspector's index, as the search draws every tab too.
-    ref.index = 1;
+    ref.index = panel_preview.INSPECTOR_INDEX;
     switch (part) {
         .panel => {},
         .filters => try window.bind.toggle(context, ref, "show_category_filters", ""),
@@ -286,7 +288,7 @@ fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.Hi
     const padding = look.scaled(PART_PADDING);
     const bar_style = try arena.create(ui.Style);
     // The part's padding and border make up the rest of the panel's.
-    const edge = padding + 1;
+    const edge = padding + panel_preview.PART_BORDER;
     bar_style.* = .{
         .width = .grow(),
         .direction = .column,
@@ -430,7 +432,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
     // The row's gap is the one between its texts, so the slot makes up the wider one after the tile.
     const slot_style = try arena.create(ui.Style);
     slot_style.* = .{ .width = .fixed(look.scaled(history_look.TILE_SIZE + history_look.TILE_GAP - history_look.TEXT_GAP)), .direction = .row };
-    const slot = Rect{ .key = key.indexed(9), .style = slot_style };
+    const slot = Rect{ .key = rowKey(key, .slot), .style = slot_style };
     _ = try slot.open(context);
     const tile_side = look.scaled(history_look.TILE_SIZE);
     const tile_style = try arena.create(ui.Style);
@@ -442,21 +444,21 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
         .radius = .{ .fixed = look.scaled(@intCast(history_look.TILE_RADIUS)) },
         .background = color_convert.solid(history_look.tileColor(category)),
     };
-    const tile = Rect{ .key = key.indexed(1), .style = tile_style };
+    const tile = Rect{ .key = rowKey(key, .tile), .style = tile_style };
     _ = try tile.open(context);
-    try panel_preview.panelGlyph(context, key.indexed(2), history_look.categoryGlyph(category), look.scaled(history_look.TILE_GLYPH_SIZE), history_look.categoryColor(category));
+    try panel_preview.panelGlyph(context, rowKey(key, .glyph), history_look.categoryGlyph(category), look.scaled(history_look.TILE_GLYPH_SIZE), history_look.categoryColor(category));
     try tile.close(context);
     try slot.close(context);
 
-    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_bold = true }) });
+    try context.e(Text{ .selectable = false, .key = rowKey(key, .name), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_bold = true }) });
     const message_color = history_look.messageColor(&profile.notifications, sample.notification_type);
     // Takes the room left and clips a long message, so the timestamp keeps its place.
     const middle_style = try arena.create(ui.Style);
     middle_style.* = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = look.scaled(history_look.TEXT_GAP), .overflow = .hidden };
-    const middle = Rect{ .key = key.indexed(7), .style = middle_style };
+    const middle = Rect{ .key = rowKey(key, .middle), .style = middle_style };
     _ = try middle.open(context);
     const message_style = try widgets.textStyle(arena, message_color, look.name_size, .{});
-    try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = try widgets.fittedText(context, sample.text, message_style, try messageRoom(window, context, key, sample, look)), .style = message_style });
+    try context.e(Text{ .selectable = false, .key = rowKey(key, .message), .content = try widgets.fittedText(context, sample.text, message_style, try messageRoom(window, context, key, sample, look)), .style = message_style });
     if (sample.merged_count > 1) {
         const merges = history_settings.merge_enabled;
         const part = try window.notification_history.picker.openPart(window, context, .{
@@ -471,10 +473,10 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
             .padding = .xy(look.scaled(history_look.MERGED_PADDING_X), 0),
             .opacity = window.notification_history.picker.contentOpacity(.merged, merges),
         };
-        const pill = Rect{ .key = key.indexed(5), .style = pill_style };
+        const pill = Rect{ .key = rowKey(key, .pill), .style = pill_style };
         _ = try pill.open(context);
         const merged = history_look.mergedText(try arena.create([history_look.COUNT_TEXT_MAX]u8), sample.merged_count);
-        try context.e(Text{ .selectable = false, .key = key.indexed(6), .content = merged, .style = try widgets.textStyle(arena, palette.TEXT_SECONDARY, look.small_size, .{ .opacity = window.notification_history.picker.contentOpacity(.merged, merges) }) });
+        try context.e(Text{ .selectable = false, .key = rowKey(key, .count), .content = merged, .style = try widgets.textStyle(arena, palette.TEXT_SECONDARY, look.small_size, .{ .opacity = window.notification_history.picker.contentOpacity(.merged, merges) }) });
         try pill.close(context);
         try part.close(context);
     }
@@ -483,7 +485,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
     if (shows_timestamp or is_first) {
         const time_text = panel_look.relativeTime(try arena.create([panel_look.TIME_TEXT_MAX]u8), sample.age_ms);
         const opacity: f32 = if (is_first) window.notification_history.picker.contentOpacity(.timestamp, shows_timestamp) else 1;
-        const time = Text{ .selectable = false, .key = key.indexed(8), .content = time_text, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .opacity = opacity }) };
+        const time = Text{ .selectable = false, .key = rowKey(key, .time), .content = time_text, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .opacity = opacity }) };
         if (is_first) {
             const part = try window.notification_history.picker.openPart(window, context, .{
                 .padding = .xy(padding, 0),
@@ -498,10 +500,14 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
     try row.close(context);
 }
 
+fn rowKey(row: ui.Key, part: RowPart) ui.Key {
+    return row.indexed(@backingInt(part));
+}
+
 /// The width a row's message had last frame, less its merged count's; 0 until the row is laid out.
 fn messageRoom(window: *Window, context: *ui.Frame, key: ui.Key, sample: Sample, look: Look) !f32 {
     const ui_state = context.ui();
-    const middle_key = key.indexed(7);
+    const middle_key = rowKey(key, .middle);
     if (ui_state.state.get(.measured, middle_key.hash()) == null) context.requestRedraw();
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, middle_key.hash());
     var room = widgets.measuredBox(ui_state, middle_key).w();

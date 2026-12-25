@@ -67,7 +67,7 @@ pub const Plan = struct {
 
 /// The characters or hotkey groups bound to one key combo, in config order.
 const ComboSharers = struct {
-    virtual_key: u32,
+    combo: u32,
     indices: std.ArrayList(usize),
 };
 
@@ -98,13 +98,13 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
 
     var character_combos: std.ArrayList(ComboSharers) = .empty;
     for (settings.characters, 0..) |*character, character_index| {
-        for (character.hotkey.slice()) |hotkey_vk| try addComboSharer(arena, &character_combos, hotkey_vk, character_index);
+        for (character.hotkey.slice()) |combo| try addComboSharer(arena, &character_combos, combo, character_index);
     }
     var forward_chains: std.ArrayList(ComboSharers) = .empty;
     var backward_chains: std.ArrayList(ComboSharers) = .empty;
     for (settings.groups, 0..) |*group, group_index| {
-        for (group.forward_key.slice()) |group_vk| try addComboSharer(arena, &forward_chains, group_vk, group_index);
-        for (group.backward_key.slice()) |group_vk| try addComboSharer(arena, &backward_chains, group_vk, group_index);
+        for (group.forward_key.slice()) |combo| try addComboSharer(arena, &forward_chains, combo, group_index);
+        for (group.backward_key.slice()) |combo| try addComboSharer(arena, &backward_chains, combo, group_index);
     }
     plan.counts.groups = settings.groups.len;
     plan.counts.character_combos = character_combos.items.len;
@@ -130,16 +130,16 @@ pub fn build(allocator: std.mem.Allocator, settings: Settings) !Plan {
         }
     }
 
-    for (character_combos.items, 0..) |combo, combo_index| {
-        const first_name = settings.characters[combo.indices.items[0]].name;
-        const description = if (combo.indices.items.len == 1)
+    for (character_combos.items, 0..) |sharers, combo_index| {
+        const first_name = settings.characters[sharers.indices.items[0]].name;
+        const description = if (sharers.indices.items.len == 1)
             try arena.print("activate character [{s}]", .{first_name})
         else
-            try arena.print("activate character [{s}...] ({d} sharing hotkey)", .{ first_name, combo.indices.items.len });
+            try arena.print("activate character [{s}...] ({d} sharing hotkey)", .{ first_name, sharers.indices.items.len });
         try plan.add(.{
             .id = bindings.bandId(bindings.HOTKEY_ID_PER_CHARACTER_BASE, combo_index),
-            .keys = .one(combo.virtual_key),
-            .action = .{ .activate_character = .{ .character_indices = combo.indices.items } },
+            .keys = .one(sharers.combo),
+            .action = .{ .activate_character = .{ .character_indices = sharers.indices.items } },
             .description = description,
         });
     }
@@ -239,7 +239,7 @@ fn addGroupChains(plan: *Plan, groups: []const HotkeyGroup, chains: []const Comb
             try arena.print("groups [{s}...] {s} ({d} sharing hotkey)", .{ first_name, direction, chain.indices.items.len });
         try plan.add(.{
             .id = bindings.bandId(bindings.HOTKEY_ID_CYCLE_GROUP_BASE, slot),
-            .keys = .one(chain.virtual_key),
+            .keys = .one(chain.combo),
             .action = .{ .cycle_group = .{ .group_indices = chain.indices.items, .is_forward = is_forward } },
             .description = description,
         });
@@ -252,11 +252,11 @@ fn addGroupKey(plan: *Plan, base: c_int, group: *const HotkeyGroup, group_index:
     try plan.add(.{ .id = bindings.bandId(base, group_index), .keys = keys, .action = action, .description = description });
 }
 
-fn addComboSharer(arena: std.mem.Allocator, list: *std.ArrayList(ComboSharers), combo_vk: u32, index: usize) !void {
+fn addComboSharer(arena: std.mem.Allocator, list: *std.ArrayList(ComboSharers), combo: u32, index: usize) !void {
     for (list.items) |*sharers| {
-        if (sharers.virtual_key == combo_vk) return sharers.indices.append(arena, index);
+        if (sharers.combo == combo) return sharers.indices.append(arena, index);
     }
-    var sharers: ComboSharers = .{ .virtual_key = combo_vk, .indices = .empty };
+    var sharers: ComboSharers = .{ .combo = combo, .indices = .empty };
     try sharers.indices.append(arena, index);
     try list.append(arena, sharers);
 }

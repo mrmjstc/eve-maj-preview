@@ -163,28 +163,28 @@ pub const Session = struct {
         self.is_dirty_stale = true;
     }
 
-    /// Patch ops on the edited profile, e.g. an import's; `arena` holds what they allocate.
-    pub fn applyOps(self: *Session, arena: std.mem.Allocator, ops: []const patch.Op) !void {
+    /// Patch operations on the edited profile, e.g. an import's; `arena` holds what they allocate.
+    pub fn applyOperations(self: *Session, arena: std.mem.Allocator, operations: []const patch.Operation) !void {
         const target = self.profile().target;
         const ids = &self.context.store.ids;
         const patch_context: patch.Context = .{ .arena = arena, .allocator = target.allocator, .ids = ids };
-        // Even after a failed op, since those before it were applied.
+        // Even after a failed operation, since those before it were applied.
         defer {
             // A list set whole comes in without ids.
             patch.assignIds(Config, target, ids);
             self.edited(.profile, .all, .none);
         }
-        for (ops) |op| _ = try patch.apply(Config, target, op, patch_context);
+        for (operations) |operation| _ = try patch.apply(Config, target, operation, patch_context);
     }
 
-    /// Patch ops on the global settings' draft, e.g. an import's Log Monitoring.
-    pub fn applyGlobalOps(self: *Session, arena: std.mem.Allocator, ops: []const patch.Op) !void {
-        if (ops.len == 0) return;
+    /// Patch operations on the global settings' draft, e.g. an import's Log Monitoring.
+    pub fn applyGlobalOperations(self: *Session, arena: std.mem.Allocator, operations: []const patch.Operation) !void {
+        if (operations.len == 0) return;
         const target = self.global().target;
         const patch_context: patch.Context = .{ .arena = arena, .allocator = target.allocator, .ids = &self.context.store.ids };
-        // Even after a failed op, since those before it were applied.
+        // Even after a failed operation, since those before it were applied.
         defer self.edited(.global, .none, .none);
-        for (ops) |op| _ = try patch.apply(config.Global, target, op, patch_context);
+        for (operations) |operation| _ = try patch.apply(config.Global, target, operation, patch_context);
     }
 
     /// Whether anything was edited since the last call, so the frame should be drawn again.

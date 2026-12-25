@@ -4,7 +4,7 @@ const shell = @import("../platform/shell.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_scan = @import("../platform/window_scan.zig");
 const config = @import("../config.zig");
-const global_config = @import("../config/global.zig");
+const global = @import("../config/global.zig");
 const cycle_order = @import("cycle_order.zig");
 const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
@@ -113,7 +113,7 @@ fn focusWindow(target: WindowId) void {
 }
 
 /// The first App Hotkeys entry for the foreground window's executable, or null when it's none of them.
-fn foregroundAppIndex(apps: []const global_config.AppHotkey) ?usize {
+fn foregroundAppIndex(apps: []const global.AppHotkey) ?usize {
     const foreground = WindowId.foreground() orelse return null;
     var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
     const executable_name = window_scan.executableName(foreground, &executable_path_buffer) orelse return null;

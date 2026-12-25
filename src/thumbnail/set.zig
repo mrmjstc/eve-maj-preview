@@ -11,7 +11,7 @@ const scout = @import("../clients/scout.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
 const roster_mod = @import("../clients/roster.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
-const drag_overlays_mod = @import("../drag/overlays.zig");
+const overlays = @import("../drag/overlays.zig");
 const spaces = @import("../layout/spaces.zig");
 const placement = @import("../layout/placement.zig");
 const monitors = @import("../layout/monitors.zig");
@@ -49,7 +49,7 @@ pub const ThumbnailSet = struct {
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     check_marks: *const exclusions_mod.Exclusions,
     renderer: renderer_mod.Renderer,
-    drag_overlays: drag_overlays_mod.DragOverlays,
+    drag_overlays: overlays.DragOverlays,
     /// Set by drag/thumbnail.zig from the press to the drop, so a rebuild drops a drag in progress.
     drag_grab: ?DragGrab = null,
     /// The roster's active window as the thumbnails last showed it; only reconcileThumbnailStates writes it.
@@ -206,7 +206,7 @@ pub const ThumbnailSet = struct {
     }
 
     /// Cached for the drag by showDragOverlays; null when the ghost outlines aren't shown.
-    pub fn dragGhostGroups(self: *const ThumbnailSet) ?[]const drag_overlays_mod.GhostGroup {
+    pub fn dragGhostGroups(self: *const ThumbnailSet) ?[]const overlays.GhostGroup {
         return self.drag_overlays.ghostGroups();
     }
 

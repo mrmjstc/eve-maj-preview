@@ -65,7 +65,7 @@ catch-fallback * http_client.Session.init() catch return  # Session.init logs it
 catch-fallback * session.fetch(  # Session.fetch logs every failure itself
 catch-fallback * session.send(  # Session.send logs every failure itself
 catch-fallback activity/esi_prices.zig }) catch return result;  # the end of a session.fetch call, which logs every failure itself
-catch-fallback hotkeys/x11.zig self.grab(allocator, combined_vk) catch continue;  # Grabber.grab logs its own failure
+catch-fallback hotkeys/x11.zig self.grab(allocator, combo) catch continue;  # Grabber.grab logs its own failure
 catch-fallback platform/x11/clipboard.zig owner.allocator.dupe(  # setText says it doesn't log, and its callers do
 catch-fallback config/files.zig .awake) catch return err;  # the read's own error is returned, for the caller to log
 # §4: a parse miss on a ?T path is the expected "no value", not a failure to log.

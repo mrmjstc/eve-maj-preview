@@ -1,4 +1,4 @@
-//! Virtual-key codes, and the combined key+modifier value hotkeys are stored as, with its names and parsing.
+//! Virtual-key codes, and the combos of a key and modifiers that hotkeys are stored as, with their names and parsing.
 const std = @import("std");
 const keyboard_layout = @import("keyboard_layout.zig");
 const log = @import("../log.zig");
@@ -183,12 +183,12 @@ const KEY_NAMES: []const KeyName = blk: {
     break :blk list;
 };
 
-pub fn extractVk(combined: u32) u32 {
-    return combined & VK_MASK;
+pub fn extractVk(combo: u32) u32 {
+    return combo & VK_MASK;
 }
 
-pub fn extractModifiers(combined: u32) u32 {
-    return (combined >> MODIFIER_BIT_OFFSET) & MOD_MASK;
+pub fn extractModifiers(combo: u32) u32 {
+    return (combo >> MODIFIER_BIT_OFFSET) & MOD_MASK;
 }
 
 /// The base key in the low byte and MOD_* flags in bits 8-11; the form every hotkey is stored in.
@@ -237,17 +237,17 @@ pub fn displayKeyName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]cons
 }
 
 /// e.g. "Ctrl+F9"; a key without a name is written "VK<hex>".
-pub fn writeVirtualKey(writer: anytype, combined: u32) !void {
-    try writeCombo(writer, combined, keyName(extractVk(combined)));
+pub fn writeVirtualKey(writer: anytype, combo: u32) !void {
+    try writeCombo(writer, combo, keyName(extractVk(combo)));
 }
 
 /// writeVirtualKey for showing to the user, naming the key as displayKeyName does; read back with parseTypedKey.
-pub fn writeDisplayKey(writer: anytype, combined: u32) !void {
+pub fn writeDisplayKey(writer: anytype, combo: u32) !void {
     var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    try writeCombo(writer, combined, displayKeyName(extractVk(combined), &buffer));
+    try writeCombo(writer, combo, displayKeyName(extractVk(combo), &buffer));
 }
 
-/// A combined value (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, which the caller logs, except a repeated modifier ("Shift+Shift"), logged here.
+/// A combo (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, logged here only for a repeated modifier.
 pub fn parseVirtualKey(key_text: []const u8) ?u32 {
     return parseCombo(key_text, parseBaseKey);
 }
@@ -257,15 +257,15 @@ pub fn parseTypedKey(key_text: []const u8) ?u32 {
     return parseCombo(key_text, parseTypedBaseKey);
 }
 
-fn writeCombo(writer: anytype, combined: u32, name: ?[]const u8) !void {
-    const modifiers = extractModifiers(combined);
+fn writeCombo(writer: anytype, combo: u32, name: ?[]const u8) !void {
+    const modifiers = extractModifiers(combo);
     for (MODIFIER_NAMES) |modifier| {
         if (modifiers & modifier.flag != 0) try writer.print("{s}+", .{modifier.name});
     }
     if (name) |text| {
         try writer.writeAll(text);
     } else {
-        try writer.print("VK{X}", .{extractVk(combined)});
+        try writer.print("VK{X}", .{extractVk(combo)});
     }
 }
 
@@ -274,10 +274,10 @@ fn parseCombo(key_text: []const u8, parse_key: *const fn ([]const u8) ?u32) ?u32
 
     if (key_text.len >= 3 and key_text[0] == '0' and (key_text[1] == 'x' or key_text[1] == 'X')) {
         const hex_text = key_text[2..];
-        const combined = std.fmt.parseInt(u32, hex_text, 16) catch return null;
-        const vk_code = combined & VK_MASK;
+        const combo = std.fmt.parseInt(u32, hex_text, 16) catch return null;
+        const vk_code = combo & VK_MASK;
         if (vk_code >= 0x01 and vk_code <= 0xFE) {
-            return combined;
+            return combo;
         }
         return null;
     }
@@ -391,16 +391,16 @@ fn characterLabel(character: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const 
 
 const testing = std.testing;
 
-fn formatKey(buffer: []u8, combined: u32) ![]const u8 {
+fn formatKey(buffer: []u8, combo: u32) ![]const u8 {
     var writer: std.Io.Writer = .fixed(buffer);
-    try writeVirtualKey(&writer, combined);
+    try writeVirtualKey(&writer, combo);
     return writer.buffered();
 }
 
 test "combineKey packs the key and modifiers so they extract back out" {
-    const combined = combineKey(VK_F1, MOD_CONTROL | MOD_SHIFT);
-    try testing.expectEqual(VK_F1, extractVk(combined));
-    try testing.expectEqual(MOD_CONTROL | MOD_SHIFT, extractModifiers(combined));
+    const combo = combineKey(VK_F1, MOD_CONTROL | MOD_SHIFT);
+    try testing.expectEqual(VK_F1, extractVk(combo));
+    try testing.expectEqual(MOD_CONTROL | MOD_SHIFT, extractModifiers(combo));
     try testing.expectEqual(0x0678, combineKey(0x78, MOD_CONTROL | MOD_SHIFT));
 }
 

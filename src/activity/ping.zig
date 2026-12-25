@@ -13,7 +13,7 @@ const GAME_SERVER_PORT = 26000;
 pub const ClientPing = struct {
     is_connected: bool,
     /// Null until the first reply, and after a timeout.
-    rtt_ms: ?u32,
+    round_trip_ms: ?u32,
 };
 
 /// Main thread only, so unlocked.
@@ -45,9 +45,9 @@ pub const Tracker = struct {
     }
 
     pub fn pingOf(self: *const Tracker, process_id: u32) ClientPing {
-        const address = self.server_addresses.get(process_id) orelse return .{ .is_connected = false, .rtt_ms = null };
-        const echo = self.findEcho(address) orelse return .{ .is_connected = true, .rtt_ms = null };
-        return .{ .is_connected = true, .rtt_ms = echo.rtt_ms };
+        const address = self.server_addresses.get(process_id) orelse return .{ .is_connected = false, .round_trip_ms = null };
+        const echo = self.findEcho(address) orelse return .{ .is_connected = true, .round_trip_ms = null };
+        return .{ .is_connected = true, .round_trip_ms = echo.round_trip_ms };
     }
 
     /// Cheap enough for every tick; true if an echo finished, so some client's ping may have changed.

@@ -1,6 +1,7 @@
 //! The configuration window's look: colours, sizes and every component's style.
 const std = @import("std");
 const ui = @import("ui");
+const dialog_window = @import("../../platform/dialog_window.zig");
 const fonts = @import("../../platform/fonts.zig");
 const palette = @import("../../palette.zig");
 const color_convert = @import("color_convert.zig");
@@ -13,8 +14,8 @@ const Style = ui.Style;
 /// The window's frame (sidebar, header, footer, title bar): the darkest layer.
 pub const CHROME = color_convert.fromArgb(palette.CHROME);
 /// The content area behind the cards.
-pub const BG = color_convert.fromArgb(palette.BG);
-/// Cards, modals and popovers: a step lighter than BG, so they stand out by shade rather than outline.
+pub const BACKGROUND = color_convert.fromArgb(palette.BACKGROUND);
+/// Cards, modals and popovers: a step lighter than BACKGROUND, so they stand out by shade rather than outline.
 pub const PANEL = color_convert.fromArgb(palette.PANEL);
 pub const SURFACE = color_convert.fromArgb(palette.SURFACE);
 /// A lit row: between PANEL and SURFACE, so the controls on it still stand out.
@@ -70,15 +71,15 @@ pub const theme: ui.Theme = blk: {
     result.on_info = INK_DARK;
     result.on_warning = INK_DARK;
     result.on_error = WHITE;
-    result.bg = BG;
+    result.bg = BACKGROUND;
     result.elevated = PANEL;
     result.muted = SURFACE;
-    result.inverted = BG;
+    result.inverted = BACKGROUND;
     result.text = TEXT;
     result.highlighted = TEXT;
     result.toned = BORDER_STRONG;
     result.dimmed = MUTED;
-    result.scrollbar_track_color = BG;
+    result.scrollbar_track_color = BACKGROUND;
     result.scrollbar_thumb_color = BORDER;
     result.scrollbar_thumb_hover_color = BORDER_STRONG;
     break :blk result;
@@ -95,7 +96,8 @@ const RADIUS = 6;
 /// A tag's, swatch's or small mark's corners.
 const SMALL_RADIUS = 3;
 /// The window's own corners, where it draws its frame.
-pub const WINDOW_RADIUS = 8;
+pub const WINDOW_RADIUS = dialog_window.CORNER_RADIUS;
+const ABOVE_MODAL = ui.Layer.fromIndex(ui.Layer.modal.z + 1);
 
 // palette.zig restates these in the panels' own types, so they're checked rather than shared.
 comptime {
@@ -251,7 +253,7 @@ pub const roster: Style = .{
     .overflow = .hidden,
     .gap = 2,
     .padding = .all(4),
-    .background = .{ .color = BG },
+    .background = .{ .color = BACKGROUND },
     .radius = .md,
 };
 /// widgets.openRoster's rows, scrolling above its footer.
@@ -405,8 +407,8 @@ pub const path_input: Style = text_input.with(.{ .width = .fixed(320) });
 /// A row label's tooltip: wider than knots' 260, and on PANEL like every menu and tooltip, set here since `.elevated` darkens inside a popover.
 pub const row_tooltip: Style = .{
     .width = .{ .kind = .fit, .max = 360 },
-    // Above the modal layer, like color_popup, or a disabled group's veil in a modal covers it.
-    .layer = ui.Layer.fromIndex(ui.Layer.modal.z + 1),
+    // Otherwise a disabled group's veil in a modal covers it.
+    .layer = ABOVE_MODAL,
     .background = .{ .color = PANEL },
     .border_color = .{ .color = BORDER_STRONG },
     .foreground = .{ .color = TEXT },
@@ -631,10 +633,10 @@ pub const color_picker_swatch: Style = color_picker.with(.{
     .padding = .all(0),
     .justify = .center,
 });
-/// Above the modal layer, so a picker inside a prompt opens over it rather than under it.
-pub const color_popup: Style = .{ .layer = ui.Layer.fromIndex(ui.Layer.modal.z + 1) };
-/// Likewise for a dropdown's option list.
-pub const select_popup: Style = .{ .layer = ui.Layer.fromIndex(ui.Layer.modal.z + 1) };
+/// So a picker inside a prompt opens over it rather than under it.
+pub const color_popup: Style = .{ .layer = ABOVE_MODAL };
+/// So a dropdown inside a prompt opens over it rather than under it.
+pub const select_popup: Style = .{ .layer = ABOVE_MODAL };
 
 pub const footer: Style = .{
     .width = .grow(),
@@ -769,7 +771,7 @@ pub const menu_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .f
 /// Under a field whose value can't be used, saying why.
 pub const field_error: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// The accents offered beside the rainbow picker when naming a profile; the first is Config's default.
-pub const ACCENT_PRESETS = [_]u32{ 0xFFD9A441, 0xFF5EC9C9, 0xFF7FB3D9, 0xFFA988D1, 0xFF5EC98F, 0xFFD3673F, 0xFFD97AA0 };
+pub const ACCENT_PRESETS = [_]u32{ palette.ACCENT, 0xFF5EC9C9, 0xFF7FB3D9, 0xFFA988D1, 0xFF5EC98F, 0xFFD3673F, 0xFFD97AA0 };
 pub const accent_choices: Style = .{ .direction = .row, .@"align" = .center, .gap = 6 };
 const ACCENT_RING_SIZE = 24;
 const ACCENT_SWATCH_SIZE = 16;
@@ -946,7 +948,7 @@ pub const group_veil: Style = .{
 };
 /// group_veil over subsections, whose gaps show the tab's background rather than a card.
 pub const group_veil_background: Style = group_veil.with(.{
-    .background = .{ .color = .{ .value = .{ BG.value[0], BG.value[1], BG.value[2], GROUP_VEIL_ALPHA } } },
+    .background = .{ .color = .{ .value = .{ BACKGROUND.value[0], BACKGROUND.value[1], BACKGROUND.value[2], GROUP_VEIL_ALPHA } } },
 });
 
 /// A remove button waiting for its second click.

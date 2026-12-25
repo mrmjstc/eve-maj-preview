@@ -1,11 +1,11 @@
 //! The window's drawn icons: the panels' glyph set, laid out as canvas pixels, since Geist lacks most of these symbols and knots draws lines without antialiasing.
 const std = @import("std");
 const ui = @import("ui");
-const panel_glyphs = @import("../../panels/glyphs.zig");
+const glyphs = @import("../../panels/glyphs.zig");
 
 const DrawCmd = ui.component.Canvas.DrawCmd;
 /// The same set the panels and map draw, so an icon looks alike everywhere.
-pub const Glyph = panel_glyphs.Glyph;
+pub const Glyph = glyphs.Glyph;
 
 /// A sidebar glyph's box.
 pub const TAB_SIZE = 14;
@@ -17,7 +17,7 @@ const SIZES = [_]usize{ 10, 12, 14, 16 };
 pub fn commands(arena: std.mem.Allocator, glyph: Glyph, box: f32, color: [4]f32) ![]const DrawCmd {
     inline for (0..SIZES.len) |position| {
         const size = SIZES[SIZES.len - 1 - position];
-        if (box >= @as(f32, @floatFromInt(size)) or position == SIZES.len - 1) return maskCommands(arena, panel_glyphs.mask(glyph, size), size, box, color);
+        if (box >= @as(f32, @floatFromInt(size)) or position == SIZES.len - 1) return maskCommands(arena, glyphs.mask(glyph, size), size, box, color);
     }
     unreachable;
 }

@@ -187,9 +187,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.openDesk(context, &style.bench_desk_flush);
     try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
     try bench.openInspector(context);
-    // Building the search's index draws every tab in one frame, so a field that another tab shows too needs its own key here.
     var inspector_ref = list_view;
-    inspector_ref.index = 1;
+    inspector_ref.index = panel_preview.INSPECTOR_INDEX;
     try settings(window, context, inspector_ref, window.client_list.picker.selected);
     try bench.close(context);
     try section.close(context);
@@ -259,7 +258,7 @@ fn partRows(look: *const Look) [PART_COUNT]panel_preview.Picker(Part).Row {
 fn partSwitch(window: *Window, context: *ui.Frame, part: Part) !void {
     var list_view = window.session.profile().child("list_view");
     // At the inspector's index, as the search draws every tab too.
-    list_view.index = 1;
+    list_view.index = panel_preview.INSPECTOR_INDEX;
     switch (part) {
         .panel, .active, .names => {},
         .systems => try window.bind.toggle(context, list_view, "show_system_name", ""),

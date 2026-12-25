@@ -94,12 +94,12 @@ pub const HotkeyManager = struct {
         for (found) |combo| slog.warn("Hotkey {s} is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buffer)});
     }
 
-    fn formatKeyName(virtual_key: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
+    fn formatKeyName(combo: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
         var writer: std.Io.Writer = .fixed(buffer);
-        vk.writeVirtualKey(&writer, virtual_key) catch |err| {
-            slog.warn("Failed to format virtual key 0x{X}: {}", .{ virtual_key, err });
+        vk.writeVirtualKey(&writer, combo) catch |err| {
+            slog.warn("Failed to format virtual key 0x{X}: {}", .{ combo, err });
             // "VK" and at most 8 hex digits always fit.
-            return std.mem.print(buffer, "VK{X}", .{virtual_key}) catch unreachable;
+            return std.mem.print(buffer, "VK{X}", .{combo}) catch unreachable;
         };
         return writer.buffered();
     }
@@ -108,19 +108,19 @@ pub const HotkeyManager = struct {
     fn registerKeys(self: *HotkeyManager, entry: plan_mod.Entry) usize {
         var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
         var registered: config_mod.KeyList = .empty;
-        for (entry.keys.slice()) |virtual_key| {
-            hooks.register(self.mailbox, virtual_key, entry.id) catch |err| {
-                slog.err("Failed to register hotkey {s} ({s}): {}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description, err });
+        for (entry.keys.slice()) |combo| {
+            hooks.register(self.mailbox, combo, entry.id) catch |err| {
+                slog.err("Failed to register hotkey {s} ({s}): {}", .{ formatKeyName(combo, &key_name_buffer), entry.description, err });
                 continue;
             };
-            _ = registered.append(virtual_key);
-            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description });
+            _ = registered.append(combo);
+            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(combo, &key_name_buffer), entry.description });
         }
         if (registered.isEmpty()) return entry.keys.count;
 
         self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
             slog.err("Failed to track hotkey ({s}): {}", .{ entry.description, err });
-            for (registered.slice()) |virtual_key| hooks.unregister(virtual_key);
+            for (registered.slice()) |combo| hooks.unregister(combo);
             return entry.keys.count;
         };
         return entry.keys.count - registered.count;

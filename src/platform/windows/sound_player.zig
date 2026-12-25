@@ -266,9 +266,9 @@ fn packVolume(volume_percent: u8) u32 {
     return (level << 16) | level;
 }
 
-fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR, should_stop: *const std.atomic.Value(bool)) !DecodedPcm {
+fn decodeToPcm(allocator: std.mem.Allocator, terminated_path: [*:0]const WCHAR, should_stop: *const std.atomic.Value(bool)) !DecodedPcm {
     var reader_pointer: ?*IMFSourceReader = null;
-    if (MFCreateSourceReaderFromURL(path_utf16, null, &reader_pointer) < 0) return error.CreateSourceReaderFailed;
+    if (MFCreateSourceReaderFromURL(terminated_path, null, &reader_pointer) < 0) return error.CreateSourceReaderFailed;
     const reader = reader_pointer orelse return error.CreateSourceReaderFailed;
     defer reader.release();
 
@@ -336,10 +336,10 @@ fn decodeToPcm(allocator: std.mem.Allocator, path_utf16: [*:0]const WCHAR, shoul
 
 /// Media Foundation must already be started (see SoundPlayer).
 fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: u8, should_stop: *const std.atomic.Value(bool)) !void {
-    const path_utf16 = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
-    defer allocator.free(path_utf16);
+    const terminated_path = try std.unicode.utf8ToUtf16LeAllocZ(allocator, path);
+    defer allocator.free(terminated_path);
 
-    var pcm = try decodeToPcm(allocator, path_utf16, should_stop);
+    var pcm = try decodeToPcm(allocator, terminated_path, should_stop);
     defer pcm.deinit(allocator);
 
     const format: WAVEFORMATEX = .{

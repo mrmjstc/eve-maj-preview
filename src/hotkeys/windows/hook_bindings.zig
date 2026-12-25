@@ -34,7 +34,7 @@ pub const HookBindings = struct {
     hold_count: u32 = 0,
 
     const Change = union(enum) {
-        register: struct { mailbox: Mailbox, combined_vk: u32, id: c_int },
+        register: struct { mailbox: Mailbox, combo: u32, id: c_int },
         unregister: u32,
         unregister_all,
         requires_exact_modifiers: bool,
@@ -68,18 +68,18 @@ pub const HookBindings = struct {
     }
 
     /// Installs the hook on first registration, logging if that fails; error.AlreadyBound, unlogged, when another ID holds the combo, which keeps it.
-    pub fn register(self: *HookBindings, mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
+    pub fn register(self: *HookBindings, mailbox: Mailbox, combo: u32, id: c_int) !void {
         var pending: ChangeRequest = .{
             .bindings = self,
-            .change = .{ .register = .{ .mailbox = mailbox, .combined_vk = combined_vk, .id = id } },
+            .change = .{ .register = .{ .mailbox = mailbox, .combo = combo, .id = id } },
         };
         _ = hook_thread.call(&pending, ChangeRequest.run);
         self.logHookChange(&pending);
         return pending.result;
     }
 
-    pub fn unregister(self: *HookBindings, combined_vk: u32) void {
-        self.send(.{ .unregister = combined_vk });
+    pub fn unregister(self: *HookBindings, combo: u32) void {
+        self.send(.{ .unregister = combo });
     }
 
     /// Safe to call even if nothing was ever registered.
@@ -144,9 +144,9 @@ pub const HookBindings = struct {
 
     fn apply(self: *HookBindings, change: Change, request: *ChangeRequest) !void {
         switch (change) {
-            .register => |binding| try self.add(binding.mailbox, binding.combined_vk, binding.id, request),
-            .unregister => |combined_vk| {
-                _ = self.map.remove(combined_vk);
+            .register => |binding| try self.add(binding.mailbox, binding.combo, binding.id, request),
+            .unregister => |combo| {
+                _ = self.map.remove(combo);
                 self.uninstallIfUnused(request);
             },
             .unregister_all => {
@@ -177,16 +177,16 @@ pub const HookBindings = struct {
         }
     }
 
-    fn add(self: *HookBindings, mailbox: Mailbox, combined_vk: u32, id: c_int, request: *ChangeRequest) !void {
+    fn add(self: *HookBindings, mailbox: Mailbox, combo: u32, id: c_int, request: *ChangeRequest) !void {
         const allocator = self.allocator orelse return error.MissingAllocator;
-        if (self.map.get(combined_vk)) |bound_id| {
+        if (self.map.get(combo)) |bound_id| {
             if (bound_id != id) return error.AlreadyBound;
         }
         self.mailbox = mailbox;
-        try self.map.put(allocator, combined_vk, id);
+        try self.map.put(allocator, combo, id);
         if (self.hook == null) {
             self.install(request) catch |err| {
-                _ = self.map.remove(combined_vk);
+                _ = self.map.remove(combo);
                 return err;
             };
         }

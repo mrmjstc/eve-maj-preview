@@ -3,7 +3,7 @@ const std = @import("std");
 const config_mod = @import("../config.zig");
 const update = @import("../update.zig");
 const app_mod = @import("../app.zig");
-const knots_host = @import("../dialog/knots/host.zig");
+const host = @import("../dialog/knots/host.zig");
 const hotkey_groups = @import("../dialog/knots/tabs/hotkey_groups.zig");
 const click_through = @import("../panels/click_through.zig");
 const url = @import("../protocol/url.zig");
@@ -206,11 +206,11 @@ pub const Commands = struct {
             },
             ID_OPEN_CONFIG => {
                 slog.info("Opening configuration dialog from system tray", .{});
-                knots_host.open();
+                host.open();
             },
             ID_UPDATE => {
                 slog.info("Opening the update notice from the tray menu", .{});
-                knots_host.showUpdate();
+                host.showUpdate();
             },
             else => {},
         }

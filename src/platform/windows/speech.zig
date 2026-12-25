@@ -117,8 +117,8 @@ pub const Voice = struct {
     volume_dispid: i32,
 
     pub fn init() !Voice {
-        const hr_init = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
-        if (hr_init < 0) return error.ComInitFailed;
+        const init_hr = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
+        if (init_hr < 0) return error.ComInitFailed;
         errdefer win32.CoUninitialize();
 
         var clsid: win32.GUID = undefined;
@@ -161,13 +161,13 @@ pub const Voice = struct {
     /// Blocks until spoken, as SpVoice's Invoke rejects the Flags that would make it asynchronous.
     pub fn speak(self: *const Voice, io: std.Io, allocator: std.mem.Allocator, text: []const u8) void {
         _ = io;
-        const wide_text = std.unicode.utf8ToUtf16LeAllocZ(allocator, text) catch |err| {
+        const terminated_text = std.unicode.utf8ToUtf16LeAllocZ(allocator, text) catch |err| {
             slog.warn("Failed to convert TTS text to UTF-16: {}", .{err});
             return;
         };
-        defer allocator.free(wide_text);
+        defer allocator.free(terminated_text);
 
-        const bstr = SysAllocString(wide_text) orelse {
+        const bstr = SysAllocString(terminated_text) orelse {
             slog.warn("Failed to allocate a BSTR for TTS text", .{});
             return;
         };

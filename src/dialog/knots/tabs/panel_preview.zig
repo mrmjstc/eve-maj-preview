@@ -26,8 +26,8 @@ pub const PART_PADDING: i32 = 3;
 /// A part's outline, in real pixels.
 pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
-/// style.bench_stage's padding either side of the preview.
-const STAGE_PADDING_X: f32 = 12;
+/// An inspector's settings take this index, as building the search draws every tab in one frame and some show the same field.
+pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;
 /// The previews' mining sample: two of three fitted lasers cycling.
@@ -53,7 +53,8 @@ pub const Bench = struct {
         if (width == 0) context.requestRedraw();
         const outer = Rect{ .key = key, .style = &style.bench };
         _ = try outer.open(context);
-        return .{ .key = key, .outer = outer, .available_width = @max(0, width - 2 * STAGE_PADDING_X) };
+        const stage_padding = comptime style.bench_stage.padding.?;
+        return .{ .key = key, .outer = outer, .available_width = @max(0, width - stage_padding.left() - stage_padding.right()) };
     }
 
     /// How much a preview `panel_width` wide shrinks to fit the stage; 1 at real size.

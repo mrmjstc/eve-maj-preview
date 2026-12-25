@@ -3,7 +3,7 @@ const std = @import("std");
 const fonts = @import("../platform/fonts.zig");
 
 /// Kept with the other setting types, though defined where platform/ can use it.
-pub const FontWeight = fonts.FontWeight;
+pub const FontWeight = fonts.Weight;
 /// Every font setting's default: the dialog's bundled face, so all text matches it.
 pub const DEFAULT_FONT = fonts.UI_FACE;
 /// Every font setting's default size: the dialog's body text size.

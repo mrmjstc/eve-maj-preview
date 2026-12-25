@@ -124,15 +124,15 @@ pub fn sections(draft: *Draft, root: Value, profile_name: []const u8) ![]const S
     const has_chatlog = firstSetting(&.{ .{ source.global, "EnableChatLogMonitoring" }, .{ source.global, "EnableGameLogMonitoring" }, .{ source.global, "ChatLogDirectory" }, .{ source.global, "GameLogDirectory" }, .{ source.logs, "gameLogsMonitoringEnabled" } }) != null;
 
     return draft.arena.dupe(Section, &.{
-        .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border colors/thickness, text overlay, opacity" }, .available = has_appearance },
-        .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
-        .{ .id = "characterColorsHotkeys", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
-        .{ .id = "displayNames", .title = "Display Names", .hint = try draft.countText("{n} character(s) with a display name", display_name_count), .available = display_name_count > 0 },
-        .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
-        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .available = has_auto_minimize },
-        .{ .id = "snapping", .title = "Snapping & Suspend Hotkey", .hint = .{ .key = "Thumbnail snapping + global suspend-hotkeys key" }, .available = has_snapping },
-        .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Toggle-visibility hotkey, hold-to-repeat cycling, lock positions" }, .available = has_global_hotkeys },
-        .{ .id = "chatlog", .title = "Chatlog Monitoring", .hint = .{ .key = "Chatlog/gamelog folders" }, .available = has_chatlog },
+        .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border colors/thickness, text overlay, opacity" }, .is_available = has_appearance },
+        .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .is_available = position_count > 0 },
+        .{ .id = "characterColorsHotkeys", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .is_available = color_count + hotkey_count > 0 },
+        .{ .id = "displayNames", .title = "Display Names", .hint = try draft.countText("{n} character(s) with a display name", display_name_count), .is_available = display_name_count > 0 },
+        .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .is_available = group_count > 0 },
+        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .is_available = has_auto_minimize },
+        .{ .id = "snapping", .title = "Snapping & Suspend Hotkey", .hint = .{ .key = "Thumbnail snapping + global suspend-hotkeys key" }, .is_available = has_snapping },
+        .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Toggle-visibility hotkey, hold-to-repeat cycling, lock positions" }, .is_available = has_global_hotkeys },
+        .{ .id = "chatlog", .title = "Chatlog Monitoring", .hint = .{ .key = "Chatlog/gamelog folders" }, .is_available = has_chatlog },
     });
 }
 
@@ -282,8 +282,8 @@ fn colorsAndHotkeys(draft: *Draft, source: Source) !void {
             const name = values.characterName(hotkey.key_ptr.*) orelse continue;
             const raw = if (hotkey.value_ptr.* == .string) hotkey.value_ptr.string else "";
             const character = try draft.character(name);
-            if (values.ahkHotkey(raw)) |combined| {
-                try draft.put(character, "hotkey", try values.keyValue(draft.arena, combined));
+            if (values.ahkHotkey(raw)) |combo| {
+                try draft.put(character, "hotkey", try values.keyValue(draft.arena, combo));
             } else {
                 try draft.noteSkippedHotkey(name, raw);
             }
@@ -318,8 +318,8 @@ fn groupKey(draft: *Draft, group: *std.json.ObjectMap, field: []const u8, name: 
         try draft.put(group, field, .null);
         return;
     }
-    if (values.ahkHotkey(raw)) |combined| {
-        try draft.put(group, field, try values.keyValue(draft.arena, combined));
+    if (values.ahkHotkey(raw)) |combo| {
+        try draft.put(group, field, try values.keyValue(draft.arena, combo));
     } else {
         try draft.put(group, field, .null);
         try draft.note(failed_note, &.{ .{ .name = "name", .value = name }, .{ .name = "key", .value = raw.? } });
@@ -347,8 +347,8 @@ fn snapping(draft: *Draft, source: Source) !void {
     try draft.setNumber("snapping.threshold", values.number(firstSetting(&.{ .{ source.global, "ThumbnailSnap_Distance" }, .{ source.behavior, "ThumbnailSnap_Distance" } })));
     const raw = suspendHotkey(source);
     if (values.hasText(raw)) {
-        if (values.ahkHotkey(raw)) |combined| {
-            try draft.setKeys("hotkeys.hotkeySuspend", .one(combined));
+        if (values.ahkHotkey(raw)) |combo| {
+            try draft.setKeys("hotkeys.hotkeySuspend", .one(combo));
         } else {
             try draft.note("Suspend-hotkeys key \"{key}\" can't be converted and was skipped.", &.{.{ .name = "key", .value = raw.? }});
         }
@@ -365,8 +365,8 @@ fn globalHotkeys(draft: *Draft, source: Source) !void {
 fn actionHotkey(draft: *Draft, raw: ?Value, path: []const u8, label: []const u8) !void {
     const value = raw orelse return;
     if (value != .string or !values.hasText(value.string)) return;
-    if (values.ahkHotkey(value.string)) |combined| {
-        try draft.setKeys(path, .one(combined));
+    if (values.ahkHotkey(value.string)) |combo| {
+        try draft.setKeys(path, .one(combo));
     } else {
         try draft.note("{label} hotkey can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "label", .value = label, .should_translate = true }});
     }

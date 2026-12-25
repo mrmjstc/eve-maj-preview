@@ -60,7 +60,7 @@ fn lookup(english: []const u8) ?[]const u8 {
 }
 
 fn parse(language: Language) ?Catalog {
-    return std.json.parseFromSlice(wording.Strings, g_allocator, wording.file(language), .{}) catch |err| {
+    return std.json.parseFromSlice(wording.Strings, g_allocator, wording.fileText(language), .{}) catch |err| {
         slog.warn("Failed to read the '{s}' language file, showing English: {}", .{ @tagName(language), err });
         return null;
     };

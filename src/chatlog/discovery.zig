@@ -106,7 +106,7 @@ pub const LogFinder = struct {
     }
 
     /// Every channel but Local, from this session on, so a channel left long ago isn't followed; the caller owns the list and each log.
-    pub fn findChannels(self: *const LogFinder, character_name: []const u8, session_start: i64) std.ArrayList(ChannelLog) {
+    pub fn findChannels(self: *const LogFinder, character_name: []const u8, session_start_seconds: i64) std.ArrayList(ChannelLog) {
         var logs: std.ArrayList(ChannelLog) = .empty;
         const id = self.cachedId(character_name) orelse return logs;
         defer self.allocator.free(id);
@@ -124,8 +124,8 @@ pub const LogFinder = struct {
             if (std.mem.eql(u8, file.channel, lines.LOCAL_CHANNEL)) continue;
             const file_id = lines.characterIdFromFileName(name) orelse continue;
             if (!std.mem.eql(u8, file_id, id)) continue;
-            const started_at = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
-            if (started_at < session_start) continue;
+            const started_at_seconds = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
+            if (started_at_seconds < session_start_seconds) continue;
             log_choice.keepNewest(self.allocator, &logs, self.chatlog_dir, file.channel, file.timestamp, name) catch |err| {
                 slog.warn("Failed to remember the log of channel '{s}': {}", .{ file.channel, err });
             };

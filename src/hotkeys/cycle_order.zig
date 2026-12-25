@@ -3,13 +3,13 @@ const std = @import("std");
 const window_id = @import("../platform/window_id.zig");
 const scout = @import("../clients/scout.zig");
 const characters = @import("../config/characters.zig");
-const hotkeys_config = @import("../config/hotkeys.zig");
+const hotkeys = @import("../config/hotkeys.zig");
 const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
 
 const Character = characters.Character;
 const WindowId = window_id.WindowId;
-const HotkeyGroup = hotkeys_config.HotkeyGroup;
+const HotkeyGroup = hotkeys.HotkeyGroup;
 const slog = log.Scoped("hotkeys");
 
 /// Visits each index below item_count once, from one past `cursor`, or the first in its direction when stale; stops at the end unless it `wraps`.
@@ -72,8 +72,8 @@ pub const CharacterOrderCache = struct {
             windows: []const scout.EveWindow,
             order_map: *const std.StringHashMapUnmanaged(usize),
 
-            fn lessThan(context: @This(), a_index: usize, b_index: usize) bool {
-                return characters.orderMapLessThan(context.order_map, context.windows[a_index].character_name, context.windows[b_index].character_name, a_index, b_index);
+            fn lessThan(context: @This(), first_index: usize, second_index: usize) bool {
+                return characters.orderMapLessThan(context.order_map, context.windows[first_index].character_name, context.windows[second_index].character_name, first_index, second_index);
             }
         };
 
@@ -322,8 +322,8 @@ fn characterOrderSignature(configured: []const Character) u64 {
 const testing = std.testing;
 
 /// A stand-in client window; never passed to the OS.
-fn fakeWindow(n: usize) WindowId {
-    return .fromInt(0x1000 + n * 0x10);
+fn fakeWindow(index: usize) WindowId {
+    return .fromInt(0x1000 + index * 0x10);
 }
 
 /// planGroupCycle's and systemOrder's `clients`: each name in `running` has fakeWindow(its index), and the system at that index in `systems`.

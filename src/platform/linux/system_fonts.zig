@@ -5,7 +5,7 @@ const system_fonts = @import("../system_fonts.zig");
 
 const FontFile = system_fonts.FontFile;
 
-pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.FontWeight) !?FontFile {
+pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight) !?FontFile {
     _ = allocator;
     _ = name;
     _ = weight;

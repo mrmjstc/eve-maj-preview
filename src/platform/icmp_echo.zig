@@ -34,7 +34,7 @@ pub const Echo = struct {
     address: Ipv4Address,
     is_pending: bool = false,
     /// Null until the first reply, and after a timeout.
-    rtt_ms: ?u32 = null,
+    round_trip_ms: ?u32 = null,
     impl: impl.Echo,
 
     /// `channel` must outlive it.
@@ -52,10 +52,10 @@ pub const Echo = struct {
         allocator.destroy(self);
     }
 
-    /// Logs its own failure, leaving `rtt_ms` null.
+    /// Logs its own failure, leaving `round_trip_ms` null.
     pub fn send(self: *Echo) void {
         if (!self.impl.send(self.address)) {
-            self.rtt_ms = null;
+            self.round_trip_ms = null;
             return;
         }
         self.is_pending = true;
@@ -66,7 +66,7 @@ pub const Echo = struct {
         if (!self.is_pending) return false;
         const finished = self.impl.poll() orelse return false;
         self.is_pending = false;
-        self.rtt_ms = finished.rtt_ms;
+        self.round_trip_ms = finished.round_trip_ms;
         return true;
     }
 };
@@ -74,5 +74,5 @@ pub const Echo = struct {
 /// How an echo in flight ended.
 pub const Finished = struct {
     /// Null for a timeout, or an ICMP error such as an unreachable host.
-    rtt_ms: ?u32,
+    round_trip_ms: ?u32,
 };

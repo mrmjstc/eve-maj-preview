@@ -389,9 +389,9 @@ pub const Monitor = struct {
     fn followChannels(self: *Monitor, character_name: []const u8) void {
         const rules = self.interpreter.alertRules() orelse return;
         if (rules.rules.len == 0) return;
-        const session_start = self.sessionStart(character_name) orelse return;
+        const session_start_seconds = self.sessionStart(character_name) orelse return;
 
-        var logs = self.finder.findChannels(character_name, session_start);
+        var logs = self.finder.findChannels(character_name, session_start_seconds);
         defer {
             for (logs.items) |*channel_log| channel_log.deinit(self.allocator);
             logs.deinit(self.allocator);
@@ -566,12 +566,12 @@ pub const Monitor = struct {
 
     /// EVE starts a new gamelog at each login, named for when it did.
     fn queueSessionStart(self: *Monitor, character_name: []const u8, file_name: []const u8) void {
-        const started_at = lines.logTimestampToUnixSeconds(lines.logFileTimestamp(file_name, false)) orelse return;
+        const started_at_seconds = lines.logTimestampToUnixSeconds(lines.logFileTimestamp(file_name, false)) orelse return;
         const owned_name = self.allocator.dupe(u8, character_name) catch |err| {
             slog.err("Failed to copy session start for '{s}': {}", .{ character_name, err });
             return;
         };
-        self.session_starts.push(.{ .character_name = owned_name, .started_at = started_at }) catch |err| {
+        self.session_starts.push(.{ .character_name = owned_name, .started_at_seconds = started_at_seconds }) catch |err| {
             slog.err("Failed to queue session start for '{s}': {}", .{ character_name, err });
         };
     }

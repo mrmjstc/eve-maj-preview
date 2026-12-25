@@ -21,14 +21,14 @@ pub const MatchingFiles = struct {
             return null;
         };
         defer allocator.free(search);
-        const wide_search = std.unicode.utf8ToUtf16LeAllocZ(allocator, search) catch |err| {
+        const terminated_search = std.unicode.utf8ToUtf16LeAllocZ(allocator, search) catch |err| {
             slog.warn("Failed to convert the search path for '{s}' to UTF-16: {}", .{ dir, err });
             return null;
         };
-        defer allocator.free(wide_search);
+        defer allocator.free(terminated_search);
 
         var files: MatchingFiles = .{ .handle = undefined, .find_data = undefined, .has_pending = true };
-        files.handle = win32.FindFirstFileW(wide_search.ptr, &files.find_data);
+        files.handle = win32.FindFirstFileW(terminated_search.ptr, &files.find_data);
         if (files.handle == win32.INVALID_HANDLE_VALUE) {
             // No match at all is also INVALID_HANDLE_VALUE.
             const error_code = win32.GetLastError();

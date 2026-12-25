@@ -95,12 +95,12 @@ pub const PanelWindow = struct {
     }
 
     /// Makes `font` match these settings, recreating it after a live-previewed change.
-    pub fn ensureFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
+    pub fn ensureFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.Weight) !void {
         try self.regular_font.ensure(self.allocator, context, name, size, weight);
     }
 
     /// Like ensureFont, for smallFont.
-    pub fn ensureSmallFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.FontWeight) !void {
+    pub fn ensureSmallFont(self: *PanelWindow, context: []const u8, name: []const u8, size: i32, weight: fonts.Weight) !void {
         try self.small_font.ensure(self.allocator, context, name, size, weight);
     }
 

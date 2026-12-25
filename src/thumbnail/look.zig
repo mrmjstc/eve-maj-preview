@@ -273,8 +273,8 @@ fn valuesEqual(comptime T: type, first: T, second: T) bool {
             return true;
         },
         .array => |info| {
-            for (first, second) |x, y| {
-                if (!valuesEqual(info.child, x, y)) return false;
+            for (first, second) |first_item, second_item| {
+                if (!valuesEqual(info.child, first_item, second_item)) return false;
             }
             return true;
         },

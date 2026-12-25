@@ -7,16 +7,16 @@ const slog = log.Scoped("config");
 
 pub const MAX_KEYS = 3;
 
-/// Each key is a combined value (see vk.combineKey), so it copies as a plain value.
+/// Each key is a combo (see vk.combineKey), so it copies as a plain value.
 pub const KeyList = struct {
     keys: [MAX_KEYS]u32 = @splat(0),
     count: u8 = 0,
 
     pub const empty: KeyList = .{};
 
-    pub fn one(combined: u32) KeyList {
+    pub fn one(combo: u32) KeyList {
         var list: KeyList = .empty;
-        _ = list.append(combined);
+        _ = list.append(combo);
         return list;
     }
 
@@ -29,10 +29,10 @@ pub const KeyList = struct {
     }
 
     /// Returns false only when the list is full; a key already in it counts as added.
-    pub fn append(self: *KeyList, combined: u32) bool {
-        if (std.mem.findScalar(u32, self.slice(), combined) != null) return true;
+    pub fn append(self: *KeyList, combo: u32) bool {
+        if (std.mem.findScalar(u32, self.slice(), combo) != null) return true;
         if (self.count == MAX_KEYS) return false;
-        self.keys[self.count] = combined;
+        self.keys[self.count] = combo;
         self.count += 1;
         return true;
     }
@@ -45,12 +45,12 @@ pub const KeyList = struct {
     }
 
     /// `index` must be below count; a key already elsewhere in the list removes this one instead, so keys stay unique.
-    pub fn replace(self: *KeyList, index: usize, combined: u32) void {
-        if (std.mem.findScalar(u32, self.slice(), combined)) |existing| {
+    pub fn replace(self: *KeyList, index: usize, combo: u32) void {
+        if (std.mem.findScalar(u32, self.slice(), combo)) |existing| {
             if (existing != index) self.remove(index);
             return;
         }
-        self.keys[index] = combined;
+        self.keys[index] = combo;
     }
 };
 
@@ -91,18 +91,18 @@ pub const Wire = struct {
 
 fn appendParsed(list: *KeyList, text: []const u8) void {
     if (text.len == 0) return;
-    const combined = vk.parseVirtualKey(text) orelse {
+    const combo = vk.parseVirtualKey(text) orelse {
         slog.warn("Failed to read hotkey '{s}': not a key this app can bind, skipping it", .{text});
         return;
     };
-    if (!list.append(combined)) {
+    if (!list.append(combo)) {
         slog.warn("Failed to keep hotkey '{s}': a binding holds at most {} keys", .{ text, MAX_KEYS });
     }
 }
 
-fn writeKey(json_writer: anytype, combined: u32) !void {
+fn writeKey(json_writer: anytype, combo: u32) !void {
     var buffer: [10]u8 = undefined;
-    const text = std.mem.print(&buffer, "0x{X:0>2}", .{combined}) catch unreachable;
+    const text = std.mem.print(&buffer, "0x{X:0>2}", .{combo}) catch unreachable;
     try json_writer.write(text);
 }
 

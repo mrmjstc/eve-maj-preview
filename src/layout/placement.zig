@@ -10,7 +10,6 @@ const region_grid = @import("region_grid.zig");
 const spaces = @import("spaces.zig");
 const log = @import("../log.zig");
 
-const RegionFitGrid = region_grid.RegionFitGrid;
 const scalePixels = geometry.scalePixels;
 const dpiToScale = geometry.dpiToScale;
 const slog = log.Scoped("layout");
@@ -21,7 +20,7 @@ const GRAB_PIXELS = 50;
 /// One active space's grid for a layout pass; sizes are physical pixels.
 pub const SpaceCell = struct {
     region: geometry.Rect,
-    grid: RegionFitGrid,
+    grid: region_grid.Grid,
     direction: types.RegionFitDirection,
     spacing: i32,
 
@@ -108,7 +107,7 @@ pub const Layout = struct {
         var cells: SpaceCells = @splat(null);
         for (spaces.listed(self.config), 0..) |*space, i| {
             const region = spaces.activeRect(space) orelse continue;
-            const grid = region_grid.calculateRegionFitGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limit_to_thumbnail_size));
+            const grid = region_grid.fittedGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limit_to_thumbnail_size));
             cells[i] = .{ .region = region, .grid = grid, .direction = space.direction, .spacing = space.spacing };
         }
         return cells;

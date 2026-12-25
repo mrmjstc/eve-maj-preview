@@ -59,7 +59,7 @@ pub const Echo = struct {
 
     pub fn poll(self: *Echo) ?Finished {
         if (win32.WaitForSingleObject(self.event, 0) != win32.WAIT_OBJECT_0) return null;
-        return .{ .rtt_ms = self.replyTime() };
+        return .{ .round_trip_ms = self.replyTime() };
     }
 
     /// Null on a timeout, or an ICMP error such as an unreachable host.

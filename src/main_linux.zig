@@ -23,10 +23,10 @@ const waking_events = @import("control/x11/waking_events.zig");
 const app_mod = @import("app.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
-const knots_host = @import("dialog/knots/host.zig");
-const protocol_run = @import("protocol/run.zig");
+const host = @import("dialog/knots/host.zig");
+const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
-const hotkeys_x11 = @import("hotkeys/x11.zig");
+const x11 = @import("hotkeys/x11.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
 const hooks = @import("hotkeys/hooks.zig");
@@ -172,8 +172,8 @@ fn mainImpl(init: std.process.Init) !void {
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
     defer app.deinit();
-    app.dialog = knots_host.init(app.dialogContext(), app_mod.DIALOG_HOST);
-    defer knots_host.deinit();
+    app.dialog = host.init(app.dialogContext(), app_mod.DIALOG_HOST);
+    defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
@@ -191,7 +191,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) knots_host.open();
+    if (parsed.should_open_config or is_first_run) host.open();
 
     while (!loop.has_quit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
 }
@@ -247,7 +247,7 @@ fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, 
 fn runForwardedCommand(text: []const u8) void {
     const app = app_mod.g_app orelse return;
     app.wake();
-    protocol_run.handleText(app, text);
+    run.handleText(app, text);
 }
 
 fn listenForExitSignals() void {
@@ -315,7 +315,7 @@ fn useDir(io: std.Io, dir: ?std.Io.Dir) void {
 
 fn deliver(app: *App, delivery: Delivery) void {
     if (delivery == .posted) app.wake();
-    if (hotkeys_x11.handleTimer(delivery)) return;
+    if (x11.handleTimer(delivery)) return;
     if (panel_window.handleTimer(delivery)) return;
     if (dialog_window.handleTimer(delivery)) return;
     if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
@@ -328,7 +328,7 @@ fn onXEvent(event: *const xlib.XEvent) void {
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
     displays.handleEvent(event);
-    hotkeys_x11.handleEvent(event);
+    x11.handleEvent(event);
     const app = app_mod.g_app orelse return;
     if (waking_events.isPointerMove(event.type)) {
         app.wakeForPointerMove(.fromInt(event.xany.window));

@@ -72,7 +72,7 @@ const PILL_FILL_PERCENT = 18;
 const PILL_BORDER_PERCENT = 45;
 
 // The colours below are 0xAARRGGBB, not premultiplied.
-pub const PANEL: u32 = palette.BG;
+pub const PANEL: u32 = palette.BACKGROUND;
 pub const BORDER: u32 = palette.CARD_BORDER;
 pub const DIVIDER: u32 = palette.DIVIDER;
 pub const NAME: u32 = palette.TEXT;

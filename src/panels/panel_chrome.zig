@@ -14,7 +14,6 @@ const utf8 = @import("../util/utf8.zig");
 
 const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
-const FontWeight = fonts_mod.FontWeight;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 
@@ -181,7 +180,7 @@ pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const
 }
 
 /// The panel's font and its small font, for the smaller text under a row.
-pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, font_weight: FontWeight) !void {
+pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, font_weight: fonts_mod.Weight) !void {
     try panel.ensureFont("panel", font_name, font_size, font_weight);
     try panel.ensureSmallFont("panel small", font_name, list_look.smallFontSize(font_size), font_weight);
 }

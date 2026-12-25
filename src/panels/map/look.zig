@@ -181,7 +181,7 @@ const PORTAL_RING_RADIUS: f32 = 3;
 const AVOID_MARK_SIZE: i32 = 5;
 
 // The colours below are 0xAARRGGBB, not premultiplied; the greys come from the palette, so the map stays as warm as the cards over it.
-pub const BACKGROUND: u32 = palette.BG;
+pub const BACKGROUND: u32 = palette.BACKGROUND;
 const GRID_DOT: u32 = palette.PANEL;
 /// Each region's name beside its part of a map showing several, muted so it reads as a heading rather than a system.
 pub const REGION_NAME: u32 = palette.BORDER_STRONG;

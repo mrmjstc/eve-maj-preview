@@ -72,7 +72,7 @@ pub const Lasers = struct {
     pub fn addYield(self: *Lasers, now_ms: u64, yield: Yield) void {
         self.expire(now_ms);
         self.last_yield_ms = now_ms;
-        const is_partial = self.isPartial(yield);
+        const is_partial = self.noteAmount(yield);
         self.pushStreak(now_ms);
         const cycle_ms = self.cycle_ms orelse {
             self.addLaser(now_ms);
@@ -82,6 +82,7 @@ pub const Lasers = struct {
         if (self.matchingLaser(now_ms, cycle_ms)) |laser| {
             const interval_ms = now_ms -| laser.last_ms;
             laser.* = .{ .last_ms = now_ms, .is_confirmed = true };
+            // Leans on the old cycle, so one odd gap barely moves it.
             self.cycle_ms = (cycle_ms * 85 + interval_ms * 15) / 100;
             self.miss_count = 0;
             return;
@@ -141,6 +142,7 @@ pub const Lasers = struct {
         self.short_since_ms = null;
     }
 
+    /// How far a yield can stray from its cycle and still count as that laser's.
     fn slackMs(cycle_ms: u64) u64 {
         return @max(2000, cycle_ms / 4);
     }
@@ -176,8 +178,8 @@ pub const Lasers = struct {
         return best;
     }
 
-    /// Under 90% of the ore's full yield; a full one updates what full is.
-    fn isPartial(self: *Lasers, yield: Yield) bool {
+    /// Remembers what the ore's full amount is; true for a yield under 90% of it.
+    fn noteAmount(self: *Lasers, yield: Yield) bool {
         for (self.ores[0..self.ore_count]) |*ore| {
             if (ore.hash != yield.ore_hash) continue;
             if (@as(u64, yield.amount) * 10 < @as(u64, ore.full_amount) * 9) return true;

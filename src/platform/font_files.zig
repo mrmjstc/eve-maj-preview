@@ -11,7 +11,7 @@ pub const SharedFile = struct {
     file: FontFile,
     /// The font setting it was found by; owned.
     name: []const u8,
-    weight: fonts.FontWeight,
+    weight: fonts.Weight,
     /// How many fonts read it.
     use_count: u32 = 1,
     node: std.DoublyLinkedList.Node = .{},
@@ -22,7 +22,7 @@ const SharedFiles = struct {
     list: std.DoublyLinkedList = .{},
 
     /// Counted as one more use; null if no font reads it yet.
-    fn reuse(self: *const SharedFiles, name: []const u8, weight: fonts.FontWeight) ?*SharedFile {
+    fn reuse(self: *const SharedFiles, name: []const u8, weight: fonts.Weight) ?*SharedFile {
         var next = self.list.first;
         while (next) |node| : (next = node.next) {
             const shared: *SharedFile = @fieldParentPtr("node", node);
@@ -34,7 +34,7 @@ const SharedFiles = struct {
     }
 
     /// Takes ownership of `file`, except on failure.
-    fn add(self: *SharedFiles, allocator: std.mem.Allocator, name: []const u8, weight: fonts.FontWeight, file: FontFile) !*SharedFile {
+    fn add(self: *SharedFiles, allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight, file: FontFile) !*SharedFile {
         const name_copy = try allocator.dupe(u8, name);
         errdefer allocator.free(name_copy);
         const shared = try allocator.create(SharedFile);
@@ -58,7 +58,7 @@ const SharedFiles = struct {
 var g_files: SharedFiles = .{};
 
 /// The file system_fonts.find gives, read only if no font has it yet; pair each with a `release`.
-pub fn acquire(allocator: std.mem.Allocator, name: []const u8, weight: fonts.FontWeight) !?*SharedFile {
+pub fn acquire(allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight) !?*SharedFile {
     if (g_files.reuse(name, weight)) |shared| return shared;
     var file = try system_fonts.find(allocator, name, weight) orelse return null;
     errdefer file.deinit(allocator);

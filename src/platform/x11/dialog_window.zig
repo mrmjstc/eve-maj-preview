@@ -27,8 +27,6 @@ const slog = log.Scoped("dialog_window");
 const APP_NAME = "EVE-Maj Preview";
 /// The window's timer IDs sit here in the main loop, above the app's and the panels' own.
 const TIMER_ID_BASE: usize = 1 << 24;
-/// The panels' palette.WINDOW_RADIUS, in logical pixels.
-const CORNER_RADIUS = 8;
 /// The most device pixels a corner is rounded by, which bounds roundCorners' rectangles.
 const MAX_CORNER_PIXELS = 32;
 
@@ -205,7 +203,7 @@ pub const DialogWindow = struct {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         self.rounded_size = size;
-        const scaled_radius = geometry.scalePixels(CORNER_RADIUS, geometry.dpiToScale(displays.dpi()));
+        const scaled_radius = geometry.scalePixels(dialog_window.CORNER_RADIUS, geometry.dpiToScale(displays.dpi()));
         const is_square = window_manager.isMaximized(connection, window) or size.width < 2 * scaled_radius or size.height < 2 * scaled_radius;
         const radius: usize = if (is_square) 0 else @intCast(std.math.clamp(scaled_radius, 0, MAX_CORNER_PIXELS));
         self.is_rounded = radius > 0;

@@ -24,9 +24,9 @@ const UTF8_BOM = "\xEF\xBB\xBF";
 /// The changes an import makes; borrows from build's `arena` and `text`.
 pub const Built = struct {
     /// On the profile.
-    ops: []const patch.Op,
+    operations: []const patch.Operation,
     /// On the global settings: Log Monitoring, which every profile shares.
-    global_ops: []const patch.Op,
+    global_operations: []const patch.Operation,
     notes: []const Text,
     /// See Draft.skipped.
     skipped: []const []const u8,
@@ -79,7 +79,7 @@ pub fn analyze(arena: std.mem.Allocator, text: []const u8, file_name: []const u8
 }
 
 /// `cycle_group_name` names EVE-O Preview's unnamed groups ("Cycle Group {n}").
-pub fn build(arena: std.mem.Allocator, text: []const u8, source_profile: ?[]const u8, chosen: []const []const u8, cycle_group_name: []const u8, doc: *const config.Config) !Built {
+pub fn build(arena: std.mem.Allocator, text: []const u8, source_profile: ?[]const u8, chosen: []const []const u8, cycle_group_name: []const u8, target: *const config.Config) !Built {
     var draft: Draft = .init(arena);
     const source = try detect(arena, text) orelse return error.InvalidSettingsFile;
     switch (source) {
@@ -92,8 +92,8 @@ pub fn build(arena: std.mem.Allocator, text: []const u8, source_profile: ?[]cons
     if (chosen.len > 0) try draft.setBool("snapping.showGhostPositionBorders", false);
     const chatlog = draft.root.fetchOrderedRemove("chatlog");
     return .{
-        .ops = try draft_mod.toOps(arena, &draft, doc),
-        .global_ops = if (chatlog) |entry| try draft_mod.sectionOps(arena, config.Global, entry.key, entry.value) else &.{},
+        .operations = try draft_mod.toOperations(arena, &draft, target),
+        .global_operations = if (chatlog) |entry| try draft_mod.sectionOperations(arena, config.Global, entry.key, entry.value) else &.{},
         .notes = draft.notes.items,
         .skipped = draft.skipped.items,
     };

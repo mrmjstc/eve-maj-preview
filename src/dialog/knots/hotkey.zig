@@ -256,8 +256,8 @@ pub const Recorder = struct {
     /// Lit while hovered or focused, like a settings row; its remove badge shows then and whenever `shows_remove`, and Delete on its caps removes it too.
     fn comboControl(self: *Recorder, context: *ui.Frame, key: ui.Key, combo: u32, keycaps: *const style.Keycaps, shows_remove: bool) !ComboAction {
         const ui_state = context.ui();
-        const caps_key = key.indexed(1);
-        const remove_key = key.indexed(2);
+        const caps_key = capsKey(key);
+        const remove_key = removeKey(key);
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, remove_key.hash());
         const mouse: [2]f32 = .{ @floatCast(ui_state.input.mouse_pos[0]), @floatCast(ui_state.input.mouse_pos[1]) };
@@ -544,12 +544,20 @@ fn holds(keys: KeyList, combo: u32) bool {
     return std.mem.findScalar(u32, keys.slice(), combo) != null;
 }
 
+fn capsKey(combo_key: ui.Key) ui.Key {
+    return combo_key.indexed(1);
+}
+
+fn removeKey(combo_key: ui.Key) ui.Key {
+    return combo_key.indexed(2);
+}
+
 /// Whether any of the field's `count` combos, keyed under `key` as field draws them, has keyboard focus.
 fn hasComboFocus(context: *ui.Frame, key: ui.Key, count: usize) bool {
     const ui_state = context.ui();
     for (0..count) |index| {
         const combo_key = key.indexed(COMBO_KEY_BASE + index);
-        if (ui_state.focused(combo_key.indexed(1).hash()) or ui_state.focused(combo_key.indexed(2).hash())) return true;
+        if (ui_state.focused(capsKey(combo_key).hash()) or ui_state.focused(removeKey(combo_key).hash())) return true;
     }
     return false;
 }

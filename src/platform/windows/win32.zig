@@ -1298,7 +1298,7 @@ pub fn className(hwnd: HWND, buffer: []u8) ?[]const u8 {
 }
 
 /// Borrows executable_path_buffer; null if the process can't be opened or queried, or its path doesn't fit.
-pub fn queryProcessExecutablePath(process_id: DWORD, executable_path_buffer: *[MAX_PATH:0]u8) ?[]const u8 {
+pub fn processExecutablePath(process_id: DWORD, executable_path_buffer: *[MAX_PATH:0]u8) ?[]const u8 {
     const handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id) orelse return null;
     defer _ = CloseHandle(handle);
     const path_length = GetModuleFileNameExA(handle, null, executable_path_buffer, executable_path_buffer.len);
@@ -1345,7 +1345,7 @@ pub fn isExplorerOwned(hwnd: HWND) bool {
     if (process_id == 0) return false;
 
     var executable_path_buffer: [MAX_PATH:0]u8 = undefined;
-    const executable_path = queryProcessExecutablePath(process_id, &executable_path_buffer) orelse return false;
+    const executable_path = processExecutablePath(process_id, &executable_path_buffer) orelse return false;
     const suffix = "\\explorer.exe";
     if (executable_path.len < suffix.len) return false;
     return std.ascii.eqlIgnoreCase(executable_path[executable_path.len - suffix.len ..], suffix);
@@ -1713,11 +1713,11 @@ pub fn lparamY(lParam: LPARAM) i32 {
 }
 
 /// `pointer` is any pointer.
-pub fn ptrToLparam(pointer: anytype) LPARAM {
+pub fn pointerToLparam(pointer: anytype) LPARAM {
     return @as(LPARAM, @bitCast(@intFromPtr(pointer)));
 }
 
-pub fn lparamToPtr(comptime T: type, lParam: LPARAM) *T {
+pub fn lparamToPointer(comptime T: type, lParam: LPARAM) *T {
     return @ptrFromInt(@as(usize, @bitCast(lParam)));
 }
 

@@ -32,7 +32,7 @@ pub const SEMIBOLD_FACE = fonts.UI_SEMIBOLD_FACE;
 /// The window's header bar.
 pub const CHROME: u32 = 0xFF0B0C0D;
 /// Behind the cards.
-pub const BG: u32 = 0xFF111214;
+pub const BACKGROUND: u32 = 0xFF111214;
 /// Cards, menus and popovers.
 pub const PANEL: u32 = 0xFF232428;
 /// A control's fill.
@@ -62,6 +62,8 @@ pub const CAUTION: u32 = 0xFFE1C747;
 pub const ERROR_TINT: u32 = 0xFF2A1614;
 pub const DESTRUCTIVE_FILL: u32 = 0xFFAD4527;
 pub const DESTRUCTIVE_FILL_HOVER: u32 = 0xFFBB4F30;
+/// How far towards white an accent goes for its hover shade.
+pub const HOVER_LIGHTEN_PERCENT = 15;
 /// The default accent, until a profile picks its own.
 pub const ACCENT: u32 = 0xFFD9A441;
 /// The default accent's hover shade.

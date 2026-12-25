@@ -33,7 +33,7 @@ pub const KeyPress = struct {
 
 pub const GrabOptions = struct {
     /// Grabs the combo under every modifier combo no other app holds, as a bare key's binding fires whatever else is held.
-    any_modifier: bool = false,
+    takes_any_modifier: bool = false,
 };
 
 /// What a grab holds on the root window.
@@ -43,9 +43,9 @@ const Input = union(enum) {
 };
 
 const Grab = struct {
-    combined_vk: u32,
+    combo: u32,
     input: Input,
-    any_modifier: bool,
+    takes_any_modifier: bool,
 };
 
 /// Main thread only.
@@ -61,30 +61,30 @@ pub const KeyGrabs = struct {
     }
 
     /// error.UnsupportedKey for a key with no keysym, error.AlreadyGrabbed when another app holds the combo itself.
-    pub fn grab(self: *KeyGrabs, allocator: std.mem.Allocator, connection: *const Connection, combined_vk: u32, options: GrabOptions) !void {
+    pub fn grab(self: *KeyGrabs, allocator: std.mem.Allocator, connection: *const Connection, combo: u32, options: GrabOptions) !void {
         var inputs_buffer: [MAX_INPUTS_PER_COMBO]Input = undefined;
-        const inputs = try inputsFor(connection, vk.extractVk(combined_vk), &inputs_buffer);
+        const inputs = try inputsFor(connection, vk.extractVk(combo), &inputs_buffer);
         try self.grabs.ensureUnusedCapacity(allocator, inputs.len);
-        const modifiers = vk.extractModifiers(combined_vk);
+        const modifiers = vk.extractModifiers(combo);
         for (inputs, 0..) |input, index| {
             if (grabUnder(connection, input, modifiers)) |error_code| {
-                for (inputs[0 .. index + 1]) |taken| self.ungrab(connection, .{ .combined_vk = combined_vk, .input = taken, .any_modifier = options.any_modifier });
+                for (inputs[0 .. index + 1]) |taken| self.ungrab(connection, .{ .combo = combo, .input = taken, .takes_any_modifier = options.takes_any_modifier });
                 return if (error_code == xlib.BadAccess) error.AlreadyGrabbed else error.GrabFailed;
             }
-            if (!options.any_modifier) continue;
+            if (!options.takes_any_modifier) continue;
             // Not one grab under any modifier, which fails when another app holds any combo with the key, as window managers do.
             for (0..MODIFIER_COMBINATION_COUNT) |combination| {
                 if (combination == modifiers) continue;
                 _ = grabUnder(connection, input, @intCast(combination));
             }
         }
-        for (inputs) |input| self.grabs.appendAssumeCapacity(.{ .combined_vk = combined_vk, .input = input, .any_modifier = options.any_modifier });
+        for (inputs) |input| self.grabs.appendAssumeCapacity(.{ .combo = combo, .input = input, .takes_any_modifier = options.takes_any_modifier });
     }
 
-    pub fn release(self: *KeyGrabs, connection: *const Connection, combined_vk: u32) void {
+    pub fn release(self: *KeyGrabs, connection: *const Connection, combo: u32) void {
         var index: usize = 0;
         while (index < self.grabs.items.len) {
-            if (self.grabs.items[index].combined_vk != combined_vk) {
+            if (self.grabs.items[index].combo != combo) {
                 index += 1;
                 continue;
             }
@@ -146,10 +146,10 @@ pub const KeyGrabs = struct {
 
     /// Releases every combo `entry` may hold but those a remaining entry needs; `entry` itself must be out of the list.
     fn ungrab(self: *const KeyGrabs, connection: *const Connection, entry: Grab) void {
-        const own_modifiers = vk.extractModifiers(entry.combined_vk);
+        const own_modifiers = vk.extractModifiers(entry.combo);
         for (0..MODIFIER_COMBINATION_COUNT) |combination| {
             const modifiers: u32 = @intCast(combination);
-            if (!entry.any_modifier and modifiers != own_modifiers) continue;
+            if (!entry.takes_any_modifier and modifiers != own_modifiers) continue;
             // The server ignores the release of a combo another app holds.
             if (!self.needs(entry.input, modifiers)) ungrabUnder(connection, entry.input, modifiers);
         }
@@ -158,7 +158,7 @@ pub const KeyGrabs = struct {
     fn needs(self: *const KeyGrabs, input: Input, modifiers: u32) bool {
         for (self.grabs.items) |entry| {
             if (!std.meta.eql(entry.input, input)) continue;
-            if (entry.any_modifier or vk.extractModifiers(entry.combined_vk) == modifiers) return true;
+            if (entry.takes_any_modifier or vk.extractModifiers(entry.combo) == modifiers) return true;
         }
         return false;
     }
@@ -173,7 +173,7 @@ pub const KeyGrabs = struct {
     fn vkFor(self: *const KeyGrabs, keycode: xlib.KeyCode) ?u32 {
         for (self.grabs.items) |entry| {
             switch (entry.input) {
-                .key => |grabbed| if (grabbed == keycode) return vk.extractVk(entry.combined_vk),
+                .key => |grabbed| if (grabbed == keycode) return vk.extractVk(entry.combo),
                 .button => {},
             }
         }
