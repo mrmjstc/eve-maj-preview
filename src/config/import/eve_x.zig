@@ -305,7 +305,9 @@ fn hotkeyGroups(draft: *Draft, source: Source) !void {
         const group = try draft.item("hotkeyGroups", "name", name);
         var members: std.json.Array = .init(draft.arena);
         for (values.arrayAt(group_settings, "Characters")) |member| {
-            if (member == .string) try members.append(member);
+            if (member != .string) continue;
+            const member_name = values.characterName(member.string) orelse continue;
+            try members.append(.{ .string = member_name });
         }
         try draft.put(group, "characters", .{ .array = members });
         try groupKey(draft, group, "forwardKey", name, values.stringAt(group_settings, "ForwardsHotkey"), "Hotkey group \"{name}\": forward key \"{key}\" can't be converted.");
@@ -449,4 +451,19 @@ test "display names pair each character with the name on its line, skipping blan
     try testing.expectEqualStrings("Scout", second.shown);
     try testing.expect(pairs.next() == null);
     try testing.expectEqual(2, countDisplayNames(.init(custom_names)));
+}
+
+test "a hotkey group's members lose their window titles' prefix, and placeholders are left out" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const root = try parseTestObject(arena,
+        \\{"_Profiles":{"Default":{"Hotkey Groups":{"Miners":{"Characters":["EVE - Alpha","Bravo","Example Name1"]}}}}}
+    );
+    var draft: Draft = .init(arena);
+    try hotkeyGroups(&draft, .init(root, "Default"));
+    const members = draft.root.get("hotkeyGroups").?.array.items[0].object.get("characters").?.array.items;
+    try testing.expectEqual(2, members.len);
+    try testing.expectEqualStrings("Alpha", members[0].string);
+    try testing.expectEqualStrings("Bravo", members[1].string);
 }
