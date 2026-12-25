@@ -82,7 +82,7 @@ pub const MapPanel = struct {
     destinations: Destinations = .{},
     traffic: traffic_mod.Traffic = .{},
     kill_feed: zkill_feed.ZkillFeed = .{},
-    /// zKillboard's kills within their lifetime.
+    /// zKillboard's kills within their lifetime; freed in deinit.
     kills: zkill.Kills = .{},
     /// What the kills' ships and victims are called; freed in deinit.
     kill_names: zkill.Names = .{},
@@ -100,6 +100,7 @@ pub const MapPanel = struct {
         self.feed.deinit();
         self.campaign_feed.deinit();
         self.kill_feed.deinit(allocator);
+        self.kills.deinit(allocator);
         self.kill_names.deinit(allocator);
         self.destinations.deinit();
         self.traffic.deinit();
@@ -230,10 +231,12 @@ pub const MapPanel = struct {
             for (batch.kills.items) |kill| {
                 var arrived = kill;
                 arrived.seen_ms = now_ms;
-                self.kills.add(arrived);
+                self.kills.add(allocator, arrived) catch |err| {
+                    slog.warn("Failed to keep a kill for the map: {}", .{err});
+                };
             }
         }
-        self.kills.prune(clock.unixSecondsNow(), config.map_panel.killLifetimeSeconds());
+        self.kills.prune(allocator, clock.unixSecondsNow(), config.map_panel.killLifetimeSeconds());
         // Waits for the progress, so the asked ids are reset along with the names they cover.
         if (self.kill_names.count() <= zkill.MAX_NAMES or !self.kill_feed.hasProgress()) return;
         self.kill_names.retainUsed(allocator, &self.kills) catch |err| {

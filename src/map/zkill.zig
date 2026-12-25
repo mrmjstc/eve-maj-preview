@@ -33,42 +33,42 @@ const EsiRow = struct { killmail_id: u64 = 0, solar_system_id: u32 = 0, killmail
 const ZkbRow = struct { totalValue: f64 = 0, npc: bool = false };
 const KillFile = struct { killmail_id: u64 = 0, esi: EsiRow = .{}, zkb: ZkbRow = .{} };
 
-/// The kills still within their lifetime, oldest first, in a ring.
+/// The kills still within their lifetime.
 pub const Kills = struct {
-    kills: [MAX_KILLS]Kill = undefined,
-    /// Where the oldest is.
-    start: usize = 0,
-    count: usize = 0,
+    /// Oldest first; holds no memory while empty, freed in deinit.
+    ring: std.Deque(Kill) = .empty,
     /// Raised by each change, for the render signature.
     revision: u32 = 0,
 
+    pub fn deinit(self: *Kills, allocator: std.mem.Allocator) void {
+        self.ring.deinit(allocator);
+    }
+
     /// Past MAX_KILLS the oldest goes.
-    pub fn add(self: *Kills, kill: Kill) void {
-        if (self.count == MAX_KILLS) {
-            self.start = (self.start + 1) % MAX_KILLS;
-            self.count -= 1;
-        }
-        self.kills[(self.start + self.count) % MAX_KILLS] = kill;
-        self.count += 1;
+    pub fn add(self: *Kills, allocator: std.mem.Allocator, kill: Kill) !void {
+        if (self.ring.len == MAX_KILLS) _ = self.ring.popFront();
+        try self.ring.pushBack(allocator, kill);
         self.revision +%= 1;
     }
 
     /// Drops those older than `lifetime_seconds`.
-    pub fn prune(self: *Kills, now_seconds: i64, lifetime_seconds: i64) void {
-        while (self.count > 0 and now_seconds - self.oldest().time_seconds > lifetime_seconds) {
-            self.start = (self.start + 1) % MAX_KILLS;
-            self.count -= 1;
+    pub fn prune(self: *Kills, allocator: std.mem.Allocator, now_seconds: i64, lifetime_seconds: i64) void {
+        while (self.ring.frontPtr()) |oldest| {
+            if (now_seconds - oldest.time_seconds <= lifetime_seconds) return;
+            _ = self.ring.popFront();
             self.revision +%= 1;
         }
+        self.ring.deinit(allocator);
+        self.ring = .empty;
+    }
+
+    pub fn count(self: *const Kills) usize {
+        return self.ring.len;
     }
 
     /// `index` 0 is the newest; it must be below `count`.
     pub fn fromNewest(self: *const Kills, index: usize) *const Kill {
-        return &self.kills[(self.start + self.count - 1 - index) % MAX_KILLS];
-    }
-
-    fn oldest(self: *const Kills) *const Kill {
-        return &self.kills[self.start];
+        return self.ring.atPtr(self.ring.len - 1 - index);
     }
 };
 
@@ -108,8 +108,8 @@ pub const Names = struct {
         comptime std.debug.assert(MAX_NAMES > 2 * MAX_KILLS);
         var kept: std.AutoHashMapUnmanaged(u32, []const u8) = .empty;
         errdefer kept.deinit(allocator);
-        try kept.ensureTotalCapacity(allocator, @intCast(@min(self.map.count(), 2 * kills.count)));
-        for (0..kills.count) |index| {
+        try kept.ensureTotalCapacity(allocator, @intCast(@min(self.map.count(), 2 * kills.count())));
+        for (0..kills.count()) |index| {
             const kill = kills.fromNewest(index);
             for ([_]u32{ kill.ship_type_id, kill.victim_id }) |id| {
                 if (kept.contains(id)) continue;
@@ -171,7 +171,7 @@ const KILL_FILE =
 /// Names ids 1, 2 and 3, and adds one kill using 1 and 2.
 fn nameThreeUseTwo(names: *Names, kills: *Kills) !void {
     for ([_]u32{ 1, 2, 3 }) |id| try names.put(testing.allocator, id, try testing.allocator.dupe(u8, "Name"));
-    kills.add(.{ .id = 1, .system = .fromInt(0), .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
+    try kills.add(testing.allocator, .{ .id = 1, .system = .fromInt(0), .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
 }
 
 test "parseKill reads the system, ship, victim and value" {
@@ -212,7 +212,8 @@ test "isBlocked tells a temporary block from other errors" {
 
 test "the ring keeps the newest kills, and prune drops those past their lifetime" {
     var kills: Kills = .{};
-    for (0..MAX_KILLS + 2) |index| kills.add(.{
+    defer kills.deinit(testing.allocator);
+    for (0..MAX_KILLS + 2) |index| try kills.add(testing.allocator, .{
         .id = index,
         .system = .fromInt(0),
         .time_seconds = @intCast(index),
@@ -220,11 +221,14 @@ test "the ring keeps the newest kills, and prune drops those past their lifetime
         .victim_id = 0,
         .value_isk = 0,
     });
-    try testing.expectEqual(MAX_KILLS, kills.count);
+    try testing.expectEqual(MAX_KILLS, kills.count());
     try testing.expectEqual(MAX_KILLS + 1, kills.fromNewest(0).id);
     try testing.expectEqual(2, kills.fromNewest(MAX_KILLS - 1).id);
-    kills.prune(MAX_KILLS + 1, 10);
-    try testing.expectEqual(11, kills.count);
+    kills.prune(testing.allocator, MAX_KILLS + 1, 10);
+    try testing.expectEqual(11, kills.count());
+    kills.prune(testing.allocator, MAX_KILLS + 100, 10);
+    try testing.expectEqual(0, kills.count());
+    try testing.expectEqual(0, kills.ring.buffer.len);
 }
 
 test "names keep the first given for an id" {
@@ -240,6 +244,7 @@ test "retainUsed keeps only the names the ring's kills use" {
     var names: Names = .{};
     defer names.deinit(testing.allocator);
     var kills: Kills = .{};
+    defer kills.deinit(testing.allocator);
     try nameThreeUseTwo(&names, &kills);
 
     try names.retainUsed(testing.allocator, &kills);
@@ -252,6 +257,7 @@ test "retainUsed keeps every name when it can't allocate" {
     var names: Names = .{};
     defer names.deinit(testing.allocator);
     var kills: Kills = .{};
+    defer kills.deinit(testing.allocator);
     try nameThreeUseTwo(&names, &kills);
     var failing: testing.FailingAllocator = .init(testing.allocator, .{ .fail_index = 0 });
 

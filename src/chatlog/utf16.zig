@@ -27,13 +27,6 @@ pub fn decodeInto(units: []u16, out: []u8, data: []const u8) ?[]u8 {
     return out[0..written];
 }
 
-/// Borrows from `out`.
-pub fn decode(allocator: std.mem.Allocator, units: *std.ArrayList(u16), out: *std.ArrayList(u8), data: []const u8) !?[]u8 {
-    try units.resize(allocator, data.len / 2);
-    try out.resize(allocator, (data.len / 2) * 3);
-    return decodeInto(units.items, out.items, data);
-}
-
 /// Without decoding; `data` must start on a character boundary.
 pub fn containsAscii(data: []const u8, pattern: []const u8) bool {
     if (data.len < pattern.len * 2) return false;

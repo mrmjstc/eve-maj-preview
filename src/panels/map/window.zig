@@ -555,7 +555,7 @@ pub const MapPanelWindow = struct {
     fn listKills(self: *MapPanelWindow, scene: Scene, capacity: usize) usize {
         const kills = scene.kills orelse return 0;
         var count: usize = 0;
-        for (0..kills.count) |index| {
+        for (0..kills.count()) |index| {
             if (count == capacity) break;
             const kill = kills.fromNewest(index);
             if (!self.isOnMap(kill.system)) continue;
@@ -582,7 +582,7 @@ pub const MapPanelWindow = struct {
         }
         const kills = scene.kills orelse return false;
         // Newest first, so the first too old to ripple ends the search.
-        for (0..kills.count) |index| {
+        for (0..kills.count()) |index| {
             const kill = kills.fromNewest(index);
             if (look.rippleAt(now_ms -| kill.seen_ms) == null) break;
             if (self.isOnMap(kill.system)) return true;
@@ -690,7 +690,7 @@ pub const MapPanelWindow = struct {
         }
         if (scene.kills) |kills| {
             // Newest first, so the first too old to ripple ends the search.
-            for (0..kills.count) |index| {
+            for (0..kills.count()) |index| {
                 const kill = kills.fromNewest(index);
                 const ripple = look.rippleAt(now_ms -| kill.seen_ms) orelse break;
                 if (self.isOnMap(kill.system)) hashRipple(&hasher, ripple, halo_scale);
@@ -881,7 +881,7 @@ pub const MapPanelWindow = struct {
     }
 
     /// The cards, bars and controls over the map, once this render has measured them; `buffer` holds what's returned.
-    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, writer: *Writer, scene: Scene, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Rect) []const Rect {
+    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, writer: *Writer, prepared: *const paint.Prepared, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Rect) []const Rect {
         const chrome = &self.state.chrome;
         const areas = painter.areas;
         const fixed = [_]Rect{ chrome.title, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
@@ -910,7 +910,7 @@ pub const MapPanelWindow = struct {
             count += 1;
         }
         const loaded = fonts orelse return buffer[0..count];
-        if (painter.legendCard(writer, scene, loaded.chrome)) |card| {
+        if (painter.legendCard(writer, prepared, loaded.chrome)) |card| {
             buffer[count] = card;
             count += 1;
         }
@@ -1006,13 +1006,14 @@ pub const MapPanelWindow = struct {
             .label_sprites = &self.label_sprites,
             .mask = &self.mask,
         };
+        const prepared = painter.prepare(scene);
         const title = paint.titleText(&self.state);
         if (fonts) |loaded| self.state.chrome = measureChrome(&writer, loaded, areas, .{
             .title = title.slice(),
             .metric = map_settings.metric,
             .has_span_room = self.hasEveStars() and map_settings.live_stats,
             .shows_spans = self.showsSpans(),
-            .legend_width = painter.legendCardWidth(&writer, scene, loaded.chrome),
+            .legend_width = prepared.legendCardWidth(&writer, loaded.chrome),
         });
         self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
         self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
@@ -1020,13 +1021,13 @@ pub const MapPanelWindow = struct {
         self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
         var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
-        const covered = if (is_map_only) &.{} else self.coveredBoxes(&painter, &writer, scene, fonts, &covered_buffer);
+        const covered = if (is_map_only) &.{} else self.coveredBoxes(&painter, &writer, &prepared, fonts, &covered_buffer);
         if (self.revealPing(areas, covered, now_ms)) {
             self.ensureLayout(areas);
             self.ensurePortals(scene);
         }
         self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
-        painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
+        painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, &prepared, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         if (!is_map_only) self.drawFrame(bitmap, &writer);
 
         self.panel.present(map_settings.opacity, signature);

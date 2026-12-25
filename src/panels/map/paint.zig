@@ -94,6 +94,32 @@ pub const Measured = struct {
     search_stops: *search.Stops,
 };
 
+/// Top to bottom.
+const Legends = struct {
+    buffer: [MAX_LEGENDS]text_mod.Legend = undefined,
+    count: usize = 0,
+
+    fn add(self: *Legends, legend: text_mod.Legend) void {
+        self.buffer[self.count] = legend;
+        self.count += 1;
+    }
+
+    fn slice(self: *const Legends) []const text_mod.Legend {
+        return self.buffer[0..self.count];
+    }
+};
+
+/// What a render works out from its scene once, for measuring the cards and then drawing.
+pub const Prepared = struct {
+    paint: MapPaint,
+    legends: Legends,
+
+    /// What a centred toggle bar keeps clear of; the region view's while picking, so the bars don't move.
+    pub fn legendCardWidth(self: *const Prepared, writer: *Writer, text: panel_chrome.Text) i32 {
+        return legend_card.cardWidth(writer, self.legends.slice(), text);
+    }
+};
+
 /// What follows a system's name.
 const LabelSuffix = struct {
     /// Borrows from the buffer passed to labelSuffix.
@@ -119,16 +145,15 @@ pub const Painter = struct {
     mask: *?pixel_buffer.Mask,
 
     /// With `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
-    pub fn draw(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, fonts: ?MapFonts, intel_entries: []const history.Entry, now_ms: u64, measured: Measured) void {
+    pub fn draw(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, prepared: *const Prepared, fonts: ?MapFonts, intel_entries: []const history.Entry, now_ms: u64, measured: Measured) void {
         const canvas = bitmap.canvas();
         const areas = self.areas;
 
         if (!self.is_map_only) look.drawGrid(canvas, areas.body, if (self.state.is_picking_region) .{} else self.state.layout.view);
-        const paint = self.mapPaint(scene);
         if (self.state.is_picking_region) {
             self.drawOverview(allocator, canvas, scene);
         } else {
-            self.drawMap(allocator, canvas, scene, &paint, now_ms);
+            self.drawMap(allocator, canvas, scene, &prepared.paint, now_ms);
         }
 
         const loaded = fonts orelse return;
@@ -137,7 +162,7 @@ pub const Painter = struct {
         } else {
             self.drawRegionLabels(writer, loaded.title_font);
             self.drawLabels(bitmap, writer, scene, loaded.label_font, now_ms);
-            self.drawClientTags(bitmap, writer, loaded.chrome, &paint);
+            self.drawClientTags(bitmap, writer, loaded.chrome, &prepared.paint);
         }
         if (self.is_map_only) return;
         self.drawChrome(bitmap, writer, loaded);
@@ -147,10 +172,7 @@ pub const Painter = struct {
         if (self.state.timer_card) |*card| shown_cards.drawTimerCard(bitmap, writer, card, scene);
         if (self.state.route_card) |*card| shown_cards.drawRouteCard(bitmap, writer, card, scene);
         if (self.state.pinned_card) |*card| shown_cards.drawPinnedCard(bitmap, writer, card);
-        if (!self.state.is_picking_region) {
-            var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
-            legend_card.drawLegends(bitmap, writer, self.legends(scene, &paint, &legend_buffer), areas, loaded.chrome, self.state.chrome.bottomBars());
-        }
+        if (!self.state.is_picking_region) legend_card.drawLegends(bitmap, writer, prepared.legends.slice(), areas, loaded.chrome, self.state.chrome.bottomBars());
         self.drawSearchBox(bitmap, writer, loaded.chrome, measured.search_stops);
         const tooltip_fonts: tooltips.Fonts = .{ .chrome = loaded.chrome, .semibold_font = loaded.semibold_font };
         const shown_tooltips: tooltips.Tooltips = .{
@@ -167,35 +189,26 @@ pub const Painter = struct {
     }
 
     /// Where the legends' card will go, so names can keep clear of it; null without one.
-    pub fn legendCard(self: *const Painter, writer: *Writer, scene: Scene, text: panel_chrome.Text) ?Rect {
+    pub fn legendCard(self: *const Painter, writer: *Writer, prepared: *const Prepared, text: panel_chrome.Text) ?Rect {
         if (self.state.is_picking_region) return null;
-        const paint = self.mapPaint(scene);
-        var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
-        const card = legend_card.legendBox(writer, self.legends(scene, &paint, &legend_buffer), self.areas, text, self.state.chrome.bottomBars());
+        const card = legend_card.legendBox(writer, prepared.legends.slice(), self.areas, text, self.state.chrome.bottomBars());
         writer.select(text.name_font);
         return card;
     }
 
-    /// What a centred toggle bar keeps clear of; the region view's while picking, so the bars don't move.
-    pub fn legendCardWidth(self: *const Painter, writer: *Writer, scene: Scene, text: panel_chrome.Text) i32 {
+    /// With the layout's systems settled; panning keeps them.
+    pub fn prepare(self: *const Painter, scene: Scene) Prepared {
         const paint = self.mapPaint(scene);
-        var legend_buffer: [MAX_LEGENDS]text_mod.Legend = undefined;
-        return legend_card.cardWidth(writer, self.legends(scene, &paint, &legend_buffer), text);
+        return .{ .paint = paint, .legends = self.legends(scene, &paint) };
     }
 
-    /// The metric's legend, or the jump range's while one shows, then any for storms and incursions; `buffer` holds what's returned.
-    fn legends(self: *const Painter, scene: Scene, paint: *const MapPaint, buffer: *[MAX_LEGENDS]text_mod.Legend) []const text_mod.Legend {
-        buffer[0] = if (self.state.reach) |*reach| text_mod.rangeLegend(reach) else legendFor(scene, paint, self.state.layout.nodes[0..self.state.layout.node_count]);
-        var count: usize = 1;
-        if (self.stormLegend(scene)) |storm_legend| {
-            buffer[count] = storm_legend;
-            count += 1;
-        }
-        if (self.incursionLegend(scene)) |incursion_legend| {
-            buffer[count] = incursion_legend;
-            count += 1;
-        }
-        return buffer[0..count];
+    /// The metric's legend, or the jump range's while one shows, then any for storms and incursions.
+    fn legends(self: *const Painter, scene: Scene, paint: *const MapPaint) Legends {
+        var shown: Legends = .{};
+        shown.add(if (self.state.reach) |*reach| text_mod.rangeLegend(reach) else legendFor(scene, paint, self.state.layout.nodes[0..self.state.layout.node_count]));
+        if (self.stormLegend(scene)) |storm_legend| shown.add(storm_legend);
+        if (self.incursionLegend(scene)) |incursion_legend| shown.add(incursion_legend);
+        return shown;
     }
 
     /// Layers is on while its menu is open.
@@ -631,7 +644,7 @@ pub const Painter = struct {
         const layout = &self.state.layout;
         const lifetime_seconds = self.config.map_panel.killLifetimeSeconds();
         var is_marked: [layout_mod.MAX_NODES]bool = @splat(false);
-        for (0..kills.count) |kill_index| {
+        for (0..kills.count()) |kill_index| {
             const kill = kills.fromNewest(kill_index);
             const node_index = (layout.nodeOf(kill.system) orelse continue).toInt();
             const node = layout.nodes[node_index];
