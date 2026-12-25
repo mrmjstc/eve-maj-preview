@@ -415,9 +415,9 @@ pub const Host = struct {
         };
         defer running.app.deinit();
         self.native.endPlacement();
-        self.app = &running.app;
 
         self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
+        self.app = &running.app;
         self.window = &window;
         self.is_present_mode_chosen = false;
         defer self.onClosed();
