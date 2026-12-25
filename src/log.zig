@@ -340,7 +340,6 @@ fn rotate() void {
     g_log_file = null;
 
     const cwd = std.Io.Dir.cwd();
-    cwd.deleteFile(g_io, LOG_FILE_NAME_OLD) catch {};
     const renamed = blk: {
         cwd.rename(LOG_FILE_NAME, cwd, LOG_FILE_NAME_OLD, g_io) catch break :blk false;
         break :blk true;
