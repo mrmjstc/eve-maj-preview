@@ -429,21 +429,22 @@ fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config,
 
     // The row's gap is the one between its texts, so the slot makes up the wider one after the tile.
     const slot_style = try arena.create(ui.Style);
-    slot_style.* = .{ .width = .fixed(history_look.TILE_SIZE + look.scaled(history_look.TILE_GAP - history_look.TEXT_GAP)), .direction = .row };
+    slot_style.* = .{ .width = .fixed(look.scaled(history_look.TILE_SIZE + history_look.TILE_GAP - history_look.TEXT_GAP)), .direction = .row };
     const slot = Rect{ .key = key.indexed(9), .style = slot_style };
     _ = try slot.open(context);
+    const tile_side = look.scaled(history_look.TILE_SIZE);
     const tile_style = try arena.create(ui.Style);
     tile_style.* = .{
-        .width = .fixed(history_look.TILE_SIZE),
-        .height = .fixed(history_look.TILE_SIZE),
+        .width = .fixed(tile_side),
+        .height = .fixed(tile_side),
         .justify = .center,
         .@"align" = .center,
-        .radius = .{ .fixed = @floatFromInt(history_look.TILE_RADIUS) },
+        .radius = .{ .fixed = look.scaled(@intCast(history_look.TILE_RADIUS)) },
         .background = color_convert.solid(history_look.tileColor(category)),
     };
     const tile = Rect{ .key = key.indexed(1), .style = tile_style };
     _ = try tile.open(context);
-    try panel_preview.panelGlyph(context, key.indexed(2), history_look.categoryGlyph(category), history_look.TILE_GLYPH_SIZE, history_look.categoryColor(category));
+    try panel_preview.panelGlyph(context, key.indexed(2), history_look.categoryGlyph(category), look.scaled(history_look.TILE_GLYPH_SIZE), history_look.categoryColor(category));
     try tile.close(context);
     try slot.close(context);
 

@@ -330,10 +330,9 @@ pub fn frameStyle(arena: std.mem.Allocator, scale: f32, opacity: u8, is_outlined
     return frame;
 }
 
-/// One of the shared glyphs `size` pixels square, as the panels draw it.
-pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, size: i32, argb: u32) !void {
+/// One of the shared glyphs in a `side`-pixel square, as the panels draw it.
+pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, side: f32, argb: u32) !void {
     const arena = context.arena();
-    const side: f32 = @floatFromInt(size);
     const glyph_style = try arena.create(ui.Style);
     glyph_style.* = .{ .width = .fixed(side), .height = .fixed(side) };
     try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, color_convert.fromArgb(argb).value), .style = glyph_style });
