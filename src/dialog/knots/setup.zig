@@ -3,6 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
+const spaces = @import("../../layout/spaces.zig");
 const glyphs = @import("glyphs.zig");
 const hotkey = @import("hotkey.zig");
 const positions = @import("positions.zig");
@@ -123,9 +124,9 @@ pub fn open(window: *Window, step: Step) void {
     } };
 }
 
-/// Thumbnail Spaces place them, and a dragged thumbnail saves its character's position.
+/// Thumbnails count as placed once a thumbnail space is active, or once one has been dragged and so has a saved position.
 pub fn isPlaced(profile: *const config.Config) bool {
-    if (profile.display.placement_mode == .thumbnail_spaces) return true;
+    if (spaces.anyActive(profile)) return true;
     for (profile.characters.items) |character| {
         if (character.position != null) return true;
     }
