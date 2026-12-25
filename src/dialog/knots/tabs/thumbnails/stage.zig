@@ -110,6 +110,7 @@ pub fn showDesk(window: *Window, context: *ui.Frame) !void {
     var bench: panel_preview.Bench = try .open(context, BENCH_KEY);
     try bench.openDesk(context, &style.bench_desk_flush);
     try window.kept.stage.picker.partList(window, context, &partRows(window), partSwitch);
+    chips.captureSettings(window);
     try bench.openInspector(context);
     switch (window.kept.stage.picker.selected) {
         inline else => |part| try chips.showSettings(window, context, part),

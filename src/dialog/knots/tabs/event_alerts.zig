@@ -132,6 +132,8 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
     const row = Button{ .key = ui.Key.str("knots.events.row").indexed(index), .style = if (is_selected) &style.roster_row_selected else &style.roster_row };
     const response = try widgets.openRosterRow(context, row);
     const shown = typeShortLabel(notification_type);
+    window.search.captureText(shown);
+    window.search.captureText(lang.text(englishLabel(notification_type)));
     try context.ui().setAccessibilityName(response.id, shown);
     const ref = typeRef(window, notification_type);
     try context.e(Rect{ .key = ui.Key.str("knots.events.dot").indexed(index), .style = if (ref.get("enabled")) &style.event_dot_on else &style.event_dot_off });

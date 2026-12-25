@@ -354,6 +354,19 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, comptime part: Part) !voi
     try window.bind.toggle(context, switch_ref, chip.show_field, "");
 }
 
+/// Adds every text's own settings to the settings search, since only the selected one's are drawn.
+pub fn captureSettings(window: *Window) void {
+    for (std.enums.values(Part)) |part| {
+        for (CHIPS.get(part).rows) |row| switch (row) {
+            .sync, .font, .background => {},
+            inline else => |setting| {
+                window.search.captureText(lang.text(setting.label));
+                if (setting.hint) |hint| window.search.captureText(lang.text(hint));
+            },
+        };
+    }
+}
+
 /// A chip's settings beside the parts list: its notice, then its rows.
 pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part) !void {
     const chip = comptime CHIPS.get(part);

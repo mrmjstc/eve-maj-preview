@@ -289,6 +289,7 @@ pub fn Picker(comptime Kind: type) type {
             const button = Button{ .key = key, .style = &style.part_row_button };
             const response = try button.openResponse(context);
             const shown = lang.text(row.label);
+            window.search.captureText(shown);
             try ui_state.setAccessibilityName(response.id, shown);
             if (response.hovered) ui_state.requestCursor(.pointer);
             const dot = try arena.create(ui.Style);

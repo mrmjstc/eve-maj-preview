@@ -17,7 +17,6 @@ const SliderInput = ui.component.SliderInput;
 const ColorPicker = ui.component.ColorPicker;
 const Checkbox = ui.component.Checkbox;
 const Button = ui.component.Button;
-const TextInput = ui.component.TextInput;
 const Tooltip = ui.component.Tooltip;
 const Dialog = ui.component.Dialog;
 const slog = log.Scoped("dialog_knots");
@@ -1606,20 +1605,6 @@ pub fn withWidth(context: *ui.Frame, base: *const ui.Style, width: f32) !*const 
     const sized = try context.arena().create(ui.Style);
     sized.* = base.with(.{ .width = .fixed(width) });
     return sized;
-}
-
-/// A search box with a button to clear it, e.g. the header's settings search; `query` is owned by the caller.
-pub fn searchBox(context: *ui.Frame, key: ui.Key, query: *std.ArrayList(u8), placeholder: []const u8) !void {
-    const row = Rect{ .key = key, .style = &style.search_row };
-    _ = try row.open(context);
-    try context.e(TextInput{ .key = key.indexed(1), .buf = query, .allocator = context.ui().allocator, .style = &style.text_input, .placeholder = lang.text(placeholder) });
-    if (query.items.len > 0) {
-        if ((try context.interact(Button{ .key = key.indexed(2), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) {
-            query.clearRetainingCapacity();
-            context.requestRedraw();
-        }
-    }
-    try row.close(context);
 }
 
 /// A master list's row, showing the hand cursor while hovered; the caller closes it.

@@ -1,4 +1,4 @@
-//! The configuration window's title bar: the brand it's dragged by, the window's own buttons, and the settings search, hidden for now; main thread only.
+//! The configuration window's title bar: the brand it's dragged by and the window's own buttons; main thread only.
 const ui = @import("ui");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
@@ -14,7 +14,6 @@ const Window = window_mod.Window;
 
 const BAR_KEY: ui.Key = .str("knots.header");
 const CAPTION_KEY: ui.Key = .str("knots.header.caption");
-const SEARCH_KEY: ui.Key = .str("knots.search");
 
 const CaptionButton = enum { minimize, maximize, close };
 
@@ -28,7 +27,6 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try ui_state.markHitRegion(bar_id, .caption);
     try brand(window, context);
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    // The settings search is hidden for now; searchBox draws it here.
     try captionButtons(window, context);
     ui_state.endInputScope(bar_id);
     try bar.close(context);
@@ -40,18 +38,6 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     if (window.images.image(.app_mark, .src(@src()), &style.app_mark)) |mark| try context.e(mark);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "EVE-Maj Preview", .style = &style.brand_name });
     try lockup.close(context);
-}
-
-fn searchBox(window: *Window, context: *ui.Frame) !void {
-    if (window.search.isActive() and !window.search.needsIndex()) {
-        const match_count = window.search.matchCount();
-        const text = if (match_count == 0) lang.text("No matches") else try lang.format(context.arena(), if (match_count == 1) "{n} section" else "{n} sections", .{ .n = match_count });
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = text, .style = if (match_count == 0) &style.search_count_none else &style.search_count_some });
-    }
-    const box = Rect{ .key = .src(@src()), .style = &style.search_container };
-    _ = try box.open(context);
-    try widgets.searchBox(context, SEARCH_KEY, &window.search.query_text, "Search settings...");
-    try box.close(context);
 }
 
 fn captionButtons(window: *Window, context: *ui.Frame) !void {

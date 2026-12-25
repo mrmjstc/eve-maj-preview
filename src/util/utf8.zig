@@ -1,4 +1,4 @@
-//! Cutting UTF-8 text without splitting a character; no I/O.
+//! Cutting UTF-8 text without splitting a character, and folding its case; no I/O.
 const std = @import("std");
 
 /// The longest prefix of at most `limit` bytes that doesn't split a character.
@@ -27,11 +27,48 @@ pub fn fittedLength(text: []const u8, measurer: anytype, max_width: i32) usize {
     return low;
 }
 
+/// Lowers ASCII, accented Latin and Russian letters; the result points into `out` and is cut to its length.
+pub fn foldCase(text: []const u8, out: []u8) []const u8 {
+    const folded = out[0..@min(text.len, out.len)];
+    @memcpy(folded, text[0..folded.len]);
+    var index: usize = 0;
+    while (index < folded.len) {
+        const is_pair = folded[index] & 0xE0 == 0xC0 and index + 1 < folded.len and isContinuation(folded[index + 1]);
+        if (is_pair) {
+            const character = lowered(@as(u16, folded[index] & 0x1F) << 6 | (folded[index + 1] & 0x3F));
+            folded[index] = 0xC0 | @as(u8, @intCast(character >> 6));
+            folded[index + 1] = 0x80 | @as(u8, @intCast(character & 0x3F));
+            index += 2;
+        } else {
+            folded[index] = std.ascii.toLower(folded[index]);
+            index += 1;
+        }
+    }
+    return folded;
+}
+
 /// The first place at or after `index` that doesn't split a character.
 fn characterEnd(text: []const u8, index: usize) usize {
     var end = index;
     while (end < text.len and isContinuation(text[end])) end += 1;
     return end;
+}
+
+/// Both `character` and its lowercase take two bytes in UTF-8.
+fn lowered(character: u16) u16 {
+    return switch (character) {
+        // À to Þ, without the × among them.
+        0xC0...0xD6, 0xD8...0xDE => character + 0x20,
+        // Each lowercase letter follows its capital, which is even in the first ranges and odd in the second.
+        0x100...0x12F, 0x132...0x137, 0x14A...0x177 => character | 1,
+        0x139...0x148, 0x179...0x17E => character + character % 2,
+        // Ÿ, whose lowercase sits with À to Þ's.
+        0x178 => 0xFF,
+        // Ѐ to Џ, then А to Я.
+        0x400...0x40F => character + 0x50,
+        0x410...0x42F => character + 0x20,
+        else => character,
+    };
 }
 
 fn isContinuation(byte: u8) bool {
@@ -64,5 +101,20 @@ test "fittedLength keeps every character that fits, however many bytes each take
             try testing.expectEqual(view.i, fittedLength(text, TestMeasurer{}, fitting * 10 + 9));
             if (view.nextCodepoint() == null) break;
         }
+    }
+}
+
+test "foldCase lowers ASCII, accented Latin and Russian letters" {
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("abc-1", foldCase("AbC-1", &buffer));
+    try testing.expectEqualStrings("привет ёж", foldCase("ПРИВЕТ ЁЖ", &buffer));
+    try testing.expectEqualStrings("äöüß éçñãÿ", foldCase("ÄÖÜß ÉÇÑÃŸ", &buffer));
+    try testing.expectEqualStrings("ąćęłńśźż", foldCase("ĄĆĘŁŃŚŹŻ", &buffer));
+}
+
+test "foldCase leaves lowercase, other scripts and broken text alone" {
+    var buffer: [64]u8 = undefined;
+    for ([_][]const u8{ "ñ ńź я", "3 × 4 → 井", "\xC3", "\xC3(", "\xD0\xD0" }) |text| {
+        try testing.expectEqualStrings(text, foldCase(text, &buffer));
     }
 }

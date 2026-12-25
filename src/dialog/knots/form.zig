@@ -10,6 +10,7 @@ const whats_new = @import("whats_new.zig");
 const setup = @import("setup.zig");
 const tab_mod = @import("tab.zig");
 const header = @import("header.zig");
+const find_box = @import("find_box.zig");
 const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
 const lang = @import("../../lang/lang.zig");
@@ -61,6 +62,8 @@ pub const State = struct {
     is_close_prompt_open: bool = false,
     /// The tab whose sections widgets listed last frame, which the sidebar lists under it.
     listed_tab: ?Tab = null,
+    /// The tabs in the search's index.
+    indexed: ?Offered = null,
 };
 
 /// Kept from one opening of the window to the next.
@@ -79,9 +82,11 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.widgets.beginFrame();
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
+    try find_box.beginFrame(window, context);
     applyAccent(window, context);
     var offered: Offered = .{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
     if (window.host.takeRequestedPage()) |page| {
+        find_box.close(window);
         // No panel's settings are in Simple Mode.
         if (offered.is_simple) {
             window.session.global().set("simple_mode", false);
@@ -95,6 +100,8 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     }
     // Changing Simple or Advanced Mode can hide the open tab.
     if (!offered.has(window.kept.form.tab)) selectTab(window, context, .overview);
+    // Else a match on a tab no longer offered would reopen it.
+    if (!std.meta.eql(window.form.indexed, @as(?Offered, offered))) window.search.clearIndex();
     const size = context.input().logical_extent;
     // Style pointers must outlive the frame's layout, which the arena does.
     const root_style = try context.arena().create(ui.Style);
@@ -150,7 +157,12 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try footer(window, context);
     try main.close(context);
     try body.close(context);
-    if (window.widgets.takeRequestedTab()) |requested| selectTab(window, context, requested);
+    if (window.widgets.takeRequestedTab()) |requested| {
+        // Else the search would switch straight back from a tab without a match.
+        find_box.close(window);
+        selectTab(window, context, requested);
+    }
+    if (try find_box.show(window, context)) |found| selectTab(window, context, found);
 
     try profile_menu.popups(window, context);
     try backups.show(window, context);
@@ -206,6 +218,7 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
         try showTab(window, context, tab);
     }
     window.search.endIndex();
+    window.form.indexed = offered;
     try hidden.close(context);
     context.requestRedraw();
 }

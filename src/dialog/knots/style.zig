@@ -1250,8 +1250,6 @@ const TABLE_INSET = 6;
 /// Between the two ore columns, in the header and every row alike so they line up.
 const TABLE_COLUMN_GAP = 24;
 
-/// widgets.searchBox's box and clear button.
-pub const search_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 4 };
 /// Several labelled controls on one line.
 pub const inline_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Small buttons that insert a {placeholder}, at the right edge like an aligned row's controls.
@@ -1368,10 +1366,29 @@ pub const section_hidden: Style = .{
     .height = .fixed(0),
     .overflow = .hidden,
 };
-/// The settings search at the header's right: room for a 180px box, the gap and its clear button.
-pub const search_container: Style = .{ .width = .fixed(180 + search_row.gap.? + CONTROL_HEIGHT) };
-pub const search_count_none: Style = .{ .foreground = .{ .color = ERROR } };
-pub const search_count_some: Style = .{ .foreground = .accent };
+
+pub const FIND_BOX_WIDTH = 320;
+/// How far the settings search's box sits from the title bar and the window's edge, so its right side lines up with the cards'.
+pub const FIND_BOX_MARGIN = CONTENT_MARGIN;
+/// The settings search's box, drawn around find_input as unit_field is around its number; find_box.zig sets its place.
+pub const find_box: Style = .{
+    .position = .absolute,
+    // Over the tab and its suggestions, under every prompt.
+    .layer = .popup,
+    .width = .fixed(FIND_BOX_WIDTH),
+    .direction = .row,
+    .@"align" = .center,
+    .gap = 6,
+    .padding = .init(3, 3, 3, 10),
+    .background = .{ .color = SURFACE },
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER_STRONG },
+    .radius = .md,
+};
+pub const find_box_focused: Style = find_box.with(.{ .border_color = .accent });
+pub const find_input: Style = text_input.with(.{ .padding = .xy(2, 4), .background = .transparent, .border_width = .zero });
+pub const find_count: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
+pub const find_count_none: Style = find_count.with(.{ .foreground = .{ .color = ERROR } });
 
 pub const SUGGEST_LIST_PADDING = 2;
 pub const SUGGEST_LIST_BORDER = 1;

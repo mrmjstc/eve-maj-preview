@@ -66,6 +66,7 @@ test {
     _ = @import("dialog/knots/release_notes.zig");
     _ = @import("dialog/knots/reorder_math.zig");
     _ = @import("dialog/knots/screen_math.zig");
+    _ = @import("dialog/knots/search.zig");
     _ = @import("dialog/knots/selection.zig");
     _ = @import("dialog/knots/session.zig");
     _ = @import("dialog/knots/status.zig");

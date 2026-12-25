@@ -5,6 +5,7 @@ const session_mod = @import("session.zig");
 const widgets_mod = @import("widgets.zig");
 const bind_mod = @import("bind.zig");
 const search_mod = @import("search.zig");
+const find_box_mod = @import("find_box.zig");
 const status_mod = @import("status.zig");
 const hotkey_mod = @import("hotkey.zig");
 const suggest_mod = @import("suggest.zig");
@@ -61,6 +62,7 @@ pub const Window = struct {
     widgets: widgets_mod.Widgets,
     bind: bind_mod.Bind,
     search: search_mod.Search,
+    find_box: find_box_mod.State = .{},
     status: status_mod.Status = .{},
     hotkey: hotkey_mod.Recorder,
     suggest: suggest_mod.Suggest = .{},
