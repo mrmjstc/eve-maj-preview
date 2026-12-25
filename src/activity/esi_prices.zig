@@ -136,30 +136,22 @@ fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.S
     }
     if (names.len == 0) return result;
 
-    const prefixed = try allocator.alloc([]const u8, names.len);
-    defer {
-        for (prefixed) |name| allocator.free(name);
-        allocator.free(prefixed);
-    }
-    for (names, 0..) |name, i| {
-        prefixed[i] = try allocator.print("Compressed {s}", .{name});
-    }
+    var arena_state: std.heap.ArenaAllocator = .init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const prefixed = try arena.alloc([]const u8, names.len);
+    for (names, prefixed) |name, *type_name| type_name.* = try arena.print("Compressed {s}", .{name});
 
-    const body = try std.json.Stringify.valueAlloc(allocator, prefixed, .{});
-    defer allocator.free(body);
-
-    const response = session.fetch(allocator, ESI_BASE ++ "/universe/ids/?datasource=tranquility", .{
+    const response = session.fetch(arena, ESI_BASE ++ "/universe/ids/?datasource=tranquility", .{
         .content_type = "application/json",
-        .payload = body,
+        .payload = try std.json.Stringify.valueAlloc(arena, prefixed, .{}),
     }) catch return result;
-    defer allocator.free(response);
 
-    const parsed = std.json.parseFromSlice(IdsReply, allocator, response, .{ .ignore_unknown_fields = true }) catch |err| {
+    const reply = std.json.parseFromSliceLeaky(IdsReply, arena, response, .{ .ignore_unknown_fields = true }) catch |err| {
         slog.warn("Failed to parse ESI universe/ids response: {}", .{err});
         return result;
     };
-    defer parsed.deinit();
-    const inventory_types = parsed.value.inventory_types orelse {
+    const inventory_types = reply.inventory_types orelse {
         slog.warn("Failed to read ESI type IDs: no inventory_types field: {s}", .{response});
         return result;
     };
@@ -168,6 +160,7 @@ fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.S
         const prefix = "Compressed ";
         if (!std.mem.startsWith(u8, item.name, prefix)) continue;
         const base_name = item.name[prefix.len..];
+        if (result.contains(base_name)) continue;
 
         const key = try allocator.dupe(u8, base_name);
         errdefer allocator.free(key);

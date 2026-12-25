@@ -24,11 +24,19 @@ pub fn runWithin(io: std.Io, argv: []const []const u8, limits: Limits) !void {
         if (reaped < 0) return error.WaitFailed;
         const is_stopped = if (limits.should_stop) |should_stop| should_stop.load(.acquire) else false;
         if (is_stopped or waited_ms >= limits.timeout_ms) {
-            _ = std.c.kill(pid, .KILL);
-            _ = std.c.waitpid(pid, &status, 0);
+            killAndReap(pid);
             return if (is_stopped) error.Canceled else error.TimedOut;
         }
-        try std.Io.sleep(io, .fromMilliseconds(POLL_INTERVAL_MS), .awake);
+        std.Io.sleep(io, .fromMilliseconds(POLL_INTERVAL_MS), .awake) catch |err| {
+            killAndReap(pid);
+            return err;
+        };
         waited_ms += POLL_INTERVAL_MS;
     }
+}
+
+fn killAndReap(pid: std.c.pid_t) void {
+    _ = std.c.kill(pid, .KILL);
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
 }

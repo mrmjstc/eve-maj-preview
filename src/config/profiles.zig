@@ -50,6 +50,7 @@ pub fn create(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent
         error.PathAlreadyExists => return error.ProfileAlreadyExists,
         else => return err,
     };
+    errdefer std.Io.Dir.cwd().deleteFile(io, profile_path) catch |err| slog.warn("Failed to delete the empty profile '{s}': {}", .{ name, err });
     file.close(io);
     try writeDefault(allocator, io, name, accent_color);
 }
