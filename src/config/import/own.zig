@@ -99,7 +99,7 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
         if (comptime isStamp(key)) continue;
         if (draft_mod.isChosen(chosen, key)) try importSection(draft, &config, readable_root, key);
     }
-    if (draft_mod.isChosen(chosen, "chatlog")) try importChatlog(draft, readable_root);
+    if (draft_mod.isChosen(chosen, "chatlog")) try importChatlog(draft, readable_root, &skipped);
     for (skipped.items) |path| {
         const section_end = std.mem.findScalar(u8, path, '.') orelse path.len;
         if (!draft_mod.isChosen(chosen, path[0..section_end])) continue;
@@ -107,11 +107,15 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
     }
 }
 
-/// Read as loading reads it, expanding its folders, since the global settings take it as it comes.
-fn importChatlog(draft: *Draft, root: Value) !void {
-    var section = config_mod.migrateProfileChatlog(root) orelse return;
-    if (!readable.dropUnreadable(config_mod.Chatlog.Wire, draft.arena, &section, null)) return;
-    const saved = try std.json.parseFromValueLeaky(config_mod.Chatlog.Wire, draft.arena, section, readable.PARSE_OPTIONS);
+/// Read as loading reads it, expanding its folders, since the global settings take it as it comes; adds what it can't read to `skipped`.
+fn importChatlog(draft: *Draft, root: Value, skipped: *std.ArrayList([]const u8)) !void {
+    const section = config_mod.migrateProfileChatlog(root) orelse return;
+    // Checked under its own name, so the skipped paths read as the profile's others do.
+    var holder: Value = .{ .object = .empty };
+    try holder.object.put(draft.arena, "chatlog", section);
+    if (!readable.dropUnreadable(struct { chatlog: ?config_mod.Chatlog.Wire = null }, draft.arena, &holder, skipped)) return;
+    const readable_section = holder.object.get("chatlog") orelse return;
+    const saved = try std.json.parseFromValueLeaky(config_mod.Chatlog.Wire, draft.arena, readable_section, readable.PARSE_OPTIONS);
     const chatlog: config_mod.Chatlog = try .fromWire(saved, draft.arena);
     try draft.root.put(draft.arena, "chatlog", try draft_mod.toValue(draft.arena, config_mod.Chatlog, &chatlog, &.{}));
 }
@@ -218,6 +222,19 @@ test "dropPlaceholderCharacters keeps real names in order" {
     try testing.expectEqual(2, list.array.items.len);
     try testing.expectEqualStrings("Pilot A", values.stringAt(list.array.items[0], "name").?);
     try testing.expectEqualStrings("Pilot B", values.stringAt(list.array.items[1], "name").?);
+}
+
+test "importChatlog lists the settings it can't read by their path, and takes the rest" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var draft: Draft = .init(arena);
+    var skipped: std.ArrayList([]const u8) = .empty;
+    const root = try parseTestObject(arena, "{\"chatlog\":{\"enabled\":false,\"pollIntervalMs\":\"soon\"}}");
+    try importChatlog(&draft, root, &skipped);
+    try testing.expectEqual(1, skipped.items.len);
+    try testing.expectEqualStrings("chatlog.pollIntervalMs", skipped.items[0]);
+    try testing.expectEqual(false, draft.root.get("chatlog").?.object.get("enabled").?.bool);
 }
 
 test "isFile needs this app's format identifier" {
