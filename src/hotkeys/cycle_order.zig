@@ -54,8 +54,9 @@ pub const CharacterOrderCache = struct {
     fn get(self: *CharacterOrderCache, allocator: std.mem.Allocator, configured: []const Character) !*const std.StringHashMapUnmanaged(usize) {
         const signature = characterOrderSignature(configured);
         if (self.map == null or self.signature != signature) {
+            const fresh = try characters.buildCharacterOrderMap(configured, allocator);
             if (self.map) |*old| old.deinit(allocator);
-            self.map = try characters.buildCharacterOrderMap(configured, allocator);
+            self.map = fresh;
             self.signature = signature;
         }
         return &self.map.?;
@@ -511,6 +512,19 @@ test "orderedIndices puts configured characters first and keeps the rest in disc
     const order = try cache.orderedIndices(testing.allocator, &configured, &windows);
     defer testing.allocator.free(order);
     try testing.expectEqualSlices(usize, &.{ 3, 1, 0, 2 }, order);
+}
+
+test "the character order keeps its last good map when a new one can't be built" {
+    var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+    const allocator = failing.allocator();
+    var cache: CharacterOrderCache = .{};
+    defer cache.deinit(allocator);
+    _ = try cache.get(allocator, &.{.{ .name = "Amy" }});
+
+    failing.fail_index = failing.alloc_index;
+    try testing.expectError(error.OutOfMemory, cache.get(allocator, &.{.{ .name = "Zed" }}));
+    const order_map = try cache.get(allocator, &.{.{ .name = "Amy" }});
+    try testing.expectEqual(0, order_map.get("Amy"));
 }
 
 test "a group cycle skips excluded and closed characters" {
