@@ -91,7 +91,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
     var positions: [nearest_mod.MAX_POSITIONS]?universe.SystemIndex = undefined;
     const client_count = @min(clients.len, positions.len);
     for (clients[0..client_count], positions[0..client_count]) |*candidate, *position| {
-        position.* = if (candidate.is_eve_client) universe.findSystem(candidate.system_name) else null;
+        position.* = if (candidate.is_eve_client) candidate.system else null;
     }
     // With none in reach, the first EVE client stands in, at 0 jumps, which the text leaves out.
     const nearest: NearestClient = if (nearest_mod.nearest(&distances, positions[0..client_count])) |found|

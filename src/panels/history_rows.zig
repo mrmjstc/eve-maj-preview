@@ -3,7 +3,6 @@ const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
 const geometry = @import("../util/geometry.zig");
-const panels = @import("../config/panels.zig");
 const notifications_mod = @import("../config/notifications.zig");
 const notification = @import("../notifications/notification.zig");
 const history = @import("../notifications/history.zig");
@@ -74,29 +73,13 @@ pub const HistoryPlace = struct {
     name_lines: ?NameLines = null,
 };
 
-/// What the Intel Panel's rows depend on, for a render signature.
-pub fn hashIntel(hasher: *std.hash.Wyhash, intel_history: *const history.NotificationHistory, entries: []const history.Entry, intel_settings: *const panels.IntelPanel, notifications: *const notifications_mod.Notifications) void {
-    hasher.update(std.mem.asBytes(&intel_history.revision));
-    panel_look.hashSettings(hasher, intel_settings.*);
-    hashEntries(hasher, entries, notifications, intel_settings.show_timestamp);
-}
-
-/// What the rows' pixels depend on, for a panel's render signature.
-pub fn hashEntries(hasher: *std.hash.Wyhash, entries: []const history.Entry, notifications: *const notifications_mod.Notifications, shows_timestamp: bool) void {
-    const now: clock.Ticks = .now();
-    for (entries) |*entry| {
-        hasher.update(entry.characterName());
-        hasher.update(entry.text());
-        const name_color = entry.character_color orelse list_look.NAME;
-        const message_color = messageColor(notifications, entry);
-        hasher.update(std.mem.asBytes(&name_color));
-        hasher.update(std.mem.asBytes(&message_color));
-        if (entry.lead) |lead| hasher.update(std.mem.asBytes(&lead.color));
-        if (shows_timestamp) {
-            const bucket = now.elapsedSince(entry.timestamp) / TIMESTAMP_BUCKET_MS;
-            hasher.update(std.mem.asBytes(&bucket));
-        }
-    }
+/// What an entry's row shows that its history's revision doesn't cover, for a render signature; `now` is null without timestamps.
+pub fn hashEntry(hasher: *std.hash.Wyhash, entry: *const history.Entry, notifications: *const notifications_mod.Notifications, now: ?clock.Ticks) void {
+    const message_color = messageColor(notifications, entry);
+    hasher.update(std.mem.asBytes(&message_color));
+    const hashed_at = now orelse return;
+    const bucket = hashed_at.elapsedSince(entry.timestamp) / TIMESTAMP_BUCKET_MS;
+    hasher.update(std.mem.asBytes(&bucket));
 }
 
 /// The row's lead, else its system, over the rest of its message, with its distance, any merged count and its age on the first line.

@@ -265,15 +265,16 @@ pub const PanelWindow = struct {
         _ = win32.BitBlt(dc, 0, 0, @intCast(bitmap.width), @intCast(bitmap.height), bitmap.mem_dc, 0, 0, win32.SRCCOPY);
     }
 
+    /// Called every tick, so it leaves ShowWindow alone when nothing changes.
     pub fn show(self: *const PanelWindow) void {
         const is_visible = win32.isWindowVisible(self.hwnd);
         if (self.native) |*native| {
             // Not each frame, as that would undo a minimize.
             if (!is_visible) self.showPainted(native.opacity);
-        } else if (is_visible) {
-            _ = win32.ShowWindow(self.hwnd, win32.SW_SHOWNOACTIVATE);
-        } else {
+        } else if (!is_visible) {
             topmost.show(self.hwnd, win32.SW_SHOWNOACTIVATE);
+        } else if (win32.isWindowIconic(self.hwnd)) {
+            _ = win32.ShowWindow(self.hwnd, win32.SW_SHOWNOACTIVATE);
         }
     }
 
@@ -295,7 +296,9 @@ pub const PanelWindow = struct {
         _ = win32.DwmSetWindowAttribute(self.hwnd, win32.DWMWA_TRANSITIONS_FORCEDISABLED, &is_disabled, @sizeOf(win32.BOOL));
     }
 
+    /// Called every tick while hidden, like `show`.
     pub fn hide(self: *const PanelWindow) void {
+        if (!self.isShown()) return;
         _ = win32.ShowWindow(self.hwnd, win32.SW_HIDE);
     }
 

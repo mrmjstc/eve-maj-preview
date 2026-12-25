@@ -155,18 +155,22 @@ pub const MapState = struct {
     route_count: usize = 0,
     /// Where the last render drew the Pinned card; null while nothing is pinned.
     pinned_card: ?look.ListCard = null,
-    /// What that card lists, in the order pinned; rebuilt each render before the areas are measured, as the column shows with it.
+    /// What that card lists, in the order pinned; kept current before the areas are measured, as the column shows with it.
     pinned_entries: [pinned_list.MAX_ENTRIES]SystemIndex = undefined,
     pinned_entry_count: usize = 0,
+    /// What `pinned_entries` were listed for.
+    pinned_signature: ?u64 = null,
     /// The first entry showing.
     pinned_scroll: usize = 0,
     /// Open from the start, as its systems are the user's own picks.
     is_pinned_collapsed: bool = false,
     /// Where the last render drew the sov timer card; null while no region shown has a timer.
     timer_card: ?look.ListCard = null,
-    /// What that card lists, soonest first; rebuilt each render.
+    /// What that card lists, soonest first.
     timer_entries: [timer_list.MAX_ENTRIES]timer_list.Entry = undefined,
     timer_entry_count: usize = 0,
+    /// What `timer_entries` were listed for; null while no timers show.
+    timers_signature: ?u64 = null,
     /// Collapsed until opened, like the other cards.
     is_timers_collapsed: bool = true,
     /// Where the last render drew the Intel card; null while it isn't shown.

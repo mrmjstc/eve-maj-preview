@@ -130,6 +130,10 @@ const Content = struct {
         return .{ .seen_ms = clock.Ticks.now().ms };
     }
 
+    pub fn isListed(window: *const Window, entry: *const history.Entry) bool {
+        return history_look.showsCategory(window.section(), notification.notificationCategory(entry.notification_type));
+    }
+
     /// The category filter is history_look.build's, so every entry is kept.
     pub fn buildRows(window: *Window, all_entries: []const history.Entry, _: *[history.CAPACITY]history.Entry) []const history.Entry {
         const history_settings = window.section();

@@ -153,14 +153,19 @@ const Content = struct {
         return .{};
     }
 
-    /// Keeps the reports within the picked range in `buffer`.
+    /// Within the picked range.
+    pub fn isListed(window: *const Window, entry: *const history.Entry) bool {
+        const jumps = if (entry.intel) |facts| facts.jumps else null;
+        return intel_look.isWithin(window.section().range, jumps);
+    }
+
+    /// Keeps the listed reports in `buffer`.
     pub fn buildRows(window: *Window, all_entries: []const history.Entry, buffer: *[history.CAPACITY]history.Entry) []const history.Entry {
         const intel_settings = window.section();
         var shown_count: usize = 0;
-        for (all_entries) |entry| {
-            const jumps = if (entry.intel) |facts| facts.jumps else null;
-            if (!intel_look.isWithin(intel_settings.range, jumps)) continue;
-            buffer[shown_count] = entry;
+        for (all_entries) |*entry| {
+            if (!isListed(window, entry)) continue;
+            buffer[shown_count] = entry.*;
             shown_count += 1;
         }
         const entries = buffer[0..shown_count];

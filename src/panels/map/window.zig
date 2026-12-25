@@ -453,18 +453,27 @@ pub const MapPanelWindow = struct {
         return false;
     }
 
-    /// While a region shown has a sov timer, after listTimers.
+    /// While a region shown has a sov timer, after ensureTimers.
     fn showsTimerCard(self: *const MapPanelWindow) bool {
         return self.state.timer_entry_count > 0;
     }
 
     /// The shown regions' sov timers into timer_entries, none over New Eden; before the areas are measured, as the card shows only with one.
-    fn listTimers(self: *MapPanelWindow, scene: Scene) void {
+    fn ensureTimers(self: *MapPanelWindow, scene: Scene) void {
         const campaigns = if (self.state.is_picking_region) null else scene.shownCampaigns(self.config);
         const shown = campaigns orelse {
             self.state.timer_entry_count = 0;
+            self.state.timers_signature = null;
             return;
         };
+        const stats = scene.stats orelse return;
+        var hasher: std.hash.Wyhash = .init(8);
+        hasher.update(std.mem.asBytes(&stats.fetched_ms));
+        hasher.update(std.mem.asBytes(&stats.campaigns_revision));
+        hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
+        const signature = hasher.final();
+        if (self.state.timers_signature == signature) return;
+        self.state.timers_signature = signature;
         self.state.timer_entry_count = timer_list.build(shown, self.state.regions, &self.state.timer_entries).len;
     }
 
@@ -508,14 +517,18 @@ pub const MapPanelWindow = struct {
         return .init(areas, shown, bottom);
     }
 
-    /// While a system is pinned, after listPinned.
+    /// While a system is pinned, after ensurePinned.
     fn showsPinnedCard(self: *const MapPanelWindow) bool {
         return self.state.pinned_entry_count > 0;
     }
 
     /// The pinned systems into pinned_entries; before the areas are measured, as the card shows only with one.
-    fn listPinned(self: *MapPanelWindow) void {
-        self.state.pinned_entry_count = pinned_list.build(self.config.map_panel.pinned_system_ids.items, &self.state.pinned_entries).len;
+    fn ensurePinned(self: *MapPanelWindow) void {
+        const ids = self.config.map_panel.pinned_system_ids.items;
+        const signature = std.hash.Wyhash.hash(9, std.mem.sliceAsBytes(ids));
+        if (self.state.pinned_signature == signature) return;
+        self.state.pinned_signature = signature;
+        self.state.pinned_entry_count = pinned_list.build(ids, &self.state.pinned_entries).len;
     }
 
     /// Where the right column's other cards start: under the Pinned card or the route card, or at its top.
@@ -618,7 +631,7 @@ pub const MapPanelWindow = struct {
         self.state.marks.clear();
         for (scene.clients) |*client| {
             if (scout.isGenericCharacterName(client.character_name)) continue;
-            const system = universe.findSystem(client.system_name) orelse continue;
+            const system = client.system orelse continue;
             const is_added = self.state.marks.add(.{
                 .system = system,
                 .source_window = client.window,
@@ -640,7 +653,7 @@ pub const MapPanelWindow = struct {
         if (!self.state.regions.contains(region)) self.state.showRegions(.one(region));
     }
 
-    fn computeRenderSignature(self: *const MapPanelWindow, scene: Scene, now_ms: u64, intel_entries: []const history.Entry) u64 {
+    fn computeRenderSignature(self: *const MapPanelWindow, scene: Scene, now_ms: u64) u64 {
         var hasher: std.hash.Wyhash = .init(0);
         hasher.update(std.mem.asBytes(&self.layoutSignature()));
         panel_look.hashSettings(&hasher, self.config.map_panel);
@@ -683,10 +696,21 @@ pub const MapPanelWindow = struct {
                 if (self.isOnMap(kill.system)) hashRipple(&hasher, ripple, halo_scale);
             }
         }
-        if (self.intel_history) |intel_history| history_rows.hashIntel(&hasher, intel_history, intel_entries, &self.config.intel_panel, &self.config.notifications);
+        if (self.intel_history) |intel_history| self.hashIntel(&hasher, intel_history);
         const age_bucket = now_ms / AGE_BUCKET_MS;
         hasher.update(std.mem.asBytes(&age_bucket));
         return hasher.final();
+    }
+
+    /// What the Intel card depends on.
+    fn hashIntel(self: *const MapPanelWindow, hasher: *std.hash.Wyhash, intel_history: *const history.NotificationHistory) void {
+        const intel_settings = &self.config.intel_panel;
+        hasher.update(std.mem.asBytes(&intel_history.revision));
+        panel_look.hashSettings(hasher, intel_settings.*);
+        if (!self.isIntelInside()) return;
+        const now: ?clock.Ticks = if (intel_settings.show_timestamp) .now() else null;
+        var index: usize = 0;
+        while (intel_history.entryFromNewest(index)) |entry| : (index += 1) history_rows.hashEntry(hasher, entry, &self.config.notifications, now);
     }
 
     /// What `layout` depends on.
@@ -948,15 +972,15 @@ pub const MapPanelWindow = struct {
 
         self.updateMarks(scene);
         self.followActive();
-        self.listTimers(scene);
-        self.listPinned();
+        self.ensureTimers(scene);
+        self.ensurePinned();
         self.state.route_count = if (scene.destinations.routes) |*routes| routes.count else 0;
         const now_ms = clock.Ticks.now().ms;
-        var entry_buffer: [history.CAPACITY]history.Entry = undefined;
-        const intel_entries = self.intelEntries(&entry_buffer);
-        const signature = self.computeRenderSignature(scene, now_ms, intel_entries);
+        const signature = self.computeRenderSignature(scene, now_ms);
         if (self.panel.isUnchanged(signature)) return;
 
+        var entry_buffer: [history.CAPACITY]history.Entry = undefined;
+        const intel_entries = self.intelEntries(&entry_buffer);
         self.last_frame_us = clock.microsecondsNow();
         const client_size = self.drawnSize();
         const panel_width: i32 = @max(1, client_size.width);

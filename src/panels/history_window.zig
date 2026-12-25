@@ -1,5 +1,6 @@
 //! The window the History and Intel panels share: a header panel listing a notification history, set by its own settings section.
 const std = @import("std");
+const clock = @import("../platform/clock.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const text = @import("../platform/text.zig");
 const window_event = @import("../platform/window_event.zig");
@@ -37,7 +38,7 @@ pub const Scene = struct {
 
 /// `Content` is one panel's part: its rows' own state, and how it builds, hashes and draws them and takes the mouse.
 /// `Content` decls: `SECTION`, naming its Config field and SettingsPage tag, then `NAME`, `History`, its class, title and header.
-/// `Content` functions: `init`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
+/// `Content` functions: `init`, `isListed`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
 pub fn HistoryWindow(comptime Content: type) type {
     return struct {
         const Self = @This();
@@ -227,17 +228,20 @@ pub fn HistoryWindow(comptime Content: type) type {
             return if (comptime @hasField(Settings, "mute_sounds")) settings.mute_sounds else false;
         }
 
-        /// Every setting in the section is hashed, so none can change without a redraw.
-        fn computeRenderSignature(self: *const Self, entries: []const history_mod.Entry, total_count: usize, panel_header_state: *const panel_chrome.Header) u64 {
+        /// Every setting in the section is hashed, so none can change without a redraw; reads the entries in place, as most ticks draw nothing.
+        fn computeRenderSignature(self: *const Self, panel_header_state: *const panel_chrome.Header) u64 {
             const settings = self.section();
             var hasher: std.hash.Wyhash = .init(0);
             panel_chrome.hashHeader(&hasher, panel_header_state);
             panel_look.hashSettings(&hasher, settings.*);
             hasher.update(std.mem.asBytes(&self.history.revision));
-            hasher.update(std.mem.asBytes(&total_count));
             const hovered_row = self.hovered_row orelse std.math.maxInt(usize);
             hasher.update(std.mem.asBytes(&hovered_row));
-            history_rows.hashEntries(&hasher, entries, &self.config.notifications, settings.show_timestamp);
+            const now: ?clock.Ticks = if (settings.show_timestamp) .now() else null;
+            var index: usize = 0;
+            while (self.history.entryFromNewest(index)) |entry| : (index += 1) {
+                if (Content.isListed(self, entry)) history_rows.hashEntry(&hasher, entry, &self.config.notifications, now);
+            }
             Content.hash(self, &hasher);
             return hasher.final();
         }
@@ -250,14 +254,14 @@ pub fn HistoryWindow(comptime Content: type) type {
             try self.bold_font.ensure(self.panel.panelAllocator(), Content.NAME ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
             try self.header_fonts.ensure(self.panel.panelAllocator());
 
+            const panel_header_state = self.header();
+            const signature = self.computeRenderSignature(&panel_header_state);
+            if (self.panel.isUnchanged(signature)) return;
+
             var entry_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
             const all_entries = self.history.snapshot(&entry_buffer);
             var shown_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
             const entries = Content.buildRows(self, all_entries, &shown_buffer);
-            const panel_header_state = self.header();
-            const signature = self.computeRenderSignature(entries, all_entries.len, &panel_header_state);
-            if (self.panel.isUnchanged(signature)) return;
-
             const panel_width: i32 = @max(1, settings.width);
             const panel_height = panel_header.panelHeight(settings.collapsed, settings.height);
             var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
