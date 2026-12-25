@@ -453,7 +453,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - `hotkeys/plan.zig` (pure, tested):
   - `Plan`: which hotkeys a profile binds, in registration order (globals first). The registered `Plan` owns its actions' index slices until `unregisterAll`.
   - `pressVerdict`: whether a press runs.
-  - `conflicts`: combos bound more than once, where only the first to register would get the key. Several characters, or several groups' forward or backward keys, may share one combo on purpose: the press then cycles through them, so that isn't a conflict. The dialog refuses to save with conflicts, and registration logs a warning.
+  - `conflicts`: combos that more than one of `build`'s entries binds, where only the first to register would get the key. Hotkeys Simple Mode hides aren't planned, so they don't conflict there. Several characters, or several groups' forward or backward keys, may share one combo on purpose: the press then cycles through them, so that isn't a conflict. The dialog refuses to save with conflicts, and registration logs a warning.
 - `hotkeys/commands.zig` (`Commands`): `run`, the one switch on `HotkeyAction`, and `runGlobal` / `runGroup` / `runGroupAt` for the tray and protocol links.
 - `hotkeys/cycling.zig`: picks the client each cycle hotkey activates, with the decisions in `cycle_order.zig` (pure, tested). Each cycle's current position lives in `App.cycle`, reset whenever the hotkey manager is recreated.
 - `control/focus.zig` (`focus.Tracker`): follows the foreground through `platform/foreground_watch.zig` (an `EVENT_SYSTEM_FOREGROUND` hook on Windows, `_NET_ACTIVE_WINDOW` on X11). Sets `Roster.active`; informs the thumbnail set, auto-minimize and cycling; and auto-hides thumbnails after focus leaves EVE.

@@ -71,12 +71,6 @@ const ComboSharers = struct {
     indices: std.ArrayList(usize),
 };
 
-/// The kinds of binding `build` lets share a combo with others of their kind, cycling through them in order.
-const SharerKind = enum { other, character, group_forward, group_backward };
-
-/// How many bindings hold one combo, and whether they're all of one SharerKind.
-const Holders = struct { binding_count: usize = 0, kind: SharerKind = .other, is_mixed: bool = false };
-
 /// What a hotkey press knows when it arrives, read once.
 pub const PressFacts = struct {
     is_repeat: bool,
@@ -196,18 +190,17 @@ pub fn globalEntry(settings: Settings, comptime binding: bindings.GlobalBinding)
     };
 }
 
-/// Combos bound more than once outside one SharerKind's cycle, which only the first to register gets; allocated in `arena`.
+/// Combos that more than one of `build`'s entries binds, which only the first to register gets; allocated in `arena`.
 pub fn conflicts(arena: std.mem.Allocator, settings: Settings) ![]const u32 {
-    var holders: std.array_hash_map.Auto(u32, Holders) = .empty;
-    for (settings.characters) |*character| try collect(arena, &holders, character, .character);
-    for (settings.groups) |*group| try collect(arena, &holders, group, .other);
-    try collect(arena, &holders, settings.hotkeys, .other);
-    try collect(arena, &holders, settings.global, .other);
+    var plan = try build(arena, settings);
+    defer plan.deinit();
+    var entry_counts: std.array_hash_map.Auto(u32, usize) = .empty;
+    for (plan.entries.items) |entry| {
+        for (entry.keys.slice()) |combo| (try entry_counts.getOrPutValue(arena, combo, 0)).value_ptr.* += 1;
+    }
     var found: std.ArrayList(u32) = .empty;
-    var it = holders.iterator();
-    while (it.next()) |entry| {
-        const counted = entry.value_ptr.*;
-        if (counted.binding_count > 1 and (counted.is_mixed or counted.kind == .other)) try found.append(arena, entry.key_ptr.*);
+    for (entry_counts.keys(), entry_counts.values()) |combo, entry_count| {
+        if (entry_count > 1) try found.append(arena, combo);
     }
     return found.items;
 }
@@ -259,59 +252,6 @@ fn addComboSharer(arena: std.mem.Allocator, list: *std.ArrayList(ComboSharers), 
     var sharers: ComboSharers = .{ .combo = combo, .indices = .empty };
     try sharers.indices.append(arena, index);
     try list.append(arena, sharers);
-}
-
-/// Every KeyList in `value`, however deeply nested, counted under the SharerKind of the field it sits in.
-fn collect(arena: std.mem.Allocator, holders: *std.array_hash_map.Auto(u32, Holders), value: anytype, kind: SharerKind) !void {
-    const T = @TypeOf(value.*);
-    if (T == KeyList) {
-        // One binding listing a combo twice still counts once.
-        for (value.slice(), 0..) |combo, index| {
-            if (std.mem.findScalar(u32, value.slice()[0..index], combo) != null) continue;
-            const entry = try holders.getOrPut(arena, combo);
-            if (!entry.found_existing) entry.value_ptr.* = .{ .kind = kind };
-            entry.value_ptr.binding_count += 1;
-            if (entry.value_ptr.kind != kind) entry.value_ptr.is_mixed = true;
-        }
-        return;
-    }
-    switch (@typeInfo(T)) {
-        .@"struct" => |info| {
-            if (@hasField(T, "items") and @hasField(T, "capacity")) {
-                for (value.items) |*item| try collect(arena, holders, item, kind);
-                return;
-            }
-            inline for (info.field_names, info.field_types) |name, F| {
-                if (comptime holdsKeys(F)) try collect(arena, holders, &@field(value, name), if (kind != .other) kind else comptime sharerKind(name));
-            }
-        },
-        .optional => if (value.*) |*inner| try collect(arena, holders, inner, kind),
-        else => {},
-    }
-}
-
-fn sharerKind(comptime field_name: []const u8) SharerKind {
-    if (std.mem.eql(u8, field_name, "forward_key")) return .group_forward;
-    if (std.mem.eql(u8, field_name, "backward_key")) return .group_backward;
-    return .other;
-}
-
-/// Whether a field's type can contain a KeyList, so the walk skips strings, numbers and the like.
-fn holdsKeys(comptime T: type) bool {
-    // Walks every type nested in the profile and global settings, which outgrows the default quota.
-    @setEvalBranchQuota(100_000);
-    if (T == KeyList) return true;
-    return switch (@typeInfo(T)) {
-        .@"struct" => |info| blk: {
-            if (@hasField(T, "items") and @hasField(T, "capacity")) break :blk holdsKeys(@typeInfo(@FieldType(T, "items")).pointer.child);
-            for (info.field_types) |F| {
-                if (holdsKeys(F)) break :blk true;
-            }
-            break :blk false;
-        },
-        .optional => |info| holdsKeys(info.child),
-        else => false,
-    };
 }
 
 const testing = std.testing;
@@ -461,7 +401,21 @@ test "a combo held by bindings of different kinds conflicts" {
     const groups = [_]HotkeyGroup{.{ .name = "Miners", .forward_key = .one(F1), .backward_key = .one(F2), .assign_key = .one(F3) }};
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    try testing.expectEqualSlices(u32, &.{ F1, F3 }, try conflicts(arena.allocator(), testSettings(&characters, &groups, &global)));
+    try testing.expectEqualSlices(u32, &.{ F3, F1 }, try conflicts(arena.allocator(), testSettings(&characters, &groups, &global)));
+}
+
+test "hotkeys Simple Mode hides don't conflict there, but do in Standard" {
+    var global: config.Global = .{ .allocator = testing.allocator, .simple_mode = true };
+    global.hotkey_next_profile = .one(F1);
+    global.hotkey_previous_profile = .one(F2);
+    const characters = [_]Character{.{ .name = "Alpha", .hotkey = .one(F1) }};
+    const groups = [_]HotkeyGroup{.{ .name = "Miners", .close_key = .one(F2) }};
+    const settings = testSettings(&characters, &groups, &global);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    try testing.expectEqual(0, (try conflicts(arena.allocator(), settings)).len);
+    global.simple_mode = false;
+    try testing.expectEqualSlices(u32, &.{ F1, F2 }, try conflicts(arena.allocator(), settings));
 }
 
 test "a group's forward key on another group's backward key conflicts" {

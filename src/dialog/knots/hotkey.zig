@@ -6,6 +6,7 @@ const input_state = @import("../../platform/input_state.zig");
 const key_capture = @import("../../platform/key_capture.zig");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
+const bindings = @import("../../hotkeys/bindings.zig");
 const plan = @import("../../hotkeys/plan.zig");
 const session_mod = @import("session.zig");
 const labels = @import("labels.zig");
@@ -31,23 +32,6 @@ const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
 /// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".
 const MANUAL_TEXT_SIZE = 128;
-/// How writeHolders names each of a hotkey group's keys.
-const GROUP_KEY_LABELS = [_]struct { field: []const u8, label: []const u8 }{
-    .{ .field = "forward_key", .label = "Group '{name}' (forward)" },
-    .{ .field = "backward_key", .label = "Group '{name}' (back)" },
-    .{ .field = "assign_key", .label = "Group '{name}' (assign)" },
-    .{ .field = "minimize_key", .label = "Group '{name}' (minimize)" },
-    .{ .field = "close_key", .label = "Group '{name}' (close)" },
-};
-
-comptime {
-    var key_count = 0;
-    for (@typeInfo(config.HotkeyGroup).@"struct".field_types) |F| {
-        if (F == KeyList) key_count += 1;
-    }
-    std.debug.assert(key_count == GROUP_KEY_LABELS.len);
-}
-
 /// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
 const Recording = struct {
     id: u64,
@@ -461,38 +445,17 @@ pub const Recorder = struct {
 
 /// plan.conflicts in the edited documents; allocated in `arena`.
 pub fn findConflicts(session: *session_mod.Session, arena: std.mem.Allocator) ![]const u32 {
-    const profile = session.profile().target;
-    return plan.conflicts(arena, .{
-        .characters = profile.characters.items,
-        .groups = profile.hotkey_groups.items,
-        .hotkeys = &profile.hotkeys,
-        .global = session.global().target,
-    });
+    return plan.conflicts(arena, planSettings(session));
 }
 
-/// Every binding in the edited documents holding `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
+/// Every hotkey the edited documents register for `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
 pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, writer: *std.Io.Writer, combo: u32) !void {
+    const settings = planSettings(session);
+    var planned = try plan.build(arena, settings);
+    defer planned.deinit();
     var names: std.ArrayList([]const u8) = .empty;
-    const profile = session.profile().target;
-    const global = session.global().target;
-    try addFixedHolders(arena, &names, &profile.hotkeys, combo);
-    for (profile.characters.items) |character| {
-        if (holds(character.hotkey, combo)) try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = character.name }));
-    }
-    for (profile.hotkey_groups.items) |group| {
-        inline for (GROUP_KEY_LABELS) |group_key| {
-            if (holds(@field(group, group_key.field), combo)) try names.append(arena, try lang.format(arena, group_key.label, .{ .name = group.name }));
-        }
-    }
-    try addFixedHolders(arena, &names, global, combo);
-    for (global.profile_switch_hotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(entry.target_profile) }));
-    }
-    for (global.app_hotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = entry.executable_name }));
-    }
-    for (global.url_hotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "URL '{url}'", .{ .url = entry.url }));
+    for (planned.entries.items) |entry| {
+        if (std.mem.findScalar(u32, entry.keys.slice(), combo) != null) try addHolders(arena, &names, settings, entry.action);
     }
     for (names.items, 0..) |name, index| {
         if (index > 0) try writer.writeAll(", ");
@@ -520,13 +483,36 @@ pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
     try holder.close(context);
 }
 
-/// `settings` points to a struct whose KeyList fields are all labels.hotkeyLabel's fixed bindings.
-fn addFixedHolders(arena: std.mem.Allocator, names: *std.ArrayList([]const u8), settings: anytype, combo: u32) !void {
-    const info = @typeInfo(@TypeOf(settings.*)).@"struct";
-    inline for (info.field_names, info.field_types) |name, F| {
-        if (comptime F == KeyList) {
-            if (holds(@field(settings, name), combo)) try names.append(arena, try fixedName(arena, comptime labels.hotkeyLabel(name)));
-        }
+fn planSettings(session: *session_mod.Session) plan.Settings {
+    const profile = session.profile().target;
+    return .{
+        .characters = profile.characters.items,
+        .groups = profile.hotkey_groups.items,
+        .hotkeys = &profile.hotkeys,
+        .global = session.global().target,
+    };
+}
+
+/// One name, or one for each character or group sharing the hotkey.
+fn addHolders(arena: std.mem.Allocator, names: *std.ArrayList([]const u8), settings: plan.Settings, action: bindings.HotkeyAction) !void {
+    switch (action) {
+        .activate_character => |sharers| for (sharers.character_indices) |index| {
+            try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = settings.characters[index].name }));
+        },
+        .cycle_group => |chain| for (chain.group_indices) |index| {
+            const label = if (chain.is_forward) "Group '{name}' (forward)" else "Group '{name}' (back)";
+            try names.append(arena, try lang.format(arena, label, .{ .name = settings.groups[index].name }));
+        },
+        .assign_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (assign)", .{ .name = settings.groups[target.group_index].name })),
+        .minimize_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (minimize)", .{ .name = settings.groups[target.group_index].name })),
+        .close_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (close)", .{ .name = settings.groups[target.group_index].name })),
+        .switch_to_profile => |target| {
+            const profile_name = settings.global.profile_switch_hotkeys.items[target.profile_index].target_profile;
+            try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(profile_name) }));
+        },
+        .activate_app => |target| try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = settings.global.app_hotkeys.items[target.app_index].executable_name })),
+        .open_url => |target| try names.append(arena, try lang.format(arena, "URL '{url}'", .{ .url = settings.global.url_hotkeys.items[target.url_index].url })),
+        inline else => |_, tag| try names.append(arena, try fixedName(arena, comptime labels.hotkeyLabel(bindings.fieldFor(tag)))),
     }
 }
 
@@ -538,10 +524,6 @@ fn fixedName(arena: std.mem.Allocator, label: labels.HotkeyLabel) ![]const u8 {
         .back => lang.format(arena, "{action} (back)", .{ .action = action }),
         .forward => lang.format(arena, "{action} (forward)", .{ .action = action }),
     };
-}
-
-fn holds(keys: KeyList, combo: u32) bool {
-    return std.mem.findScalar(u32, keys.slice(), combo) != null;
 }
 
 fn capsKey(combo_key: ui.Key) ui.Key {

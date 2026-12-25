@@ -162,6 +162,14 @@ pub fn actionFor(comptime action: ActionTag) HotkeyAction {
     return @unionInit(HotkeyAction, @tagName(action), {});
 }
 
+/// The setting that binds a global action; a compile error for any other.
+pub fn fieldFor(comptime action: ActionTag) []const u8 {
+    for (GLOBAL_BINDINGS) |binding| {
+        if (binding.action == action) return binding.field;
+    }
+    @compileError(@tagName(action) ++ " has no global binding");
+}
+
 /// Every GlobalAction maps to exactly one binding; checked at compile time below.
 pub fn fromProtocol(action: url.GlobalAction) HotkeyAction {
     inline for (GLOBAL_BINDINGS) |binding| {
