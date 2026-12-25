@@ -146,6 +146,7 @@ test {
     _ = @import("panels/segmented.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/atomic_file.zig");
+    _ = @import("platform/font_files.zig");
     _ = @import("platform/fonts.zig");
     _ = @import("platform/freetype/font.zig");
     _ = @import("platform/linux/desktop_entry.zig");

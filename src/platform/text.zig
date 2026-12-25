@@ -2,12 +2,11 @@
 const std = @import("std");
 const freetype_font = @import("freetype/font.zig");
 const fonts = @import("fonts.zig");
-const system_fonts = @import("system_fonts.zig");
+const font_files = @import("font_files.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
 const Canvas = pixel_buffer.Canvas;
-const FontFile = system_fonts.FontFile;
 const slog = log.Scoped("text");
 
 /// Owned by the CachedFont it came from; valid until that one's next `ensure` or `deinit`.
@@ -20,15 +19,15 @@ pub const CachedFont = struct {
     library: ?freetype_font.Library = null,
     /// Null until the first ensure, and after one whose font couldn't be made.
     handle: ?Font = null,
-    /// The installed font `handle` reads; owned, and null for a bundled face.
-    file: ?FontFile = null,
+    /// The installed font `handle` reads, shared with other fonts and released with it; null for a bundled face.
+    file: ?*font_files.SharedFile = null,
     /// The settings `handle` was made from; owned, since the config frees its own on a rename.
     name: []const u8 = "",
     size: i32 = 0,
     weight: fonts.FontWeight = .regular,
 
     pub fn deinit(self: *CachedFont, allocator: std.mem.Allocator) void {
-        self.release(allocator);
+        self.release();
         if (self.library) |*library| library.deinit();
         allocator.free(self.name);
         self.* = .{};
@@ -45,7 +44,7 @@ pub const CachedFont = struct {
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;
         if (is_unchanged) return;
 
-        self.release(allocator);
+        self.release();
         if (self.library == null) self.library = freetype_font.Library.init() catch |err| {
             slog.err("Failed to start FreeType for the {s} font: {}", .{ context, err });
             return err;
@@ -66,10 +65,10 @@ pub const CachedFont = struct {
         self.weight = weight;
     }
 
-    fn release(self: *CachedFont, allocator: std.mem.Allocator) void {
+    fn release(self: *CachedFont) void {
         if (self.handle) |*made| made.deinit();
         self.handle = null;
-        if (self.file) |*file| file.deinit(allocator);
+        if (self.file) |file| font_files.release(file);
         self.file = null;
     }
 
@@ -87,10 +86,10 @@ pub const CachedFont = struct {
 
     /// Null where installed fonts aren't looked up.
     fn openInstalled(self: *CachedFont, allocator: std.mem.Allocator, library: *const freetype_font.Library, name: []const u8, pixel_size: u32, weight: fonts.FontWeight) !?Font {
-        var file = try system_fonts.find(allocator, name, weight) orelse return null;
-        errdefer file.deinit(allocator);
-        const made: Font = try .init(allocator, library, file.data, file.face_index, pixel_size, .{ .is_bold = weight.isBold(), .is_italic = weight.isItalic() });
-        self.file = file;
+        const shared = try font_files.acquire(allocator, name, weight) orelse return null;
+        errdefer font_files.release(shared);
+        const made: Font = try .init(allocator, library, shared.file.data, shared.file.face_index, pixel_size, .{ .is_bold = weight.isBold(), .is_italic = weight.isItalic() });
+        self.file = shared;
         return made;
     }
 };
