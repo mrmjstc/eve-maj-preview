@@ -30,6 +30,7 @@
 - Ultra Potato Mode acting on another EVE profile or backup than the one shown, after a refresh or after deleting a backup
 - Suspend Hotkeys: keys not working in other programs once a hotkey was recorded in the settings window
 - Suspend Hotkeys: hotkeys turning back on after a Save or profile switch
+- Linux: a hotkey such as Ctrl+F1 not working while F1 is bound too, with Require EVE Focus on or another program holding F1
 
 ## [1.0.12] - 2026-12-22
 
