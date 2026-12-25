@@ -130,7 +130,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
-| `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows shows them one by one. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
+| `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows is slow. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
 | `rebuilt.chatlog_monitor` | Kept across reloads, paused while they run. Rebuilt only when the log folders change, and destroyed when log monitoring is turned off. |
 | `rebuilt.list_window` | Built and torn down with `thumbnail_set`, and by `followViewMode` when the view mode starts or stops showing it; `client_list` and `thumbnails_and_list` modes only. |
 
@@ -753,7 +753,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - **On X11** (`x11/displays.zig`), lookups run every tick, so the monitor list is kept until XRandR reports a change or a second passes (virtual monitors added with xrandr send no event). The work area is `_NET_WORKAREA` clipped to the monitor, and DPI is the desktop's `Xft.dpi` (`x11/resources.zig`, pure), the same on every monitor.
 - **`platform/thumbnail_windows.zig`:** a thumbnail's windows.
   - `Pair`: a thumbnail's or the hover zoom's two windows, the live preview's picture and the overlay above it, with what thumbnails ask of them (show, place, size, opacity, click-through, present).
-  - `Batch`: many moves applied together.
+  - `Batch`: many moves, or new thumbnails shown, applied together. `ThumbnailSet` keeps new ones hidden until they're placed and drawn, then shows them in one batch; X11 can't draw to a hidden window (`DRAWS_WHILE_HIDDEN`), so there each shows as it's made.
   - `Handler`: what input and window messages on any pair do, which `registerClasses` takes.
   - **Windows:** two layered popups, whose window procedures call the `Handler`, placed with `DeferWindowPos`.
   - **X11:** override-redirect windows, the overlay an ARGB one, with opacity through `_NET_WM_WINDOW_OPACITY`, click-through as an empty XFixes input shape, and the source client in a window property. `handleNativeEvent` decodes X events for the `Handler`.

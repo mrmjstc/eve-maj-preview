@@ -35,6 +35,8 @@ pub const ThumbnailWindow = struct {
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
     needs_render: bool = false,
+    /// New, and kept hidden until ThumbnailSet shows it with the others.
+    is_show_pending: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
     is_dragged: bool = false,
     /// Only ThumbnailSet.setHovered writes it.
@@ -143,8 +145,16 @@ pub const ThumbnailWindow = struct {
         return self.containsPoint(cursor);
     }
 
+    /// Doesn't show one with is_show_pending set, which ThumbnailSet shows itself.
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
+        if (is_shown and self.is_show_pending) return;
         self.windows.show(is_shown);
+    }
+
+    /// Whether its last render meant it to be on screen.
+    pub fn isRenderedShown(self: *const ThumbnailWindow) bool {
+        const settings = self.render_cache.settings orelse return false;
+        return settings.shows_thumbnail;
     }
 
     pub fn moveTo(self: *const ThumbnailWindow, x: i32, y: i32, size: ?Size) void {

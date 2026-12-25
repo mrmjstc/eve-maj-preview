@@ -28,6 +28,8 @@ const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
+pub const DRAWS_WHILE_HIDDEN = false;
+
 const Geometry = struct { x: i32, y: i32, width: i32, height: i32 };
 
 pub const Pair = struct {
@@ -198,7 +200,7 @@ pub const Pair = struct {
     }
 };
 
-/// Applies each move at once, as X sends every request together when the event loop flushes anyway.
+/// Applies each change at once, as X sends every request together when the event loop flushes anyway.
 pub const Batch = struct {
     pub fn begin(pair_count: usize) ?Batch {
         if (pair_count == 0) return null;
@@ -216,6 +218,12 @@ pub const Batch = struct {
         const connection = connection_mod.current() orelse return false;
         _ = xlib.XRaiseWindow(connection.display, pair.picture);
         _ = xlib.XRaiseWindow(connection.display, pair.overlay.window);
+        return true;
+    }
+
+    pub fn show(self: *Batch, pair: *const Pair) bool {
+        _ = self;
+        pair.show(true);
         return true;
     }
 

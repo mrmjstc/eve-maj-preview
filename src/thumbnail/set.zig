@@ -460,7 +460,9 @@ pub const ThumbnailSet = struct {
 
     /// Reflows once at the end, since createThumbnail sizes each against the count so far.
     pub fn populate(self: *ThumbnailSet, eve_windows: []const scout.EveWindow) void {
-        if (self.addMissingThumbnails(eve_windows) and arrange.hasCountDependentLayout(self)) self.repositionAllThumbnails();
+        if (!self.addMissingThumbnails(eve_windows)) return;
+        if (arrange.hasCountDependentLayout(self)) self.repositionAllThumbnails();
+        self.showPending();
     }
 
     pub fn update(self: *ThumbnailSet, eve_windows: []const scout.EveWindow, closed_windows: []const scout.ClosedWindow, name_changes: []const scout.NameChange) void {
@@ -475,6 +477,7 @@ pub const ThumbnailSet = struct {
         if (needs_region_reflow) self.repositionAllThumbnails();
 
         self.renderDirtyThumbnails(null);
+        if (created_new) self.showPending();
     }
 
     pub fn saveThumbnailPosition(self: *ThumbnailSet, own: OwnWindow) void {
@@ -512,6 +515,28 @@ pub const ThumbnailSet = struct {
     fn removeThumbnailAt(self: *ThumbnailSet, index: usize) void {
         var removed = self.thumbnails.orderedRemove(index);
         self.destroyThumbnail(&removed);
+    }
+
+    /// Shows the new thumbnails at once, after they're placed and drawn, so they don't pop in one by one.
+    fn showPending(self: *ThumbnailSet) void {
+        const is_shown_together = self.showPendingTogether();
+        for (self.thumbnails.items) |*thumbnail| {
+            if (!thumbnail.is_show_pending) continue;
+            thumbnail.is_show_pending = false;
+            if (!is_shown_together and thumbnail.isRenderedShown()) thumbnail.show(true);
+        }
+    }
+
+    /// False if the batch failed, which shows none.
+    fn showPendingTogether(self: *const ThumbnailSet) bool {
+        var batch = arrange.beginDefer(self) orelse return false;
+        for (self.thumbnails.items) |*thumbnail| {
+            if (!thumbnail.is_show_pending or !thumbnail.isRenderedShown()) continue;
+            if (!batch.show(&thumbnail.windows)) return false;
+        }
+        if (!self.deferRaiseHoverZoom(&batch)) return false;
+        batch.end();
+        return true;
     }
 
     fn indexOfSource(self: *const ThumbnailSet, source: window_id.WindowId) ?usize {
@@ -633,6 +658,7 @@ pub const ThumbnailSet = struct {
             .character_name = strings.character_name,
             .system_name = strings.system_name,
             .cached_group_badge_label = strings.group_badge_label,
+            .is_show_pending = thumbnail_windows.DRAWS_WHILE_HIDDEN,
             .visibility_state = self.visibility.afterAutoHide(self.focusHide(self.isEveWindowForeground())),
         };
         thumbnail.refreshConfigCache(self.config, self.auto_colors);
@@ -674,8 +700,7 @@ pub const ThumbnailSet = struct {
         // Before rendering, which can fail after filling the cache.
         errdefer thumbnail.render_cache.deinit(self.allocator);
         try self.renderThumbnail(&thumbnail);
-        const is_shown = if (thumbnail.render_cache.settings) |settings| settings.shows_thumbnail else false;
-        if (is_shown) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
+        if (!thumbnail.is_show_pending and thumbnail.isRenderedShown()) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
 
         try self.addThumbnail(thumbnail);
 

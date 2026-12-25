@@ -9,6 +9,8 @@
 
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
+- Lower memory use, and less CPU while dragging the Map
+- Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 

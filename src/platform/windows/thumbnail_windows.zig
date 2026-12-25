@@ -24,6 +24,8 @@ const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
+pub const DRAWS_WHILE_HIDDEN = true;
+
 /// Shared by every pair, the thumbnails' and the hover zoom's.
 const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
 const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
@@ -188,7 +190,7 @@ pub const Batch = struct {
         if (pair_count == 0) return null;
         // Room for the hover zoom's pair too.
         const hdwp = win32.BeginDeferWindowPos(@intCast((pair_count + 1) * 2)) orelse {
-            slog.warn("Failed to start moving the thumbnails together: error {d}", .{win32.GetLastError()});
+            slog.warn("Failed to start moving or showing the thumbnails together: error {d}", .{win32.GetLastError()});
             return null;
         };
         return .{ .hdwp = hdwp };
@@ -208,6 +210,13 @@ pub const Batch = struct {
         const hdwp = self.hdwp orelse return false;
         const after_picture = win32.deferRaiseTopmost(hdwp, pair.picture);
         self.hdwp = if (after_picture) |next| win32.deferRaiseTopmost(next, pair.overlay) else null;
+        return self.hdwp != null;
+    }
+
+    pub fn show(self: *Batch, pair: *const Pair) bool {
+        const hdwp = self.hdwp orelse return false;
+        const after_picture = deferShow(hdwp, pair.picture);
+        self.hdwp = if (after_picture) |next| deferShow(next, pair.overlay) else null;
         return self.hdwp != null;
     }
 
@@ -310,6 +319,10 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
     _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
     _ = win32.FillRect(hdc, &rect, @ptrCast(brush));
     return true;
+}
+
+fn deferShow(hdwp: win32.HDWP, hwnd: win32.HWND) ?win32.HDWP {
+    return win32.DeferWindowPos(hdwp, hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
 }
 
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {

@@ -124,6 +124,7 @@ receiver performance/cpu_priority.zig pub fn restoreAll(  # writes each process'
 receiver platform/linux/process_usage.zig pub fn read(  # matches Windows' VideoMemory.read, which reuses its buffer
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature
 receiver platform/x11/thumbnail_windows.zig pub fn place(  # matches the Windows batch, which advances its HDWP
+receiver platform/x11/thumbnail_windows.zig pub fn show(self: *Batch  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn raise(  # matches the Windows batch, which advances its HDWP
 receiver platform/windows/folder_watch.zig pub fn hasChanged(  # matches the Linux watch, which reads its events
 receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux watch, which clears its change
