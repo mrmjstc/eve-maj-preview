@@ -169,8 +169,9 @@ pub fn applyImport(window: *Window) !void {
 }
 
 fn readFile(window: *Window, path: []const u8) !void {
-    window.import_dialog.file_text = try std.Io.Dir.cwd().readFileAlloc(window.session.appContext().io, path, importArena(window), .limited(MAX_FILE_BYTES));
+    // Named first, so a file that can't be read is the one shown beside the error.
     window.import_dialog.file_name = try importArena(window).dupe(u8, std.Io.Dir.path.basename(path));
+    window.import_dialog.file_text = try std.Io.Dir.cwd().readFileAlloc(window.session.appContext().io, path, importArena(window), .limited(MAX_FILE_BYTES));
 }
 
 fn fileStep(window: *Window, context: *ui.Frame) !void {
