@@ -19,11 +19,6 @@ const laser_glyphs = @import("../activity/laser_glyphs.zig");
 const roster = @import("../clients/roster.zig");
 const spaces = @import("../layout/spaces.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
-const universe = @import("../map/universe.zig");
-const layout_mod = @import("../map/layout.zig");
-const connections_mod = @import("../map/connections.zig");
-const security = @import("../map/security.zig");
-const markers = @import("../map/markers.zig");
 const log = @import("../log.zig");
 
 const ThumbnailWindow = window.ThumbnailWindow;
@@ -36,7 +31,6 @@ const TextOrigin = draw.TextOrigin;
 const FontCache = font_cache_mod.FontCache;
 const Corners = pixel_buffer.Corners;
 const Font = text_mod.Font;
-const Pen = text_mod.Pen;
 const scalePixels = geometry.scalePixels;
 const slog = log.Scoped("overlay");
 
@@ -44,8 +38,6 @@ const slog = log.Scoped("overlay");
 const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 3 + 1 + 3 + 1;
 const MAX_STACK_LINES = 3;
 const TEXT_BUFFER_SIZE = 32;
-/// A fraction of the Map Panel's ripple halo, so a new pin's doesn't cover a map this small.
-const CONNECTION_HALO_SCALE: f32 = 0.5;
 
 /// Keyed by font only, so whoever changes the text clears `dimensions`.
 const MeasuredText = struct {
@@ -70,39 +62,6 @@ const MeasuredText = struct {
     }
 };
 
-/// A connection map's label sizes, as measuring them is most of laying the map out.
-const ConnectionLabels = struct {
-    /// Of the font and every label's text, in order; null until measured.
-    signature: ?u64 = null,
-    node_widths: [connections_mod.CAPACITY]i32 = undefined,
-    exit_widths: [layout_mod.MAX_EXITS]i32 = undefined,
-    line_height: i32 = 0,
-
-    /// Measures again only when the font or a label's text changes.
-    fn measure(self: *ConnectionLabels, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
-        const text_style = settings.system_name_style;
-        var hasher: std.hash.Wyhash = .init(0);
-        hasher.update(text_style.font_name);
-        hasher.update(std.mem.asBytes(&text_style.font_size));
-        hasher.update(std.mem.asBytes(&text_style.font_weight));
-        for (map.nodes[0..map.node_count]) |node| hashLabel(&hasher, universe.systemName(node.system));
-        for (map.exits[0..map.exit_count]) |exit| hashLabel(&hasher, exitLabel(exit, settings));
-        const signature = hasher.final();
-        if (self.signature == signature) return;
-
-        self.line_height = 0;
-        for (map.nodes[0..map.node_count], 0..) |node, index| {
-            const label = measureRun(font, universe.systemName(node.system));
-            self.node_widths[index] = @intCast(label.width);
-            self.line_height = @max(self.line_height, @as(i32, @intCast(label.height)));
-        }
-        for (map.exits[0..map.exit_count], 0..) |exit, index| {
-            self.exit_widths[index] = @intCast(measureRun(font, exitLabel(exit, settings)).width);
-        }
-        self.signature = signature;
-    }
-};
-
 /// Where a text sits on the overlay, and in what colours.
 const Placement = struct {
     anchor: TextPosition,
@@ -121,7 +80,6 @@ pub const RenderCache = struct {
     character_name: MeasuredText = .{},
     system_name: MeasuredText = .{},
     group_badge: MeasuredText = .{},
-    connection_labels: ConnectionLabels = .{},
     /// The opacity last sent; another one sends the whole frame.
     shown_alpha: ?u8 = null,
 
@@ -133,7 +91,6 @@ pub const RenderCache = struct {
         self.character_name = .{};
         self.system_name = .{};
         self.group_badge = .{};
-        self.connection_labels = .{};
     }
 
     pub fn deinit(self: *RenderCache) void {
@@ -322,8 +279,6 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         try addResources(&layout, fonts, config, stats, settings);
         try addPing(&layout, fonts, config, stats, settings);
     }
-    var connection_map: layout_mod.Layout = .{};
-    const connection_font = try layoutConnectionMap(&connection_map, &layout, fonts, &cache.connection_labels, settings);
     const notifications = try layoutNotifications(&layout, fonts, settings);
 
     const lines = layout.lines[0..layout.line_count];
@@ -333,7 +288,6 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         if (line.lasers != null) continue;
         draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color, line.bg_corner_radius, line.bg_corners);
     }
-    if (connection_font != null) drawConnectionMap(overlay.canvas(), &connection_map, settings);
     if (notifications) |block| {
         draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color, settings.notifications_bg_corner_radius, .full);
     }
@@ -350,7 +304,6 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         }
         draw.renderText(&pen, line.font, line.text, line.render_origin.x, line.render_origin.y, line.color);
     }
-    if (connection_font) |font| renderConnectionLabels(&pen, font, &connection_map, settings);
     if (notifications) |block| {
         var y = block.origin.y;
         for (settings.notification_lines[0..settings.notification_line_count], block.line_heights[0..settings.notification_line_count]) |line, line_height| {
@@ -389,7 +342,6 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
         .display_name = thumbnail.cached_display_name,
         .system_name = thumbnail.system_name,
         .group_badge_label = thumbnail.cached_group_badge_label,
-        .connections = &thumbnail.connections,
         .character_color = thumbnail.cached_character_color,
         .system_color = thumbnail.cached_system_color,
         .border_colors = thumbnail.cached_border_colors,
@@ -410,7 +362,7 @@ fn addCharacterName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings
 }
 
 fn addSystemName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
-    if (!settings.shows_system_name or settings.connections.count > 0) return;
+    if (!settings.shows_system_name) return;
     try addStyledText(layout, fonts, .system_name, settings.system_name, settings.system_name_style, &cache.system_name);
 }
 
@@ -568,107 +520,6 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
         .bg_color = settings.ping_bg_color,
         .bg_corner_radius = scalePixels(ping.style.bg_corner_radius, fonts.scale),
     });
-}
-
-/// Fills `map` and returns its labels' font; null while the plain system name shows instead.
-fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, labels: *ConnectionLabels, settings: RenderSettings) !?Font {
-    const connections = settings.connections.slice();
-    if (!settings.shows_system_name or connections.len == 0) return null;
-    const text_style = settings.system_name_style;
-    const font = try fonts.get(.system_name, text_style.font_name, text_style.font_size, text_style.font_weight);
-
-    var systems: [connections_mod.CAPACITY]universe.SystemIndex = undefined;
-    for (connections, 0..) |connection, index| systems[index] = connection.system;
-    const dimensions: TextDimensions = .{
-        .width = @min(@as(usize, @intCast(settings.connection_map_width)), layout.width),
-        .height = @min(@as(usize, @intCast(settings.connection_map_height)), layout.height),
-    };
-    const origin = layout.position(text_style.position, dimensions, text_style.offset_x, text_style.offset_y);
-    const area: geometry.Rect = .fromSized(.{
-        .left = origin.x,
-        .top = origin.y,
-        .width = @intCast(dimensions.width),
-        .height = @intCast(dimensions.height),
-    });
-    map.buildAround(systems[0..connections.len], area);
-
-    labels.measure(font, map, settings);
-
-    var connection_order: [connections_mod.CAPACITY]u16 = undefined;
-    var node_order: [connections_mod.CAPACITY]layout_mod.NodeIndex = undefined;
-    var node_order_count: usize = 0;
-    for (settings.connections.labelOrder(&connection_order)) |connection_index| {
-        node_order[node_order_count] = map.nodeOf(connections[connection_index].system) orelse continue;
-        node_order_count += 1;
-    }
-    map.placeLabelsInOrder(node_order[0..node_order_count], &labels.node_widths, &labels.exit_widths, labels.line_height);
-    return font;
-}
-
-/// Without measureText's padding, for text sharing a line.
-fn measureRun(font: Font, text: []const u8) TextDimensions {
-    const padded = draw.measureText(font, text);
-    return .{ .width = padded.width - draw.TEXT_PADDING_X * 2, .height = padded.height - draw.TEXT_PADDING_Y * 2 };
-}
-
-/// Ended by a 0, so one label's end can't pass for the next's start.
-fn hashLabel(hasher: *std.hash.Wyhash, text: []const u8) void {
-    hasher.update(text);
-    hasher.update(&.{0});
-}
-
-fn hasIntel(connection: ?connections_mod.Connection) bool {
-    const marked = connection orelse return false;
-    return marked.intel_freshness_percent > 0;
-}
-
-/// The region it leads to, as on the Map Panel; with intel, the system the report names.
-fn exitLabel(exit: layout_mod.Exit, settings: RenderSettings) []const u8 {
-    return if (hasIntel(settings.connections.find(exit.destination))) universe.systemName(exit.destination) else universe.regionName(exit.region);
-}
-
-fn labelColor(connection: ?connections_mod.Connection, plain_color: u32) u32 {
-    const marked = connection orelse return plain_color;
-    return if (marked.intel_freshness_percent > 0) markers.intelColor(marked.is_clear) else plain_color;
-}
-
-fn drawIntelHalo(canvas: pixel_buffer.Canvas, x: i32, y: i32, connection: ?connections_mod.Connection) void {
-    const marked = connection orelse return;
-    if (marked.intel_freshness_percent == 0) return;
-    const halo_radius = markers.intelHaloRadius(marked.intel_shrink_percent, 100) * CONNECTION_HALO_SCALE;
-    markers.drawIntelHalo(canvas, x, y, halo_radius, marked.is_clear, marked.intel_freshness_percent);
-}
-
-/// Layered like the Map Panel: halos, gates, then systems; no background, so the client shows through.
-fn drawConnectionMap(canvas: pixel_buffer.Canvas, map: *const layout_mod.Layout, settings: RenderSettings) void {
-    const nodes = map.nodes[0..map.node_count];
-    const exits = map.exits[0..map.exit_count];
-    for (nodes) |node| drawIntelHalo(canvas, node.x, node.y, settings.connections.find(node.system));
-    for (exits) |exit| drawIntelHalo(canvas, exit.x, exit.y, settings.connections.find(exit.destination));
-    for (map.edges[0..map.edge_count]) |edge| {
-        const first = nodes[edge.first_index.toInt()];
-        const second = nodes[edge.second_index.toInt()];
-        pixel_buffer.drawLine(canvas, first.x, first.y, second.x, second.y, markers.edgeColor(edge.kind));
-    }
-    for (exits) |exit| markers.drawExit(canvas, nodes[exit.from_index.toInt()], exit, markers.EXIT);
-    const marker_radius = markers.NODE_RADIUS;
-    for (nodes) |node| {
-        pixel_buffer.fillCircle(canvas, node.x, node.y, marker_radius, security.securityColor(universe.systemInfo(node.system).security_tenths));
-    }
-    pixel_buffer.drawRing(canvas, nodes[0].x, nodes[0].y, marker_radius + markers.RING_GAP, markers.RING_THICKNESS, markers.FOCUS);
-}
-
-/// The character's own system keeps its colour unless intel names it.
-fn renderConnectionLabels(pen: *const Pen, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
-    for (map.nodes[0..map.node_count], 0..) |node, index| {
-        const label = node.label orelse continue;
-        const plain_color = if (index == 0) settings.system_name_style.color else settings.connection_color;
-        draw.renderText(pen, font, universe.systemName(node.system), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(node.system), plain_color));
-    }
-    for (map.exits[0..map.exit_count]) |exit| {
-        const label = exit.label orelse continue;
-        draw.renderText(pen, font, exitLabel(exit, settings), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(exit.destination), markers.EXIT));
-    }
 }
 
 /// Not size-cached: the stack changes too often for a cache to hit.

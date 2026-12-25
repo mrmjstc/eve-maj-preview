@@ -4,7 +4,6 @@ const types = @import("types.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 const activity = @import("activity.zig");
-const connections = @import("../map/connections.zig");
 const color_mod = @import("../util/color.zig");
 
 const BORDER_WIDTH = .{ 1, 50 };
@@ -34,24 +33,12 @@ pub const CharacterNameText = struct {
     pub const Wire = wire.Wire(CharacterNameText);
 };
 
-/// The system the character is in, or a map of the systems around it.
+/// The system the character is in.
 pub const SystemNameText = struct {
     shown: bool = false,
     color: u32 = 0xFFFFFF,
     uses_unique_colors: bool = false,
     style: TextStyle(.{ .position = .bottom_left }) = .{},
-    /// Replaces the name with a map of the systems a few gates out.
-    show_connections: bool = false,
-    connection_jumps: u8 = 1,
-    connection_map_width: i32 = 180,
-    connection_map_height: i32 = 140,
-    show_connection_intel: bool = true,
-
-    pub const ranges = .{
-        .connection_jumps = .{ 1, connections.MAX_JUMPS },
-        .connection_map_width = .{ 80, ranges_mod.MAX_WINDOW_WIDTH },
-        .connection_map_height = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
-    };
 
     pub fn validate(self: *SystemNameText) void {
         ranges_mod.clamp(SystemNameText, self);

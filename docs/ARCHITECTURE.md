@@ -217,25 +217,24 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 12. focus.afterActiveRefresh        record focus, resync cycle cursors
 13. Roster.expireAlerts             drop expired alerts; flashing ones redraw, and once more as the flash ends
 14. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
-15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
-16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
-17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
-18. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
-19. ListWindow.render               the client list, when shown
-20. AutoMinimizer.check             minimize idle clients on the roster
-21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
+15. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
+16. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
+17. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
+18. ListWindow.render               the client list, when shown
+19. AutoMinimizer.check             minimize idle clients on the roster
+20. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
                                     on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
-22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
-24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-25. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
-26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+24. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
+25. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+26. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+27. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–19 as `updateThumbnails`, 21 as `ingestLogs` and 22–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -306,7 +305,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 - **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `AutoColorStore`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
 - **`thumbnail/window.zig` (`ThumbnailWindow`):** One per client in `thumbnails` and `thumbnails_and_list` modes, keyed by `source_window` to its roster client. Its two windows are a `platform/thumbnail_windows.zig` `Pair`, which the hover zoom, arrange, drag and snapping also go through rather than an `HWND`:
   1. The picture, with the client's live preview (`platform/live_preview.zig`), or a plain fill when live preview is off for that character, which `Pair.setBackground` keeps on the window: painted on `WM_ERASEBKGND` on Windows, the window's own background on X11. `applyLivePreview()` starts or stops it when settings change.
-  2. The overlay on top (border, texts, connection map, alerts), drawn into the pair's `OverlayBitmap` and shown with `present`.
+  2. The overlay on top (border, texts, alerts), drawn into the pair's `OverlayBitmap` and shown with `present`.
   - In `client_list` and `nothing` modes the set holds no thumbnails.
   - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails.
   - A thumbnail's render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` works it out on each render.
@@ -402,7 +401,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `system_names.zig` | Systems' Chinese, Japanese, Korean and other translated names mapped to English, from the embedded `system_names.bin`, which `build_universe.py` also writes. |
 | `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions side by side, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates between regions curve around systems in the way. Also places exits and portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end), applies zoom and pan, and places labels. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
-| `markers.zig` | The marks both the Map Panel and the thumbnails' connection map draw, so they look the same: system markers, rings, gate colours, exits and intel halos. |
+| `markers.zig` | The marks the Map Panel draws: system markers, rings, gate colours, exits and intel halos. |
 | `security.zig` | A system's security as the game shows it, colour and text, for the map, client list, dialog preview and thumbnails. |
 | `search.zig` | Names in the embedded map. |
 | `jump_range.zig` | Ship jump ranges and the systems in reach, by the embedded map's true 3D positions. |
@@ -410,9 +409,8 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `campaigns_feed.zig` | A running sov timer's scores, refreshed every 10 s between snapshots. |
 | `zkill.zig` + `zkill_feed.zig` | zKillboard's live kills, and the names of their ships and victims. |
 | `holder_colors.zig` | Sovereignty colours: fixed for NPC factions, picked from logos for alliances. |
-| `connections.zig` | The systems a few gates out from a client's system, and the intel pinned on them, for the thumbnails' connection map. |
 | `nearest.zig` | Which positions are nearest a system by gate jumps, ties kept. Used by the chatlog worker's intel routing and the Intel Panel's "N jumps from X", each with its own range and filter. |
-| `intel.zig` | `Intel` on `App`: intel's one owner, holding the pins (`intel_pins.zig`) and the report history. Read by the Map Panel, Intel Panel, `Notifier` and the thumbnails' connection map. |
+| `intel.zig` | `Intel` on `App`: intel's one owner, holding the pins (`intel_pins.zig`) and the report history. Read by the Map Panel, Intel Panel and `Notifier`. |
 | `evestars.zig` + `evestars_feed.zig` | The Eve Stars route API: sends, route plans, the Ansiblex list and the saved avoid list. |
 | `constellation_split.zig` | Which system of a sov timer's constellation each character is sent to, for Spread Over Constellation. |
 | `activity.zig` + `activity_feed.zig` | Eve Stars' per-system kills and jumps, totalled over the span picked in the panel (ESI only gives the last hour), and its NPC kills for the last two single hours. |

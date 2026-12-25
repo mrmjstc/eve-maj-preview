@@ -1,4 +1,4 @@
-//! How chat intel marks systems, for every view that shows it: the Map Panel's pins and the thumbnails' connection maps.
+//! How chat intel marks systems on the Map Panel.
 const std = @import("std");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");

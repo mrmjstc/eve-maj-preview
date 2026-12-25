@@ -11,7 +11,6 @@ const overlay = @import("overlay.zig");
 const stack = @import("../notifications/stack.zig");
 const scout = @import("../clients/scout.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
-const connections_mod = @import("../map/connections.zig");
 const log = @import("../log.zig");
 
 const AutoColorStore = auto_colors_mod.AutoColorStore;
@@ -35,8 +34,6 @@ pub const ThumbnailWindow = struct {
     system_name: []const u8,
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
-    /// Empty while system_name_text.show_connections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
-    connections: connections_mod.Connections = .{},
     needs_render: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
     is_dragged: bool = false,

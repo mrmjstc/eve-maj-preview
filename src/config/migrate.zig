@@ -106,11 +106,6 @@ const THUMBNAIL_TEXTS = [_]PrefixedText{
     .{ .prefix = "systemName", .section = "systemNameText", .renames = &.{
         .{ .old = "showSystemName", .new = "shown" },
         .{ .old = "useUniqueSystemColors", .new = "usesUniqueColors" },
-        .{ .old = "showSystemConnections", .new = "showConnections" },
-        .{ .old = "systemConnectionJumps", .new = "connectionJumps" },
-        .{ .old = "systemConnectionMapWidth", .new = "connectionMapWidth" },
-        .{ .old = "systemConnectionMapHeight", .new = "connectionMapHeight" },
-        .{ .old = "showSystemConnectionIntel", .new = "showConnectionIntel" },
     } },
     .{ .prefix = "quickGroupBadge", .section = "quickGroupBadgeText", .renames = &.{.{ .old = "showQuickGroupBadge", .new = "shown" }} },
     .{ .prefix = "sessionTimer", .section = "sessionTimerText", .renames = &.{.{ .old = "showSessionTimer", .new = "shown" }} },
@@ -1039,13 +1034,13 @@ test "a text style already in style wins, and a current profile's styles are lef
     try testing.expectEqual(14, values.integerAt(values.get(current.object.get("thumbnail"), "miningText"), "fontSize").?);
 }
 
-test "an old profile's name, badge and timer texts move into sections of their own, with the connection map" {
+test "an old profile's name, badge and timer texts move into sections of their own" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const root = try migrated(arena.allocator(),
         \\{"formatVersion":10,"thumbnail":{"showText":true,"showCharacterName":false,"characterNameColor":"0xFF00FF00","characterNameFontSize":14,
-        \\"useUniqueCharacterNameColors":true,"useUniqueCharacterBorderColors":true,"systemNameOffsetY":-8,"showSystemConnections":true,
-        \\"systemConnectionJumps":2,"showQuickGroupBadge":false,"sessionTimerPosition":"TopRight"}}
+        \\"useUniqueCharacterNameColors":true,"useUniqueCharacterBorderColors":true,"systemNameOffsetY":-8,
+        \\"showQuickGroupBadge":false,"sessionTimerPosition":"TopRight"}}
     );
     const thumbnail = root.object.get("thumbnail").?;
     try testing.expectEqual(true, values.boolAt(thumbnail, "showText").?);
@@ -1058,8 +1053,6 @@ test "an old profile's name, badge and timer texts move into sections of their o
     try testing.expectEqual(14, values.integerAt(values.get(character_name, "style"), "fontSize").?);
     const system_name = values.get(thumbnail, "systemNameText");
     try testing.expectEqual(-8, values.integerAt(values.get(system_name, "style"), "offsetY").?);
-    try testing.expectEqual(true, values.boolAt(system_name, "showConnections").?);
-    try testing.expectEqual(2, values.integerAt(system_name, "connectionJumps").?);
     try testing.expectEqual(false, values.boolAt(values.get(thumbnail, "quickGroupBadgeText"), "shown").?);
     try testing.expectEqualStrings("TopRight", values.stringAt(values.get(values.get(thumbnail, "sessionTimerText"), "style"), "position").?);
 }

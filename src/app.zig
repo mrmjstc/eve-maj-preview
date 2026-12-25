@@ -103,7 +103,7 @@ pub const Persistent = struct {
     /// So a client still loading through a profile switch is still corrected.
     auto_move: auto_move_mod.Verifier,
     notifications: center.NotificationCenter = .{},
-    /// The pins and reports the Map Panel, Intel Panel and thumbnails show.
+    /// The pins and reports the Map Panel and Intel Panel show.
     intel: intel_mod.Intel = .{},
     /// List `notifications`' history and `intel`'s reports, and draw the map.
     panels: panels_mod.Panels,
@@ -423,7 +423,7 @@ pub const App = struct {
         const has_client_changes = scout_result.hasClientChanges(self.persistent.roster.clients.items.len);
         if (has_client_changes) self.last_wake = tick_start;
         self.discoverWindows(&scout_result);
-        self.updateThumbnails(&scout_result, tick_start);
+        self.updateThumbnails(&scout_result);
         if (should_force_scan) {
             if (self.rebuilt.thumbnail_set) |thumbnail_set| {
                 thumbnail_set.followScreens();
@@ -471,12 +471,11 @@ pub const App = struct {
     }
 
     /// After discoverWindows; the thumbnails, the open dialog, the client list and auto-minimize.
-    fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult, tick_start: clock.Ticks) void {
+    fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.persistent.roster.expireAlerts(.now());
         const dragged = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSource() else null;
         self.persistent.roster.refreshMinimized(dragged);
         if (self.rebuilt.thumbnail_set) |thumbnail_set| {
-            thumbnail_set.updateConnections(&self.persistent.intel.pins, tick_start.ms);
             thumbnail_set.update(scout_result.windows, scout_result.closed_windows.items, scout_result.name_changes.items);
             thumbnail_set.checkHover();
         }

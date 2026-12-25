@@ -20,9 +20,6 @@ const window = @import("window.zig");
 const arrange = @import("arrange.zig");
 const renderer_mod = @import("renderer.zig");
 const look = @import("look.zig");
-const universe = @import("../map/universe.zig");
-const intel_pins = @import("../map/intel_pins.zig");
-const connections = @import("../map/connections.zig");
 const log = @import("../log.zig");
 
 const AutoColorStore = auto_colors_mod.AutoColorStore;
@@ -378,16 +375,6 @@ pub const ThumbnailSet = struct {
     pub fn isEveWindowForeground(self: *const ThumbnailSet) bool {
         const foreground = window_id.WindowId.foreground() orelse return false;
         return self.roster.contains(foreground);
-    }
-
-    /// Call every tick, since pins fade with nothing to announce it.
-    pub fn updateConnections(self: *ThumbnailSet, pins: *const intel_pins.IntelPins, now_ms: u64) void {
-        const system_text = &self.config.thumbnail.system_name_text;
-        const intel: ?connections.IntelView = if (system_text.show_connection_intel) .{ .pins = pins, .shrink_ms = self.config.intel.shrinkMs() } else null;
-        for (self.thumbnails.items) |*thumbnail| {
-            const start = if (system_text.show_connections) universe.findSystem(thumbnail.system_name) else null;
-            if (thumbnail.connections.refresh(start, system_text.connection_jumps, intel, now_ms)) thumbnail.needs_render = true;
-        }
     }
 
     /// Takes up the roster's changes first; past `max_immediate`, the rest stay dirty for the next tick.

@@ -1,4 +1,4 @@
-//! The marks the Map Panel and the thumbnails' connections overlay draw alike: system markers, rings, gates, exits and intel halos.
+//! The marks the Map Panel draws: system markers, rings, gates, exits and intel halos.
 const std = @import("std");
 const palette = @import("../palette.zig");
 const layout = @import("layout.zig");

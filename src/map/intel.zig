@@ -16,7 +16,7 @@ pub const PinRules = struct {
 
 /// App owns it, so a thumbnail set rebuild or profile switch keeps it.
 pub const Intel = struct {
-    /// Systems named lately: the Map Panel marks them and the thumbnails' connection map lights them.
+    /// Systems named lately, which the Map Panel marks.
     pins: intel_pins.IntelPins = .{},
     /// Every report, listed by the Intel Panel and the map's attached Intel card.
     history: history_mod.NotificationHistory = .{},

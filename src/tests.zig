@@ -89,7 +89,6 @@ test {
     _ = @import("log/redact.zig");
     _ = @import("map/activity.zig");
     _ = @import("map/campaigns.zig");
-    _ = @import("map/connections.zig");
     _ = @import("map/constellation_split.zig");
     _ = @import("map/evestars.zig");
     _ = @import("map/faction_warfare.zig");

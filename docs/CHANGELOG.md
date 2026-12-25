@@ -10,6 +10,7 @@
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
+- Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)

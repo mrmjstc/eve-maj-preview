@@ -7,7 +7,6 @@ const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
 const strings = @import("../util/strings.zig");
 const stack = @import("../notifications/stack.zig");
-const connections_mod = @import("../map/connections.zig");
 const stats_mod = @import("../activity/stats.zig");
 
 const ActivityStats = stats_mod.ActivityStats;
@@ -53,15 +52,8 @@ pub const RenderSettings = struct {
     shows_system_name: bool = false,
     /// Borrows from the thumbnail.
     system_name: []const u8 = "",
-    /// Shown in place of system_name unless empty.
-    connections: connections_mod.Connections = .{},
     character_name_style: TextStyle = .{ .position = .top_left },
-    /// Also the connection map's place and font.
     system_name_style: TextStyle = .{ .position = .bottom_left },
-    /// For every connection but the character's own system, which keeps system_name_style's colour.
-    connection_color: u32 = 0xFFFFFF,
-    connection_map_width: i32 = 0,
-    connection_map_height: i32 = 0,
     shows_notifications: bool = false,
     /// Borrows the notification stack's text, freed as entries expire, so compare by notification_revision.
     notification_lines: [MAX_NOTIFICATION_LINES]NotificationLine = @splat(.{}),
@@ -158,8 +150,6 @@ pub const Subject = struct {
     system_name: []const u8,
     /// Borrows from the thumbnail.
     group_badge_label: []const u8,
-    /// Borrows from the thumbnail.
-    connections: *const connections_mod.Connections,
     /// Null when unique character colours are off or no character is logged in.
     character_color: ?u32,
     system_color: u32,
@@ -203,10 +193,6 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .display_name = subject.display_name,
         .shows_system_name = shows_text and thumbnail_config.system_name_text.shown and subject.system_name.len > 0,
         .system_name = subject.system_name,
-        .connections = subject.connections.*,
-        .connection_color = thumbnail_config.system_name_text.color,
-        .connection_map_width = scalePixels(thumbnail_config.system_name_text.connection_map_width, dpi_scale),
-        .connection_map_height = scalePixels(thumbnail_config.system_name_text.connection_map_height, dpi_scale),
         .character_name_style = characterNameStyle(thumbnail_config, subject.state, subject.character_color, subject.opacity, dpi_scale),
         .system_name_style = resolveStyle(&thumbnail_config.system_name_text.style, subject.system_color, state_config, forces_opaque_backgrounds, dpi_scale),
         .notifications_bg_color = resolveTextBgColor(state_config, thumbnail_config.alert_text.style.bg_color, forces_opaque_backgrounds),
@@ -451,7 +437,6 @@ fn notificationLines(out: *[MAX_NOTIFICATION_LINES]NotificationLine, notificatio
 
 const testing = std.testing;
 const NO_STATS: ActivityStats = .{};
-const NO_CONNECTIONS: connections_mod.Connections = .{};
 const NO_NOTIFICATIONS: stack.NotificationStack = .{};
 const TEST_START: clock.Ticks = .{ .ms = 1000 };
 
@@ -471,7 +456,6 @@ fn testSubject(state: config_mod.ThumbnailState) Subject {
         .display_name = "Pilot",
         .system_name = "",
         .group_badge_label = "",
-        .connections = &NO_CONNECTIONS,
         .character_color = null,
         .system_color = 0xFFFFFF,
         .border_colors = null,
@@ -839,16 +823,14 @@ test "a rate still being calculated is sent as -1, and one from a disabled track
     try testing.expectEqual(-1.0, renderSettings(&config, &subject).dps_incoming);
 }
 
-test "font sizes and the connection map scale with the window's DPI" {
+test "font sizes scale with the window's DPI" {
     var config = try testConfig();
     defer config.deinit();
     config.thumbnail.character_name_text.style.font_size = 12;
-    config.thumbnail.system_name_text.connection_map_width = 180;
     var subject = testSubject(.inactive);
     subject.dpi_scale = 1.5;
     const settings = renderSettings(&config, &subject);
     try testing.expectEqual(18, settings.character_name_style.font_size);
-    try testing.expectEqual(270, settings.connection_map_width);
 }
 
 test "a notification's text splits into at most three lines, with the lead coloured on the first" {

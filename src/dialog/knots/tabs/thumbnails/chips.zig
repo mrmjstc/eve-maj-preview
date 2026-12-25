@@ -45,7 +45,6 @@ pub const CHIPS = [_]Chip{
         .section = .system_name_text,
         .show_field = "shown",
         .unique_field = "uses_unique_colors",
-        .sub_gate_field = "show_connections",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
             .{
@@ -56,11 +55,6 @@ pub const CHIPS = [_]Chip{
                     .hint = "Each system gets its own color; System Colors overrides it.",
                 },
             },
-            .{ .toggle = .{ .field = "show_connections", .label = "Show Connections", .hint = "Replaces the name with a small map of the system and those a few gates out." } },
-            .{ .number = .{ .field = "connection_jumps", .label = "Connection Jumps", .unit = "jumps", .singular_unit = "jump", .hint = "How many gates out the map reaches; it stops at the region's edge." } },
-            .{ .number = .{ .field = "connection_map_width", .label = "Map Width", .unit = "px", .hint = "Names that don't fit are left out, so a bigger map shows more." } },
-            .{ .number = .{ .field = "connection_map_height", .label = "Map Height", .unit = "px" } },
-            .{ .toggle = .{ .field = "show_connection_intel", .label = "Mark Systems With Intel", .hint = "Circles systems named in intel channels, like the map. Needs an intel rule." } },
         } ++ STYLE_ROWS),
     },
     .{
@@ -225,7 +219,7 @@ pub const Section = enum { character_name_text, system_name_text, quick_group_ba
 pub const Row = union(enum) {
     /// A setting of the chip's section, or of `section` when given; `disables_color` greys out the colour row while it's on.
     toggle: struct { field: []const u8, label: []const u8, section: ?Section = null, disables_color: bool = false, hint: ?[]const u8 = null },
-    number: struct { field: []const u8, label: []const u8, unit: []const u8, singular_unit: ?[]const u8 = null, shows_seconds: bool = false, hint: ?[]const u8 = null, tracks: bool = false },
+    number: struct { field: []const u8, label: []const u8, unit: []const u8, shows_seconds: bool = false, hint: ?[]const u8 = null, tracks: bool = false },
     /// `options` names each tag in declaration order.
     segmented: struct { field: []const u8, label: []const u8, options: []const []const u8, hint: ?[]const u8 = null, tracks: bool = false },
     text: struct { field: []const u8, label: []const u8, placeholder: []const u8, hint: ?[]const u8 = null, tracks: bool = false },
@@ -396,7 +390,6 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
             .number => |number| {
                 try window.bind.number(context, if (comptime number.tracks) tracking_ref else ref, number.field, number.label, .{
                     .unit = number.unit,
-                    .singular_unit = number.singular_unit,
                     .shows_seconds = number.shows_seconds,
                 });
                 if (number.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ number.field), hint);
