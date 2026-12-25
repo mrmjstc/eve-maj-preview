@@ -318,18 +318,16 @@ pub fn Ref(comptime T: type) type {
             const F = @FieldType(T, field);
             const slot = &@field(self.target, field);
             if (F == []const u8 or F == ?[]const u8) {
+                const old_text: ?[]const u8 = slot.*;
+                const new_text: ?[]const u8 = value;
+                if (isSameText(old_text, new_text)) return;
                 const allocator = self.session.documentAllocator(self.doc);
-                const owned: F = if (F == []const u8)
-                    allocator.dupe(u8, value) catch |err| {
-                        slog.err("Failed to store setting '{s}': {}", .{ field, err });
-                        return;
-                    }
-                else if (value) |text| allocator.dupe(u8, text) catch |err| {
+                const owned: ?[]const u8 = if (new_text) |text| allocator.dupe(u8, text) catch |err| {
                     slog.err("Failed to store setting '{s}': {}", .{ field, err });
                     return;
                 } else null;
-                self.session.retireString(allocator, if (F == []const u8) slot.* else slot.* orelse "", fieldDefault(T, field));
-                slot.* = owned;
+                self.session.retireString(allocator, old_text orelse "", fieldDefault(T, field));
+                slot.* = if (F == []const u8) owned.? else owned;
             } else {
                 if (std.meta.eql(slot.*, value)) return;
                 slot.* = value;
@@ -483,6 +481,11 @@ fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: L
     return inherited;
 }
 
+fn isSameText(first: ?[]const u8, second: ?[]const u8) bool {
+    const first_text = first orelse return second == null;
+    return std.mem.eql(u8, first_text, second orelse return false);
+}
+
 /// LiveLayout's tags run from narrowest to widest.
 fn wider(first: LiveLayout, second: LiveLayout) LiveLayout {
     return if (@backingInt(first) >= @backingInt(second)) first else second;
@@ -628,6 +631,24 @@ test "a global edit undone leaves the settings clean, and setting a value alread
 
     settings.set("disable_update_checks", true);
     try testing.expect(!app.session.isDirty());
+}
+
+test "setting the text already there isn't an edit, so leaving an untouched box restyles nothing" {
+    var app: TestApp = undefined;
+    try app.init("{}", SAVING_HOST);
+    defer app.deinit();
+    const profile = app.session.profile();
+    const character = profile.append("characters", .{ .name = "Alpha", .display_name = "Main" }) orelse return error.TestUnexpectedResult;
+    _ = app.session.takeEdited();
+
+    character.set("name", "Alpha");
+    character.set("display_name", "Main");
+    try testing.expect(!app.session.takeEdited());
+
+    character.set("display_name", null);
+    try testing.expect(app.session.takeEdited());
+    character.set("display_name", null);
+    try testing.expect(!app.session.takeEdited());
 }
 
 test "a failed save keeps global edits unsaved, even once they match the running settings, until a save succeeds" {

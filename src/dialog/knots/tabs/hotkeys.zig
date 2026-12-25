@@ -552,12 +552,5 @@ fn isBlank(context: *ui.Frame, entry: anytype, comptime text_field: []const u8) 
 }
 
 fn isAdashboard(url: []const u8) bool {
-    // Text that isn't a URL yet, e.g. half typed, just isn't aDashboard's.
-    const uri = std.Uri.parse(std.mem.trim(u8, url, " ")) catch return false;
-    const host = uri.host orelse return false;
-    const name = switch (host) {
-        .raw => |raw| raw,
-        .percent_encoded => |encoded| encoded,
-    };
-    return std.ascii.eqlIgnoreCase(name, "adashboard.info");
+    return std.ascii.findIgnoreCase(url, "adashboard.info") != null;
 }

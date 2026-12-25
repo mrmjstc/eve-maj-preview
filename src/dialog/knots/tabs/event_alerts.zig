@@ -25,7 +25,6 @@ const TypeRef = session.Ref(config.Alert);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-const CUSTOM_TEXT_MAX_LENGTH = 100;
 /// Holds notification.defaultText, which the box and its preview both show.
 const DEFAULT_TEXT_SIZE = 128;
 /// A chip's left and right borders together.
@@ -516,13 +515,12 @@ fn textBox(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type:
     try window.widgets.hintText(context, ui.Key.str("knots.events.text.hint:" ++ name).indexed(ref.index), "Leave empty for the gray default. Type \\n for a new line.");
 }
 
-/// Inserts at the caret of the box last focused, as long as it still fits.
+/// Inserts at the caret of the box last focused.
 fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, token: []const u8) void {
     switch (window.kept.event_alerts.last_text_field.get(notification_type)) {
         inline .custom_text, .custom_text_alt => |field| {
             const name = @tagName(field);
             const current = ref.get(name) orelse "";
-            if (current.len + token.len > CUSTOM_TEXT_MAX_LENGTH) return;
             const caret_state = context.ui().state.get(.text_input, bind.boxKey(ref, name).hash());
             const caret = @min(if (caret_state) |state| state.selection.caret else current.len, current.len);
             const inserted = std.mem.concat(context.arena(), u8, &.{ current[0..caret], token, current[caret..] }) catch |err| {
