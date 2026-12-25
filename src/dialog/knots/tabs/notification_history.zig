@@ -61,7 +61,7 @@ const Look = struct {
     small_size: f32,
     /// The chips' and divider's font size: the header's small font at the preview's scale.
     chip_size: f32,
-    sizes: history_look.Metrics,
+    row_height: i32,
     /// Shrinks the preview to fit its section; 1 at real size.
     scale: f32,
 
@@ -211,7 +211,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .name_size = @as(f32, @floatFromInt(history_settings.font_size)) * scale,
         .small_size = @as(f32, @floatFromInt(list_look.smallFontSize(history_settings.font_size))) * scale,
         .chip_size = @as(f32, @floatFromInt(palette.SMALL_FONT_SIZE)) * scale,
-        .sizes = history_look.metrics(history_settings),
+        .row_height = history_look.rowHeight(history_settings),
         .scale = scale,
     };
 }
@@ -221,7 +221,7 @@ fn shownSamples(history_settings: *const config.HistoryPanel, out: *[SAMPLES.len
     var shown_count: usize = 0;
     for (SAMPLES, 0..) |sample, index| {
         if (shown_count >= history_settings.max_rows) break;
-        if (!history_look.showsCategory(history_settings, notification.notificationCategory(sample.notification_type))) continue;
+        if (!history_look.showsCategory(history_settings, notification.categoryOf(sample.notification_type))) continue;
         out[shown_count] = index;
         shown_count += 1;
     }
@@ -251,11 +251,11 @@ fn chipWidths(context: *ui.Frame, look: Look) ![history_look.CATEGORY_COUNT]i32 
 }
 
 /// Just tall enough for the chips and samples or the empty text, leaving no blank space.
-fn previewHeight(history_settings: *const config.HistoryPanel, sizes: history_look.Metrics, rows_top: i32, shown: []const usize) i32 {
+fn previewHeight(history_settings: *const config.HistoryPanel, row_height: i32, rows_top: i32, shown: []const usize) i32 {
     const row_count: i32 = @intCast(@max(1, shown.len));
     const new_count = newCount(shown);
     const has_earlier = new_count > 0 and new_count < shown.len;
-    const fitted = rows_top + history_look.ROWS_PADDING_TOP + row_count * sizes.row_height + (if (has_earlier) history_look.EARLIER_HEIGHT else 0) + list_look.BOTTOM_PADDING;
+    const fitted = rows_top + history_look.ROWS_PADDING_TOP + row_count * row_height + (if (has_earlier) history_look.EARLIER_HEIGHT else 0) + list_look.BOTTOM_PADDING;
     return @min(fitted, history_settings.height);
 }
 
@@ -270,7 +270,7 @@ fn panel(window: *Window, context: *ui.Frame, profile: *const config.Config, loo
 
     const panel_style = try panel_preview.frameStyle(arena, look.scale, history_settings.opacity, window.notification_history.picker.isFrameOutlined(.panel), .{
         .width = .fixed(look.scaled(history_settings.width)),
-        .height = .fixed(look.scaled(previewHeight(history_settings, look.sizes, rows_top, shown))),
+        .height = .fixed(look.scaled(previewHeight(history_settings, look.row_height, rows_top, shown))),
     });
     const frame = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try frame.open(context);
@@ -364,7 +364,7 @@ fn chip(context: *ui.Frame, category: notification.Category, index: usize, is_on
 fn sampleCount(category: notification.Category) usize {
     var count: usize = 0;
     for (SAMPLES) |sample| {
-        if (notification.notificationCategory(sample.notification_type) == category) count += sample.merged_count;
+        if (notification.categoryOf(sample.notification_type) == category) count += sample.merged_count;
     }
     return count;
 }
@@ -385,7 +385,7 @@ fn rows(window: *Window, context: *ui.Frame, profile: *const config.Config, show
     const row_style = try arena.create(ui.Style);
     row_style.* = .{
         .width = .grow(),
-        .height = .fixed(look.scaled(look.sizes.row_height)),
+        .height = .fixed(look.scaled(look.row_height)),
         .direction = .row,
         .@"align" = .center,
         .gap = look.scaled(history_look.TEXT_GAP),
@@ -412,7 +412,7 @@ fn rows(window: *Window, context: *ui.Frame, profile: *const config.Config, show
 fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config, sample: Sample, index: usize, is_first: bool, row_style: *const ui.Style, look: Look) !void {
     const arena = context.arena();
     const history_settings = &profile.history_panel;
-    const category = notification.notificationCategory(sample.notification_type);
+    const category = notification.categoryOf(sample.notification_type);
     const key = ROW_KEY.indexed(index);
     const padding = look.scaled(PART_PADDING);
     var part_row_style = row_style;

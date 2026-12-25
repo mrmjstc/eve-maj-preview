@@ -65,7 +65,7 @@ pub fn readGrowing(allocator: std.mem.Allocator, path: [*:0]const u8, text: *std
     }
 }
 
-/// Any small file, read until the end rather than by size, since /proc files report a size of 0; null if it can't be opened.
+/// Any small file, read until the end rather than by size, since /proc files report a size of 0; null if it can't be read.
 pub fn readAll(path: [*:0]const u8, buffer: []u8) ?[]const u8 {
     const fd = std.c.open(path, .{ .ACCMODE = .RDONLY, .CLOEXEC = true });
     if (fd < 0) return null;
@@ -73,7 +73,8 @@ pub fn readAll(path: [*:0]const u8, buffer: []u8) ?[]const u8 {
     var length: usize = 0;
     while (length < buffer.len) {
         const read_count = std.c.read(fd, buffer[length..].ptr, buffer.len - length);
-        if (read_count <= 0) break;
+        if (read_count < 0) return null;
+        if (read_count == 0) break;
         length += @intCast(read_count);
     }
     return buffer[0..length];

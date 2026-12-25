@@ -73,7 +73,7 @@ pub const orderMapLessThan = characters_mod.orderMapLessThan;
 pub const SystemColor = system_colors_mod.SystemColor;
 pub const HotkeyGroup = hotkeys_mod.HotkeyGroup;
 pub const ThumbnailSpace = spaces.ThumbnailSpace;
-pub const migrateProfileJson = migrate.profile;
+pub const upgradeProfileJson = migrate.upgradeProfile;
 pub const migrateProfileChatlog = migrate.profileChatlog;
 pub const Chatlog = chatlog.Chatlog;
 pub const Combat = activity.Combat;
@@ -185,7 +185,7 @@ pub const Config = struct {
     /// While Global.hide_character_names is on, the roster's stand-ins, set by the app; null shows names.
     name_book: ?*const name_book_mod.NameBook = null,
 
-    pub const runtime_fields = .{ "allocator", "profile_name", "is_simple_mode", "name_book" };
+    pub const runtime_fields = [_][]const u8{ "allocator", "profile_name", "is_simple_mode", "name_book" };
 
     /// A profile without a windowFilters key gets the EVE filter; an empty list stays empty.
     pub const wire_defaults = .{
@@ -227,7 +227,7 @@ pub const Config = struct {
 
     /// Unlike loadProfile, fails on a file that isn't JSON instead of falling back to defaults.
     pub fn buildConfigFromJson(allocator: std.mem.Allocator, json_text: []const u8, profile_name: []const u8) !Config {
-        const parsed = try wire.parseMigrated(Config.Wire, allocator, json_text, migrate.profile);
+        const parsed = try wire.parseMigrated(Config.Wire, allocator, json_text, migrate.upgradeProfile);
         defer parsed.deinit();
 
         var config: Config = try .fromWire(parsed.value, allocator, profile_name);

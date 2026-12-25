@@ -74,14 +74,14 @@ pub const NewEntry = struct {
 };
 
 /// Ring buffer of the last CAPACITY notifications shown, across all characters; newest overwrites oldest.
-pub const NotificationHistory = struct {
+pub const History = struct {
     entries: [CAPACITY]Entry = undefined,
-    head: usize = 0,
+    head_index: usize = 0,
     entry_count: usize = 0,
     /// Bumped on every change so a panel can cheaply detect one.
     revision: u32 = 0,
 
-    pub fn push(self: *NotificationHistory, new_entry: NewEntry) void {
+    pub fn push(self: *History, new_entry: NewEntry) void {
         var entry: Entry = .{
             .source_window = new_entry.source_window,
             .notification_type = new_entry.notification_type,
@@ -99,14 +99,14 @@ pub const NotificationHistory = struct {
         entry.text_length = @intCast(template.oneLine(new_entry.text, &entry.text_buffer).len);
         if (new_entry.lead) |shown| entry.lead = .{ .length = @min(shown.length, entry.text_length), .color = shown.color };
 
-        self.entries[self.head] = entry;
-        self.head = (self.head + 1) % CAPACITY;
+        self.entries[self.head_index] = entry;
+        self.head_index = (self.head_index + 1) % CAPACITY;
         if (self.entry_count < CAPACITY) self.entry_count += 1;
         self.revision +%= 1;
     }
 
     /// Swaps the user's characters' names for their stand-ins in every entry, as entries pushed while names are hidden already have them.
-    pub fn hideNames(self: *NotificationHistory, shown: *const config.Config) void {
+    pub fn hideNames(self: *History, shown: *const config.Config) void {
         // Filled from the start and never emptied but by clear, so the first entry_count are the live ones.
         for (self.entries[0..self.entry_count]) |*entry| {
             const name = shown.shownName(entry.characterName());
@@ -123,33 +123,33 @@ pub const NotificationHistory = struct {
         self.revision +%= 1;
     }
 
-    pub fn clear(self: *NotificationHistory) void {
-        self.head = 0;
+    pub fn clear(self: *History) void {
+        self.head_index = 0;
         self.entry_count = 0;
         self.revision +%= 1;
     }
 
     /// Copies entries newest-first into `out`, capped to out.len.
-    pub fn snapshot(self: *const NotificationHistory, out: []Entry) []Entry {
+    pub fn snapshot(self: *const History, out: []Entry) []Entry {
         const copy_count = @min(self.entry_count, out.len);
         for (out[0..copy_count], 0..) |*slot, i| slot.* = self.entries[self.indexFromNewest(i)];
         return out[0..copy_count];
     }
 
     /// `index` is a newest-first index, as returned by snapshot; null past the last entry.
-    pub fn entryFromNewest(self: *const NotificationHistory, index: usize) ?*const Entry {
+    pub fn entryFromNewest(self: *const History, index: usize) ?*const Entry {
         return if (index < self.entry_count) &self.entries[self.indexFromNewest(index)] else null;
     }
 
-    fn indexFromNewest(self: *const NotificationHistory, newest_index: usize) usize {
-        return (self.head + CAPACITY - 1 - newest_index) % CAPACITY;
+    fn indexFromNewest(self: *const History, newest_index: usize) usize {
+        return (self.head_index + CAPACITY - 1 - newest_index) % CAPACITY;
     }
 };
 
 const testing = std.testing;
 const name_book = @import("../clients/name_book.zig");
 
-fn pushText(history: *NotificationHistory, text: []const u8, timestamp_ms: u64) void {
+fn pushText(history: *History, text: []const u8, timestamp_ms: u64) void {
     history.push(.{
         .source_window = .fromInt(1),
         .character_name = "Alpha",
@@ -160,7 +160,7 @@ fn pushText(history: *NotificationHistory, text: []const u8, timestamp_ms: u64) 
 }
 
 test "snapshot lists entries newest first" {
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     pushText(&history, "first", 1);
     pushText(&history, "second", 2);
     pushText(&history, "third", 3);
@@ -175,7 +175,7 @@ test "snapshot lists entries newest first" {
 }
 
 test "past CAPACITY each push overwrites the oldest entry" {
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     var text_buffer: [8]u8 = undefined;
     for (0..CAPACITY + 3) |i| pushText(&history, std.mem.print(&text_buffer, "{d}", .{i}) catch unreachable, i);
 
@@ -187,7 +187,7 @@ test "past CAPACITY each push overwrites the oldest entry" {
 }
 
 test "snapshot copies no more than its buffer holds, newest first" {
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     pushText(&history, "old", 1);
     pushText(&history, "new", 2);
 
@@ -198,7 +198,7 @@ test "snapshot copies no more than its buffer holds, newest first" {
 }
 
 test "entryFromNewest counts from the newest and is null past the last entry" {
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     pushText(&history, "old", 1);
     pushText(&history, "new", 2);
 
@@ -208,7 +208,7 @@ test "entryFromNewest counts from the newest and is null past the last entry" {
 }
 
 test "clear empties the history and bumps its revision" {
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     pushText(&history, "gone", 1);
     const revision = history.revision;
     history.clear();
@@ -219,7 +219,7 @@ test "clear empties the history and bumps its revision" {
 }
 
 test "push cuts a long name and text to fit, flattens line breaks, and keeps the lead within the text" {
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     const long_name: [CHARACTER_NAME_MAX + 6]u8 = @splat('N');
     const long_text = "line one\nline two " ++ @as([TEXT_MAX]u8, @splat('x'));
     history.push(.{
@@ -247,7 +247,7 @@ test "hideNames swaps the user's characters for their stand-ins in each entry's 
     var shown: config.Config = try .buildConfigFromJson(testing.allocator, "{}", "Test");
     defer shown.deinit();
     shown.name_book = &book;
-    var history: NotificationHistory = .{};
+    var history: History = .{};
     pushText(&history, "Fleet invite from Bravo", 1);
     const revision = history.revision;
 

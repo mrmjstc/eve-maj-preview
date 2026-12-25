@@ -43,10 +43,11 @@ const CHIP_COLUMNS: [3]GridTrack = @splat(.{ .fr = 1 });
 /// A pill in a space's Holds grid.
 const Chip = struct {
     label: []const u8,
-    /// The group name it toggles; null for an unnamed group, which is named when clicked.
-    name: ?[]const u8,
-    /// The unnamed group's index in hotkey_groups.
-    group_index: usize = 0,
+    group: union(enum) {
+        named: []const u8,
+        /// Its index in hotkey_groups; it's named when clicked.
+        unnamed: usize,
+    },
 };
 
 /// Who a built-in space holds and other spaces can take: unassigned characters or login-screen clients.
@@ -241,16 +242,10 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const is_full = items.len >= spaces.MAX_SPACES;
     const action = try list.close(context, .{ .add_label = "Add Space", .is_add_disabled = is_full });
 
-    if (window.widgets.reorderFinish(context, SPACE_ROW_KEY, items.len)) |moved| profile.move("thumbnail_spaces", moved.from, @max(moved.before, fixed_count));
+    if (window.widgets.reorderFinish(context, SPACE_ROW_KEY, items.len)) |moved| profile.move("thumbnail_spaces", moved.from_index, @max(moved.before_index, fixed_count));
     if (action == .add) {
         if (profile.append("thumbnail_spaces", .{ .name = lang.text("New Space") })) |added| window.kept.placement.selected_id = added.get("id");
     }
-}
-
-fn spaceName(window: *Window, context: *ui.Frame, space: *const config.ThumbnailSpace, index: usize) ![]const u8 {
-    if (space.specialName()) |special| return lang.text(special);
-    const name = try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name");
-    return if (name.len > 0) name else lang.text("Unnamed Space");
 }
 
 fn isBuiltIn(space: *const config.ThumbnailSpace) bool {
@@ -258,8 +253,13 @@ fn isBuiltIn(space: *const config.ThumbnailSpace) bool {
 }
 
 fn shownName(space: *const config.ThumbnailSpace) []const u8 {
+    return shownNameWith(space, space.name);
+}
+
+/// shownName with `own_name` for the space's name, e.g. as typed so far.
+fn shownNameWith(space: *const config.ThumbnailSpace, own_name: []const u8) []const u8 {
     if (space.specialName()) |special| return lang.text(special);
-    return if (space.name.len > 0) space.name else lang.text("Unnamed Space");
+    return if (own_name.len > 0) own_name else lang.text("Unnamed Space");
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own.
@@ -274,7 +274,7 @@ fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.Thumbnail
         .opacity = if (space.enabled) @as(f32, 1) else DISABLED_SPACE_ALPHA,
     });
     try context.e(Rect{ .key = ui.Key.str("knots.space.dot").indexed(index), .style = dot_style });
-    const name = try spaceName(window, context, space, index);
+    const name = shownNameWith(space, try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name"));
     window.search.captureText(name);
     var badge: roster_mod.Badge = .{};
     if (!space.enabled) {
@@ -413,16 +413,15 @@ fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceR
         if (group.name.len == 0) {
             try chips.append(arena, .{
                 .label = try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = group_index + 1 }),
-                .name = null,
-                .group_index = group_index,
+                .group = .{ .unnamed = group_index },
             });
             continue;
         }
-        try chips.append(arena, .{ .label = group.name, .name = group.name });
+        try chips.append(arena, .{ .label = group.name, .group = .{ .named = group.name } });
     }
     for (space.target.groups.items) |name| {
         if (profile.target.hasHotkeyGroupNamed(name)) continue;
-        try chips.append(arena, .{ .label = try lang.format(arena, "{name} (no such group)", .{ .name = name }), .name = name });
+        try chips.append(arena, .{ .label = try lang.format(arena, "{name} (no such group)", .{ .name = name }), .group = .{ .named = name } });
     }
     if (chips.items.len == 0) return;
 
@@ -437,7 +436,10 @@ fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceR
     var toggled: ?Chip = null;
     for (chips.items, 0..) |chip, chip_index| {
         window.search.captureText(chip.label);
-        const is_held = if (chip.name) |held| space.target.groupIndex(held) != null else false;
+        const is_held = switch (chip.group) {
+            .named => |name| space.target.groupIndex(name) != null,
+            .unnamed => false,
+        };
         const chip_style = try arena.create(ui.Style);
         const look = if (is_held) &style.group_chip_held else &style.group_chip;
         chip_style.* = look.with(.{
@@ -453,7 +455,10 @@ fn holds(window: *Window, context: *ui.Frame, profile: ProfileRef, space: SpaceR
     try grid.close(context);
 
     const chip = toggled orelse return;
-    const name = chip.name orelse try nameUnnamedGroup(arena, profile, chip.group_index);
+    const name = switch (chip.group) {
+        .named => |name| name,
+        .unnamed => |group_index| try nameUnnamedGroup(arena, profile, group_index),
+    };
     if (space.target.groupIndex(name)) |at| {
         space.remove("groups", at);
     } else {
@@ -516,8 +521,7 @@ fn regionMap(window: *Window, context: *ui.Frame, items: []const config.Thumbnai
     var selected = initial_selected;
     if (regionUnderMouse(&map, ui_state, items, selected)) |index| {
         ui_state.requestCursor(.pointer);
-        const is_new = if (selected) |selected_index| index != selected_index else true;
-        if (ui_state.leftClicked(map.key.hash(), .within) and is_new) {
+        if (ui_state.leftClicked(map.key.hash(), .within) and selected != index) {
             window.kept.placement.selected_id = items[index].id;
             selected = index;
             context.requestRedraw();
@@ -528,7 +532,7 @@ fn regionMap(window: *Window, context: *ui.Frame, items: []const config.Thumbnai
     for (0..items.len + 1) |pass| {
         // The selected space is drawn on the last pass, over the others.
         const index = if (pass < items.len) pass else selected orelse break;
-        const is_selected = if (selected) |selected_index| index == selected_index else false;
+        const is_selected = selected == index;
         if (pass < items.len and is_selected) continue;
         const box = regionBox(&map, &items[index]) orelse continue;
         var fill_color = dotColor(context, items[index].id).value;
@@ -604,7 +608,7 @@ fn regionUnderMouse(map: *const ScreenMap, ui_state: *ui.UI, items: []const conf
     var index = items.len;
     while (index > 0) {
         index -= 1;
-        if (selected) |selected_index| if (index == selected_index) continue;
+        if (selected == index) continue;
         if (regionBox(map, &items[index])) |box| if (screen_math.contains(box, point)) return index;
     }
     return null;

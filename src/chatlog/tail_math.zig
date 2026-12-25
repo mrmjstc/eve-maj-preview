@@ -24,7 +24,7 @@ pub const Pace = struct {
     }
 
     /// After a read found the size unchanged; returns the multiplier before it doubled, or null if it didn't.
-    pub fn idle(self: *Pace, backoff: Backoff) ?u8 {
+    pub fn noteUnchanged(self: *Pace, backoff: Backoff) ?u8 {
         self.idle_check_count += 1;
         if (self.idle_check_count < backoff.idle_threshold or self.multiplier >= backoff.max_multiplier) return null;
         const old_multiplier = self.multiplier;
@@ -34,13 +34,13 @@ pub const Pace = struct {
     }
 
     /// After a read found the file changed, so the next poll reads again.
-    pub fn active(self: *Pace) void {
+    pub fn noteChanged(self: *Pace) void {
         self.idle_check_count = 0;
         self.multiplier = 1;
     }
 
     /// After a read failed, so a file that keeps failing is tried less often.
-    pub fn failed(self: *Pace, backoff: Backoff) void {
+    pub fn noteFailed(self: *Pace, backoff: Backoff) void {
         self.multiplier = @min(self.multiplier *| 2, backoff.max_multiplier);
     }
 };
@@ -98,21 +98,21 @@ const BACKOFF: Backoff = .{ .idle_threshold = 3, .max_multiplier = 4 };
 
 test "a pace doubles after idle_threshold unchanged reads, up to max_multiplier" {
     var pace: Pace = .{};
-    try testing.expect(pace.idle(BACKOFF) == null);
-    try testing.expect(pace.idle(BACKOFF) == null);
-    try testing.expectEqual(1, pace.idle(BACKOFF));
+    try testing.expect(pace.noteUnchanged(BACKOFF) == null);
+    try testing.expect(pace.noteUnchanged(BACKOFF) == null);
+    try testing.expectEqual(1, pace.noteUnchanged(BACKOFF));
     try testing.expectEqual(2, pace.multiplier);
-    for (0..2) |_| try testing.expect(pace.idle(BACKOFF) == null);
-    try testing.expectEqual(2, pace.idle(BACKOFF));
-    for (0..6) |_| try testing.expect(pace.idle(BACKOFF) == null);
+    for (0..2) |_| try testing.expect(pace.noteUnchanged(BACKOFF) == null);
+    try testing.expectEqual(2, pace.noteUnchanged(BACKOFF));
+    for (0..6) |_| try testing.expect(pace.noteUnchanged(BACKOFF) == null);
     try testing.expectEqual(4, pace.multiplier);
 }
 
 test "a change reads on every poll again" {
     var pace: Pace = .{ .multiplier = 4, .idle_check_count = 2 };
-    pace.active();
+    pace.noteChanged();
     try testing.expectEqual(1, pace.multiplier);
-    try testing.expect(pace.idle(BACKOFF) == null);
+    try testing.expect(pace.noteUnchanged(BACKOFF) == null);
 }
 
 test "a pace reads once every multiplier polls" {
@@ -135,10 +135,10 @@ test "a pace never waits longer than max_multiplier polls, even if the backoff s
 
 test "failed reads double the multiplier up to max_multiplier" {
     var pace: Pace = .{};
-    pace.failed(BACKOFF);
+    pace.noteFailed(BACKOFF);
     try testing.expectEqual(2, pace.multiplier);
-    pace.failed(BACKOFF);
-    pace.failed(BACKOFF);
+    pace.noteFailed(BACKOFF);
+    pace.noteFailed(BACKOFF);
     try testing.expectEqual(4, pace.multiplier);
 }
 

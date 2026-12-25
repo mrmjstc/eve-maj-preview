@@ -50,18 +50,18 @@ fn isBuiltIn(filter: *const config.WindowFilter) bool {
 
 fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const filters = profile.target.window_filters.items;
-    var first_editable: ?usize = null;
+    var first_editable_index: ?usize = null;
     var is_selected_editable = false;
     for (filters, 0..) |*filter, index| {
         if (isBuiltIn(filter)) continue;
-        if (first_editable == null) first_editable = index;
+        if (first_editable_index == null) first_editable_index = index;
         if (index == window.window_filters.selected.index) is_selected_editable = true;
     }
-    const first = first_editable orelse {
+    const first_index = first_editable_index orelse {
         if (try window.widgets.emptyListRow(context, .src(@src()), "No window filters yet. Add one to show another app's windows as thumbnails.", "Add Window Filter")) addFilter(window, profile);
         return;
     };
-    if (!is_selected_editable) window.window_filters.selected.index = first;
+    if (!is_selected_editable) window.window_filters.selected.index = first_index;
     const master_detail = Rect{ .key = .src(@src()), .style = &style.master_detail };
     _ = try master_detail.open(context);
     // A fixed height, like System Colors', so Add sits at the bottom as on every other list.
@@ -145,9 +145,9 @@ fn characterIndex(profile: ProfileRef, name: []const u8) ?usize {
 /// A filter's windows are named after it, so its character entry and hotkey group places follow a rename.
 fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) void {
     if (old_name.len == 0 or new_name.len == 0 or std.mem.eql(u8, old_name, new_name)) return;
-    if (characterIndex(profile, old_name)) |entry| {
-        const clash = characterIndex(profile, new_name);
-        if (clash == null or clash == entry) profile.item("characters", entry).set("name", new_name);
+    if (characterIndex(profile, old_name)) |character_index| {
+        const clash_index = characterIndex(profile, new_name);
+        if (clash_index == null or clash_index == character_index) profile.item("characters", character_index).set("name", new_name);
     }
     for (0..profile.target.hotkey_groups.items.len) |group_index| {
         const group = profile.item("hotkey_groups", group_index);
@@ -165,7 +165,7 @@ fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) 
 fn removeFilter(window: *Window, profile: ProfileRef, index: usize) void {
     const name = std.mem.trim(u8, profile.target.window_filters.items[index].name, " ");
     if (name.len > 0) {
-        if (characterIndex(profile, name)) |entry| profile.remove("characters", entry);
+        if (characterIndex(profile, name)) |character_index| profile.remove("characters", character_index);
     }
     profile.remove("window_filters", index);
     if (window.window_filters.selected.index >= index) window.window_filters.selected.index -|= 1;

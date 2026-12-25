@@ -6,11 +6,9 @@ const window_states = @import("window_states.zig");
 const proc = @import("../linux/proc.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
-const log = @import("../../log.zig");
 
 const Reports = window_scan.Reports;
 const WindowId = window_id.WindowId;
-const slog = log.Scoped("window_scan");
 
 pub const HAS_CLASS_NAMES = false;
 pub const MAX_CLASS_NAME_LENGTH = 64;
@@ -122,10 +120,10 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
 }
 
 /// _NET_WM_NAME's UTF-8, else WM_NAME, cut to fit `buffer`.
-pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
-    const connection = connection_mod.current() orelse return error.MissingConnection;
+pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
+    const connection = connection_mod.current() orelse return null;
     var name = connection.property(window.toInt(), connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse
-        connection.property(window.toInt(), connection.atoms.wm_name, xlib.AnyPropertyType) orelse return error.MissingWindowTitle;
+        connection.property(window.toInt(), connection.atoms.wm_name, xlib.AnyPropertyType) orelse return null;
     defer name.deinit();
     const length = @min(name.item_count, buffer.len);
     @memcpy(buffer[0..length], name.bytes()[0..length]);
@@ -134,13 +132,7 @@ pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
 
 /// Null for a window without a title, or an old WM_NAME that isn't UTF-8.
 pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]const u8 {
-    const text = title(window, buffer) catch |err| switch (err) {
-        error.MissingWindowTitle => return null,
-        error.MissingConnection => {
-            slog.warn("Failed to read a window's title: {}", .{err});
-            return null;
-        },
-    };
+    const text = title(window, buffer) orelse return null;
     return if (std.unicode.utf8ValidateSlice(text)) text else null;
 }
 

@@ -298,13 +298,13 @@ pub const Areas = struct {
     /// The height of a bar, the search box and each map control.
     card_height: i32,
     /// The right column's cards, as wide as the search box they sit under; 0 while none is shown.
-    intel_width: i32,
+    right_column_width: i32,
 
     /// `bounds` is what the panel draws in; an upside-down one is taken as empty.
-    pub fn init(bounds: Rect, card_height: i32, has_intel_card: bool) Areas {
+    pub fn init(bounds: Rect, card_height: i32, has_right_column: bool) Areas {
         const body: Rect = .{ .left = bounds.left, .top = bounds.top, .right = bounds.right, .bottom = @max(bounds.top, bounds.bottom) };
         const search_box = searchBox(body, card_height);
-        const intel_width = if (has_intel_card) body.right - CARD_MARGIN - search_box.left else 0;
+        const right_column_width = if (has_right_column) body.right - CARD_MARGIN - search_box.left else 0;
         // About as tall as the title card.
         const top = @min(body.bottom, body.top + CARD_MARGIN + card_height + CARD_GAP);
         const left = @min(body.right, body.left + 2 * CARD_MARGIN);
@@ -315,7 +315,7 @@ pub const Areas = struct {
             // Above the toggle bar stacked on the metric bar.
             .bottom = @max(top, body.bottom - CARD_MARGIN - 2 * card_height - 2 * CARD_GAP),
         };
-        return .{ .body = body, .map = map, .search_box = search_box, .card_height = card_height, .intel_width = intel_width };
+        return .{ .body = body, .map = map, .search_box = search_box, .card_height = card_height, .right_column_width = right_column_width };
     }
 
     pub fn mapControlBox(self: Areas, control: MapControl) Rect {
@@ -377,7 +377,7 @@ pub const CardShape = struct {
     /// Fills `rows` under the header; the box keeps one row's room while there are none.
     fn layOut(self: CardShape, areas: Areas, rows: []Rect) CardOutline {
         const right = areas.body.right - CARD_MARGIN;
-        const left = right - areas.intel_width;
+        const left = right - areas.right_column_width;
         const header: Rect = .{ .left = left, .top = self.top, .right = right, .bottom = self.top + self.header_height };
         for (rows, 0..) |*row, index| {
             const row_top = header.bottom + @as(i32, @intCast(index)) * self.row_height;
@@ -975,7 +975,7 @@ pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i
     const reach: i32 = @intFromFloat(@ceil(RIPPLE_END_RADIUS * markerScale(view.zoom)));
     const ring: Rect = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };
     if (!ring.overlapsAny(covered) and areas.body.contains(ring)) return null;
-    const free_right = if (areas.intel_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
+    const free_right = if (areas.right_column_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
     const target_x = @divTrunc(areas.map.left + free_right, 2);
     const target_y = areas.map.center().y;
     return view.panned(areas.map, @floatFromInt(target_x - x), @floatFromInt(target_y - y));

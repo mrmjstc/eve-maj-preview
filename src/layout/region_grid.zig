@@ -9,8 +9,6 @@ const Position = characters.Position;
 /// cell_* is the aspect-corrected thumbnail size the grid is positioned by.
 pub const RegionFitGrid = struct { columns: u32, rows: u32, cell_width: i32, cell_height: i32 };
 
-pub const RegionFitCap = struct { width: i32, height: i32 };
-
 /// What stays fixed while calculateRegionFitGrid tries grid shapes.
 const GridFit = struct {
     region_width: i32,
@@ -18,7 +16,7 @@ const GridFit = struct {
     spacing_x: i32,
     spacing_y: i32,
     aspect_ratio: f32,
-    max_cell: ?RegionFitCap,
+    max_cell: ?geometry.Size,
 
     fn gridFor(self: GridFit, columns: u32, rows: u32) RegionFitGrid {
         const box_width = @max(@divTrunc(self.region_width - self.spacing_x * (@as(i32, @intCast(columns)) - 1), @as(i32, @intCast(columns))), 1);
@@ -31,7 +29,7 @@ const GridFit = struct {
 };
 
 /// Grows from one full-region cell a column or row at a time, whichever gives the bigger cell.
-pub fn calculateRegionFitGrid(region: geometry.Rect, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?RegionFitCap) RegionFitGrid {
+pub fn calculateRegionFitGrid(region: geometry.Rect, count: usize, spacing_x: i32, spacing_y: i32, aspect_ratio: f32, max_cell: ?geometry.Size) RegionFitGrid {
     const cell_count: u32 = @intCast(@max(count, 1));
     const region_width = region.width();
     const region_height = region.height();
@@ -83,7 +81,7 @@ pub fn regionFitPositionForGrid(region: geometry.Rect, grid: RegionFitGrid, inde
 }
 
 /// Never under 1px, the least Win32 takes for a window.
-fn fitAspect(box_width: i32, box_height: i32, aspect_ratio: f32) struct { width: i32, height: i32 } {
+fn fitAspect(box_width: i32, box_height: i32, aspect_ratio: f32) geometry.Size {
     if (box_width <= 0 or box_height <= 0) return .{ .width = 1, .height = 1 };
 
     var width = box_width;
@@ -163,7 +161,7 @@ test "calculateRegionFitGrid fits every count without a spare row or column" {
 }
 
 test "calculateRegionFitGrid breaks a capped tie toward the axis with more room" {
-    const cap: RegionFitCap = .{ .width = 400, .height = 225 };
+    const cap: geometry.Size = .{ .width = 400, .height = 225 };
 
     const tall = calculateRegionFitGrid(testRegion(800, 1800), 2, 0, 0, WIDESCREEN, cap);
     try testing.expectEqual(1, tall.columns);

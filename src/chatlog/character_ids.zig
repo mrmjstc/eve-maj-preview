@@ -33,7 +33,7 @@ pub const CharacterIds = struct {
         defer parsed.deinit();
         var it = parsed.value.map.iterator();
         while (it.next()) |entry| {
-            ids.putOwned(entry.key_ptr.*, entry.value_ptr.*) catch |err| {
+            ids.putCopy(entry.key_ptr.*, entry.value_ptr.*) catch |err| {
                 slog.warn("Failed to load character ID for '{s}': {}", .{ entry.key_ptr.*, err });
                 return ids;
             };
@@ -51,7 +51,7 @@ pub const CharacterIds = struct {
     }
 
     /// Caller holds mutex, or no other thread has the ids yet.
-    fn putOwned(self: *CharacterIds, name: []const u8, id: []const u8) !void {
+    fn putCopy(self: *CharacterIds, name: []const u8, id: []const u8) !void {
         log.hideName(.character, name);
         log.hideName(.character_id, id);
         const name_copy = try self.allocator.dupe(u8, name);
@@ -89,7 +89,7 @@ pub const CharacterIds = struct {
             if (self.map.get(name)) |existing| {
                 if (std.mem.eql(u8, existing, id)) return;
             }
-            try self.putOwned(name, id);
+            try self.putCopy(name, id);
             break :blk try self.toJson(self.allocator);
         };
         defer self.allocator.free(json);
@@ -133,8 +133,8 @@ fn testIds() CharacterIds {
 test "a character's newer ID replaces its old one" {
     var ids = testIds();
     defer ids.deinit();
-    try ids.putOwned("Pilot One", "90000001");
-    try ids.putOwned("Pilot One", "90000002");
+    try ids.putCopy("Pilot One", "90000001");
+    try ids.putCopy("Pilot One", "90000002");
     const id = (try ids.get(testing.allocator, "Pilot One")).?;
     defer testing.allocator.free(id);
     try testing.expectEqualStrings("90000002", id);
@@ -144,7 +144,7 @@ test "a character's newer ID replaces its old one" {
 test "an unknown character has no ID" {
     var ids = testIds();
     defer ids.deinit();
-    try ids.putOwned("Pilot One", "90000001");
+    try ids.putCopy("Pilot One", "90000001");
     try testing.expect(try ids.contains("Pilot One"));
     try testing.expect(!try ids.contains("Pilot Two"));
     try testing.expect(try ids.get(testing.allocator, "Pilot Two") == null);
@@ -153,7 +153,7 @@ test "an unknown character has no ID" {
 test "the IDs are written as one object of names to IDs" {
     var ids = testIds();
     defer ids.deinit();
-    try ids.putOwned("Pilot One", "90000001");
+    try ids.putCopy("Pilot One", "90000001");
     const json = try ids.toJson(testing.allocator);
     defer testing.allocator.free(json);
     try testing.expectEqualStrings("{\n  \"Pilot One\": \"90000001\"\n}", json);

@@ -152,7 +152,7 @@ pub fn runPending(window: *Window) void {
     const action = window.profiles.action orelse return;
     const name = window.profiles.name orelse return;
     const unsaved = window.profiles.unsaved;
-    if (unsaved == null and switchesProfile(action) and window.session.isDirty()) {
+    if (unsaved == null and asksAboutUnsavedChanges(action) and window.session.isDirty()) {
         window.profiles.is_awaiting_choice = true;
         return;
     }
@@ -339,7 +339,7 @@ fn undoRename(window: *Window, new_name: []const u8, old_name: []const u8) void 
 }
 
 /// A switch drops unsaved changes unless the prompt saves them.
-fn switchesProfile(action: Action) bool {
+fn asksAboutUnsavedChanges(action: Action) bool {
     return switch (action) {
         .switch_to, .create, .copy, .rename, .restore, .replace_with_backup, .import_new => true,
         .delete, .reset, .back_up, .delete_backup, .import_running => false,

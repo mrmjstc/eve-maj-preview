@@ -1,7 +1,6 @@
 //! What keys type on this thread's keyboard layout, as Win32 maps them.
 const std = @import("std");
 const win32 = @import("win32.zig");
-const vk = @import("../virtual_keys.zig");
 
 const VK_MASK: u16 = 0xFF;
 /// MapVirtualKeyW sets this on a dead key's character.
@@ -26,6 +25,7 @@ fn keyFromScan(scan: u16) ?u32 {
 }
 
 const testing = std.testing;
+const vk = @import("../virtual_keys.zig");
 
 test "keyFromScan keeps plain and shifted keys only" {
     try testing.expectEqual(vk.VK_OEM_102, keyFromScan(0x00E2).?);

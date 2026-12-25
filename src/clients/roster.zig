@@ -13,7 +13,6 @@ const universe = @import("../map/universe.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const EveWindow = scout.EveWindow;
 const NameBook = name_book.NameBook;
 const NotificationStack = stack.NotificationStack;
@@ -189,7 +188,7 @@ pub const Roster = struct {
     }
 
     /// A client whose display name can't be copied stays stale, for the next refresh to retry.
-    pub fn refreshConfig(self: *Roster, config: *const Config, auto_colors: *AutoColorStore, refresh: Refresh) void {
+    pub fn refreshConfig(self: *Roster, config: *const Config, auto_colors: *auto_colors_mod.Store, refresh: Refresh) void {
         // Characters that may not be running, which drag outlines name.
         if (refresh == .all) {
             for (config.characters.items) |character| self.numberName(character.name);
@@ -287,13 +286,13 @@ pub const Roster = struct {
     }
 
     fn indexOf(self: *const Roster, window: WindowId) ?usize {
-        for (self.clients.items, 0..) |client, index| {
+        for (self.clients.items, 0..) |*client, index| {
             if (client.window == window) return index;
         }
         return null;
     }
 
-    fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *AutoColorStore) void {
+    fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *auto_colors_mod.Store) void {
         const display_name = config.displayName(client.character_name);
         const character_color = if (scout.isGenericCharacterName(client.character_name)) null else auto_colors.characterNameColor(config, client.character_name);
         const is_name_changed = !std.mem.eql(u8, display_name, client.display_name);

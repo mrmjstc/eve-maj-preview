@@ -238,7 +238,7 @@ const PANEL_MOVES = [_]Move{
 };
 
 /// A profile already on the current schema is left alone.
-pub fn profile(arena: std.mem.Allocator, root: *Value) !void {
+pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try spacesFromDisplay(arena, root);
     try placementModeFromSpaces(arena, root);
     try panelsFromDisplay(arena, root);
@@ -265,9 +265,7 @@ pub fn hasSharedChatlog(global_root: Value) bool {
 
 /// Unsets a colour still at the old default, so it follows the accent; one set by hand to anything else stays.
 fn followAccentFromOldDefault(root: *Value) void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= FOLLOWS_ACCENT_VERSION) return;
+    if (!isBefore(root, FOLLOWS_ACCENT_VERSION)) return;
     for (ACCENT_FOLLOWERS) |follower| {
         const section = root.object.getPtr(follower.section) orelse continue;
         if (section.* != .object) continue;
@@ -280,9 +278,7 @@ fn followAccentFromOldDefault(root: *Value) void {
 
 /// Keeps each list rate shown only where its overlay was on; a hidden one is unset, as the switches now default to hidden.
 fn listRatesFromOverlays(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= LIST_RATES_VERSION) return;
+    if (!isBefore(root, LIST_RATES_VERSION)) return;
     for (LIST_RATES) |rate| {
         const is_overlay_on = values.boolAt(root.object.get(rate.overlay), "enabled") orelse false;
         const was_shown = values.boolAt(root.object.get("listView"), rate.key) orelse true;
@@ -297,9 +293,7 @@ fn listRatesFromOverlays(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Copies, not moves: startX/startY stay where unplaced thumbnails line up.
 fn listPositionFromStart(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= LIST_POSITION_VERSION) return;
+    if (!isBefore(root, LIST_POSITION_VERSION)) return;
     const display = root.object.get("display") orelse return;
     if (display != .object) return;
     if (values.get(display, "startX") == null and values.get(display, "startY") == null) return;
@@ -310,9 +304,7 @@ fn listPositionFromStart(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Moves settings out of the view that first showed them; one already in its new section wins, so a part-migrated profile migrates again.
 fn regroupFromViews(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= REGROUP_VERSION) return;
+    if (!isBefore(root, REGROUP_VERSION)) return;
     try alertsFromThumbnail(arena, root);
     for (TEXT_SPLITS) |split| try textFromTracker(arena, root, split);
     for (REGROUP_MOVES) |move| {
@@ -382,9 +374,7 @@ fn isListed(list: []const []const u8, key: []const u8) bool {
 
 /// Renames to the camelCase keys and TitleCase tags wire.zig saves.
 fn camelFromSnake(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= CASE_VERSION) return;
+    if (!isBefore(root, CASE_VERSION)) return;
     for (SNAKE_SECTIONS) |path| {
         if (valueAt(root, path)) |section| try camelKeys(arena, section);
     }
@@ -453,9 +443,7 @@ fn titleTag(arena: std.mem.Allocator, object: *Value, key: []const u8) !void {
 
 /// Moves each text's style keys into its `style`, and combatText's incoming and outgoing keys into sections of their own; a key already moved wins.
 fn stylesIntoSections(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= STYLE_VERSION) return;
+    if (!isBefore(root, STYLE_VERSION)) return;
     const thumbnail = root.object.getPtr("thumbnail") orelse return;
     if (thumbnail.* != .object) return;
     for (STYLED_TEXTS) |name| {
@@ -470,9 +458,7 @@ fn stylesIntoSections(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Moves each of the thumbnail's own texts' keys into a section of its own; a key already moved wins.
 fn textsIntoSections(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= TEXT_SECTIONS_VERSION) return;
+    if (!isBefore(root, TEXT_SECTIONS_VERSION)) return;
     const thumbnail = root.object.getPtr("thumbnail") orelse return;
     if (thumbnail.* != .object) return;
     for (THUMBNAIL_TEXTS) |text| try prefixedIntoSection(arena, &thumbnail.object, text);
@@ -534,9 +520,7 @@ fn lowerFirst(arena: std.mem.Allocator, word: []const u8) ![]const u8 {
 
 /// Moves the old fit region and not-logged-in space into thumbnailSpaces.
 fn spacesFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= SPACES_VERSION or root.object.get("thumbnailSpaces") != null) return;
+    if (!isBefore(root, SPACES_VERSION) or root.object.get("thumbnailSpaces") != null) return;
     const display = root.object.get("display") orelse return;
     if (display != .object) return;
 
@@ -597,9 +581,7 @@ fn placementModeFromSpaces(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Moves the client list's and panels' settings out of display; one already in its section wins.
 fn panelsFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= PANELS_VERSION) return;
+    if (!isBefore(root, PANELS_VERSION)) return;
     const display = root.object.get("display") orelse return;
     if (display != .object) return;
     for (PANEL_MOVES) |move| {
@@ -607,6 +589,11 @@ fn panelsFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
         const section = try sectionObject(arena, root, move.section) orelse continue;
         if (section.get(move.new) == null) try section.put(arena, move.new, value);
     }
+}
+
+/// Whether `root` is an object saved before `version`; false for anything but an object.
+fn isBefore(root: *const Value, version: i64) bool {
+    return root.* == .object and (values.integerAt(root.*, "formatVersion") orelse 1) < version;
 }
 
 /// `name`'s object in `root`, made if missing; null if it holds something else.
@@ -631,7 +618,7 @@ const testing = std.testing;
 
 fn migrated(arena: std.mem.Allocator, json: []const u8) !Value {
     var root = try std.json.parseFromSliceLeaky(Value, arena, json, .{});
-    try profile(arena, &root);
+    try upgradeProfile(arena, &root);
     return root;
 }
 

@@ -378,12 +378,9 @@ fn readAccentFrom(allocator: std.mem.Allocator, io: std.Io, file_path: []const u
 }
 
 fn accentFromJson(allocator: std.mem.Allocator, json: []const u8) !?u32 {
-    const parsed = try std.json.parseFromSlice(std.json.Value, allocator, json, .{});
+    const parsed = try std.json.parseFromSlice(struct { accentColor: ?[]const u8 = null }, allocator, json, .{ .ignore_unknown_fields = true });
     defer parsed.deinit();
-    if (parsed.value != .object) return error.InvalidProfile;
-    const accent = parsed.value.object.get("accentColor") orelse return null;
-    if (accent != .string) return error.InvalidColorFormat;
-    return try config_mod.parseHexColor(accent.string);
+    return try config_mod.parseHexColor(parsed.value.accentColor orelse return null);
 }
 
 /// Borrows from `names`.
@@ -470,7 +467,7 @@ test "accentFromJson is null for a profile that doesn't set an accent" {
 }
 
 test "accentFromJson rejects an accent that isn't a hex string" {
-    try testing.expectError(error.InvalidColorFormat, accentFromJson(testing.allocator, "{\"accentColor\":12}"));
+    try testing.expectError(error.UnexpectedToken, accentFromJson(testing.allocator, "{\"accentColor\":12}"));
 }
 
 test "checkDeletable refuses the default profile" {

@@ -6,6 +6,9 @@ const key_list = @import("../key_list.zig");
 const Value = std.json.Value;
 const KeyList = key_list.KeyList;
 
+/// EVE-APM's OverlayPosition, and EVE-O's ZoomAnchor, list the anchors in TextPosition's order.
+const POSITIONS_IN_ORDER = [_][]const u8{ "TopLeft", "TopCenter", "TopRight", "LeftCenter", "Center", "RightCenter", "BottomLeft", "BottomCenter", "BottomRight" };
+
 pub fn get(object: ?Value, key: []const u8) ?Value {
     const value = object orelse return null;
     if (value != .object) return null;
@@ -46,6 +49,11 @@ pub fn boolAt(object: ?Value, key: []const u8) ?bool {
 pub fn count(object: ?Value) usize {
     const value = object orelse return 0;
     return if (value == .object) value.object.count() else 0;
+}
+
+pub fn hasText(text: ?[]const u8) bool {
+    const raw = text orelse return false;
+    return std.mem.trim(u8, raw, " \t").len > 0;
 }
 
 /// JavaScript truthiness, which the tools' JSON was written against: "0" is true, 0 is false.
@@ -240,6 +248,13 @@ pub fn profileName(arena: std.mem.Allocator, text: []const u8, max_length: usize
     return out.items;
 }
 
+/// A place in EVE-APM's or EVE-O's list as this app names it; null outside it.
+pub fn anchorName(index: ?f64) ?[]const u8 {
+    const position = index orelse return null;
+    if (std.math.isNan(position) or position < 0 or position >= POSITIONS_IN_ORDER.len) return null;
+    return POSITIONS_IN_ORDER[@intFromFloat(position)];
+}
+
 fn modifierWord(word: []const u8) ?u32 {
     const words = [_]struct { []const u8, u32 }{
         .{ "ctrl", vk.MOD_CONTROL }, .{ "control", vk.MOD_CONTROL }, .{ "alt", vk.MOD_ALT },
@@ -342,4 +357,19 @@ test "profileName keeps safe characters and caps the length" {
     try testing.expectEqualStrings("My Profilejson", try profileName(arena, "  My Profile!.json ", 32));
     try testing.expectEqualStrings("My_Pro", try profileName(arena, "My_Profile", 6));
     try testing.expectEqualStrings("", try profileName(arena, "!!!", 16));
+}
+
+test "hasText is false for null and whitespace" {
+    try testing.expect(hasText("F1"));
+    try testing.expect(!hasText(" \t"));
+    try testing.expect(!hasText(null));
+}
+
+test "anchorName maps indices in TextPosition order and rejects the rest" {
+    try testing.expectEqualStrings("TopLeft", anchorName(0).?);
+    try testing.expectEqualStrings("BottomRight", anchorName(8).?);
+    try testing.expect(anchorName(9) == null);
+    try testing.expect(anchorName(-1) == null);
+    try testing.expect(anchorName(std.math.nan(f64)) == null);
+    try testing.expect(anchorName(null) == null);
 }

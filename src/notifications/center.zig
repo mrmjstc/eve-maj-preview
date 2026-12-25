@@ -6,9 +6,9 @@ const dispatch = @import("dispatch.zig");
 const alert_effects_mod = @import("alert_effects.zig");
 
 /// App owns it, so a thumbnail set rebuild keeps it all; main thread only.
-pub const NotificationCenter = struct {
+pub const Center = struct {
     /// What the History Panel lists.
-    history: history_mod.NotificationHistory = .{},
+    history: history_mod.History = .{},
     /// Who the cycle-to-notified hotkey visits.
     notified_queue: notified_queue_mod.NotifiedQueue = .{},
     /// The latest alert group to show, so its other copies stay silent.
@@ -18,12 +18,12 @@ pub const NotificationCenter = struct {
     /// The sound and speech alerts play, and whether they're muted.
     alert_effects: alert_effects_mod.AlertEffects = .{},
 
-    pub fn deinit(self: *NotificationCenter, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Center, allocator: std.mem.Allocator) void {
         self.notified_queue.deinit(allocator);
     }
 
     /// For the thumbnail set to record what it shows; valid as long as the center.
-    pub fn records(self: *NotificationCenter) dispatch.Records {
+    pub fn records(self: *Center) dispatch.Records {
         return .{
             .history = &self.history,
             .notified_queue = &self.notified_queue,

@@ -37,7 +37,7 @@ const TYPES_IN_ORDER = blk: {
     for (std.enums.values(notification.Category)) |category| {
         if (category == .chat) continue;
         for (std.enums.values(notification.Kind)) |notification_type| {
-            if (notification.notificationCategory(notification_type) != category) continue;
+            if (notification.categoryOf(notification_type) != category) continue;
             ordered[listed_count] = notification_type;
             listed_count += 1;
         }
@@ -373,7 +373,7 @@ fn typeRoster(window: *Window, context: *ui.Frame) !void {
     const rows = try window.widgets.openScrollPane(context, .str("knots.events.rows"), style.roster_scroll);
     var last_category: ?notification.Category = null;
     for (TYPES_IN_ORDER) |notification_type| {
-        const category = notification.notificationCategory(notification_type);
+        const category = notification.categoryOf(notification_type);
         if (last_category != category) {
             last_category = category;
             try widgets.boxedText(context, ui.Key.str("knots.events.category").indexed(@backingInt(category)), categoryHeading(category), &style.roster_category, &style.tab_category_text);
@@ -418,23 +418,19 @@ fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8)
 
 fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind) !void {
     const primary_sample = notification.sample(notification_type);
-    const alt_state = notification.altState(notification_type);
-    const group = try window.widgets.openSubsection(context, .str("knots.events.text"), "Custom Text", "What the alert says on thumbnails and in the Client List.");
-    try textBox(window, context, ref, notification_type, .custom_text, primary_sample, alt_state != null);
-    if (alt_state) |state| {
-        var alt_sample = primary_sample;
-        alt_sample.state = state;
-        try textBox(window, context, ref, notification_type, .custom_text_alt, alt_sample, true);
+    var alt_sample: ?@TypeOf(primary_sample) = null;
+    if (notification.altState(notification_type)) |state| {
+        alt_sample = primary_sample;
+        alt_sample.?.state = state;
     }
+    const group = try window.widgets.openSubsection(context, .str("knots.events.text"), "Custom Text", "What the alert says on thumbnails and in the Client List.");
+    try textBox(window, context, ref, notification_type, .custom_text, primary_sample, alt_sample != null);
+    if (alt_sample) |sample| try textBox(window, context, ref, notification_type, .custom_text_alt, sample, true);
 
     try placeholderChips(window, context, ref, notification_type);
 
     try preview(context, notification_type, .custom_text, ref.get("custom_text"), primary_sample);
-    if (alt_state) |state| {
-        var alt_sample = primary_sample;
-        alt_sample.state = state;
-        try preview(context, notification_type, .custom_text_alt, ref.get("custom_text_alt"), alt_sample);
-    }
+    if (alt_sample) |sample| try preview(context, notification_type, .custom_text_alt, ref.get("custom_text_alt"), sample);
     // After the text, since speech and Alert History still use it while it's hidden.
     try window.bind.toggle(context, ref, "show_text", "Show Text");
     try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");

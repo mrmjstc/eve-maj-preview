@@ -43,11 +43,6 @@ pub const TextDimensions = struct {
     height: usize,
 };
 
-pub const TextOrigin = struct {
-    x: i32,
-    y: i32,
-};
-
 pub const HorizontalAlign = enum { left, center, right };
 
 const VerticalAlign = enum { top, middle, bottom };
@@ -99,7 +94,7 @@ pub fn alignedLineX(block_x: i32, block_width: usize, line_width: usize, alignme
 }
 
 /// Where `text` sits in an `overlay`-sized box at `position`, moved by the offset and kept inside the box.
-pub fn calculateTextPosition(position: TextPosition, text: TextDimensions, overlay: TextDimensions, offset_x: i32, offset_y: i32) TextOrigin {
+pub fn calculateTextPosition(position: TextPosition, text: TextDimensions, overlay: TextDimensions, offset_x: i32, offset_y: i32) geometry.Point {
     const origin = placedOrigin(i32, position, .{ @intCast(text.width), @intCast(text.height) }, .{ @intCast(overlay.width), @intCast(overlay.height) }, .{ offset_x, offset_y });
     return .{ .x = origin[0], .y = origin[1] };
 }
@@ -109,17 +104,18 @@ pub fn calculateTextPosition(position: TextPosition, text: TextDimensions, overl
 pub fn anchorOrigin(comptime T: type, position: TextPosition, size: [2]T, box: [2]T) [2]T {
     const free_x = @max(0, box[0] - size[0]);
     const free_y = @max(0, box[1] - size[1]);
-    const horizontal_step: u2 = switch (horizontalAlignOf(position)) {
-        .left => 0,
-        .center => 1,
-        .right => 2,
+    return .{
+        switch (horizontalAlignOf(position)) {
+            .left => 0,
+            .center => halfOf(T, free_x),
+            .right => free_x,
+        },
+        switch (verticalAlignOf(position)) {
+            .top => 0,
+            .middle => halfOf(T, free_y),
+            .bottom => free_y,
+        },
     };
-    const vertical_step: u2 = switch (verticalAlignOf(position)) {
-        .top => 0,
-        .middle => 1,
-        .bottom => 2,
-    };
-    return .{ alongFreeSpace(T, free_x, horizontal_step), alongFreeSpace(T, free_y, vertical_step) };
 }
 
 /// anchorOrigin moved by `offset`, then kept inside `box`.
@@ -354,13 +350,8 @@ fn verticalAlignOf(position: TextPosition) VerticalAlign {
     };
 }
 
-/// None, half or all of `free`, for `step` 0, 1 or 2.
-fn alongFreeSpace(comptime T: type, free: T, step: u2) T {
-    return switch (step) {
-        0 => 0,
-        1 => if (@typeInfo(T) == .float) free / 2 else @divTrunc(free, 2),
-        else => free,
-    };
+fn halfOf(comptime T: type, value: T) T {
+    return if (@typeInfo(T) == .float) value / 2 else @divTrunc(value, 2);
 }
 
 fn drawDiagonalSlash(canvas: Canvas, color: u32) void {
@@ -399,7 +390,7 @@ fn drawGlyph(canvas: Canvas, color: u32, center: Point, size: f32, strokes: []co
         for (columns[0]..columns[1]) |x| {
             const point: Point = .{ @floatFromInt(x), @floatFromInt(y) };
             for (strokes) |stroke| {
-                if (distanceToSegment(point, center + stroke[0] * side, center + stroke[1] * side) > thickness / 2) continue;
+                if (geometry.distanceToSegment(point, center + stroke[0] * side, center + stroke[1] * side) > thickness / 2) continue;
                 canvas.pixels[y * canvas.width + x] = color;
                 break;
             }
@@ -427,14 +418,6 @@ fn clippedSpan(center: f32, reach: f32, limit: usize) [2]usize {
     const high: usize = @intFromFloat(std.math.clamp(center + reach + 1, 0, float_limit));
     const low: usize = @intFromFloat(std.math.clamp(center - reach, 0, float_limit));
     return .{ @min(low, high), high };
-}
-
-fn distanceToSegment(point: Point, start: Point, end: Point) f32 {
-    const segment = end - start;
-    const length_squared = @reduce(.Add, segment * segment);
-    const along = if (length_squared == 0) 0 else std.math.clamp(@reduce(.Add, (point - start) * segment) / length_squared, 0, 1);
-    const offset = point - (start + segment * @as(Point, @splat(along)));
-    return @sqrt(@reduce(.Add, offset * offset));
 }
 
 /// Top, bottom, left, right; each runs its edge's full length.
@@ -467,8 +450,8 @@ fn drawLengthwisePattern(canvas: Canvas, border_width: usize, color: u32, patter
 test "calculateTextPosition centres text and clamps it inside the overlay" {
     const text: TextDimensions = .{ .width = 20, .height = 10 };
     const overlay: TextDimensions = .{ .width = 100, .height = 50 };
-    try std.testing.expectEqual(TextOrigin{ .x = 40, .y = 20 }, calculateTextPosition(.center, text, overlay, 0, 0));
-    try std.testing.expectEqual(TextOrigin{ .x = 80, .y = 40 }, calculateTextPosition(.bottom_right, text, overlay, 30, 30));
+    try std.testing.expectEqual(geometry.Point{ .x = 40, .y = 20 }, calculateTextPosition(.center, text, overlay, 0, 0));
+    try std.testing.expectEqual(geometry.Point{ .x = 80, .y = 40 }, calculateTextPosition(.bottom_right, text, overlay, 30, 30));
 }
 
 test "the preview's anchors match the thumbnails' at real size" {

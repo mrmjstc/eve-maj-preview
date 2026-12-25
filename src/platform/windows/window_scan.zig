@@ -86,7 +86,7 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
     return win32.queryProcessExecutablePath(process_id, buffer);
 }
 
-pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
+pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
     return win32.windowTitle(handles.hwndOf(window), buffer);
 }
 

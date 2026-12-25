@@ -13,7 +13,6 @@ const scout = @import("../clients/scout.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
 const log = @import("../log.zig");
 
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const LivePreview = live_preview_mod.LivePreview;
 const Size = geometry.Size;
 const ThumbnailState = config_mod.ThumbnailState;
@@ -78,7 +77,7 @@ pub const ThumbnailWindow = struct {
     }
 
     /// Sole writer of the config-derived cached_* fields, all but the group badge label.
-    pub fn refreshConfigCache(self: *ThumbnailWindow, config: *const config_mod.Config, auto_colors: *AutoColorStore) void {
+    pub fn refreshConfigCache(self: *ThumbnailWindow, config: *const config_mod.Config, auto_colors: *auto_colors_mod.Store) void {
         self.cached_system_color = systemColor(config, auto_colors, self.system_name);
         const is_logged_in = !scout.isGenericCharacterName(self.character_name);
         self.cached_character_color = if (is_logged_in) auto_colors.characterNameColor(config, self.character_name) else null;
@@ -180,14 +179,14 @@ pub const ThumbnailWindow = struct {
     /// Updates the live preview's rect at once, since the batch won't; false once the batch has failed.
     pub fn deferPlace(self: *ThumbnailWindow, batch: *thumbnail_windows.Batch, x: i32, y: i32, size: ?Size) bool {
         if (!batch.place(&self.windows, x, y, size)) return false;
-        if (size) |s| self.setThumbnailRect(s);
+        if (size) |s| self.resizeLivePreview(s);
         return true;
     }
 
     /// The overlay follows on its next render.
     pub fn resize(self: *ThumbnailWindow, size: Size) void {
         self.windows.resize(size);
-        self.setThumbnailRect(size);
+        self.resizeLivePreview(size);
     }
 
     /// Starts or stops the live preview to match cached_shows_live_preview.
@@ -229,13 +228,13 @@ pub const ThumbnailWindow = struct {
         slog.info("Started the live preview of '{s}' again", .{self.character_name});
     }
 
-    fn setThumbnailRect(self: *ThumbnailWindow, size: Size) void {
+    fn resizeLivePreview(self: *ThumbnailWindow, size: Size) void {
         if (self.live_preview) |*preview| preview.resize(size);
     }
 };
 
 /// The configured colour while `system_name` is empty, i.e. unknown.
-pub fn systemColor(config: *const config_mod.Config, auto_colors: *AutoColorStore, system_name: []const u8) u32 {
+pub fn systemColor(config: *const config_mod.Config, auto_colors: *auto_colors_mod.Store, system_name: []const u8) u32 {
     if (system_name.len == 0) return config.shownColors().system_name_color;
     return auto_colors.systemNameColor(config, system_name);
 }

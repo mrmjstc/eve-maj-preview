@@ -25,6 +25,8 @@ from shared import SRC, Finding, allowlist, code_only, read_text, report, src_pa
 
 # §8: modules allowed their own externs, for a library only they use.
 EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig"}
+# §2: letters a capture may keep however long its block: an index, positions, colour channels and OKLab's terms.
+SINGLE_LETTER_CAPTURES = set("ixyrgblms_")
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs", "iter"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs", "iter"}
@@ -402,6 +404,17 @@ def check_names(s):
             label = m.group(1) or m.group(2)
             if label in import_aliases:
                 s.add(i, "label-clash", f"label '{label}' shares its name with an import: name it for what the block does")
+
+    # A single-letter capture is fine within a line or two; x and y are positions, whatever the length.
+    for i, line in enumerate(lines):
+        m = re.search(r"\|([^|]+)\|(?: \w+:)? \{\s*$", codes[i])
+        for name in (n.strip().lstrip("*") for n in (m.group(1).split(",") if m else ())):
+            if len(name) != 1 or name.isupper() or name in SINGLE_LETTER_CAPTURES:
+                continue
+            indent = len(line) - len(line.lstrip())
+            end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent), len(lines))
+            if any(re.search(r"\b" + name + r"\b", codes[j]) for j in range(i + 3, end)):
+                s.add(i, "capture-letter", f"capture '{name}' is used past the next two lines: spell it out (§2)")
 
     # A comparator's pair is first and second; a and b stay colour channels, beside a g.
     for i, code in enumerate(codes):
@@ -1148,6 +1161,14 @@ def check_tests(s, tests_imports):
         s.add(0, "tests-listed", "this file has tests but tests.zig doesn't import it, so they never run")
     if s.lines and "no I/O" in s.lines[0] and not s.has_tests:
         s.add(0, "pure-untested", "a module whose header says 'no I/O' carries test blocks")
+    first_test = next((i for i, line in enumerate(s.lines) if re.match(r"^(?:const testing\b|test \")", line)), len(s.lines))
+    for i, line in enumerate(s.lines[:first_test]):
+        m = re.match(r"^const (\w+) = @import\(", line)
+        if m is None or m.group(1) == "std" or s.path == "tests.zig":
+            continue
+        uses = re.compile(r"(?<![.\w])" + m.group(1) + r"\b")
+        if any(uses.search(code) for code in s.codes[first_test:]) and not any(uses.search(code) for j, code in enumerate(s.codes[:first_test]) if j != i):
+            s.add(i, "test-only-import", f"only the tests use '{m.group(1)}': import it just above them (§1)")
     for start, end in block_spans(s.lines, r"^test \""):
         name = re.match(r"^test \"([^\"]*)\"", s.lines[start]).group(1)
         if " " not in name.strip():

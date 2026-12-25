@@ -168,7 +168,7 @@ fn avoidedArea(avoid: *const AvoidList, system: SystemIndex) ?[]const u8 {
     };
 }
 
-/// A tooltip's title, its accent and aside, then each line, its label in a column of its own; `tooltip` has a title.
+/// Measured as drawTextBox draws it; `tooltip` has a title.
 fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: Fonts) TooltipShape {
     const text = fonts.chrome;
     const is_detailed = tooltip.isDetailed();

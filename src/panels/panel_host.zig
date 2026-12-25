@@ -19,7 +19,7 @@ pub const Context = struct {
     /// Borrowed from App, which outlives every panel.
     store: *config.ProfileStore,
     /// Borrowed from App, which outlives every panel.
-    auto_colors: *auto_colors_mod.AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     instance: panel_window.Instance,
 };
 

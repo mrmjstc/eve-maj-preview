@@ -77,7 +77,7 @@ const Draft = struct {
     }
 
     fn hasGroup(self: *const Draft) bool {
-        return self.name.items.len > 0 or self.characters.items.len > 0 or self.forward_key.len > 0 or self.backward_key.len > 0;
+        return self.name.items.len > 0 or self.characters.items.len > 0 or !self.forward_key.isEmpty() or !self.backward_key.isEmpty();
     }
 };
 
@@ -227,7 +227,7 @@ fn placement(window: *Window, context: *ui.Frame) !void {
 
 fn tryIt(window: *Window, context: *ui.Frame) !void {
     const forward_key = window.setup.finished_key;
-    if (forward_key.len == 0) {
+    if (forward_key.isEmpty()) {
         try modalText(context, .src(@src()), "This group has no Cycle Forward key yet. Set one on the Hotkey Groups tab.");
     } else {
         try modalText(context, .src(@src()), "Switch to one of the group's clients and press:");

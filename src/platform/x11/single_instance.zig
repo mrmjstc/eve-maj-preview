@@ -10,6 +10,8 @@ const slog = log.Scoped("protocol");
 const SELECTION_NAME = "_EVE_MAJ_PREVIEW_INSTANCE";
 /// Commands are appended to this property on the instance's window, each ending in a NUL.
 const COMMANDS_NAME = "_EVE_MAJ_PREVIEW_COMMANDS";
+/// Bits per item: a command is bytes.
+const COMMAND_FORMAT = 8;
 /// Longest command a launch sends, NUL included.
 const MAX_COMMAND_LENGTH = 4096;
 /// Most the instance reads at once, in 32-bit units.
@@ -63,7 +65,7 @@ pub fn send(connection: *const Connection, window: xlib.Window, text: []const u8
     const command = std.mem.printSentinel(&buffer, "{s}", .{text}, 0) catch return error.CommandTooLong;
     const display = connection.display;
     const commands = xlib.XInternAtom(display, COMMANDS_NAME, 0);
-    _ = xlib.XChangeProperty(display, window, commands, connection.atoms.utf8_string, 8, xlib.PropModeAppend, command.ptr, @intCast(command.len + 1));
+    _ = xlib.XChangeProperty(display, window, commands, connection.atoms.utf8_string, COMMAND_FORMAT, xlib.PropModeAppend, command.ptr, @intCast(command.len + 1));
     // Waits for the server, so the command is there before this process exits.
     _ = xlib.XSync(display, 0);
 }
@@ -88,7 +90,7 @@ pub fn handleEvent(event: *const xlib.XEvent, run: *const fn (text: []const u8) 
     }
     const bytes = data orelse return true;
     defer _ = xlib.XFree(bytes);
-    if (actual_format != 8) return true;
+    if (actual_format != COMMAND_FORMAT) return true;
     if (bytes_after > 0) {
         // XGetWindowProperty only deletes a property it read whole, and a leftover would run again on the next append.
         _ = xlib.XDeleteProperty(connection.display, instance.window, instance.commands);

@@ -38,7 +38,6 @@ const NotificationStack = stack.NotificationStack;
 const Client = roster_mod.Client;
 const Roster = roster_mod.Roster;
 const ThumbnailSet = set.ThumbnailSet;
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const WindowId = window_id.WindowId;
 const WindowEvent = window_event.WindowEvent;
 const Line = list_look.Line;
@@ -148,7 +147,7 @@ pub const ListWindow = struct {
     /// App's PANEL_HOST, which redraws read the clients from and drags snap through.
     host: panel_host.Host,
     /// Borrowed from App; the rows' system and name colours come from it.
-    auto_colors: *AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     instance: panel_window.Instance,
     row_input: RowInput,
     /// Indices into the roster's clients at the last render, one per row in display order; characters hidden from the list get none.

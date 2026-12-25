@@ -8,7 +8,7 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("alert_effects");
 
-/// App's NotificationCenter owns it; main thread only.
+/// App's Center owns it; main thread only.
 pub const AlertEffects = struct {
     /// Session-only, never saved to the profile.
     is_muted: bool = false,
@@ -19,14 +19,14 @@ pub const AlertEffects = struct {
     }
 
     /// Speaks the popup's phrase and plays its sound unless muted; `is_minor` ones are dropped first when they back up.
-    pub fn play(self: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
+    pub fn play(self: *const AlertEffects, notification_config: *const config.Notifications, alert: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
         if (self.is_muted) return;
-        self.playUnmuted(notification_config, type_config, text, spoken_name, is_minor);
+        self.playUnmuted(notification_config, alert, text, spoken_name, is_minor);
     }
 
     /// play, ignoring the mute, for the config dialog's Test Notification.
-    pub fn playUnmuted(_: *const AlertEffects, notification_config: *const config.Notifications, type_config: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
-        if (type_config.tts_enabled) {
+    pub fn playUnmuted(_: *const AlertEffects, notification_config: *const config.Notifications, alert: config.Alert, text: []const u8, spoken_name: ?[]const u8, is_minor: bool) void {
+        if (alert.tts_enabled) {
             tts.setVoiceSettings(notification_config.tts_volume, notification_config.tts_rate);
             if (spoken_name) |name| {
                 var speak_buffer: [256]u8 = undefined;
@@ -40,9 +40,9 @@ pub const AlertEffects = struct {
             }
         }
 
-        if (type_config.sound_enabled) {
-            if (type_config.sound_path) |path| {
-                sound.playAlert(path, type_config.sound_volume, is_minor);
+        if (alert.sound_enabled) {
+            if (alert.sound_path) |path| {
+                sound.playAlert(path, alert.sound_volume, is_minor);
             }
         }
     }

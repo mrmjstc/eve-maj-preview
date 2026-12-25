@@ -1,6 +1,7 @@
 //! What an import brings in: settings in their saved shape, and notes for the user; `toOps` turns them into edit ops (see config/patch.zig) against the profile being edited, `sectionOps` against another document.
 const std = @import("std");
 const config = @import("../../config.zig");
+const legacy_dpi = @import("../legacy_dpi.zig");
 const patch = @import("../patch.zig");
 const values = @import("values.zig");
 const key_list = @import("../key_list.zig");
@@ -69,6 +70,20 @@ pub const Draft = struct {
         return self.text(key, &.{.{ .name = "n", .value = try self.format(item_count) }});
     }
 
+    pub fn colorsHint(self: *const Draft, color_count: usize, hotkey_count: usize) !Text {
+        return self.text("{colors} custom color(s), {hotkeys} character hotkey(s)", &.{
+            .{ .name = "colors", .value = try self.format(color_count) },
+            .{ .name = "hotkeys", .value = try self.format(hotkey_count) },
+        });
+    }
+
+    pub fn noteSkippedHotkey(self: *Draft, character_name: []const u8, raw: []const u8) !void {
+        try self.note("Skipped hotkey for \"{name}\": \"{raw}\" can't be represented as a keyboard hotkey (mouse buttons/custom combinations aren't supported).", &.{
+            .{ .name = "name", .value = character_name },
+            .{ .name = "raw", .value = raw },
+        });
+    }
+
     pub fn noteCount(self: *Draft, key: []const u8, name: []const u8, item_count: usize) !void {
         try self.note(key, &.{.{ .name = name, .value = try self.format(item_count) }});
     }
@@ -135,8 +150,16 @@ pub const Draft = struct {
         return &entry.value_ptr.array;
     }
 
-    pub fn put(self: *Draft, fields: *ObjectMap, path: []const u8, value: Value) !void {
+    pub fn put(self: *const Draft, fields: *ObjectMap, path: []const u8, value: Value) !void {
         try setIn(self.arena, fields, path, value);
+    }
+
+    /// For tools that ran DPI-unaware, so their positions are in a 96-DPI space Windows scaled for them.
+    pub fn putPosition(self: *const Draft, fields: *ObjectMap, x: f64, y: f64) !void {
+        const legacy: config.Position = .{ .x = std.math.lossyCast(i32, @round(x)), .y = std.math.lossyCast(i32, @round(y)) };
+        const position = legacy_dpi.scalePosition(legacy);
+        try self.put(fields, "position.x", .{ .integer = position.x });
+        try self.put(fields, "position.y", .{ .integer = position.y });
     }
 };
 

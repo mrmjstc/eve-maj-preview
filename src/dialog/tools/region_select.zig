@@ -1,6 +1,5 @@
 //! The full-screen overlay for dragging out, or adjusting, a screen region for the config dialog.
 const std = @import("std");
-const ui = @import("ui");
 const input_state = @import("../../platform/input_state.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const clock = @import("../../platform/clock.zig");
@@ -15,9 +14,7 @@ const monitors = @import("../../layout/monitors.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
-const style = @import("../knots/style.zig");
 const palette = @import("../../palette.zig");
-const color_convert = @import("../knots/color_convert.zig");
 const log = @import("../../log.zig");
 
 const Rect = geometry.Rect;
@@ -665,14 +662,14 @@ pub const Overlay = struct {
         const is_hovered = self.session.hovered_button == button or self.session.pressed_button == button;
         const accent = self.session.border_color;
         // Transparent in the dialog, over its footer.
-        const fill = paletteArgb(if (is_hovered) style.SURFACE else style.CHROME);
+        const fill = if (is_hovered) palette.SURFACE else palette.CHROME;
 
         const face = switch (button) {
             .save => blk: {
                 const ink = if (is_hovered) color.lighten(accent, BUTTON_LIGHTEN_PERCENT) else accent;
                 break :blk self.controlFace(fill, ink, ink);
             },
-            .cancel => self.controlFace(fill, if (is_hovered) accent else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT)),
+            .cancel => self.controlFace(fill, if (is_hovered) accent else palette.BORDER_STRONG, palette.TEXT),
         };
         drawControlFace(bitmap, pen, self.toLocal(rect), label, font, face);
     }
@@ -711,7 +708,7 @@ pub const Overlay = struct {
         else
             std.mem.print(&text_buffer, "{s} {d}{s}", .{ prefix, length, caret }) catch unreachable;
 
-        const face = self.controlFace(paletteArgb(style.SURFACE), if (is_focused) self.session.border_color else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT));
+        const face = self.controlFace(palette.SURFACE, if (is_focused) self.session.border_color else palette.BORDER_STRONG, palette.TEXT);
         drawControlFace(bitmap, pen, self.toLocal(rect), text, font, face);
     }
 
@@ -737,7 +734,7 @@ pub const Overlay = struct {
         const pen = bitmap.pen();
 
         bitmap.fill(DIM_COLOR);
-        for (self.session.other_regions[0..self.session.other_region_count]) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
+        for (self.otherRegions()) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
 
         if (self.session.is_edit_mode) {
             self.drawRegion(bitmap, self.session.edit_rect, HIT_TESTABLE_CLEAR_COLOR, self.session.border_color, .solid);
@@ -843,11 +840,6 @@ fn drawControlFace(bitmap: *const OverlayBitmap, pen: *const Pen, rect: Rect, la
     const text_x = rect.left + @divTrunc(@max(0, rect.width() - text_size.width), 2);
     const text_y = rect.top + @divTrunc(@max(0, rect.height() - text_size.height), 2);
     pen.draw(font, label, text_x, text_y, face.text_color);
-}
-
-/// A dialog palette colour as an ARGB pixel; converted as drawn, since the sRGB maths isn't known to fold at comptime.
-fn paletteArgb(palette_color: ui.Color) u32 {
-    return color_convert.toArgb(palette_color);
 }
 
 fn cursorPosition() ?geometry.Point {

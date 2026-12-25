@@ -41,23 +41,23 @@ pub fn isSection(comptime T: type, path: []const []const u8) bool {
     if (comptime isKeyedMap(T)) return path.len == 0 or isSection(ChildOf(T), path[1..]);
     if (comptime !isStruct(T)) return false;
     if (path.len == 0) return true;
-    inline for (comptime wire.savedFields(T)) |f| {
-        if (std.mem.eql(u8, path[0], wire.jsonName(f.name))) return isSection(comptime (OptionalStruct(f.type) orelse f.type), path[1..]);
+    inline for (comptime wire.savedFields(T)) |field| {
+        if (std.mem.eql(u8, path[0], wire.jsonName(field.name))) return isSection(comptime (OptionalStruct(field.type) orelse field.type), path[1..]);
     }
     return false;
 }
 
 /// Gives every keyed list item still at id 0 a fresh one.
 pub fn assignIds(comptime T: type, value: *T, ids: *Ids) void {
-    inline for (comptime wire.savedFields(T)) |f| {
-        if (comptime wire.ListItem(f.type)) |Item| {
+    inline for (comptime wire.savedFields(T)) |field| {
+        if (comptime wire.ListItem(field.type)) |Item| {
             if (comptime hasId(Item)) {
-                for (@field(value, f.name).items) |*item| {
+                for (@field(value, field.name).items) |*item| {
                     if (item.id == 0) item.id = ids.take();
                 }
             }
-        } else if (comptime isStruct(f.type)) {
-            assignIds(f.type, &@field(value, f.name), ids);
+        } else if (comptime isStruct(field.type)) {
+            assignIds(field.type, &@field(value, field.name), ids);
         }
     }
 }
@@ -74,8 +74,8 @@ pub fn writeAt(json_writer: anytype, comptime T: type, target: *const T, path: [
         const child = target.childAtConst(key) orelse return error.MissingField;
         return writeAt(json_writer, ChildOf(T), child, path[1..]);
     } else {
-        inline for (comptime wire.savedFields(T)) |f| {
-            if (std.mem.eql(u8, key, wire.jsonName(f.name))) return writeFieldAt(json_writer, f.type, f.name, &@field(target, f.name), path[1..]);
+        inline for (comptime wire.savedFields(T)) |field| {
+            if (std.mem.eql(u8, key, wire.jsonName(field.name))) return writeFieldAt(json_writer, field.type, field.name, &@field(target, field.name), path[1..]);
         }
         return error.MissingField;
     }
@@ -120,9 +120,9 @@ fn writeValue(json_writer: anytype, comptime T: type, comptime name: []const u8,
             try json_writer.objectField("id");
             try json_writer.write(value.id);
         }
-        inline for (comptime wire.savedFields(T)) |f| {
-            try json_writer.objectField(wire.jsonName(f.name));
-            try writeValue(json_writer, f.type, f.name, &@field(value, f.name));
+        inline for (comptime wire.savedFields(T)) |field| {
+            try json_writer.objectField(wire.jsonName(field.name));
+            try writeValue(json_writer, field.type, field.name, &@field(value, field.name));
         }
         return json_writer.endObject();
     }
@@ -162,8 +162,8 @@ fn applyIn(comptime T: type, target: *T, path: []const std.json.Value, kind: Kin
         const child = target.childAt(key) orelse return error.MissingField;
         return applyIn(ChildOf(T), child, path[1..], kind, op, context);
     } else {
-        inline for (comptime wire.savedFields(T)) |f| {
-            if (std.mem.eql(u8, key, wire.jsonName(f.name))) return applyField(f.type, f.name, &@field(target, f.name), f.defaultValue(), path[1..], kind, op, context);
+        inline for (comptime wire.savedFields(T)) |field| {
+            if (std.mem.eql(u8, key, wire.jsonName(field.name))) return applyField(field.type, field.name, &@field(target, field.name), field.defaultValue(), path[1..], kind, op, context);
         }
         return error.MissingField;
     }
@@ -263,7 +263,7 @@ const TestItem = struct {
     opacity: u8 = 255,
     id: u32 = 0,
 
-    pub const runtime_fields = .{"id"};
+    pub const runtime_fields = [_][]const u8{"id"};
     pub const Wire = wire.Wire(TestItem);
 };
 

@@ -74,14 +74,15 @@ fn videoMemoryOf(process_id: u32) ?u64 {
     while (std.c.readdir(dir)) |entry| {
         const name = std.mem.sliceTo(&entry.name, 0);
         if (name[0] == '.') continue;
-        var path_buffer: [96]u8 = undefined;
-        const link_path = std.mem.printSentinel(&path_buffer, "/proc/{d}/fd/{s}", .{ process_id, name }, 0) catch continue;
+        // Holds the longest name `entry` can.
+        var path_buffer: [@sizeOf(@TypeOf(entry.name)) + 32]u8 = undefined;
+        const link_path = std.mem.printSentinel(&path_buffer, "/proc/{d}/fd/{s}", .{ process_id, name }, 0) catch unreachable;
         // readlink cuts a longer target short, which leaves its start to test.
         var link_buffer: [64]u8 = undefined;
         const link_length = std.c.readlink(link_path.ptr, &link_buffer, link_buffer.len);
         if (link_length <= 0 or !std.mem.startsWith(u8, link_buffer[0..@intCast(link_length)], DRM_DEVICE_PREFIX)) continue;
 
-        const info_path = std.mem.printSentinel(&path_buffer, "/proc/{d}/fdinfo/{s}", .{ process_id, name }, 0) catch continue;
+        const info_path = std.mem.printSentinel(&path_buffer, "/proc/{d}/fdinfo/{s}", .{ process_id, name }, 0) catch unreachable;
         var info_buffer: [4096]u8 = undefined;
         const client = parseDrmClient(proc.readAll(info_path, &info_buffer) orelse continue) orelse continue;
         if (client.id) |id| {

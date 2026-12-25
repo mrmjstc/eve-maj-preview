@@ -3,8 +3,6 @@ const std = @import("std");
 const vk = @import("../../platform/virtual_keys.zig");
 const values = @import("values.zig");
 const draft_mod = @import("draft.zig");
-const eve_x = @import("eve_x.zig");
-const eve_apm = @import("eve_apm.zig");
 const key_list = @import("../key_list.zig");
 
 const Value = std.json.Value;
@@ -85,7 +83,7 @@ pub fn sections(draft: *Draft, root: Value) ![]const Section {
     return draft.arena.dupe(Section, &.{
         .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border color/thickness, text overlay, opacity, hover zoom" }, .available = has_appearance },
         .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
-        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try eve_x.colorsHint(draft, color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
+        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
         .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
         .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients" }, .available = values.has(root, "MinimizeInactiveClients") },
         .{ .id = "snapping", .title = "Snapping", .hint = .{ .key = "Thumbnail snapping" }, .available = values.has(root, "EnableThumbnailSnap") },
@@ -243,7 +241,7 @@ fn appearance(draft: *Draft, root: Value) !void {
         }
     }
     try draft.setOverlayFont(null, values.jsonNumber(values.get(root, "OverlayLabelSize")));
-    try draft.setString("thumbnail.characterNameText.style.position", eve_apm.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
+    try draft.setString("thumbnail.characterNameText.style.position", values.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
 
     if (values.get(root, "HideThumbnailsOnLostFocus")) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
     if (values.get(root, "HideActiveClientThumbnail")) |v| try draft.setBool("thumbnail.activeThumbnailHidden", values.truthy(v));
@@ -251,7 +249,7 @@ fn appearance(draft: *Draft, root: Value) !void {
     if (values.get(root, "ThumbnailZoomEnabled")) |v| try draft.setBool("interaction.hoverZoomEnabled", values.truthy(v));
     // EVE-O stores a multiple, not a percentage.
     if (values.jsonNumber(values.get(root, "ThumbnailZoomFactor"))) |factor| try draft.setNumber("interaction.hoverZoomPercent", factor * 100);
-    try draft.setString("interaction.hoverZoomAnchor", eve_apm.anchorName(values.jsonNumber(values.get(root, "ThumbnailZoomAnchor"))));
+    try draft.setString("interaction.hoverZoomAnchor", values.anchorName(values.jsonNumber(values.get(root, "ThumbnailZoomAnchor"))));
 
     if (pair(values.get(root, "ThumbnailSize"))) |size| {
         try draft.setNumber("thumbnail.width", size[0]);
@@ -270,7 +268,7 @@ fn characterPositions(draft: *Draft, root: Value) !void {
                 continue;
             };
             const point = pair(entry.value_ptr.*) orelse continue;
-            try eve_x.putPosition(draft, try draft.character(name), point[0], point[1]);
+            try draft.putPosition(try draft.character(name), point[0], point[1]);
         }
     }
     if (values.objectAt(root, "PerClientThumbnailSize")) |sizes| {
@@ -321,12 +319,9 @@ fn colorsAndHotkeys(draft: *Draft, root: Value) !void {
                 try skipped_names.put(draft.arena, entry.key_ptr.*, {});
                 continue;
             };
-            if (entry.value_ptr.* != .string or std.mem.trim(u8, entry.value_ptr.string, " \t").len == 0) continue;
+            if (entry.value_ptr.* != .string or !values.hasText(entry.value_ptr.string)) continue;
             const combined = hotkey(entry.value_ptr.string) orelse {
-                try draft.note(eve_x.SKIPPED_HOTKEY_NOTE, &.{
-                    .{ .name = "name", .value = name },
-                    .{ .name = "raw", .value = entry.value_ptr.string },
-                });
+                try draft.noteSkippedHotkey(name, entry.value_ptr.string);
                 continue;
             };
             try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combined));

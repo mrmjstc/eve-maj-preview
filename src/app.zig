@@ -97,12 +97,12 @@ pub const Persistent = struct {
     /// Synced from Scout each tick.
     roster: roster_mod.Roster,
     /// Unique system and character colours.
-    auto_colors: auto_colors_mod.AutoColorStore,
+    auto_colors: auto_colors_mod.Store,
     exclusions: exclusions_mod.Exclusions,
     check_marks: exclusions_mod.Exclusions,
     /// So a client still loading through a profile switch is still corrected.
     auto_move: auto_move_mod.Verifier,
-    notifications: center.NotificationCenter = .{},
+    notifications: center.Center = .{},
     /// The pins and reports the Map Panel and Intel Panel show.
     intel: intel_mod.Intel = .{},
     /// List `notifications`' history and `intel`'s reports, and draw the map.

@@ -623,7 +623,7 @@ pub const color_picker: Style = .{
 };
 pub const color_swatch: Style = .{ .width = .fixed(20), .height = .fixed(20) };
 /// color_picker_swatch's colour, filling it inside its 1px border, with the corners nested in its own.
-pub const color_swatch_fill: Style = .{ .width = .fixed(CONTROL_HEIGHT - 2), .height = .fixed(CONTROL_HEIGHT - 2), .radius = .{ .fixed = 5 } };
+pub const color_swatch_fill: Style = .{ .width = .fixed(CONTROL_HEIGHT - 2), .height = .fixed(CONTROL_HEIGHT - 2), .radius = .{ .fixed = RADIUS - 1 } };
 /// A picker drawn as just its swatch, centred, without the hex its popup still shows.
 pub const color_picker_swatch: Style = color_picker.with(.{
     .width = .fixed(CONTROL_HEIGHT),

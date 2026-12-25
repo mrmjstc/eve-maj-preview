@@ -29,21 +29,21 @@ pub const ActiveNotification = struct {
     flashes_border: bool = false,
 
     /// `owned_text` must come from the allocator later passed to the stack, which frees it on removal.
-    pub fn fromConfig(owned_text: []const u8, notification_type: notification.Kind, type_config: config.Alert, now: clock.Ticks, duration_ms: u32) ActiveNotification {
+    pub fn fromConfig(owned_text: []const u8, notification_type: notification.Kind, alert: config.Alert, now: clock.Ticks, duration_ms: u32) ActiveNotification {
         return .{
             .text = owned_text,
             .notification_type = notification_type,
             .start_time = now,
             .duration_ms = duration_ms,
-            .suppresses_when_focused = type_config.suppress_when_focused,
-            .suppresses_when_clicked = type_config.suppress_when_clicked,
-            .reveals_thumbnail = type_config.show_hidden_thumbnail,
-            .shows_text = type_config.show_text,
-            .border_color_override = type_config.border_color,
-            .text_color_override = type_config.text_color,
-            .chip_color_override = type_config.chip_color,
-            .shows_border = type_config.show_border,
-            .flashes_border = type_config.flash_border,
+            .suppresses_when_focused = alert.suppress_when_focused,
+            .suppresses_when_clicked = alert.suppress_when_clicked,
+            .reveals_thumbnail = alert.show_hidden_thumbnail,
+            .shows_text = alert.show_text,
+            .border_color_override = alert.border_color,
+            .text_color_override = alert.text_color,
+            .chip_color_override = alert.chip_color,
+            .shows_border = alert.show_border,
+            .flashes_border = alert.flash_border,
         };
     }
 

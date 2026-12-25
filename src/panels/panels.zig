@@ -27,7 +27,7 @@ pub const Kind = panel_look.Kind;
 /// What the panels list and draw.
 pub const Sources = struct {
     /// Listed by the History Panel; outlives the panels.
-    notifications: *history_mod.NotificationHistory,
+    notifications: *history_mod.History,
     /// Its reports listed by the Intel Panel and its pins drawn on the map; outlives the panels.
     intel: *const intel_mod.Intel,
     /// Holds the map's Eve Stars token; outlives the panels.

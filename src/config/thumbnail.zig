@@ -267,7 +267,7 @@ pub const Thumbnail = struct {
         .inactive_border_width = BORDER_WIDTH,
         .hover_border_width = BORDER_WIDTH,
         .thumbnail_opacity = ranges_mod.OPACITY,
-        .hide_debounce_ms = .{ 0, 5000 },
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *Thumbnail) void {

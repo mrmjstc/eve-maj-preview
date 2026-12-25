@@ -163,7 +163,7 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
     const row_box = place.box;
     if (place.is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
 
-    const category = notification.notificationCategory(entry.notification_type);
+    const category = notification.categoryOf(entry.notification_type);
     const left = row_box.left + history_look.PADDING_X;
     const right = row_box.right - history_look.PADDING_X;
     const tile_top = row_box.top + @divTrunc(place.line_height - history_look.TILE_SIZE, 2);

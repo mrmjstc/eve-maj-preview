@@ -1,6 +1,5 @@
 //! Which gamelog lines raise a notification, and of what type.
 const std = @import("std");
-const activity_lines = @import("../activity/lines.zig");
 const notification = @import("notification.zig");
 const lines = @import("../chatlog/lines.zig");
 const log_strings = @import("../chatlog/log_strings.zig");
@@ -365,6 +364,7 @@ fn localizedEvent(events: []const LocalizedEvent, message: []const u8) ?Notifica
 }
 
 const testing = std.testing;
+const activity_lines = @import("../activity/lines.zig");
 
 fn classifiedType(line: []const u8) ?notification.Kind {
     const classified = classify(line) orelse return null;

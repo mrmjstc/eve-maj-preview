@@ -16,7 +16,6 @@ const nearest_mod = @import("../map/nearest.zig");
 const log = @import("../log.zig");
 
 const AlertEffects = alert_effects_mod.AlertEffects;
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const Client = roster.Client;
 const slog = log.Scoped("notification");
 
@@ -24,13 +23,13 @@ const TEST_PERMANENT_FALLBACK_MS: u32 = 5000;
 
 /// Where a notification is recorded beyond its client.
 pub const Records = struct {
-    /// Borrowed from App's NotificationCenter.
-    history: *history_mod.NotificationHistory,
-    /// Borrowed from App's NotificationCenter.
+    /// Borrowed from App's Center.
+    history: *history_mod.History,
+    /// Borrowed from App's Center.
     notified_queue: *notified_queue_mod.NotifiedQueue,
-    /// Borrowed from App's NotificationCenter.
+    /// Borrowed from App's Center.
     shown_alert_group: *?u64,
-    /// Borrowed from App's NotificationCenter.
+    /// Borrowed from App's Center.
     recorded_alert_group: *?u64,
 };
 
@@ -46,7 +45,7 @@ const SystemColoring = enum { assign, known_only };
 pub const Context = struct {
     allocator: std.mem.Allocator,
     config: *const config_mod.Config,
-    auto_colors: *AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     records: Records,
     alert_effects: *const AlertEffects,
     active_source: ?window_id.WindowId,
@@ -56,19 +55,19 @@ pub const Context = struct {
 pub fn notify(context: Context, client: *Client, notification: notification_mod.Notification) void {
     if (!isShown(context.config, notification.notification_type)) return;
     const settings = &context.config.notifications;
-    const type_config = alertFor(context.config, notification);
+    const alert = alertFor(context.config, notification);
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
-    const named_text = notification_mod.text(notification, type_config.customText(), context.config.shownName(client.character_name), &text_buffer);
+    const named_text = notification_mod.text(notification, alert.customText(), context.config.shownName(client.character_name), &text_buffer);
     // A game line can name another of the user's characters, as a fleet invite from their main does.
     var hidden_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = context.config.withHiddenNames(named_text, &hidden_buffer);
-    const lead = if (type_config.color_system_name) systemLead(context, notification, text, .assign) else null;
+    const lead = if (alert.color_system_name) systemLead(context, notification, text, .assign) else null;
     const now: clock.Ticks = .now();
-    const hold = holdFor(context, client, notification.notification_type, type_config, now);
+    const hold = holdFor(context, client, notification.notification_type, alert, now);
 
-    if (rules.isRecordedInHistory(hold)) record(context, client, notification, text, type_config, lead, now);
+    if (rules.isRecordedInHistory(hold)) record(context, client, notification, text, alert, lead, now);
     if (hold != null) return;
-    show(context, client, text, notification.notification_type, type_config, lead, now) catch |err| {
+    show(context, client, text, notification.notification_type, alert, lead, now) catch |err| {
         slog.err("Failed to show {s} notification for '{s}': {}", .{ @tagName(notification.notification_type), client.character_name, err });
         return;
     };
@@ -80,11 +79,11 @@ pub fn notify(context: Context, client: *Client, notification: notification_mod.
         (if (settings.tts_use_display_name) client.display_name else context.config.shownName(client.character_name))
     else
         null;
-    context.alert_effects.play(settings, type_config, text, spoken_name, notification_mod.notificationCategory(notification.notification_type) == .chat);
+    context.alert_effects.play(settings, alert, text, spoken_name, notification_mod.categoryOf(notification.notification_type) == .chat);
 }
 
 /// Lists intel in `intel_history`, shown or not, measured from the nearest client; dropped with no client running.
-pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHistory, clients: []const Client, system: universe.SystemIndex, message: []const u8, is_clear: bool) void {
+pub fn listIntel(context: Context, intel_history: *history_mod.History, clients: []const Client, system: universe.SystemIndex, message: []const u8, is_clear: bool) void {
     var distances: universe.Distances = undefined;
     // Any range, and any EVE client, muted or not: the panel lists every report.
     universe.measureDistances(system, universe.UNREACHED - 1, &distances);
@@ -129,50 +128,50 @@ pub fn listIntel(context: Context, intel_history: *history_mod.NotificationHisto
 pub fn notifyAll(context: Context, clients: []Client, notification: notification_mod.Notification) void {
     if (!isShown(context.config, notification.notification_type)) return;
     const settings = &context.config.notifications;
-    const type_config = settings.alertFor(notification.notification_type);
+    const alert = settings.alertFor(notification.notification_type);
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
-    const text = notification_mod.text(notification, type_config.customText(), null, &text_buffer);
+    const text = notification_mod.text(notification, alert.customText(), null, &text_buffer);
 
     const now: clock.Ticks = .now();
     var has_shown_any = false;
     for (clients) |*client| {
         if (!client.is_eve_client) continue;
-        if (holdFor(context, client, notification.notification_type, type_config, now) != null) continue;
-        show(context, client, text, notification.notification_type, type_config, null, now) catch |err| {
+        if (holdFor(context, client, notification.notification_type, alert, now) != null) continue;
+        show(context, client, text, notification.notification_type, alert, null, now) catch |err| {
             slog.err("Failed to show {s} notification for '{s}': {}", .{ @tagName(notification.notification_type), client.character_name, err });
             continue;
         };
         has_shown_any = true;
     }
-    if (has_shown_any) context.alert_effects.play(settings, type_config, text, null, false);
+    if (has_shown_any) context.alert_effects.play(settings, alert, text, null, false);
 }
 
 /// Bypasses every suppression, shows hidden thumbnails and skips history and cycle tracking; alerts play once, not per client.
-pub fn showTest(context: Context, clients: []Client, notification_type: notification_mod.Kind, type_config: config_mod.Alert) !void {
+pub fn showTest(context: Context, clients: []Client, notification_type: notification_mod.Kind, alert: config_mod.Alert) !void {
     const example = notification_mod.sample(notification_type);
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     var spoken: ?[]const u8 = null;
     const now: clock.Ticks = .now();
     // A permanent (0) duration would never clear a test.
-    const duration_ms = if (type_config.duration_ms == 0) TEST_PERMANENT_FALLBACK_MS else type_config.duration_ms;
+    const duration_ms = if (alert.duration_ms == 0) TEST_PERMANENT_FALLBACK_MS else alert.duration_ms;
 
     for (clients) |*client| {
         if (!client.is_eve_client) continue;
         const character_name: ?[]const u8 = if (client.character_name.len > 0) context.config.shownName(client.character_name) else notification_mod.SAMPLE_CHARACTER;
-        const text = notification_mod.text(example, type_config.customText(), character_name, &text_buffer);
+        const text = notification_mod.text(example, alert.customText(), character_name, &text_buffer);
         if (spoken == null) {
             @memcpy(spoken_buffer[0..text.len], text);
             spoken = spoken_buffer[0..text.len];
         }
-        var entry: stack.ActiveNotification = .fromConfig(try context.allocator.dupe(u8, text), notification_type, type_config, now, duration_ms);
+        var entry: stack.ActiveNotification = .fromConfig(try context.allocator.dupe(u8, text), notification_type, alert, now, duration_ms);
         entry.reveals_thumbnail = true;
-        if (type_config.color_system_name) entry.lead = systemLead(context, example, text, .assign);
+        if (alert.color_system_name) entry.lead = systemLead(context, example, text, .assign);
         push(context.allocator, client, entry);
     }
 
-    const speech = spoken orelse notification_mod.text(example, type_config.customText(), notification_mod.SAMPLE_CHARACTER, &spoken_buffer);
-    context.alert_effects.playUnmuted(&context.config.notifications, type_config, speech, null, false);
+    const speech = spoken orelse notification_mod.text(example, alert.customText(), notification_mod.SAMPLE_CHARACTER, &spoken_buffer);
+    context.alert_effects.playUnmuted(&context.config.notifications, alert, speech, null, false);
 }
 
 /// Null when the text doesn't start with a system.
@@ -214,23 +213,23 @@ fn alertFor(config: *const config_mod.Config, notification: notification_mod.Not
     return config.notifications.alertFor(notification.notification_type);
 }
 
-fn holdFor(context: Context, client: *const Client, notification_type: notification_mod.Kind, type_config: config_mod.Alert, now: clock.Ticks) ?rules.Hold {
-    return rules.holdReason(&context.config.notifications, type_config, .{
+fn holdFor(context: Context, client: *const Client, notification_type: notification_mod.Kind, alert: config_mod.Alert, now: clock.Ticks) ?rules.Hold {
+    return rules.holdReason(&context.config.notifications, alert, .{
         .is_muted = context.config.isNotificationMuted(client.character_name),
         .is_focused = client.window == context.active_source,
         .since_click_ms = now.elapsedSince(client.last_click_time),
-        .is_throttled = client.notifications.isThrottled(notification_type, type_config.throttle_ms, now),
+        .is_throttled = client.notifications.isThrottled(notification_type, alert.throttle_ms, now),
     });
 }
 
 /// Once per alert group, so other clients' copies aren't listed again.
-fn record(context: Context, client: *const Client, notification: notification_mod.Notification, text: []const u8, type_config: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) void {
+fn record(context: Context, client: *const Client, notification: notification_mod.Notification, text: []const u8, alert: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) void {
     // Intel belongs to the Intel Panel and the map, which list every report through listIntel.
     if (notification.notification_type == .chat_intel) return;
     if (isAlertRepeat(context.records.recorded_alert_group.*, notification.alert_group)) return;
     context.records.recorded_alert_group.* = notification.alert_group;
     // Null uses the type's own colour; only a chat rule sets its own.
-    const text_color = if (notification.chat_rule_index != null) type_config.text_color else null;
+    const text_color = if (notification.chat_rule_index != null) alert.text_color else null;
     context.records.history.push(.{
         .source_window = client.window,
         .character_name = context.config.shownName(client.character_name),
@@ -243,17 +242,17 @@ fn record(context: Context, client: *const Client, notification: notification_mo
     });
 }
 
-fn show(context: Context, client: *Client, text: []const u8, notification_type: notification_mod.Kind, type_config: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) !void {
+fn show(context: Context, client: *Client, text: []const u8, notification_type: notification_mod.Kind, alert: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) !void {
     client.notifications.markShown(notification_type, now);
 
-    var entry: stack.ActiveNotification = .fromConfig(try context.allocator.dupe(u8, text), notification_type, type_config, now, type_config.duration_ms);
+    var entry: stack.ActiveNotification = .fromConfig(try context.allocator.dupe(u8, text), notification_type, alert, now, alert.duration_ms);
     entry.lead = lead;
     push(context.allocator, client, entry);
 
     // Game events feed the "cycle to recently notified" queue; feedback on the user's own action must not.
     if (!notification_mod.isUserAction(notification_type)) context.records.notified_queue.track(context.allocator, client.character_name, now);
 
-    slog.debug("Queued notification for {s}: [{s}] {f} (border_color_override: {?})", .{ client.character_name, @tagName(notification_type), log.gameText(text), type_config.border_color });
+    slog.debug("Queued notification for {s}: [{s}] {f} (border_color_override: {?})", .{ client.character_name, @tagName(notification_type), log.gameText(text), alert.border_color });
 }
 
 fn push(allocator: std.mem.Allocator, client: *Client, entry: stack.ActiveNotification) void {
@@ -267,8 +266,8 @@ const name_book = @import("../clients/name_book.zig");
 /// What notify reads and records, for one test: a profile built in memory, with every alert silent.
 const TestRecords = struct {
     profile: config_mod.Config,
-    auto_colors: AutoColorStore,
-    history: history_mod.NotificationHistory = .{},
+    auto_colors: auto_colors_mod.Store,
+    history: history_mod.History = .{},
     notified_queue: notified_queue_mod.NotifiedQueue = .{},
     shown_alert_group: ?u64 = null,
     recorded_alert_group: ?u64 = null,

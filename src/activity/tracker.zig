@@ -18,7 +18,7 @@ const MIN_RATE_SPAN_MS: u64 = 3 * std.time.ms_per_s;
 /// Lines landing this soon after a streak's first one (lasers cycling in step, one volley) count as its first moment.
 const FIRST_MOMENT_MS: u64 = 1 * std.time.ms_per_s;
 
-/// Shots must span this long before their stopping alerts, so a lone volley, bomb or drone hit doesn't.
+/// How long shots must span before their stopping alerts, so a lone volley doesn't; the setting's hint says "15 seconds" too.
 const SUSTAINED_FIRE_MS: u64 = 15 * std.time.ms_per_s;
 
 const WindowSum = struct {
@@ -155,10 +155,10 @@ pub const CombatWindow = struct {
     /// Per second, or null while the span is too short to trust (see WindowSum.rate); warm-up runs to now, since hits arrive irregularly.
     pub fn computeDps(self: *const CombatWindow, now: Ticks) Dps {
         const ring = &self.ring;
-        if (ring.isQuiet(ring.window_ms, now)) return .{ .incoming = 0.0, .outgoing = 0.0 };
+        if (ring.isQuiet(now)) return .{ .incoming = 0.0, .outgoing = 0.0 };
         var incoming: WindowSum = .{};
         var outgoing: WindowSum = .{};
-        var it = ring.recent(ring.window_ms, now);
+        var it = ring.recent(now);
         while (it.next()) |entry| {
             const sum = if (entry.is_incoming) &incoming else &outgoing;
             sum.add(@floatFromInt(entry.amount), entry.timestamp, ring.streak_start);
@@ -176,6 +176,7 @@ pub const MiningEvent = struct {
     isk: f32,
 };
 
+/// Per second, or null while the span is too short to trust (see WindowSum.rate).
 pub const MiningRates = struct { m3: ?f32, isk: ?f32 };
 
 pub const MiningWindow = struct {
@@ -219,12 +220,11 @@ pub const MiningWindow = struct {
         return self.lasers.counts(now.ms);
     }
 
-    /// m3 per second (see WindowSum.rate); warm-up runs to the newest yield, since yields come in cycles.
+    /// Warm-up runs to the newest yield, since yields come in cycles.
     fn computeRate(self: *const MiningWindow, now: Ticks) ?f32 {
         return self.ring.rate("m3", now, .to_newest);
     }
 
-    /// ISK per second; see computeRate.
     pub fn computeIskRate(self: *const MiningWindow, now: Ticks) ?f32 {
         return self.ring.rate("isk", now, .to_newest);
     }
@@ -388,22 +388,22 @@ fn Ring(comptime Event: type) type {
             return .{ .window_ms = @as(u64, window_seconds) * std.time.ms_per_s };
         }
 
-        /// Overwrites the oldest event once full; a whole window of quiet before it starts a new streak.
+        /// Overwrites the oldest event once full; an event after a whole window of quiet starts a new streak.
         fn push(self: *Self, event: Event) void {
             self.entries[self.head] = event;
             self.head = (self.head + 1) % RING_CAPACITY;
             if (self.entry_count < RING_CAPACITY) self.entry_count += 1;
-            if (self.isQuiet(self.window_ms, event.timestamp)) self.streak_start = event.timestamp;
+            if (self.isQuiet(event.timestamp)) self.streak_start = event.timestamp;
             if (event.timestamp.ms > self.last_hit.ms) self.last_hit = event.timestamp;
         }
 
-        fn isQuiet(self: *const Self, window_ms: u64, now: Ticks) bool {
-            return self.last_hit.isZero() or now.elapsedSince(self.last_hit) >= window_ms;
+        fn isQuiet(self: *const Self, now: Ticks) bool {
+            return self.last_hit.isZero() or now.elapsedSince(self.last_hit) >= self.window_ms;
         }
 
-        /// The events in the `window_ms` before `now`, newest first.
-        fn recent(self: *const Self, window_ms: u64, now: Ticks) Recent {
-            return .{ .ring = self, .cutoff = .{ .ms = now.ms -| window_ms }, .oldest = now };
+        /// The events in the window before `now`, newest first.
+        fn recent(self: *const Self, now: Ticks) Recent {
+            return .{ .ring = self, .cutoff = .{ .ms = now.ms -| self.window_ms }, .oldest = now };
         }
 
         const Recent = struct {
@@ -430,9 +430,9 @@ fn Ring(comptime Event: type) type {
 
         /// `field` per second over the window ending at `now`; see WindowSum.rate.
         fn rate(self: *const Self, comptime field: []const u8, now: Ticks, warm_up: WindowSum.WarmUp) ?f32 {
-            if (self.isQuiet(self.window_ms, now)) return 0.0;
+            if (self.isQuiet(now)) return 0.0;
             var sum: WindowSum = .{};
-            var it = self.recent(self.window_ms, now);
+            var it = self.recent(now);
             while (it.next()) |entry| sum.add(@field(entry, field), entry.timestamp, self.streak_start);
             return sum.rate(self.streak_start, now, self.window_ms, it.ringFullFrom(), warm_up);
         }

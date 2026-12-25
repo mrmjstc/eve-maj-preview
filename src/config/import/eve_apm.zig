@@ -3,15 +3,11 @@ const std = @import("std");
 const vk = @import("../../platform/virtual_keys.zig");
 const values = @import("values.zig");
 const draft_mod = @import("draft.zig");
-const eve_x = @import("eve_x.zig");
 const key_list = @import("../key_list.zig");
 
 const Draft = draft_mod.Draft;
 const KeyList = key_list.KeyList;
 const Section = draft_mod.Section;
-
-/// EVE-APM's OverlayPosition, and EVE-O's ZoomAnchor, list the anchors in TextPosition's order.
-const POSITIONS_IN_ORDER = [_][]const u8{ "TopLeft", "TopCenter", "TopRight", "LeftCenter", "Center", "RightCenter", "BottomLeft", "BottomCenter", "BottomRight" };
 
 /// Only the first SUPPORTED_BORDER_STYLE_COUNT of EVE-APM's border styles look alike here; the rest are glow and animated effects.
 const BORDER_STYLES = [_][]const u8{ "Solid", "Dashed", "Dotted", "DashDot", "FadedEdges", "CornerAccents", "RoundedCorners", "Neon", "Shimmer", "ThickThin", "ElectricArc", "Rainbow", "BreathingGlow", "DoubleGlow", "Zigzag" };
@@ -37,7 +33,16 @@ const Font = struct { family: ?[]const u8, size: ?f64 };
 
 const Tuple = struct { is_enabled: bool, vk_code: ?i64, has_ctrl: bool, has_alt: bool, has_shift: bool };
 
-const Group = struct { members: []const []const u8, forward: ?[]const u8, backward: ?[]const u8 };
+const Group = struct {
+    members: []const []const u8,
+    forward: ?[]const u8,
+    backward: ?[]const u8,
+
+    /// As the one EVE-APM starts with is.
+    fn isEmpty(self: Group) bool {
+        return self.members.len == 0 and !isBound(self.forward) and !isBound(self.backward);
+    }
+};
 
 /// Keys are percent-encoded, points "@Point(x y)", fonts "Family,Size,...", and hotkeys "enabled,vk,ctrl,alt,shift" tuples joined by '|'.
 pub const Ini = struct {
@@ -81,12 +86,6 @@ pub const Ini = struct {
     }
 };
 
-pub fn anchorName(index: ?f64) ?[]const u8 {
-    const position = index orelse return null;
-    if (std.math.isNan(position) or position < 0 or position >= POSITIONS_IN_ORDER.len) return null;
-    return POSITIONS_IN_ORDER[@intFromFloat(position)];
-}
-
 pub fn sections(draft: *Draft, ini: *const Ini) ![]const Section {
     const position_count = ini.count("thumbnailPositions");
     const color_count = ini.count("characterBorderColors");
@@ -99,12 +98,12 @@ pub fn sections(draft: *Draft, ini: *const Ini) ![]const Section {
     const has_global_hotkeys = ini.section("closeAllHotkeys") != null or ini.section("minimizeAllHotkeys") != null or
         ini.section("toggleThumbnailsVisibilityHotkeys") != null or ini.section("hotkeys") != null or ini.section("hotkey") != null;
     const has_chatlog = ini.section("chatlog") != null or ini.section("gamelog") != null;
-    const has_notifications = eve_x.hasText(ini.get("combatMessages", "enabledEventTypes"));
+    const has_notifications = values.hasText(ini.get("combatMessages", "enabledEventTypes"));
 
     return draft.arena.dupe(Section, &.{
         .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border/text colors, opacity, font" }, .available = has_appearance },
         .{ .id = "characterPositions", .title = "Character Positions", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
-        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try eve_x.colorsHint(draft, color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
+        .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
         .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
         .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Close/minimize-all, toggle visibility, suspend, EVE-focus requirement" }, .available = has_global_hotkeys },
         .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .available = has_auto_minimize },
@@ -270,13 +269,12 @@ fn isNonEveWindow(name: []const u8) bool {
     return dot_index + 1 < separator_index;
 }
 
-/// Groups with no members and no keys are the empty one EVE-APM starts with.
 fn groupCount(draft: *Draft, ini: *const Ini) !usize {
     const groups = ini.section("cycleGroups") orelse return 0;
     var group_count: usize = 0;
     for (groups.values()) |raw| {
         const group = try parseGroup(draft.arena, raw);
-        if (group.members.len > 0 or isBound(group.forward) or isBound(group.backward)) group_count += 1;
+        if (!group.isEmpty()) group_count += 1;
     }
     return group_count;
 }
@@ -351,8 +349,8 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
     try draft.setColor("thumbnail.characterNameText.color", values.rgbColor(ini.get("overlay", "characterNameColor")));
     try draft.setColor("thumbnail.systemNameText.color", values.rgbColor(ini.get("overlay", "systemNameColor")));
     try draft.setBool("thumbnail.systemNameText.usesUniqueColors", qtBool(ini.get("overlay", "uniqueSystemNameColors")));
-    try draft.setString("thumbnail.characterNameText.style.position", anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
-    try draft.setString("thumbnail.systemNameText.style.position", anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
+    try draft.setString("thumbnail.characterNameText.style.position", values.anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
+    try draft.setString("thumbnail.systemNameText.style.position", values.anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
     try draft.setNumber("thumbnail.characterNameText.style.offsetX", number(ini.get("overlay", "characterNameOffsetX")));
     try draft.setNumber("thumbnail.characterNameText.style.offsetY", number(ini.get("overlay", "characterNameOffsetY")));
     try draft.setNumber("thumbnail.systemNameText.style.offsetX", number(ini.get("overlay", "systemNameOffsetX")));
@@ -396,7 +394,7 @@ fn characterPositions(draft: *Draft, ini: *const Ini) !void {
             continue;
         }
         const name = values.characterName(decoded) orelse continue;
-        try eve_x.putPosition(draft, try draft.character(name), @floatFromInt(point.x), @floatFromInt(point.y));
+        try draft.putPosition(try draft.character(name), @floatFromInt(point.x), @floatFromInt(point.y));
     }
     if (skipped_count > 0) try draft.noteCount(SKIPPED_NON_EVE_NOTE, "n", skipped_count);
 }
@@ -445,7 +443,7 @@ fn hotkeyGroups(draft: *Draft, ini: *const Ini) !void {
     var it = entries.iterator();
     while (it.next()) |entry| {
         const group = try parseGroup(draft.arena, entry.value_ptr.*);
-        if (group.members.len == 0 and !isBound(group.forward) and !isBound(group.backward)) continue;
+        if (group.isEmpty()) continue;
         const name = try decodeKey(draft.arena, entry.key_ptr.*);
         const forward = tupleHotkey(group.forward);
         const backward = tupleHotkey(group.backward);
@@ -663,13 +661,4 @@ test "isInvalid treats empty and @Invalid() as unset" {
     try testing.expect(isInvalid(" "));
     try testing.expect(isInvalid("@Invalid()"));
     try testing.expect(!isInvalid("Pilot One"));
-}
-
-test "anchorName maps indices in TextPosition order and rejects the rest" {
-    try testing.expectEqualStrings("TopLeft", anchorName(0).?);
-    try testing.expectEqualStrings("BottomRight", anchorName(8).?);
-    try testing.expect(anchorName(9) == null);
-    try testing.expect(anchorName(-1) == null);
-    try testing.expect(anchorName(std.math.nan(f64)) == null);
-    try testing.expect(anchorName(null) == null);
 }

@@ -47,7 +47,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
             self.should_exit.store(false, .release);
             self.thread = threads.spawn(run, .{self}) catch |err| {
-                slog.warn("Failed to start the {s} thread: {}", .{ description, err });
+                slog.err("Failed to start the {s} thread: {}", .{ description, err });
                 self.has_failed = true;
                 return false;
             };
@@ -174,7 +174,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
         fn run(self: *Self) void {
             var engine = Engine.init() catch |err| {
-                slog.warn("Failed to start {s}, so its alerts won't play: {}", .{ description, err });
+                slog.err("Failed to start {s}, so its alerts won't play: {}", .{ description, err });
                 self.has_engine_failed.store(true, .release);
                 return;
             };

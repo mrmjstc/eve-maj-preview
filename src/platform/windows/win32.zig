@@ -175,6 +175,7 @@ pub const RRF_RT_REG_SZ: DWORD = 0x00000002;
 pub const REG_OPTION_NON_VOLATILE: DWORD = 0;
 pub const ERROR_SUCCESS: LONG = 0;
 pub const ERROR_FILE_NOT_FOUND: LONG = 2;
+pub const ERROR_NO_MORE_FILES = 18;
 
 pub const POINT = geometry.Point;
 
@@ -947,18 +948,18 @@ pub const URL_COMPONENTS = extern struct {
     dwExtraInfoLength: DWORD = 0,
 };
 
-pub extern "winhttp" fn WinHttpOpen(agent: ?[*:0]const u16, access_type: DWORD, proxy: ?[*:0]const u16, proxy_bypass: ?[*:0]const u16, flags: DWORD) callconv(.c) ?HINTERNET;
-pub extern "winhttp" fn WinHttpSetTimeouts(handle: HINTERNET, resolve_ms: c_int, connect_ms: c_int, send_ms: c_int, receive_ms: c_int) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpCrackUrl(url: [*]const u16, url_length: DWORD, flags: DWORD, components: *URL_COMPONENTS) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpConnect(session: HINTERNET, server_name: [*:0]const u16, server_port: u16, reserved: DWORD) callconv(.c) ?HINTERNET;
-pub extern "winhttp" fn WinHttpOpenRequest(connection: HINTERNET, verb: [*:0]const u16, object_name: [*:0]const u16, version: ?[*:0]const u16, referrer: ?[*:0]const u16, accept_types: ?*const ?[*:0]const u16, flags: DWORD) callconv(.c) ?HINTERNET;
-pub extern "winhttp" fn WinHttpSendRequest(request: HINTERNET, headers: ?[*]const u16, headers_length: DWORD, optional: ?*const anyopaque, optional_length: DWORD, total_length: DWORD, context: usize) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpReceiveResponse(request: HINTERNET, reserved: ?*anyopaque) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpQueryHeaders(request: HINTERNET, info_level: DWORD, name: ?[*:0]const u16, buffer: ?*anyopaque, buffer_length: *DWORD, index: ?*DWORD) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpSetOption(handle: HINTERNET, option: DWORD, buffer: ?*const anyopaque, buffer_length: DWORD) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpQueryOption(handle: HINTERNET, option: DWORD, buffer: ?*anyopaque, buffer_length: *DWORD) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpReadData(request: HINTERNET, buffer: [*]u8, bytes_to_read: DWORD, bytes_read: *DWORD) callconv(.c) BOOL;
-pub extern "winhttp" fn WinHttpCloseHandle(handle: HINTERNET) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpOpen(pszAgentW: ?[*:0]const u16, dwAccessType: DWORD, pszProxyW: ?[*:0]const u16, pszProxyBypassW: ?[*:0]const u16, dwFlags: DWORD) callconv(.c) ?HINTERNET;
+pub extern "winhttp" fn WinHttpSetTimeouts(hInternet: HINTERNET, nResolveTimeout: c_int, nConnectTimeout: c_int, nSendTimeout: c_int, nReceiveTimeout: c_int) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpCrackUrl(pwszUrl: [*]const u16, dwUrlLength: DWORD, dwFlags: DWORD, lpUrlComponents: *URL_COMPONENTS) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpConnect(hSession: HINTERNET, pswzServerName: [*:0]const u16, nServerPort: u16, dwReserved: DWORD) callconv(.c) ?HINTERNET;
+pub extern "winhttp" fn WinHttpOpenRequest(hConnect: HINTERNET, pwszVerb: [*:0]const u16, pwszObjectName: [*:0]const u16, pwszVersion: ?[*:0]const u16, pwszReferrer: ?[*:0]const u16, ppwszAcceptTypes: ?*const ?[*:0]const u16, dwFlags: DWORD) callconv(.c) ?HINTERNET;
+pub extern "winhttp" fn WinHttpSendRequest(hRequest: HINTERNET, lpszHeaders: ?[*]const u16, dwHeadersLength: DWORD, lpOptional: ?*const anyopaque, dwOptionalLength: DWORD, dwTotalLength: DWORD, dwContext: usize) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpReceiveResponse(hRequest: HINTERNET, lpReserved: ?*anyopaque) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpQueryHeaders(hRequest: HINTERNET, dwInfoLevel: DWORD, pwszName: ?[*:0]const u16, lpBuffer: ?*anyopaque, lpdwBufferLength: *DWORD, lpdwIndex: ?*DWORD) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpSetOption(hInternet: HINTERNET, dwOption: DWORD, lpBuffer: ?*const anyopaque, dwBufferLength: DWORD) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpQueryOption(hInternet: HINTERNET, dwOption: DWORD, lpBuffer: ?*anyopaque, lpdwBufferLength: *DWORD) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpReadData(hRequest: HINTERNET, lpBuffer: [*]u8, dwNumberOfBytesToRead: DWORD, lpdwNumberOfBytesRead: *DWORD) callconv(.c) BOOL;
+pub extern "winhttp" fn WinHttpCloseHandle(hInternet: HINTERNET) callconv(.c) BOOL;
 
 pub const FILETIME = extern struct {
     dwLowDateTime: DWORD,
@@ -1268,11 +1269,11 @@ pub extern "kernel32" fn GetStdHandle(nStdHandle: DWORD) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn GetConsoleMode(hConsoleHandle: HANDLE, lpMode: *DWORD) callconv(.c) BOOL;
 pub extern "kernel32" fn SetConsoleMode(hConsoleHandle: HANDLE, dwMode: DWORD) callconv(.c) BOOL;
 
-pub fn windowTitle(hwnd: HWND, buffer: []u8) ![]const u8 {
-    if (buffer.len == 0) return error.BufferTooSmall;
+pub fn windowTitle(hwnd: HWND, buffer: []u8) ?[]const u8 {
+    if (buffer.len == 0) return null;
     const buffer_pointer: [*:0]u8 = @ptrCast(buffer.ptr);
     const title_length = GetWindowTextA(hwnd, buffer_pointer, @intCast(buffer.len));
-    if (title_length == 0) return error.MissingWindowTitle;
+    if (title_length == 0) return null;
     return buffer[0..@intCast(title_length)];
 }
 
@@ -1296,12 +1297,13 @@ pub fn className(hwnd: HWND, buffer: []u8) ?[]const u8 {
     return buffer[0..@intCast(class_length)];
 }
 
-/// Borrows executable_path_buffer; null if the process can't be opened or queried.
+/// Borrows executable_path_buffer; null if the process can't be opened or queried, or its path doesn't fit.
 pub fn queryProcessExecutablePath(process_id: DWORD, executable_path_buffer: *[MAX_PATH:0]u8) ?[]const u8 {
     const handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id) orelse return null;
     defer _ = CloseHandle(handle);
     const path_length = GetModuleFileNameExA(handle, null, executable_path_buffer, executable_path_buffer.len);
-    if (path_length == 0) return null;
+    // A path cut short fills the buffer.
+    if (path_length == 0 or path_length == executable_path_buffer.len) return null;
     return executable_path_buffer[0..@intCast(path_length)];
 }
 
@@ -1444,8 +1446,6 @@ pub const IID_IFileOpenDialog: GUID = .{
 pub const FOS_PICKFOLDERS: u32 = 0x00000020;
 pub const SIGDN_FILESYSPATH: u32 = 0x80058000;
 
-/// CoInitializeEx's "already initialized on this thread", which is fine.
-pub const S_FALSE: HRESULT = 0x1;
 pub const COINIT_MULTITHREADED: u32 = 0x0;
 pub const COINIT_APARTMENTTHREADED: u32 = 0x2;
 pub const COINIT_DISABLE_OLE1DDE: u32 = 0x4;

@@ -9,7 +9,7 @@ const log = @import("../../../log.zig");
 
 const Point = geometry.Point;
 const ThumbnailSet = set.ThumbnailSet;
-const slog = log.Scoped("drag");
+const slog = log.Scoped("panels_drag");
 
 /// From the press on the title bar until Windows' move loop ends; main thread only.
 pub const PanelDrag = struct {

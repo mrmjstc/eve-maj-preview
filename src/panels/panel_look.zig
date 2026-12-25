@@ -1,6 +1,5 @@
 //! What the panels share so they match: ages, when they show and what their redraws hash; no I/O.
 const std = @import("std");
-const panels = @import("../config/panels.zig");
 
 /// Fits relativeTime's longest result.
 pub const TIME_TEXT_MAX = 24;
@@ -105,6 +104,7 @@ pub fn hashSettings(hasher: *std.hash.Wyhash, value: anytype) void {
 }
 
 const testing = std.testing;
+const panels = @import("../config/panels.zig");
 
 const FOCUS_HIDE: Visibility.Conditions = .{
     .hides_without_characters = false,

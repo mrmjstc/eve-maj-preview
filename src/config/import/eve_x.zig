@@ -2,15 +2,10 @@
 const std = @import("std");
 const values = @import("values.zig");
 const draft_mod = @import("draft.zig");
-const config = @import("../../config.zig");
-const legacy_dpi = @import("../legacy_dpi.zig");
 
 const Value = std.json.Value;
 const Draft = draft_mod.Draft;
 const Section = draft_mod.Section;
-
-/// Also EVE-O Preview's, whose hotkeys are readable text too.
-pub const SKIPPED_HOTKEY_NOTE = "Skipped hotkey for \"{name}\": \"{raw}\" can't be represented as a keyboard hotkey (mouse buttons/custom combinations aren't supported).";
 
 /// Older versions split app-wide and profile sections; version 3 put all in the profile, so both are read.
 const Source = struct {
@@ -33,14 +28,6 @@ const Source = struct {
             .client = values.objectAt(profile, "Client Settings"),
             .logs = values.objectAt(profile, "Game Logs Monitoring"),
         };
-    }
-
-    /// The first of these settings the file has.
-    fn first(_: Source, places: []const struct { ?Value, []const u8 }) ?Value {
-        for (places) |place| {
-            if (values.get(place[0], place[1])) |v| return v;
-        }
-        return null;
     }
 
     fn characterHotkeys(self: Source) []const Value {
@@ -131,15 +118,15 @@ pub fn sections(draft: *Draft, root: Value, profile_name: []const u8) ![]const S
         countNames(values.arrayAt(source.client, "Dont_Minimize_Clients")) > 0 or
         countNames(values.arrayAt(source.client, "DontCloseClients")) > 0 or values.has(source.client, "DontCloseOnLoginScreen") or
         values.jsonNumber(values.get(source.global, "Minimize_Delay")) != null;
-    const has_snapping = source.first(&.{ .{ source.global, "ThumbnailSnap" }, .{ source.behavior, "ThumbnailSnap" }, .{ source.global, "ThumbnailSnap_Distance" }, .{ source.behavior, "ThumbnailSnap_Distance" } }) != null or
-        hasText(suspendHotkey(source));
-    const has_global_hotkeys = source.first(&.{ .{ source.global, "HideShowThumbnailsHotkey" }, .{ source.hotkeys, "HideThumbnailsHotkey" }, .{ source.global, "CycleWhileHeld" }, .{ source.global, "LockPositions" }, .{ source.hotkeys, "Close_All_EVE_Win_Hotkey" } }) != null;
-    const has_chatlog = source.first(&.{ .{ source.global, "EnableChatLogMonitoring" }, .{ source.global, "EnableGameLogMonitoring" }, .{ source.global, "ChatLogDirectory" }, .{ source.global, "GameLogDirectory" }, .{ source.logs, "gameLogsMonitoringEnabled" } }) != null;
+    const has_snapping = firstSetting(&.{ .{ source.global, "ThumbnailSnap" }, .{ source.behavior, "ThumbnailSnap" }, .{ source.global, "ThumbnailSnap_Distance" }, .{ source.behavior, "ThumbnailSnap_Distance" } }) != null or
+        values.hasText(suspendHotkey(source));
+    const has_global_hotkeys = firstSetting(&.{ .{ source.global, "HideShowThumbnailsHotkey" }, .{ source.hotkeys, "HideThumbnailsHotkey" }, .{ source.global, "CycleWhileHeld" }, .{ source.global, "LockPositions" }, .{ source.hotkeys, "Close_All_EVE_Win_Hotkey" } }) != null;
+    const has_chatlog = firstSetting(&.{ .{ source.global, "EnableChatLogMonitoring" }, .{ source.global, "EnableGameLogMonitoring" }, .{ source.global, "ChatLogDirectory" }, .{ source.global, "GameLogDirectory" }, .{ source.logs, "gameLogsMonitoringEnabled" } }) != null;
 
     return draft.arena.dupe(Section, &.{
         .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border colors/thickness, text overlay, opacity" }, .available = has_appearance },
         .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .available = position_count > 0 },
-        .{ .id = "characterColorsHotkeys", .title = "Character Colors & Hotkeys", .hint = try colorsHint(draft, color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
+        .{ .id = "characterColorsHotkeys", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .available = color_count + hotkey_count > 0 },
         .{ .id = "displayNames", .title = "Display Names", .hint = try draft.countText("{n} character(s) with a display name", display_name_count), .available = display_name_count > 0 },
         .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .available = group_count > 0 },
         .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .available = has_auto_minimize },
@@ -147,18 +134,6 @@ pub fn sections(draft: *Draft, root: Value, profile_name: []const u8) ![]const S
         .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Toggle-visibility hotkey, hold-to-repeat cycling, lock positions" }, .available = has_global_hotkeys },
         .{ .id = "chatlog", .title = "Chatlog Monitoring", .hint = .{ .key = "Chatlog/gamelog folders" }, .available = has_chatlog },
     });
-}
-
-pub fn colorsHint(draft: *Draft, color_count: usize, hotkey_count: usize) !draft_mod.Text {
-    return draft.text("{colors} custom color(s), {hotkeys} character hotkey(s)", &.{
-        .{ .name = "colors", .value = try draft.format(color_count) },
-        .{ .name = "hotkeys", .value = try draft.format(hotkey_count) },
-    });
-}
-
-pub fn hasText(text: ?[]const u8) bool {
-    const raw = text orelse return false;
-    return std.mem.trim(u8, raw, " \t").len > 0;
 }
 
 pub fn build(draft: *Draft, root: Value, profile_name: []const u8, chosen: []const []const u8) !void {
@@ -174,12 +149,12 @@ pub fn build(draft: *Draft, root: Value, profile_name: []const u8, chosen: []con
     if (draft_mod.isChosen(chosen, "chatlog")) try chatlog(draft, source);
 }
 
-/// EVE-X ran DPI-unaware, so its positions are in a 96-DPI space Windows scaled for it.
-pub fn putPosition(draft: *Draft, character: *std.json.ObjectMap, x: f64, y: f64) !void {
-    const legacy: config.Position = .{ .x = std.math.lossyCast(i32, @round(x)), .y = std.math.lossyCast(i32, @round(y)) };
-    const position = legacy_dpi.scalePosition(legacy);
-    try draft.put(character, "position.x", .{ .integer = position.x });
-    try draft.put(character, "position.y", .{ .integer = position.y });
+/// The first of these settings the file has.
+fn firstSetting(places: []const struct { ?Value, []const u8 }) ?Value {
+    for (places) |place| {
+        if (values.get(place[0], place[1])) |v| return v;
+    }
+    return null;
 }
 
 /// Version 3 has no "global_Settings" and keeps its few app-wide settings at the top level.
@@ -223,7 +198,7 @@ fn countPositions(all: ?Value) usize {
 }
 
 fn suspendHotkey(source: Source) ?[]const u8 {
-    const value = source.first(&.{ .{ source.global, "Suspend_Hotkeys_Hotkey" }, .{ source.hotkeys, "Suspend_Hotkeys_Hotkey" } }) orelse return null;
+    const value = firstSetting(&.{ .{ source.global, "Suspend_Hotkeys_Hotkey" }, .{ source.hotkeys, "Suspend_Hotkeys_Hotkey" } }) orelse return null;
     return if (value == .string) value.string else null;
 }
 
@@ -240,20 +215,20 @@ fn appearance(draft: *Draft, source: Source) !void {
     if (values.get(visuals, "ShowThumbnailTextOverlay")) |v| try draft.setBool("thumbnail.showText", values.truthy(v));
     try draft.setColor("thumbnail.characterNameText.color", values.rgbColor(values.stringAt(visuals, "ThumbnailTextColor")));
     const font = values.stringAt(visuals, "ThumbnailTextFont");
-    try draft.setOverlayFont(if (hasText(font)) font else null, values.number(values.get(visuals, "ThumbnailTextSize")));
+    try draft.setOverlayFont(if (values.hasText(font)) font else null, values.number(values.get(visuals, "ThumbnailTextSize")));
     const margins = values.objectAt(visuals, "ThumbnailTextMargins");
     try draft.setNumber("thumbnail.characterNameText.style.offsetX", values.number(values.get(margins, "x")));
     try draft.setNumber("thumbnail.characterNameText.style.offsetY", values.number(values.get(margins, "y")));
 
     if (values.number(values.get(visuals, "ThumbnailOpacity"))) |percent| try draft.setNumber("thumbnail.thumbnailOpacity", values.opacityFromPercent(percent));
-    if (source.first(&.{ .{ visuals, "HideThumbnailsOnLostFocus" }, .{ source.behavior, "HideThumbnailsOnLostFocus" } })) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
+    if (firstSetting(&.{ .{ visuals, "HideThumbnailsOnLostFocus" }, .{ source.behavior, "HideThumbnailsOnLostFocus" } })) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
 
     const start = source.startLocation();
     try draft.setNumber("thumbnail.width", values.number(values.get(start, "width")));
     try draft.setNumber("thumbnail.height", values.number(values.get(start, "height")));
 
     try draft.setBool("thumbnail.systemNameText.shown", values.flag(values.get(source.global, "ShowSystemName")));
-    try draft.setBool("thumbnail.activeThumbnailHidden", values.flag(source.first(&.{ .{ source.global, "HideActiveThumbnail" }, .{ source.behavior, "HideThumbForActiveWin" } })));
+    try draft.setBool("thumbnail.activeThumbnailHidden", values.flag(firstSetting(&.{ .{ source.global, "HideActiveThumbnail" }, .{ source.behavior, "HideThumbForActiveWin" } })));
 }
 
 fn characterPositions(draft: *Draft, source: Source) !void {
@@ -268,7 +243,7 @@ fn characterPositions(draft: *Draft, source: Source) !void {
         const position = entry.value_ptr.*;
         const character = try draft.character(name);
         if (values.number(values.get(position, "x"))) |x| {
-            if (values.number(values.get(position, "y"))) |y| try putPosition(draft, character, x, y);
+            if (values.number(values.get(position, "y"))) |y| try draft.putPosition(character, x, y);
         }
         if (values.number(values.get(position, "width"))) |width| try draft.put(character, "thumbnailSize.width", values.numberValue(width));
         if (values.number(values.get(position, "height"))) |height| try draft.put(character, "thumbnailSize.height", values.numberValue(height));
@@ -310,7 +285,7 @@ fn colorsAndHotkeys(draft: *Draft, source: Source) !void {
             if (values.ahkHotkey(raw)) |combined| {
                 try draft.put(character, "hotkey", try values.keyValue(draft.arena, combined));
             } else {
-                try draft.note(SKIPPED_HOTKEY_NOTE, &.{ .{ .name = "name", .value = name }, .{ .name = "raw", .value = raw } });
+                try draft.noteSkippedHotkey(name, raw);
             }
         }
     }
@@ -339,7 +314,7 @@ fn hotkeyGroups(draft: *Draft, source: Source) !void {
 }
 
 fn groupKey(draft: *Draft, group: *std.json.ObjectMap, field: []const u8, name: []const u8, raw: ?[]const u8, failed_note: []const u8) !void {
-    if (!hasText(raw)) {
+    if (!values.hasText(raw)) {
         try draft.put(group, field, .null);
         return;
     }
@@ -353,7 +328,7 @@ fn groupKey(draft: *Draft, group: *std.json.ObjectMap, field: []const u8, name: 
 
 fn autoMinimize(draft: *Draft, source: Source) !void {
     if (values.get(source.client, "MinimizeInactiveClients")) |v| try draft.setBool("autoMinimize.enabled", values.truthy(v));
-    try draft.setNumber("autoMinimize.delayMs", values.number(source.first(&.{ .{ source.global, "Minimize_Delay" }, .{ source.client, "Minimize_Delay" } })));
+    try draft.setNumber("autoMinimize.delayMs", values.number(firstSetting(&.{ .{ source.global, "Minimize_Delay" }, .{ source.client, "Minimize_Delay" } })));
     for (values.arrayAt(source.client, "Dont_Minimize_Clients")) |raw| {
         if (raw != .string) continue;
         const name = values.characterName(raw.string) orelse continue;
@@ -368,10 +343,10 @@ fn autoMinimize(draft: *Draft, source: Source) !void {
 }
 
 fn snapping(draft: *Draft, source: Source) !void {
-    if (source.first(&.{ .{ source.global, "ThumbnailSnap" }, .{ source.behavior, "ThumbnailSnap" } })) |v| try draft.setBool("snapping.enabled", values.truthy(v));
-    try draft.setNumber("snapping.threshold", values.number(source.first(&.{ .{ source.global, "ThumbnailSnap_Distance" }, .{ source.behavior, "ThumbnailSnap_Distance" } })));
+    if (firstSetting(&.{ .{ source.global, "ThumbnailSnap" }, .{ source.behavior, "ThumbnailSnap" } })) |v| try draft.setBool("snapping.enabled", values.truthy(v));
+    try draft.setNumber("snapping.threshold", values.number(firstSetting(&.{ .{ source.global, "ThumbnailSnap_Distance" }, .{ source.behavior, "ThumbnailSnap_Distance" } })));
     const raw = suspendHotkey(source);
-    if (hasText(raw)) {
+    if (values.hasText(raw)) {
         if (values.ahkHotkey(raw)) |combined| {
             try draft.setKeys("hotkeys.hotkeySuspend", .one(combined));
         } else {
@@ -381,7 +356,7 @@ fn snapping(draft: *Draft, source: Source) !void {
 }
 
 fn globalHotkeys(draft: *Draft, source: Source) !void {
-    try actionHotkey(draft, source.first(&.{ .{ source.global, "HideShowThumbnailsHotkey" }, .{ source.hotkeys, "HideThumbnailsHotkey" } }), "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail/Client List Visibility");
+    try actionHotkey(draft, firstSetting(&.{ .{ source.global, "HideShowThumbnailsHotkey" }, .{ source.hotkeys, "HideThumbnailsHotkey" } }), "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail/Client List Visibility");
     try actionHotkey(draft, values.get(source.hotkeys, "Close_All_EVE_Win_Hotkey"), "hotkeys.hotkeyCloseAll", "Close All Clients");
     try draft.setBool("hotkeys.allowHotkeyAutoRepeat", values.flag(values.get(source.global, "CycleWhileHeld")));
     if (values.flag(values.get(source.global, "LockPositions"))) |locked| try draft.setBool("interaction.enableDragging", !locked);
@@ -389,7 +364,7 @@ fn globalHotkeys(draft: *Draft, source: Source) !void {
 
 fn actionHotkey(draft: *Draft, raw: ?Value, path: []const u8, label: []const u8) !void {
     const value = raw orelse return;
-    if (value != .string or !hasText(value.string)) return;
+    if (value != .string or !values.hasText(value.string)) return;
     if (values.ahkHotkey(value.string)) |combined| {
         try draft.setKeys(path, .one(combined));
     } else {
@@ -410,7 +385,7 @@ fn chatlog(draft: *Draft, source: Source) !void {
 }
 
 fn setDirectory(draft: *Draft, path: []const u8, raw: ?[]const u8) !void {
-    if (!hasText(raw)) return;
+    if (!values.hasText(raw)) return;
     try draft.setString(path, std.mem.trim(u8, raw.?, " \t"));
 }
 
@@ -456,12 +431,6 @@ test "countHotkeys and countPositions skip placeholder names" {
     );
     try testing.expectEqual(2, countHotkeys(values.arrayAt(root, "Hotkeys")));
     try testing.expectEqual(1, countPositions(values.objectAt(root, "Positions")));
-}
-
-test "hasText is false for null and whitespace" {
-    try testing.expect(hasText("F1"));
-    try testing.expect(!hasText(" \t"));
-    try testing.expect(!hasText(null));
 }
 
 test "display names pair each character with the name on its line, skipping blanks and placeholders" {

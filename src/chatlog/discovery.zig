@@ -145,7 +145,7 @@ pub const LogFinder = struct {
     /// Lists only this ID's files, then keeps the newest.
     fn findById(self: *const LogFinder, dir: []const u8, is_chatlog: bool, id: []const u8) ?[]u8 {
         var pattern_buffer: [64]u8 = undefined;
-        const pattern = std.mem.print(&pattern_buffer, "{s}*_{s}.txt", .{ if (is_chatlog) "Local_" else "", id }) catch |err| {
+        const pattern = std.mem.print(&pattern_buffer, "{s}*_{s}.txt", .{ if (is_chatlog) lines.LOCAL_FILE_PREFIX else "", id }) catch |err| {
             slog.warn("Failed to build log search for character ID '{s}': {}", .{ id, err });
             return null;
         };
@@ -157,7 +157,7 @@ pub const LogFinder = struct {
         var files = MatchingFiles.open(self.allocator, self.io, dir, pattern) orelse return null;
         defer files.close();
         while (files.next()) |name| {
-            if (!is_chatlog and std.mem.startsWith(u8, name, "Local_")) continue;
+            if (!is_chatlog and std.mem.startsWith(u8, name, lines.LOCAL_FILE_PREFIX)) continue;
             const file_id = lines.characterIdFromFileName(name) orelse continue;
             if (!std.mem.eql(u8, file_id, id)) continue;
             const timestamp = lines.logFileTimestamp(name, is_chatlog);
@@ -175,10 +175,10 @@ pub const LogFinder = struct {
         var newest: log_choice.NewestNames(MAX_HEADER_CHECKS) = .{};
         defer newest.deinit(self.allocator);
 
-        var files = MatchingFiles.open(self.allocator, self.io, dir, if (is_chatlog) "Local_*.txt" else "*.txt") orelse return null;
+        var files = MatchingFiles.open(self.allocator, self.io, dir, if (is_chatlog) lines.LOCAL_FILE_PREFIX ++ "*.txt" else "*.txt") orelse return null;
         defer files.close();
         while (files.next()) |name| {
-            if (!is_chatlog and std.mem.startsWith(u8, name, "Local_")) continue;
+            if (!is_chatlog and std.mem.startsWith(u8, name, lines.LOCAL_FILE_PREFIX)) continue;
             // A client launch writes an ID-less gamelog with no listener, so it can never match.
             if (!is_chatlog and lines.characterIdFromFileName(name) == null) continue;
             const timestamp = lines.logFileTimestamp(name, is_chatlog);

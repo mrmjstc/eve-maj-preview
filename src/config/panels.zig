@@ -6,7 +6,6 @@ const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
 const SCREEN_POSITION = ranges_mod.SCREEN_POSITION;
-const HIDE_DEBOUNCE_MS = .{ 0, 5000 };
 const MERGE_WINDOW_SEC = .{ 1, 300 };
 
 pub const ListView = struct {
@@ -68,7 +67,7 @@ pub const ListView = struct {
         .column_width = .{ 120, 500 },
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *ListView) void {
@@ -123,7 +122,7 @@ pub const HistoryPanel = struct {
         .merge_window_sec = MERGE_WINDOW_SEC,
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *HistoryPanel) void {
@@ -237,7 +236,7 @@ pub const MapPanel = struct {
         .opacity = ranges_mod.OPACITY,
         .kill_lifetime_min = .{ 1, 120 },
         .border_jumps = .{ 0, max_border_jumps },
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *MapPanel) void {
@@ -299,7 +298,7 @@ pub const IntelPanel = struct {
         .height = .{ 120, ranges_mod.MAX_WINDOW_HEIGHT },
         .merge_window_sec = MERGE_WINDOW_SEC,
         .font_size = ranges_mod.FONT_SIZE,
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
         .opacity = ranges_mod.OPACITY,
     };
 

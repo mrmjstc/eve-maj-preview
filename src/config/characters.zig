@@ -61,7 +61,7 @@ pub const Character = struct {
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
-    pub const runtime_fields = .{"id"};
+    pub const runtime_fields = [_][]const u8{"id"};
 
     pub const ranges = .{
         .opacity = ranges_mod.OPACITY,

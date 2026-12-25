@@ -57,14 +57,14 @@ pub fn isFile(root: Value) bool {
 /// Every saved section; one added later only needs its words in SECTIONS.
 pub fn sections(draft: *Draft, root: Value) ![]const Section {
     var migrated = root;
-    try config_mod.migrateProfileJson(draft.arena, &migrated);
+    try config_mod.upgradeProfileJson(draft.arena, &migrated);
     var out: std.ArrayList(Section) = .empty;
-    inline for (comptime wire.savedFields(Config)) |f| {
-        const key = comptime wire.jsonName(f.name);
+    inline for (comptime wire.savedFields(Config)) |field| {
+        const key = comptime wire.jsonName(field.name);
         if (comptime isStamp(key)) continue;
         const raw = values.get(migrated, key);
         const words = comptime sectionWords(key);
-        if (comptime isList(f.type)) {
+        if (comptime isList(field.type)) {
             const item_count = if (raw) |value| (if (value == .array) value.array.items.len else 0) else 0;
             try out.append(draft.arena, .{
                 .id = key,
@@ -88,14 +88,14 @@ pub fn sections(draft: *Draft, root: Value) ![]const Section {
 pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []const u8) !void {
     var readable_root = root;
     // The same upgrade buildConfigFromJson applies, so present() still finds the migrated sections in the file.
-    try config_mod.migrateProfileJson(draft.arena, &readable_root);
+    try config_mod.upgradeProfileJson(draft.arena, &readable_root);
     var skipped: std.ArrayList([]const u8) = .empty;
     // So an unreadable setting keeps the profile's current value instead of taking the default.
     _ = readable.dropUnreadable(Config.Wire, draft.arena, &readable_root, &skipped);
 
     const config: Config = try .buildConfigFromJson(draft.arena, text, "import");
-    inline for (comptime wire.savedFields(Config)) |f| {
-        const key = comptime wire.jsonName(f.name);
+    inline for (comptime wire.savedFields(Config)) |field| {
+        const key = comptime wire.jsonName(field.name);
         if (comptime isStamp(key)) continue;
         if (draft_mod.isChosen(chosen, key)) try importSection(draft, &config, readable_root, key);
     }

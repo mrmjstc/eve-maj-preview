@@ -79,7 +79,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
     applyAccent(window, context);
-    var offered = Offered{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
+    var offered: Offered = .{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
     if (window.host.takeRequestedPage()) |page| {
         // No panel's settings are in Simple Mode.
         if (offered.is_simple) {

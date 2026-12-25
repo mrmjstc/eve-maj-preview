@@ -171,7 +171,7 @@ pub const Recorder = struct {
         }
 
         // A click on the row's label does what the + does.
-        if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.len < key_list.MAX_KEYS) self.startRecording(context, id, null);
+        if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.count < key_list.MAX_KEYS) self.startRecording(context, id, null);
 
         const is_row_lit = self.widgets.isRowLit();
         const width = self.widgets.hotkeyWidth();
@@ -184,7 +184,7 @@ pub const Recorder = struct {
             try self.manualBox(context, edit, ref, field_name, key, width);
         } else {
             var removed: ?usize = null;
-            const shows_remove = is_row_lit or hasComboFocus(context, key, current.len);
+            const shows_remove = is_row_lit or hasComboFocus(context, key, current.count);
             for (current.slice(), 0..) |combo, index| {
                 if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
                 const combo_key = key.indexed(COMBO_KEY_BASE + index);
@@ -199,12 +199,12 @@ pub const Recorder = struct {
                 }
             }
             if (self.isRecordingSlot(id, null)) {
-                if (current.len > 0) try orText(context, key.indexed(OR_KEY_BASE), keycaps);
+                if (!current.isEmpty()) try orText(context, key.indexed(OR_KEY_BASE), keycaps);
                 try self.recordingLabel(context, key.indexed(6), keycaps);
             }
             // The same + throughout, so the row doesn't change under the pointer; a second click cancels.
-            if (current.len < key_list.MAX_KEYS) {
-                if (try self.addKeyButton(context, key.indexed(7), if (current.len == 0) SET_KEY else ADD_KEY, is_row_lit or self.isRecordingField(id))) {
+            if (current.count < key_list.MAX_KEYS) {
+                if (try self.addKeyButton(context, key.indexed(7), if (current.isEmpty()) SET_KEY else ADD_KEY, is_row_lit or self.isRecordingField(id))) {
                     if (self.isRecordingField(id)) self.cancelRecording(context) else self.startRecording(context, id, null);
                 }
             }
@@ -307,7 +307,7 @@ pub const Recorder = struct {
             width += try comboWidth(context, combo, keycaps);
             part_count += 1;
         }
-        if (keys.len < key_list.MAX_KEYS) {
+        if (keys.count < key_list.MAX_KEYS) {
             width += comptime style.hotkey_add_gap.padding.?.left() + style.CONTROL_HEIGHT;
             part_count += 1;
         }
@@ -608,7 +608,7 @@ fn orText(context: *ui.Frame, key: ui.Key, keycaps: *const style.Keycaps) !void 
 fn applyCapture(keys: *KeyList, slot: ?usize, combo: u32) void {
     if (slot) |index| {
         // The list may have shrunk while recording, e.g. on a profile switch; the key is then added instead.
-        if (index < keys.len) return keys.replace(index, combo);
+        if (index < keys.count) return keys.replace(index, combo);
     }
     if (!keys.append(combo)) slog.warn("Failed to add hotkey: a hotkey holds at most {d} keys", .{key_list.MAX_KEYS});
 }

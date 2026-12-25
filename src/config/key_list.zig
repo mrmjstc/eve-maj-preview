@@ -10,7 +10,7 @@ pub const MAX_KEYS = 3;
 /// Each key is a combined value (see vk.combineKey), so it copies as a plain value.
 pub const KeyList = struct {
     keys: [MAX_KEYS]u32 = @splat(0),
-    len: u8 = 0,
+    count: u8 = 0,
 
     pub const empty: KeyList = .{};
 
@@ -21,30 +21,30 @@ pub const KeyList = struct {
     }
 
     pub fn slice(self: *const KeyList) []const u32 {
-        return self.keys[0..self.len];
+        return self.keys[0..self.count];
     }
 
     pub fn isEmpty(self: *const KeyList) bool {
-        return self.len == 0;
+        return self.count == 0;
     }
 
     /// Returns false only when the list is full; a key already in it counts as added.
     pub fn append(self: *KeyList, combined: u32) bool {
         if (std.mem.findScalar(u32, self.slice(), combined) != null) return true;
-        if (self.len == MAX_KEYS) return false;
-        self.keys[self.len] = combined;
-        self.len += 1;
+        if (self.count == MAX_KEYS) return false;
+        self.keys[self.count] = combined;
+        self.count += 1;
         return true;
     }
 
-    /// `index` must be below len; later keys move up one.
+    /// `index` must be below count; later keys move up one.
     pub fn remove(self: *KeyList, index: usize) void {
-        @memmove(self.keys[index .. self.len - 1], self.keys[index + 1 .. self.len]);
-        self.len -= 1;
-        self.keys[self.len] = 0;
+        @memmove(self.keys[index .. self.count - 1], self.keys[index + 1 .. self.count]);
+        self.count -= 1;
+        self.keys[self.count] = 0;
     }
 
-    /// `index` must be below len; a key already elsewhere in the list removes this one instead, so keys stay unique.
+    /// `index` must be below count; a key already elsewhere in the list removes this one instead, so keys stay unique.
     pub fn replace(self: *KeyList, index: usize, combined: u32) void {
         if (std.mem.findScalar(u32, self.slice(), combined)) |existing| {
             if (existing != index) self.remove(index);

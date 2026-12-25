@@ -281,9 +281,7 @@ pub const Destinations = struct {
             self.showFailureText(.print("A route is still being planned: try again shortly", .{}), now_ms);
             return;
         }
-        var notice: Notice = .{};
-        notice.add(.print("Planning {s} to {s}", .{ universe.systemName(from), universe.systemName(to) }));
-        self.show(notice, SENDING_NOTICE_MS, now_ms);
+        self.showWaiting(.print("Planning {s} to {s}", .{ universe.systemName(from), universe.systemName(to) }), now_ms);
     }
 
     pub fn clearRoute(self: *Destinations) void {
@@ -328,7 +326,7 @@ pub const Destinations = struct {
             self.showFailureText(.print("No characters can take a route", .{}), request.now_ms);
             return;
         }
-        self.startSend(request, system, character_ids[0..character_count], .print("Setting {s} for {d} {s}", .{ universe.systemName(system), character_count, if (character_count == 1) "character" else "characters" }));
+        self.startSend(request, system, character_ids[0..character_count], .print("Setting {s} for {d} {s}", .{ universe.systemName(system), character_count, characterNoun(character_count) }));
     }
 
     /// Spreads every character that can take a route over `timer_system`'s constellation.
@@ -389,9 +387,7 @@ pub const Destinations = struct {
         self.continueSpread(request.allocator, request.token, now_ms);
         // continueSpread has said why it couldn't start.
         const running = if (self.spread) |*shown| shown else return;
-        var notice: Notice = .{};
-        notice.add(.print("Spreading {d} {s} over {s}", .{ characters.len, if (characters.len == 1) "character" else "characters", running.constellationName() }));
-        self.show(notice, SENDING_NOTICE_MS, now_ms);
+        self.showWaiting(.print("Spreading {d} {s} over {s}", .{ characters.len, characterNoun(characters.len), running.constellationName() }), now_ms);
     }
 
     /// Counts a spread's leg in, and ends the spread after its last leg or a failed one.
@@ -432,9 +428,7 @@ pub const Destinations = struct {
             self.showFailureText(.print("A destination is still being set: try again shortly", .{}), now_ms);
             return;
         }
-        var notice: Notice = .{};
-        notice.add(sending_text);
-        self.show(notice, SENDING_NOTICE_MS, now_ms);
+        self.showWaiting(sending_text, now_ms);
     }
 
     // Apart from startSend so a test can reach it without the feed, whose thread links curl.
@@ -452,6 +446,13 @@ pub const Destinations = struct {
         return null;
     }
 
+    /// While the feed works on it; the reply's own notice takes its place.
+    fn showWaiting(self: *Destinations, text: evestars.Text, now_ms: u64) void {
+        var notice: Notice = .{};
+        notice.add(text);
+        self.show(notice, SENDING_NOTICE_MS, now_ms);
+    }
+
     /// Up for longer when it failed, so it can be read.
     fn showResult(self: *Destinations, notice: Notice, now_ms: u64) void {
         self.show(notice, if (notice.is_failure) FAILURE_NOTICE_MS else NOTICE_MS, now_ms);
@@ -467,6 +468,10 @@ pub const Destinations = struct {
         self.revision +%= 1;
     }
 };
+
+fn characterNoun(count: usize) []const u8 {
+    return if (count == 1) "character" else "characters";
+}
 
 const testing = std.testing;
 

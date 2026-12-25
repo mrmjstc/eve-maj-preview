@@ -224,9 +224,6 @@ pub const Node = struct {
     label: ?Rect = null,
 };
 
-/// A pixel on the area.
-pub const PixelPoint = struct { x: i32, y: i32 };
-
 /// How a system's name sits, where it differs from the rest: on more lines, or further off for a mark around the system.
 pub const LabelShape = struct {
     line_count: u8 = 1,
@@ -414,8 +411,8 @@ pub const Layout = struct {
     edge_count: usize = 0,
     exits: [MAX_EXITS]Exit = undefined,
     exit_count: usize = 0,
-    /// The regions `nodes`, `edges` and `exits` were gathered for, which a pan or zoom keeps; null before the first build.
-    gathered: ?Regions = null,
+    /// Whether `nodes`, `edges` and `exits` hold those of `regions`, which a pan or zoom keeps; false before the first build.
+    has_gathered: bool = false,
     /// The border they were gathered for.
     gathered_border: Border = .{},
     /// Each node's point on CCP's map, shifted by its group's offset, in `nodes` order.
@@ -440,7 +437,7 @@ pub const Layout = struct {
 
     /// `regions` holds at least one; labels stay unplaced until placeLabels, and gates past the limits are left out, which a test rules out for today's map.
     pub fn build(self: *Layout, regions: Regions, area: Rect) void {
-        if (!self.hasGathered(regions)) self.gather(regions);
+        if (!self.isGatheredFor(regions)) self.gather(regions);
         self.region_labels = @splat(null);
         self.area = area;
 
@@ -616,7 +613,7 @@ pub const Layout = struct {
                 .bottom = @max(first.y, second.y) + stray,
             };
             if (!box.overlaps(reach)) continue;
-            var point_buffer: [CURVE_SEGMENTS + 1]PixelPoint = undefined;
+            var point_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
             const points = self.edgePoints(edge, &point_buffer);
             for (points[0 .. points.len - 1], points[1..]) |from, to| {
                 if (!segmentCrosses(box, from, to)) continue;
@@ -699,16 +696,15 @@ pub const Layout = struct {
         return null;
     }
 
-    fn hasGathered(self: *const Layout, regions: Regions) bool {
-        const gathered = self.gathered orelse return false;
-        return self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, gathered.slice(), regions.slice());
+    fn isGatheredFor(self: *const Layout, regions: Regions) bool {
+        return self.has_gathered and self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, self.regions.slice(), regions.slice());
     }
 
     /// The systems and gates among `regions` and their border systems, and where each system sits on CCP's map, none of which a pan or zoom changes.
     fn gather(self: *Layout, regions: Regions) void {
         self.clearNodes();
         self.regions = regions;
-        self.gathered = regions;
+        self.has_gathered = true;
         self.gathered_border = self.border;
         @memcpy(self.groups[0..regions.count], regions.slice());
         self.group_count = regions.count;
@@ -983,7 +979,7 @@ pub const Layout = struct {
     }
 
     /// Along `edge` as straight pieces joining the points, curved by its bend; `buffer` holds what's returned.
-    pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]PixelPoint) []const PixelPoint {
+    pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
         const first = self.nodes[edge.first_index.toInt()];
         const second = self.nodes[edge.second_index.toInt()];
         buffer[0] = .{ .x = first.x, .y = first.y };
@@ -1216,7 +1212,7 @@ fn regionLabelSpots() [(2 * REGION_LABEL_STEPS + 2) * 3]RegionLabelSpot {
 }
 
 /// Whether the segment touches `box`, by Liang-Barsky clipping.
-fn segmentCrosses(box: Rect, from: PixelPoint, to: PixelPoint) bool {
+fn segmentCrosses(box: Rect, from: geometry.Point, to: geometry.Point) bool {
     const delta_x: f32 = @floatFromInt(to.x - from.x);
     const delta_y: f32 = @floatFromInt(to.y - from.y);
     // Each pair is how fast the segment heads out past one edge, and how far inside that edge it starts.
@@ -1621,11 +1617,11 @@ test "a gate bends around a system in its way, to the nearer side and by no more
     const bend = layout.bendAround(.fromInt(0), .fromInt(1));
     try testing.expectEqual(12, bend);
 
-    var point_buffer: [CURVE_SEGMENTS + 1]PixelPoint = undefined;
+    var point_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
     const points = layout.edgePoints(.{ .first_index = .fromInt(0), .second_index = .fromInt(1), .kind = .between_regions, .bend = bend }, &point_buffer);
-    try testing.expectEqual(PixelPoint{ .x = 0, .y = 0 }, points[0]);
-    try testing.expectEqual(PixelPoint{ .x = 100, .y = 0 }, points[points.len - 1]);
-    try testing.expectEqual(PixelPoint{ .x = 50, .y = -6 }, points[CURVE_SEGMENTS / 2]);
+    try testing.expectEqual(geometry.Point{ .x = 0, .y = 0 }, points[0]);
+    try testing.expectEqual(geometry.Point{ .x = 100, .y = 0 }, points[points.len - 1]);
+    try testing.expectEqual(geometry.Point{ .x = 50, .y = -6 }, points[CURVE_SEGMENTS / 2]);
 }
 
 test "a gate goes round the side that bends least when systems crowd the other" {

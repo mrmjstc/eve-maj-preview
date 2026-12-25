@@ -107,7 +107,7 @@ pub const LivePreview = struct {
     }
 
     /// The X server doesn't keep the destination's contents, so each Expose draws it again too.
-    pub fn draw(self: *const LivePreview, connection: *const Connection) void {
+    fn draw(self: *const LivePreview, connection: *const Connection) void {
         if (self.source_picture == xlib.None) return;
         const width = clampedDimension(self.size.width);
         const height = clampedDimension(self.size.height);

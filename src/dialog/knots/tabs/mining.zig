@@ -13,8 +13,6 @@ const Button = ui.component.Button;
 const Text = ui.component.Text;
 const Window = window_mod.Window;
 
-const ORE_CATEGORIES = [_][]const u8{ "Ore", "Ice", "Moons", "Gas" };
-
 /// Reset each time the window opens.
 pub const State = struct {
     /// Not saved: the table starts hidden each time the window opens.
@@ -69,21 +67,30 @@ fn oreTable(window: *Window, context: *ui.Frame) !void {
     }
     try header.close(context);
 
-    for (ORE_CATEGORIES, 0..) |category, category_index| {
+    for (std.enums.values(ores.Category), 0..) |category, category_index| {
         const band = Rect{ .key = ui.Key.str("knots.ore.band").indexed(category_index), .style = if (category_index > 0) &style.table_band_separated else &style.table_band };
         _ = try band.open(context);
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.category").indexed(category_index), .content = lang.text(category), .style = &style.table_category_label });
+        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.category").indexed(category_index), .content = lang.text(categoryName(category)), .style = &style.table_category_label });
         try band.close(context);
         try oreRows(window, context, category);
     }
     try table.close(context);
 }
 
-fn oreRows(window: *Window, context: *ui.Frame, category: []const u8) !void {
+fn categoryName(category: ores.Category) []const u8 {
+    return switch (category) {
+        .ore => "Ore",
+        .ice => "Ice",
+        .moons => "Moons",
+        .gas => "Gas",
+    };
+}
+
+fn oreRows(window: *Window, context: *ui.Frame, category: ores.Category) !void {
     var catalog_indices: [ores.CATALOG.len]usize = undefined;
     var ore_count: usize = 0;
     for (ores.CATALOG, 0..) |entry, catalog_index| {
-        if (!std.mem.eql(u8, entry.category, category)) continue;
+        if (entry.category != category) continue;
         catalog_indices[ore_count] = catalog_index;
         ore_count += 1;
     }

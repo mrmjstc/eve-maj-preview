@@ -79,8 +79,8 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
     return impl.executablePath(process_id, buffer);
 }
 
-/// error.MissingWindowTitle for a window without one.
-pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
+/// Null for a window without one.
+pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
     return impl.title(window, buffer);
 }
 

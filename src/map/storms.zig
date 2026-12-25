@@ -66,7 +66,11 @@ pub const Storms = struct {
 
         var parsed: Storms = .{};
         for (rows) |row| {
-            if (!std.mem.eql(u8, row.observation_category, STORM_CATEGORY) or parsed.count == MAX_STORMS) continue;
+            if (!std.mem.eql(u8, row.observation_category, STORM_CATEGORY)) continue;
+            if (parsed.count == MAX_STORMS) {
+                slog.warn("Failed to show every storm: more than {d}", .{MAX_STORMS});
+                break;
+            }
             const kind = kindOf(row.observation_type) orelse {
                 slog.warn("Failed to read a storm of type '{s}'", .{row.observation_type});
                 continue;

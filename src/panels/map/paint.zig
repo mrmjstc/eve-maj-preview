@@ -188,7 +188,7 @@ pub const Painter = struct {
         tooltips.drawNotice(bitmap, writer, self.config, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
     }
 
-    /// Where the legends' card will go, so names can keep clear of it; null without one.
+    /// Where the legends' card will go, so names can keep clear of it, or null without one; leaves `writer` on the name font.
     pub fn legendCard(self: *const Painter, writer: *Writer, prepared: *const Prepared, text: panel_chrome.Text) ?Rect {
         if (self.state.is_picking_region) return null;
         const card = legend_card.legendBox(writer, prepared.legends.slice(), self.areas, text, self.state.chrome.bottomBars());
@@ -572,7 +572,7 @@ pub const Painter = struct {
             const is_lit = hovered_node == edge.first_index or hovered_node == edge.second_index or focus_node_index == edge.first_index or focus_node_index == edge.second_index;
             const plain_color = markers.edgeColor(edge.kind);
             const edge_color = if (is_lit) look.EDGE_HOVER else stormEdgeColor(storms, first.system, second.system) orelse incursionEdgeColor(incursions, first.system, second.system) orelse paint.holderEdgeColor(first.system, second.system) orelse plain_color;
-            var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
+            var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]geometry.Point = undefined;
             const points = layout.edgePoints(edge, &point_buffer);
             for (points[0 .. points.len - 1], points[1..]) |from, to| pixel_buffer.drawLine(canvas, from.x, from.y, to.x, to.y, edge_color);
         }
@@ -786,7 +786,7 @@ pub const Painter = struct {
 
     /// Follows the gate's curve where it has one.
     fn addEdgeBand(self: *const Painter, mask: *pixel_buffer.Mask, edge: layout_mod.Edge, radius: f32) void {
-        var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]layout_mod.PixelPoint = undefined;
+        var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]geometry.Point = undefined;
         const points = self.state.layout.edgePoints(edge, &point_buffer);
         for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
     }

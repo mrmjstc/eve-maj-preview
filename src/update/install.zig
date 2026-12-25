@@ -272,15 +272,15 @@ fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, ins
 }
 
 fn postProgress(notify: ?Notify) void {
-    if (notify) |target| post(target.mailbox, target.progress_command);
+    const target = notify orelse return;
+    events.AppEvent.post(.{ .knots_command = target.progress_command }, target.mailbox) catch |err| {
+        slog.warn("Failed to report the update's progress: {}", .{err});
+    };
 }
 
 fn postReady(notify: ?Notify) void {
-    if (notify) |target| post(target.mailbox, target.ready_command);
-}
-
-fn post(mailbox: mailbox_mod.Mailbox, command: usize) void {
-    events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
-        slog.warn("Failed to report the update's progress: {}", .{err});
+    const target = notify orelse return;
+    events.AppEvent.post(.{ .knots_command = target.ready_command }, target.mailbox) catch |err| {
+        slog.err("Failed to report that the update is ready, so the app won't restart into it: {}", .{err});
     };
 }

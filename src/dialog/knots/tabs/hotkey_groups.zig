@@ -100,8 +100,8 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     }
 
     if (window.widgets.reorderFinish(context, GROUP_ROW_KEY, groups.len)) |moved| {
-        profile.move("hotkey_groups", moved.from, moved.before);
-        window.kept.hotkey_groups.selected.afterMove(moved.from, moved.before);
+        profile.move("hotkey_groups", moved.from_index, moved.before_index);
+        window.kept.hotkey_groups.selected.afterMove(moved.from_index, moved.before_index);
     }
 }
 
@@ -214,7 +214,7 @@ fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     }
     try list.close(context);
     if (removed_index) |member_index| group.remove("characters", member_index);
-    if (window.widgets.reorderFinish(context, MEMBER_ROW_KEY, names.len)) |moved| group.move("characters", moved.from, moved.before);
+    if (window.widgets.reorderFinish(context, MEMBER_ROW_KEY, names.len)) |moved| group.move("characters", moved.from_index, moved.before_index);
 }
 
 fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {

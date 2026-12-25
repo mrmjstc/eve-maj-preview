@@ -45,7 +45,11 @@ pub const MatchingFiles = struct {
     pub fn next(self: *MatchingFiles) ?[]const u8 {
         while (true) {
             if (!self.has_pending) {
-                if (!win32.toBool(win32.FindNextFileW(self.handle, &self.find_data))) return null;
+                if (!win32.toBool(win32.FindNextFileW(self.handle, &self.find_data))) {
+                    const error_code = win32.GetLastError();
+                    if (error_code != win32.ERROR_NO_MORE_FILES) slog.warn("Failed to list a folder's files: error {}", .{error_code});
+                    return null;
+                }
             }
             self.has_pending = false;
             if (self.find_data.dwFileAttributes & win32.FILE_ATTRIBUTE_DIRECTORY != 0) continue;

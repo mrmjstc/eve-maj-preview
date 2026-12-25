@@ -6,8 +6,10 @@ const log_strings = @import("log_strings.zig");
 
 /// Longer lines are dropped; combat lines with colour tags run to 2-3KB.
 pub const MAX_LINE_LENGTH = 4000;
-/// The channel of `Local_...` logs, which every character follows for its system, in every client language.
+/// Its logs are the ones every character follows for its system; they're named this in every client language.
 pub const LOCAL_CHANNEL = "Local";
+/// What the names of its logs start with.
+pub const LOCAL_FILE_PREFIX = LOCAL_CHANNEL ++ "_";
 /// A full-width colon, which Chinese and Japanese text uses.
 const WIDE_COLON = "\u{FF1A}";
 /// "YYYYMMDD" in a log's name.
@@ -205,8 +207,8 @@ pub fn logFileTimestamp(file_name: []const u8, is_chatlog: bool) u64 {
     if (!std.mem.endsWith(u8, file_name, ".txt")) return 0;
     var stamp = withoutTxt(file_name);
     if (is_chatlog) {
-        if (!std.mem.startsWith(u8, stamp, "Local_")) return 0;
-        stamp = stamp["Local_".len..];
+        if (!std.mem.startsWith(u8, stamp, LOCAL_FILE_PREFIX)) return 0;
+        stamp = stamp[LOCAL_FILE_PREFIX.len..];
     }
     if (stamp.len < STAMP_LENGTH or stamp[STAMP_DATE_LENGTH] != '_') return 0;
     if (stamp.len > STAMP_LENGTH and (stamp[STAMP_LENGTH] != '_' or characterIdFromFileName(stamp) == null)) return 0;

@@ -47,18 +47,18 @@ pub fn defaultApplication(mimeapps: []const u8, mime_type: []const u8) ?[]const 
 /// Quoted as the Desktop Entry spec asks of an Exec argument, then escaped again as a string value, which doubles each backslash.
 fn writeExecArgument(writer: *std.Io.Writer, argument: []const u8) !void {
     try writer.writeByte('"');
-    for (argument) |c| {
-        switch (c) {
+    for (argument) |byte| {
+        switch (byte) {
             '"', '`', '$' => {
                 try writer.writeAll("\\\\");
-                try writer.writeByte(c);
+                try writer.writeByte(byte);
             },
             '\\' => try writer.writeAll("\\\\\\\\"),
             // A lone % would start a field code.
             '%' => try writer.writeAll("%%"),
             // A desktop file's value can't hold a line break.
             '\n', '\r' => return error.InvalidPath,
-            else => try writer.writeByte(c),
+            else => try writer.writeByte(byte),
         }
     }
     try writer.writeByte('"');

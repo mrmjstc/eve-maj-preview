@@ -9,15 +9,15 @@ const log = @import("../log.zig");
 const MonitorId = monitor_id.MonitorId;
 const slog = log.Scoped("monitors");
 
-pub const MonitorPlacement = struct {
+pub const Placement = struct {
     bounds: geometry.Rect,
     monitor: MonitorId,
 };
 
-pub const MonitorBounds = struct { bounds: geometry.Rect, monitor: ?MonitorId };
+pub const Bounds = struct { bounds: geometry.Rect, monitor: ?MonitorId };
 
 /// Falls back to the primary monitor's bounds, with a null monitor, if the lookup fails.
-pub fn nearestMonitorBounds(window: window_id.OwnWindow) MonitorBounds {
+pub fn nearestMonitorBounds(window: window_id.OwnWindow) Bounds {
     return monitorBounds(.forWindow(window.windowId()));
 }
 
@@ -45,12 +45,12 @@ pub fn monitorRects(buffer: []geometry.Rect) []geometry.Rect {
     return buffer[0..count];
 }
 
-pub fn resolveMonitorPlacement(display: *const config.Display) ?MonitorPlacement {
+pub fn resolveMonitorPlacement(display: *const config.Display) ?Placement {
     return if (display.monitor_index) |monitor_index| monitorPlacement(monitor_index, display.use_monitor_work_area) else null;
 }
 
 /// `nearest`'s bounds, or the primary monitor's, with a null monitor, when there's none or its lookup fails.
-pub fn monitorBounds(nearest: ?MonitorId) MonitorBounds {
+pub fn monitorBounds(nearest: ?MonitorId) Bounds {
     var bounds = primaryRect();
     var monitor: ?MonitorId = null;
     if (nearest) |candidate| {
@@ -73,7 +73,7 @@ fn primaryRect() geometry.Rect {
 }
 
 /// By 0-based index in MonitorId.list's order; null if it's out of range or can't be read.
-fn monitorPlacement(monitor_index: u32, should_use_work_area: bool) ?MonitorPlacement {
+fn monitorPlacement(monitor_index: u32, should_use_work_area: bool) ?Placement {
     var found: [monitor_id.MAX_COUNT]MonitorId = undefined;
     const monitors = MonitorId.list(&found);
     if (monitor_index >= monitors.len) {

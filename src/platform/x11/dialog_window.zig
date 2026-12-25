@@ -230,9 +230,9 @@ pub const DialogWindow = struct {
     }
 };
 
-/// Main thread only, as is every global here.
+/// Main thread only.
 var g_window: ?*DialogWindow = null;
-/// Null until setLoopWait, which leaves knots polling its own fds alone.
+/// Main thread only; null until setLoopWait, which leaves knots polling its own fds alone.
 var g_loop_wait: ?LoopWait = null;
 
 /// A desktop notification, as an X11 desktop has no message box the app can rely on; logged too.

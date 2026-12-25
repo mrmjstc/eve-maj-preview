@@ -41,7 +41,6 @@ camelCase  # the naming convention saved keys use
 sRGB  # colour space
 GitHub  # releases API host
 JavaScript  # the web importer's source
-aDashboard  # adashboard.info
 SemiBold  # a font face name
 AutoHotkey  # hotkey syntax the importers read
 EverMore  # a predecessor app

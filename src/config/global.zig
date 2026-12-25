@@ -83,29 +83,17 @@ pub const CpuPriority = struct {
 
 const LoadOutcome = enum { loaded, missing, unreadable, malformed };
 
-/// What Global.load found, which finishLoading reports once the log level is set.
+/// What Global.load found, for finishLoading and later saves.
 const LoadReport = struct {
     outcome: LoadOutcome = .loaded,
-    /// Why the file couldn't be read or parsed.
-    err: ?anyerror = null,
-    /// The Unix seconds in an unreadable file's backup name.
-    backup_seconds: i64 = 0,
-    /// Why an unreadable file couldn't be moved aside; while set, nothing saves over it.
-    move_error: ?anyerror = null,
+    /// An unreadable file couldn't be moved aside, so nothing saves over it.
+    is_unreadable_file_in_place: bool = false,
     /// The file predates shared Log Monitoring, so a profile's is still to be taken.
     needs_profile_chatlog: bool = false,
-    /// Why the file couldn't be checked for a chatlog section.
-    chatlog_check_error: ?anyerror = null,
-    /// Why the saved token couldn't be decrypted, e.g. the file came from another Windows account.
-    token_error: ?anyerror = null,
     /// The file held the token unencrypted, so finishLoading saves to encrypt it.
     has_plain_token: bool = false,
     /// The file had no log name key, so load made one, which finishLoading saves.
     has_new_log_name_key: bool = false,
-    /// There was no settings file, so the installer's choices were loaded instead.
-    has_installer_settings: bool = false,
-    /// Why the installer's choices couldn't be read or parsed.
-    installer_settings_error: ?anyerror = null,
 };
 
 pub const Global = struct {
@@ -167,10 +155,10 @@ pub const Global = struct {
     last_auto_update_version: []const u8 = "",
     load_report: LoadReport = .{},
 
-    pub const runtime_fields = .{ "allocator", "load_report" };
+    pub const runtime_fields = [_][]const u8{ "allocator", "load_report" };
 
     /// Saved, but changed by the app as it runs rather than by the settings form.
-    pub const running_fields = .{ "last_used_profile", "log_name_key", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
+    pub const running_fields = [_][]const u8{ "last_used_profile", "log_name_key", "dialog_x", "dialog_y", "last_seen_version", "last_seen_changes", "last_auto_update_version" };
 
     pub fn validate(self: *Global) void {
         ranges_mod.clamp(Global, self);
@@ -181,12 +169,12 @@ pub const Global = struct {
         wire.deinit(Global, self, self.allocator);
     }
 
-    /// Falls back to defaults on a missing, unreadable or malformed file, which finishLoading logs once the log level is set.
+    /// Falls back to defaults on a missing, unreadable or malformed file, having logged why.
     pub fn load(allocator: std.mem.Allocator, io: std.Io) !Global {
         var settings = try read(allocator, io);
         errdefer settings.deinit();
         if (settings.logNameKey() == null) try settings.makeLogNameKey(io);
-        // Profiles hide their names as they load, which is after finishLoading logs this one.
+        // Profiles hide their names only as they load, which is after this one is logged.
         files.hideProfileName(settings.last_used_profile);
         return settings;
     }
@@ -205,14 +193,19 @@ pub const Global = struct {
     fn read(allocator: std.mem.Allocator, io: std.Io) !Global {
         const content = files.readSettingsFile(allocator, io, files.GLOBAL_SETTINGS_FILE) catch |err| {
             if (err == error.FileNotFound) return firstRunSettings(allocator, io);
-            return defaults(allocator, keepUnreadable(io, .unreadable, err));
+            slog.err("Failed to read global settings file, using defaults: {}", .{err});
+            return defaults(allocator, keepUnreadable(io, .unreadable));
         };
         defer allocator.free(content);
 
-        var settings = loadFromJson(allocator, content) catch |err| return defaults(allocator, keepUnreadable(io, .malformed, err));
+        var settings = loadFromJson(allocator, content) catch |err| {
+            slog.err("Failed to parse global settings file, using defaults: {}", .{err});
+            return defaults(allocator, keepUnreadable(io, .malformed));
+        };
+        slog.info("Loaded global settings: last profile = {s}", .{settings.last_used_profile});
         settings.readProtectedToken();
         const has_chatlog = hasChatlog(allocator, content) catch |err| blk: {
-            settings.load_report.chatlog_check_error = err;
+            slog.warn("Failed to check the global settings for Log Monitoring: {}", .{err});
             // True keeps what loaded rather than overwriting it from a profile.
             break :blk true;
         };
@@ -235,32 +228,10 @@ pub const Global = struct {
         return self.load_report.outcome == .missing;
     }
 
-    /// Call once the log level is set: logs how loading went, and adopts a profile's Log Monitoring if the file was saved before that setting became global.
+    /// Call once the log level is set: saves what loading changed, and adopts a profile's Log Monitoring if the file has none of its own.
     pub fn finishLoading(self: *Global, io: std.Io) void {
         const report = &self.load_report;
-        switch (report.outcome) {
-            .loaded => slog.info("Loaded global settings: last profile = {s}", .{self.last_used_profile}),
-            .missing => slog.debug("No global settings file, using defaults", .{}),
-            .unreadable => slog.err("Failed to read global settings file, using defaults: {?}", .{report.err}),
-            .malformed => slog.warn("Failed to parse global settings file, using defaults: {?}", .{report.err}),
-        }
-        switch (report.outcome) {
-            .loaded, .missing => {},
-            .unreadable, .malformed => {
-                var path_buffer: [BACKUP_PATH_SIZE]u8 = undefined;
-                const backup_path = backupPath(&path_buffer, report.backup_seconds);
-                if (report.move_error) |err| {
-                    slog.err("Failed to move the unreadable global settings to '{s}', so nothing saves over them until the next start: {}", .{ backup_path, err });
-                } else {
-                    slog.info("Kept the unreadable global settings as '{s}'", .{backup_path});
-                }
-            },
-        }
-        if (report.has_installer_settings) slog.info("Started from the installer's settings in '{s}'", .{files.INSTALLER_SETTINGS_FILE});
-        if (report.installer_settings_error) |err| slog.warn("Failed to read the installer's settings in '{s}', using defaults: {}", .{ files.INSTALLER_SETTINGS_FILE, err });
-        if (report.chatlog_check_error) |err| slog.warn("Failed to check the global settings for Log Monitoring: {}", .{err});
         if (report.needs_profile_chatlog) self.adoptProfileChatlog(io);
-        if (report.token_error) |err| slog.warn("Failed to decrypt the Eve Stars token, which only the Windows account that saved it can read, so it needs entering again: {}", .{err});
         if (report.has_plain_token) {
             if (self.save(io)) {
                 slog.info("Encrypted the Eve Stars token in the global settings", .{});
@@ -302,29 +273,26 @@ pub const Global = struct {
             self.load_report.has_plain_token = secrets.IS_ENCRYPTED;
             return;
         }
-        if (!secrets.IS_ENCRYPTED) {
-            self.load_report.token_error = error.MissingEncryption;
-            return;
-        }
         self.evestars_token = unprotectToken(self.allocator, protected) catch |err| {
-            self.load_report.token_error = err;
+            slog.warn("Failed to decrypt the Eve Stars token, which only the Windows account that saved it can read, so it needs entering again: {}", .{err});
             return;
         };
     }
 
     /// The installer's choices if it left any, else the defaults; the settings file stays missing, so this is still a first run.
     fn firstRunSettings(allocator: std.mem.Allocator, io: std.Io) !Global {
-        var report: LoadReport = .{ .outcome = .missing, .needs_profile_chatlog = true };
+        const report: LoadReport = .{ .outcome = .missing, .needs_profile_chatlog = true };
+        slog.debug("No global settings file, using defaults", .{});
         const content = files.readSettingsFile(allocator, io, files.INSTALLER_SETTINGS_FILE) catch |err| {
-            if (err != error.FileNotFound) report.installer_settings_error = err;
+            if (err != error.FileNotFound) slog.warn("Failed to read the installer's settings in '{s}', using defaults: {}", .{ files.INSTALLER_SETTINGS_FILE, err });
             return defaults(allocator, report);
         };
         defer allocator.free(content);
         var settings = loadFromJson(allocator, content) catch |err| {
-            report.installer_settings_error = err;
+            slog.warn("Failed to parse the installer's settings in '{s}', using defaults: {}", .{ files.INSTALLER_SETTINGS_FILE, err });
             return defaults(allocator, report);
         };
-        report.has_installer_settings = true;
+        slog.info("Started from the installer's settings in '{s}'", .{files.INSTALLER_SETTINGS_FILE});
         settings.load_report = report;
         return settings;
     }
@@ -336,50 +304,27 @@ pub const Global = struct {
     }
 
     /// Moved aside rather than deleted, since running on defaults saves over it; one that won't move stays, and saves refuse to replace it.
-    fn keepUnreadable(io: std.Io, outcome: LoadOutcome, err: anyerror) LoadReport {
-        var report: LoadReport = .{
-            .outcome = outcome,
-            .err = err,
-            .backup_seconds = std.Io.Clock.real.now(io).toSeconds(),
-            .needs_profile_chatlog = true,
-        };
+    fn keepUnreadable(io: std.Io, outcome: LoadOutcome) LoadReport {
         var path_buffer: [BACKUP_PATH_SIZE]u8 = undefined;
+        const backup_path = backupPath(&path_buffer, std.Io.Clock.real.now(io).toSeconds());
         const cwd = std.Io.Dir.cwd();
-        cwd.rename(files.GLOBAL_SETTINGS_FILE, cwd, backupPath(&path_buffer, report.backup_seconds), io) catch |move_err| {
-            report.move_error = move_err;
+        cwd.rename(files.GLOBAL_SETTINGS_FILE, cwd, backup_path, io) catch |err| {
+            slog.err("Failed to move the unreadable global settings to '{s}', so nothing saves over them until the next start: {}", .{ backup_path, err });
             // Taking a profile's Log Monitoring saves, which mustn't replace the kept file.
-            report.needs_profile_chatlog = false;
+            return .{ .outcome = outcome, .is_unreadable_file_in_place = true };
         };
-        return report;
+        slog.info("Kept the unreadable global settings as '{s}'", .{backup_path});
+        return .{ .outcome = outcome, .needs_profile_chatlog = true };
     }
 
     /// Log Monitoring was a profile setting before it was shared, so the last-run profile's is adopted; tried each start until taken or found missing.
     fn adoptProfileChatlog(self: *Global, io: std.Io) void {
-        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
-        defer arena_state.deinit();
-        const arena = arena_state.allocator();
-        const path = std.Io.Dir.path.join(arena, &.{ files.PROFILES_DIR, self.last_used_profile }) catch |err| {
+        const found = self.readProfileChatlog(io) catch |err| {
             slog.warn("Failed to move Log Monitoring from profile '{s}' into the global settings, trying again next start: {}", .{ self.last_used_profile, err });
             return;
         };
-        const content = files.readSettingsFile(arena, io, path) catch |err| {
-            if (err == error.FileNotFound) {
-                // A first run has no profile yet, so the defaults stand.
-                self.load_report.needs_profile_chatlog = false;
-                return;
-            }
-            slog.warn("Failed to move Log Monitoring from profile '{s}' into the global settings, trying again next start: {}", .{ self.last_used_profile, err });
-            return;
-        };
-        const saved = profileChatlog(arena, content) catch |err| {
-            slog.warn("Failed to move Log Monitoring from profile '{s}' into the global settings, trying again next start: {}", .{ self.last_used_profile, err });
-            return;
-        } orelse {
+        const chatlog = found orelse {
             self.load_report.needs_profile_chatlog = false;
-            return;
-        };
-        const chatlog = chatlog_mod.Chatlog.fromWire(saved, self.allocator) catch |err| {
-            slog.warn("Failed to move Log Monitoring from profile '{s}' into the global settings, trying again next start: {}", .{ self.last_used_profile, err });
             return;
         };
         wire.deinit(chatlog_mod.Chatlog, &self.chatlog, self.allocator);
@@ -390,6 +335,20 @@ pub const Global = struct {
         self.save(io) catch |err| {
             slog.warn("Failed to save the global settings after moving Log Monitoring into them: {}", .{err});
         };
+    }
+
+    /// The last-run profile's own Log Monitoring, owned by the caller; null if it has none, or there's no profile yet, as on a first run.
+    fn readProfileChatlog(self: *const Global, io: std.Io) !?chatlog_mod.Chatlog {
+        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        const path = try std.Io.Dir.path.join(arena, &.{ files.PROFILES_DIR, self.last_used_profile });
+        const content = files.readSettingsFile(arena, io, path) catch |err| {
+            if (err == error.FileNotFound) return null;
+            return err;
+        };
+        const saved = try profileChatlog(arena, content) orelse return null;
+        return try .fromWire(saved, self.allocator);
     }
 
     fn loadFromJson(allocator: std.mem.Allocator, json_text: []const u8) !Global {
@@ -405,7 +364,7 @@ pub const Global = struct {
 
     /// Refused while an unreadable file couldn't be moved aside, so it survives until a start that can read it.
     pub fn save(self: *const Global, io: std.Io) !void {
-        if (self.load_report.move_error != null) {
+        if (self.load_report.is_unreadable_file_in_place) {
             slog.warn("Failed to save the global settings: the unreadable file they'd replace is kept until the next start", .{});
             return error.UnreadableSettingsKept;
         }
@@ -497,8 +456,8 @@ pub const Global = struct {
     pub fn adopt(self: *Global, edited: *Global) void {
         // Log Monitoring set by hand replaces whatever a profile still had to bring.
         if (!isSameChatlog(&self.chatlog, &edited.chatlog)) self.load_report.needs_profile_chatlog = false;
-        inline for (comptime wire.savedFields(Global)) |f| {
-            if (comptime !isRunningField(f.name)) std.mem.swap(f.type, &@field(self, f.name), &@field(edited, f.name));
+        inline for (comptime wire.savedFields(Global)) |field| {
+            if (comptime !isRunningField(field.name)) std.mem.swap(field.type, &@field(self, field.name), &@field(edited, field.name));
         }
     }
 
@@ -516,9 +475,9 @@ pub const Global = struct {
     fn isRunningField(comptime name: []const u8) bool {
         // Comparing every field's name with every running field's, byte by byte, runs past the default.
         @setEvalBranchQuota(10_000);
-        inline for (running_fields) |running| {
+        for (running_fields) |running| {
             if (!@hasField(Global, running)) @compileError("running_fields names '" ++ running ++ "', which isn't a field");
-            if (comptime std.mem.eql(u8, name, running)) return true;
+            if (std.mem.eql(u8, name, running)) return true;
         }
         return false;
     }
@@ -576,10 +535,10 @@ fn backupPath(buffer: *[BACKUP_PATH_SIZE]u8, seconds: i64) []const u8 {
 }
 
 fn isSameChatlog(first: *const chatlog_mod.Chatlog, second: *const chatlog_mod.Chatlog) bool {
-    inline for (comptime wire.savedFields(chatlog_mod.Chatlog)) |f| {
-        const first_value = @field(first, f.name);
-        const second_value = @field(second, f.name);
-        const is_same = if (f.type == []const u8) std.mem.eql(u8, first_value, second_value) else first_value == second_value;
+    inline for (comptime wire.savedFields(chatlog_mod.Chatlog)) |field| {
+        const first_value = @field(first, field.name);
+        const second_value = @field(second, field.name);
+        const is_same = if (field.type == []const u8) std.mem.eql(u8, first_value, second_value) else first_value == second_value;
         if (!is_same) return false;
     }
     return true;
@@ -596,7 +555,7 @@ fn profileChatlog(arena: std.mem.Allocator, content: []const u8) !?chatlog_mod.C
 const testing = std.testing;
 
 test "updateLastUsed keeps the new name when the save fails" {
-    var settings: Global = try .defaults(testing.allocator, .{ .move_error = error.AccessDenied });
+    var settings: Global = try .defaults(testing.allocator, .{ .is_unreadable_file_in_place = true });
     defer settings.deinit();
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "first"));
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "second"));

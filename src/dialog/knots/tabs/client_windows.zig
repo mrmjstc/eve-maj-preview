@@ -120,7 +120,9 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     }
     const paired_width = try pairedButtonWidth(context);
     const set_all_style = try widgets.withWidth(context, if (source == null) &style.paired_disabled_button else &style.paired_button, paired_width);
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Copy to All"), .disabled = source == null, .style = set_all_style })).clicked) setAll(window, source);
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Copy to All"), .disabled = source == null, .style = set_all_style })).clicked) {
+        if (source) |name| setAll(window, name);
+    }
     try set_all.close(context);
     try window.widgets.hintText(context, .src(@src()), "Copies that window's position to every character.");
     const clear_all = try window.widgets.openBinding(context, .src(@src()), "Saved Positions");
@@ -223,12 +225,8 @@ fn scanOpenClients(window: *Window) !Scan {
     return .{ .arena = arena, .names = names, .selected_index = selected_index };
 }
 
-fn setAll(window: *Window, source: ?[]const u8) void {
-    const name = source orelse {
-        window.status.show(.failure, "No open EVE clients found", .{});
-        return;
-    };
-    positions.setAll(window.session, name) catch |err| {
+fn setAll(window: *Window, source: []const u8) void {
+    positions.setAll(window.session, source) catch |err| {
         slog.err("Failed to set all character window positions: {}", .{err});
         window.status.show(.failure, "Failed to save: {err}", .{ .err = err });
         return;

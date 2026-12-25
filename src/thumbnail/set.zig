@@ -22,7 +22,6 @@ const renderer_mod = @import("renderer.zig");
 const look = @import("look.zig");
 const log = @import("../log.zig");
 
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const OwnWindow = window_id.OwnWindow;
 const Roster = roster_mod.Roster;
 const slog = log.Scoped("thumbnail_set");
@@ -56,7 +55,7 @@ pub const ThumbnailSet = struct {
     /// The roster's active window as the thumbnails last showed it; only reconcileThumbnailStates writes it.
     drawn_active: ?window_id.WindowId = null,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
-    auto_colors: *AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild; holds the game state the thumbnails draw.
     roster: *const Roster,
     /// Changed only by followViewMode.
@@ -80,7 +79,7 @@ pub const ThumbnailSet = struct {
         store: *config_mod.ProfileStore,
         exclusions: *const exclusions_mod.Exclusions,
         check_marks: *const exclusions_mod.Exclusions,
-        auto_colors: *AutoColorStore,
+        auto_colors: *auto_colors_mod.Store,
         roster: *const Roster,
     };
 
@@ -302,7 +301,7 @@ pub const ThumbnailSet = struct {
         return self.visibility == .visible;
     }
 
-    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; drops a hide by hand.
+    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; a hide the user chose is forgotten.
     pub fn resetVisibility(self: *ThumbnailSet) void {
         self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(self.isEveWindowForeground()));
         for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
@@ -466,15 +465,15 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn update(self: *ThumbnailSet, eve_windows: []const scout.EveWindow, closed_windows: []const scout.ClosedWindow, name_changes: []const scout.NameChange) void {
-        var needs_region_reflow = self.cleanupClosedThumbnails(closed_windows);
+        var needs_reflow = self.cleanupClosedThumbnails(closed_windows);
         self.updateThumbnailStates();
-        needs_region_reflow = self.applyNameChanges(name_changes) or needs_region_reflow;
+        needs_reflow = self.applyNameChanges(name_changes) or needs_reflow;
 
         const created_new = self.addMissingThumbnails(eve_windows);
-        needs_region_reflow = (created_new and arrange.hasCountDependentLayout(self)) or needs_region_reflow;
+        needs_reflow = (created_new and arrange.hasCountDependentLayout(self)) or needs_reflow;
 
         // One reflow for all three triggers above.
-        if (needs_region_reflow) self.repositionAllThumbnails();
+        if (needs_reflow) self.repositionAllThumbnails();
 
         self.renderDirtyThumbnails(null);
         if (created_new) self.showPending();
@@ -528,7 +527,7 @@ pub const ThumbnailSet = struct {
     }
 
     fn indexOfSource(self: *const ThumbnailSet, source: window_id.WindowId) ?usize {
-        for (self.thumbnails.items, 0..) |thumbnail, i| {
+        for (self.thumbnails.items, 0..) |*thumbnail, i| {
             if (thumbnail.source_window == source) return i;
         }
         return null;

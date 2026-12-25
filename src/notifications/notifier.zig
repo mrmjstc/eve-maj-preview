@@ -11,7 +11,6 @@ const notification_mod = @import("notification.zig");
 const universe = @import("../map/universe.zig");
 const log = @import("../log.zig");
 
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const Roster = roster_mod.Roster;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("notification");
@@ -22,9 +21,9 @@ pub const Notifier = struct {
     /// Borrowed from App's ProfileStore: the live profile.
     config: *const config_mod.Config,
     /// Borrowed from App.
-    auto_colors: *AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     records: dispatch.Records,
-    /// Borrowed from App's NotificationCenter.
+    /// Borrowed from App's Center.
     alert_effects: *alert_effects_mod.AlertEffects,
     /// Borrowed from App.
     roster: *Roster,
@@ -56,8 +55,8 @@ pub const Notifier = struct {
         self.intel.history.clear();
     }
 
-    pub fn showTest(self: *const Notifier, notification_type: notification_mod.Kind, type_config: config_mod.Alert) !void {
-        try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, type_config);
+    pub fn showTest(self: *const Notifier, notification_type: notification_mod.Kind, alert: config_mod.Alert) !void {
+        try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, alert);
     }
 
     /// The dialog's Test Voice: a sample alert spoken with `settings`' voice, which may not be saved yet; ignores the mute.

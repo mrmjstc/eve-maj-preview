@@ -118,9 +118,7 @@ pub const Voice = struct {
 
     pub fn init() !Voice {
         const hr_init = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
-        if (hr_init < 0 and hr_init != win32.S_FALSE) {
-            return error.ComInitFailed;
-        }
+        if (hr_init < 0) return error.ComInitFailed;
         errdefer win32.CoUninitialize();
 
         var clsid: win32.GUID = undefined;

@@ -49,30 +49,30 @@ pub const Session = struct {
 
     /// Null while a rebuild failed; read each time, as it's rebuilt.
     pub fn thumbnailSet(self: *const Session) ?*ThumbnailSet {
-        return self.appHost().thumbnail_set();
+        return self.app_host.thumbnail_set();
     }
 
-    /// Null outside the run.
+    /// Null while the app isn't in its main loop.
     pub fn notifier(self: *const Session) ?notifier_mod.Notifier {
-        return self.appHost().notifier();
+        return self.app_host.notifier();
     }
 
     /// Where commands are posted; null until main_windows.zig creates the main loop's window.
     pub fn mailbox(self: *const Session) ?mailbox_mod.Mailbox {
-        return self.appHost().mailbox();
+        return self.app_host.mailbox();
     }
 
     pub fn run(self: *const Session, request: dialog_host.Request) void {
-        self.appHost().run(request);
+        self.app_host.run(request);
     }
 
     pub fn switchProfile(self: *const Session, profile_name: []const u8) !void {
-        try self.appHost().switch_profile(profile_name);
+        try self.app_host.switch_profile(profile_name);
     }
 
     /// Starts over from what's saved; called as the window opens.
     pub fn begin(self: *Session) !void {
-        self.global_draft = try self.appContext().global_settings.clone(self.context.allocator);
+        self.global_draft = try self.context.global_settings.clone(self.context.allocator);
         self.is_dirty_stale = true;
     }
 
@@ -83,7 +83,7 @@ pub const Session = struct {
         self.retired = .empty;
         if (self.global_draft) |*draft| draft.deinit();
         self.global_draft = null;
-        applyLogSettings(self.appContext().global_settings);
+        applyLogSettings(self.context.global_settings);
         self.dropProfileEdits();
     }
 
@@ -94,7 +94,7 @@ pub const Session = struct {
 
     /// The running profile, edited and previewed live.
     pub fn profile(self: *Session) Ref(Config) {
-        return .{ .session = self, .doc = .profile, .target = &self.appContext().store.live, .layout = .none };
+        return .{ .session = self, .doc = .profile, .target = &self.context.store.live, .layout = .none };
     }
 
     /// Whether the edited profile shows thumbnails, which decides where thumbnail-only settings are offered.
@@ -115,7 +115,7 @@ pub const Session = struct {
     /// The global settings as the window has them, saved or not; the running ones while it's closed.
     pub fn liveGlobal(self: *const Session) *const config.Global {
         if (self.global_draft) |*draft| return draft;
-        return self.appContext().global_settings;
+        return self.context.global_settings;
     }
 
     /// Only while the window is open, between begin and end.
@@ -147,7 +147,7 @@ pub const Session = struct {
             if (global_draft != null) self.is_global_save_pending = true;
             self.is_dirty_stale = true;
         }
-        try self.appHost().save(.{ .is_profile_dirty = self.is_profile_dirty, .global_draft = global_draft });
+        try self.app_host.save(.{ .is_profile_dirty = self.is_profile_dirty, .global_draft = global_draft });
         if (global_draft != null) {
             try self.resetGlobalDraft();
             self.is_global_save_pending = false;
@@ -159,14 +159,14 @@ pub const Session = struct {
     pub fn discard(self: *Session) !void {
         self.dropProfileEdits();
         try self.resetGlobalDraft();
-        applyLogSettings(self.appContext().global_settings);
+        applyLogSettings(self.context.global_settings);
         self.is_dirty_stale = true;
     }
 
     /// Patch ops on the edited profile, e.g. an import's; `arena` holds what they allocate.
     pub fn applyOps(self: *Session, arena: std.mem.Allocator, ops: []const patch.Op) !void {
         const target = self.profile().target;
-        const ids = &self.appContext().store.ids;
+        const ids = &self.context.store.ids;
         const patch_context: patch.Context = .{ .arena = arena, .allocator = target.allocator, .ids = ids };
         // Even after a failed op, since those before it were applied.
         defer {
@@ -181,7 +181,7 @@ pub const Session = struct {
     pub fn applyGlobalOps(self: *Session, arena: std.mem.Allocator, ops: []const patch.Op) !void {
         if (ops.len == 0) return;
         const target = self.global().target;
-        const patch_context: patch.Context = .{ .arena = arena, .allocator = target.allocator, .ids = &self.appContext().store.ids };
+        const patch_context: patch.Context = .{ .arena = arena, .allocator = target.allocator, .ids = &self.context.store.ids };
         // Even after a failed op, since those before it were applied.
         defer self.edited(.global, .none, .none);
         for (ops) |op| _ = try patch.apply(config.Global, target, op, patch_context);
@@ -198,7 +198,7 @@ pub const Session = struct {
         self.edited_this_frame = true;
         switch (doc) {
             .profile => {
-                self.appContext().store.live.validate();
+                self.context.store.live.validate();
                 self.run(.{ .live_profile_edited = wider(field_layout, ref_layout) });
             },
             .global => {
@@ -213,7 +213,7 @@ pub const Session = struct {
     }
 
     fn dropProfileEdits(self: *const Session) void {
-        const store = self.appContext().store;
+        const store = self.context.store;
         if (!store.isDirty()) return;
         slog.info("Dropping unsaved edits to the running profile", .{});
         store.discard() catch |err| {
@@ -223,12 +223,8 @@ pub const Session = struct {
         self.run(.{ .live_profile_edited = .all });
     }
 
-    fn appHost(self: *const Session) dialog_host.Host {
-        return self.app_host;
-    }
-
     fn resetGlobalDraft(self: *Session) !void {
-        const fresh = try self.appContext().global_settings.clone(self.context.allocator);
+        const fresh = try self.context.global_settings.clone(self.context.allocator);
         if (self.global_draft) |*draft| draft.deinit();
         self.global_draft = fresh;
     }
@@ -237,7 +233,7 @@ pub const Session = struct {
     fn refreshDirty(self: *Session) void {
         if (!self.is_dirty_stale) return;
         self.is_dirty_stale = false;
-        self.is_profile_dirty = self.appContext().store.isDirty();
+        self.is_profile_dirty = self.context.store.isDirty();
         const is_draft_changed = self.isGlobalDirty() catch |err| blk: {
             slog.err("Failed to compare the edited global settings with the saved ones: {}", .{err});
             break :blk true;
@@ -250,7 +246,7 @@ pub const Session = struct {
         var arena_state: std.heap.ArenaAllocator = .init(self.context.allocator);
         defer arena_state.deinit();
         const arena = arena_state.allocator();
-        return !std.mem.eql(u8, try editableJson(arena, draft), try editableJson(arena, self.appContext().global_settings));
+        return !std.mem.eql(u8, try editableJson(arena, draft), try editableJson(arena, self.context.global_settings));
     }
 
     fn documentAllocator(self: *Session, doc: Doc) std.mem.Allocator {
@@ -332,7 +328,7 @@ pub fn Ref(comptime T: type) type {
                 if (std.meta.eql(slot.*, value)) return;
                 slot.* = value;
             }
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
         }
 
         /// `set` for several non-string fields, previewed once so thumbnails never lay out a half-applied change; `values` is e.g. `.{ .width = w, .height = h }`.
@@ -347,7 +343,7 @@ pub fn Ref(comptime T: type) type {
                 if (!std.meta.eql(slot.*, value)) {
                     slot.* = value;
                     is_changed = true;
-                    layout = wider(layout, comptime layoutFor(T, field, .none));
+                    layout = wider(layout, comptime layoutFor(T, field));
                 }
             }
             if (is_changed) self.session.edited(self.doc, layout, self.layout);
@@ -355,12 +351,12 @@ pub fn Ref(comptime T: type) type {
 
         /// A nested section, e.g. `profile().child("thumbnail")`.
         pub fn child(self: Self, comptime field: []const u8) Ref(@FieldType(T, field)) {
-            return .{ .session = self.session, .doc = self.doc, .target = &@field(self.target, field), .layout = comptime layoutFor(T, field, .none), .index = self.index };
+            return .{ .session = self.session, .doc = self.doc, .target = &@field(self.target, field), .layout = comptime layoutFor(T, field), .index = self.index };
         }
 
         /// Item `index` of the list field `field`, e.g. `profile().item("characters", 2)`.
         pub fn item(self: Self, comptime field: []const u8, index: usize) Ref(ListItem(@FieldType(T, field))) {
-            return .{ .session = self.session, .doc = self.doc, .target = &@field(self.target, field).items[index], .layout = comptime layoutFor(T, field, .none), .index = index };
+            return .{ .session = self.session, .doc = self.doc, .target = &@field(self.target, field).items[index], .layout = comptime layoutFor(T, field), .index = index };
         }
 
         /// Appends a copy of `value`; null once it has logged a failure.
@@ -379,8 +375,8 @@ pub fn Ref(comptime T: type) type {
                 return null;
             };
             // Characters and hotkey groups are tracked by id, e.g. to keep a selection across a reorder.
-            if (self.doc == .profile) patch.assignIds(Config, self.session.profile().target, &self.session.appContext().store.ids);
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            if (self.doc == .profile) patch.assignIds(Config, self.session.profile().target, &self.session.context.store.ids);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
             return self.item(field, list.items.len - 1);
         }
 
@@ -392,16 +388,16 @@ pub fn Ref(comptime T: type) type {
             const removed = list.orderedRemove(index);
             const allocator = self.session.documentAllocator(self.doc);
             if (Item == []const u8) self.session.retireString(allocator, removed, "") else self.session.retireStrings(Item, allocator, removed);
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
         }
 
-        /// Moves item `from` of the list field `field` to sit before what was item `before` (the length for the end).
-        pub fn move(self: Self, comptime field: []const u8, from: usize, before: usize) void {
+        /// Moves item `from_index` of the list field `field` to sit before what was item `before_index` (the length for the end).
+        pub fn move(self: Self, comptime field: []const u8, from_index: usize, before_index: usize) void {
             const list = &@field(self.target, field);
-            if (from >= list.items.len or before > list.items.len or !reorder_math.isMove(from, before)) return;
-            const item_value = list.orderedRemove(from);
-            list.insertAssumeCapacity(reorder_math.landingIndex(from, before), item_value);
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            if (from_index >= list.items.len or before_index > list.items.len or !reorder_math.isMove(from_index, before_index)) return;
+            const item_value = list.orderedRemove(from_index);
+            list.insertAssumeCapacity(reorder_math.landingIndex(from_index, before_index), item_value);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
         }
 
         /// Adds a copy of `value` to the end of the string list `field`.
@@ -416,7 +412,7 @@ pub fn Ref(comptime T: type) type {
                 allocator.free(owned);
                 return;
             };
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
         }
 
         /// Replaces entry `index` of the string list `field` with a copy of `value`.
@@ -430,7 +426,7 @@ pub fn Ref(comptime T: type) type {
             };
             self.session.retireString(allocator, list.items[index], "");
             list.items[index] = owned;
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
         }
 
         /// Replaces the whole string list `field` with copies of `values`.
@@ -461,7 +457,7 @@ pub fn Ref(comptime T: type) type {
             for (list.items) |old| self.session.retireString(allocator, old, "");
             list.deinit(allocator);
             list.* = replacement;
-            self.session.edited(self.doc, comptime layoutFor(T, field, .none), self.layout);
+            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
         }
     };
 }
@@ -472,13 +468,13 @@ fn editableJson(arena: std.mem.Allocator, settings: *const config.Global) ![]con
 }
 
 /// What an edit to `field` re-lays out: everything for display and spaces, only the spaces for thumbnail size and member lists.
-fn layoutFor(comptime T: type, comptime field: []const u8, comptime inherited: LiveLayout) LiveLayout {
+fn layoutFor(comptime T: type, comptime field: []const u8) LiveLayout {
     if (T == Config) {
         if (std.mem.eql(u8, field, "display") or std.mem.eql(u8, field, "thumbnail_spaces")) return .all;
         if (std.mem.eql(u8, field, "characters") or std.mem.eql(u8, field, "hotkey_groups")) return .spaces;
     }
     if (T == config.Thumbnail and (std.mem.eql(u8, field, "width") or std.mem.eql(u8, field, "height"))) return .spaces;
-    return inherited;
+    return .none;
 }
 
 fn isSameText(first: ?[]const u8, second: ?[]const u8) bool {
@@ -682,10 +678,10 @@ test "discard puts back the saved profile and drops global edits" {
 }
 
 test "display edits re-lay out every thumbnail, size edits only the spaces, and the wider layout wins" {
-    try testing.expectEqual(LiveLayout.all, layoutFor(Config, "display", .none));
-    try testing.expectEqual(LiveLayout.spaces, layoutFor(Config, "characters", .none));
-    try testing.expectEqual(LiveLayout.spaces, layoutFor(config.Thumbnail, "width", .none));
-    try testing.expectEqual(LiveLayout.none, layoutFor(config.Thumbnail, "show_live_preview", .none));
+    try testing.expectEqual(LiveLayout.all, layoutFor(Config, "display"));
+    try testing.expectEqual(LiveLayout.spaces, layoutFor(Config, "characters"));
+    try testing.expectEqual(LiveLayout.spaces, layoutFor(config.Thumbnail, "width"));
+    try testing.expectEqual(LiveLayout.none, layoutFor(config.Thumbnail, "show_live_preview"));
     try testing.expectEqual(LiveLayout.all, wider(.spaces, .all));
     try testing.expectEqual(LiveLayout.spaces, wider(.spaces, .none));
 }

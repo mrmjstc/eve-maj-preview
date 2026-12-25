@@ -115,7 +115,7 @@ const Content = struct {
     pub const header_text = history_look.HEADER_TEXT;
     pub const header_actions = [_]panel_header.Action{ .clear, .pin, .menu };
     pub const settings_label = "Alert History Settings\u{2026}";
-    pub const History = *history.NotificationHistory;
+    pub const History = *history.History;
 
     /// Each row's oldest entry's timestamp in ms, which newer repeats joining the row don't change.
     row_keys: [history.CAPACITY]u64 = undefined,
@@ -131,7 +131,7 @@ const Content = struct {
     }
 
     pub fn isListed(window: *const Window, entry: *const history.Entry) bool {
-        return history_look.showsCategory(window.section(), notification.notificationCategory(entry.notification_type));
+        return history_look.showsCategory(window.section(), notification.categoryOf(entry.notification_type));
     }
 
     /// The category filter is history_look.build's, so every entry is kept.
@@ -227,7 +227,7 @@ const Content = struct {
         const text_height = writer.lineHeight();
         var counts: [history_look.CATEGORY_COUNT]usize = @splat(0);
         for (entries) |*entry| {
-            const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.notificationCategory(entry.notification_type)) orelse continue;
+            const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.categoryOf(entry.notification_type)) orelse continue;
             counts[index] += 1;
         }
         var count_buffers: [history_look.CATEGORY_COUNT][history_look.COUNT_TEXT_MAX]u8 = undefined;
@@ -261,7 +261,7 @@ const Content = struct {
     fn drawRows(window: *Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, top: i32, panel_width: i32, panel_height: i32) void {
         const history_settings = window.section();
         const text = historyText(window, writer) orelse return;
-        const line_height = history_look.metrics(history_settings).row_height;
+        const line_height = history_look.rowHeight(history_settings);
         const bottom = panel_height - list_look.BOTTOM_PADDING;
         var y = top + history_look.ROWS_PADDING_TOP;
         if (window.row_count == 0) {

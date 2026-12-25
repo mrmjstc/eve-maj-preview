@@ -48,7 +48,7 @@ pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]cons
 /// The caller pairs it with CoUninitialize.
 fn initDialogCom() !void {
     const hr = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
-    if (hr < 0 and hr != win32.S_FALSE) return error.ComInitFailed;
+    if (hr < 0) return error.ComInitFailed;
 }
 
 /// Caller releases it.

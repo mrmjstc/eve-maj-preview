@@ -11,19 +11,19 @@ pub const Selection = struct {
         if (self.index >= count) self.index = count - 1;
     }
 
-    /// Moves onto the item that took `removed`'s place, or the new last item; `count` is the list's new length.
-    pub fn afterRemove(self: *Selection, removed: usize, count: usize) void {
-        self.index = @min(removed, count -| 1);
+    /// Moves onto the item that took `removed_index`'s place, or the new last item; `count` is the list's new length.
+    pub fn afterRemove(self: *Selection, removed_index: usize, count: usize) void {
+        self.index = @min(removed_index, count -| 1);
     }
 
-    /// Follows the selected item, not its slot, after the item at `from` moved to just before `before`.
-    pub fn afterMove(self: *Selection, from: usize, before: usize) void {
-        const to = reorder_math.landingIndex(from, before);
-        if (self.index == from) {
+    /// Follows the selected item, not its slot, after the item at `from_index` moved to just before `before_index`.
+    pub fn afterMove(self: *Selection, from_index: usize, before_index: usize) void {
+        const to = reorder_math.landingIndex(from_index, before_index);
+        if (self.index == from_index) {
             self.index = to;
-        } else if (from < self.index and to >= self.index) {
+        } else if (from_index < self.index and to >= self.index) {
             self.index -= 1;
-        } else if (from > self.index and to <= self.index) {
+        } else if (from_index > self.index and to <= self.index) {
             self.index += 1;
         }
     }

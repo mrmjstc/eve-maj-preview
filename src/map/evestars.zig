@@ -244,7 +244,10 @@ pub const Targets = struct {
     }
 
     fn add(self: *Targets, target: Target) void {
-        if (self.count == MAX_TARGETS) return;
+        if (self.count == MAX_TARGETS) {
+            slog.warn("Failed to list every destination: more than {d}", .{MAX_TARGETS});
+            return;
+        }
         self.items[self.count] = target;
         self.count += 1;
     }
@@ -342,7 +345,7 @@ pub fn sendUrl(allocator: std.mem.Allocator, system_id: u32, target_ids: []const
     try writeRouteOptions(&url.writer, options);
     if (options.sets_every_waypoint) try url.writer.writeAll("&waypoints=every");
     if (options.via_id) |via_id| try url.writer.print("&via={d}", .{via_id});
-    return allocator.dupe(u8, url.written());
+    return url.toOwnedSlice();
 }
 
 /// Plans from `from_id` to `to_id` with the fastest's MAX_ROUTES - 1 others, and sets nothing; caller frees.
@@ -351,7 +354,7 @@ pub fn routeUrl(allocator: std.mem.Allocator, from_id: u32, to_id: u32, options:
     defer url.deinit();
     try url.writer.print(BASE_URL ++ "/route?from={d}&to={d}&others={d}", .{ from_id, to_id, MAX_ROUTES - 1 });
     try writeRouteOptions(&url.writer, options);
-    return allocator.dupe(u8, url.written());
+    return url.toOwnedSlice();
 }
 
 /// `body` is GET /route's answer, leaving any system the map doesn't have out of its route; `arena` is scratch.
@@ -383,7 +386,7 @@ pub fn avoidBody(allocator: std.mem.Allocator, list: *const AvoidList) ![]u8 {
         try body.writer.print("{s}{d}", .{ if (index == 0) "" else ",", place.id });
     }
     try body.writer.writeAll("]}");
-    return allocator.dupe(u8, body.written());
+    return body.toOwnedSlice();
 }
 
 /// `body` is GET or PUT /avoid's answer, keeping a place the map doesn't have though it marks no system; `arena` is scratch.

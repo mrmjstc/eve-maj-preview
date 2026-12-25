@@ -1,5 +1,6 @@
 //! The one icon set the dialog, map and panels all draw: strokes on a 16-unit grid, built at any size with the same 1.5px line.
 const std = @import("std");
+const geometry = @import("../util/geometry.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 /// The panels' and menus' size, and the grid every glyph is drawn on.
@@ -467,20 +468,10 @@ fn strokedMask(comptime size: usize, comptime strokes: []const Stroke) [size * s
 
 /// In pixels: a line keeps its width at any `scale`, and a dot scales with the glyph.
 fn strokeCoverage(stroke: Stroke, point: Point, scale: f32) f32 {
-    var distance = distanceToSegment(point, stroke.points[0], stroke.points[0]);
-    for (stroke.points[0 .. stroke.points.len - 1], stroke.points[1..]) |from, to| distance = @min(distance, distanceToSegment(point, from, to));
+    var distance = geometry.distanceToSegment(point, stroke.points[0], stroke.points[0]);
+    for (stroke.points[0 .. stroke.points.len - 1], stroke.points[1..]) |from, to| distance = @min(distance, geometry.distanceToSegment(point, from, to));
     const half_width = if (stroke.points.len == 1) @max(MIN_DOT_RADIUS, stroke.half_width * scale) else stroke.half_width;
     return std.math.clamp(half_width + 0.5 - distance * scale, 0, 1);
-}
-
-fn distanceToSegment(point: Point, from: Point, to: Point) f32 {
-    const delta_x = to[0] - from[0];
-    const delta_y = to[1] - from[1];
-    const length_squared = delta_x * delta_x + delta_y * delta_y;
-    const along = if (length_squared == 0) 0 else std.math.clamp(((point[0] - from[0]) * delta_x + (point[1] - from[1]) * delta_y) / length_squared, 0, 1);
-    const offset_x = point[0] - (from[0] + along * delta_x);
-    const offset_y = point[1] - (from[1] + along * delta_y);
-    return @sqrt(offset_x * offset_x + offset_y * offset_y);
 }
 
 /// From `start_degrees` to `end_degrees`, either way round, 0 pointing right and 90 down.

@@ -415,16 +415,16 @@ pub const Monitor = struct {
 
     /// After the rules change, as nothing else lets go of a channel that's still written to.
     fn dropUnfollowedChannels(self: *Monitor) void {
-        var i: usize = 0;
-        while (i < self.log_files.items.len) {
-            const file = &self.log_files.items[i];
-            const is_followed = if (self.interpreter.alertRules()) |rules| rules.followsChannel(file.channel_name) else false;
-            if (!file.isChannelLog() or is_followed) {
-                i += 1;
-                continue;
+        var index = self.log_files.items.len;
+        while (index > 0) {
+            index -= 1;
+            const file = &self.log_files.items[index];
+            if (!file.isChannelLog()) continue;
+            if (self.interpreter.alertRules()) |rules| {
+                if (rules.followsChannel(file.channel_name)) continue;
             }
             slog.info("Stopped monitoring channel '{s}' for {s}", .{ file.channel_name, file.character_name });
-            self.dropLogFile(i);
+            self.dropLogFile(index);
         }
     }
 
@@ -432,15 +432,13 @@ pub const Monitor = struct {
         slog.debug("Worker: Remove character {s}", .{character_name});
         if (self.wanted.fetchRemove(character_name)) |entry| self.allocator.free(entry.key);
 
-        var i: usize = 0;
-        while (i < self.log_files.items.len) {
-            const file = &self.log_files.items[i];
-            if (!std.mem.eql(u8, file.character_name, character_name)) {
-                i += 1;
-                continue;
-            }
+        var index = self.log_files.items.len;
+        while (index > 0) {
+            index -= 1;
+            const file = &self.log_files.items[index];
+            if (!std.mem.eql(u8, file.character_name, character_name)) continue;
             slog.info("Stopped monitoring {s} for {s}: {s}", .{ if (file.is_chatlog) "chatlog" else "gamelog", character_name, file.path });
-            self.dropLogFile(i);
+            self.dropLogFile(index);
         }
 
         self.interpreter.forget(character_name);
@@ -470,15 +468,13 @@ pub const Monitor = struct {
         if (self.monitored_paths.contains(path)) return;
 
         // A newer file for the same character and channel replaces the old one: EVE started a new session.
-        var i: usize = 0;
-        while (i < self.log_files.items.len) {
-            const file = &self.log_files.items[i];
-            if (file.is_chatlog != is_chatlog or !std.mem.eql(u8, file.character_name, character_name) or !std.mem.eql(u8, file.channel_name, channel_name)) {
-                i += 1;
-                continue;
-            }
+        var index = self.log_files.items.len;
+        while (index > 0) {
+            index -= 1;
+            const file = &self.log_files.items[index];
+            if (file.is_chatlog != is_chatlog or !std.mem.eql(u8, file.character_name, character_name) or !std.mem.eql(u8, file.channel_name, channel_name)) continue;
             slog.info("Log rotated for {s} ({s}): {s} -> {s}", .{ character_name, if (is_chatlog) "chatlog" else "gamelog", file.path, path });
-            self.dropLogFile(i);
+            self.dropLogFile(index);
         }
 
         {

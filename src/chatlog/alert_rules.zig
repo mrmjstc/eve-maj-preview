@@ -22,7 +22,7 @@ const MAX_NAME_WORDS = 3;
 const RECENT_HIT_CAPACITY = 64;
 /// Case-folded.
 const CLEAR_WORDS = [_][]const u8{ "clear", "clr" };
-/// What separates words when looking for system names; hyphens don't, as they're part of many names, and players often star a system.
+/// What separates words when looking for system names: `*` because players often star one, but not hyphens, which many names have.
 const WORD_BREAKS = " \t,.;:!?()[]\"/*";
 
 pub const Client = struct {

@@ -126,7 +126,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -210,7 +210,8 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
 6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
 7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients) and doesn't peek at them (block_taskbar_peek): all on a setting change or Explorer restart, else new ones
-8. AutoColorStore.flushIfNoClients  save generated colours, once no client is left
+8. auto_colors.Store.flushIfNoClients
+                                    save generated colours, once no client is left
 9. membership.clearDeparted         drop the cycle exclusions and check marks of clients that logged out or closed
 10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
 11. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
@@ -303,7 +304,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 
 ### Thumbnails and rendering
 
-- **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `AutoColorStore`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
+- **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `auto_colors.Store`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
 - **`thumbnail/window.zig` (`ThumbnailWindow`):** One per client in `thumbnails` and `thumbnails_and_list` modes, keyed by `source_window` to its roster client. Its two windows are a `platform/thumbnail_windows.zig` `Pair`, which the hover zoom, arrange, drag and snapping also go through rather than an `HWND`:
   1. The picture, with the client's live preview (`platform/live_preview.zig`), or a plain fill when live preview is off for that character, which `Pair.setBackground` keeps on the window: painted on `WM_ERASEBKGND` on Windows, the window's own background on X11. `applyLivePreview()` starts or stops it when settings change.
   2. The overlay on top (border, texts, alerts), drawn into an `OverlayBitmap` that every overlay of its size shares (`thumbnail/overlay_tools.zig`) and shown with `present`. X11 can lose what a window shows, so an exposed overlay is drawn again.
@@ -539,9 +540,9 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 - `notifications/notification.zig`: types, categories, placeholders, default text. `template.zig` (pure) fills `{name}` placeholders in custom text.
 - `notifications/notifier.zig` (`Notifier`): how anything raises an alert (trackers, Travel Mode, hotkeys, the dialog's Test button, `App` itself), obtained from `App.notifier()`. It holds only pointers into `App`, not into the `ThumbnailSet`, so alerts still work while thumbnails are being rebuilt or are turned off.
 - `notifications/dispatch.zig`: shows a notification on a roster client if `rules.zig` (pure) allows it, and adds sound, speech, history and notified-queue entries. `stack.zig` holds a client's on-screen alerts and throttle timestamps, kept on the roster.
-- `notifications/alert_effects.zig` (`AlertEffects`, kept on `NotificationCenter`): speech and sound, plus the session-only audio mute.
+- `notifications/alert_effects.zig` (`AlertEffects`, kept on `center.Center`): speech and sound, plus the session-only audio mute.
 - The chatlog worker queues `Notification` payloads; text is rendered on the main thread.
-- `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), and `AlertEffects`.
+- `notifications/center.zig` (`Center` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), and `AlertEffects`.
 - The panels sit on `App.persistent` beside what they list, as `panels` (`panels/panels.zig`, `Panels`): the History Panel (`panels/history_panel.zig`) lists `notifications`' history, and the Intel Panel (`panels/intel_panel.zig`) `intel`'s reports. So `notifications/` and `map/` import no panel code.
 - `travel/`: Travel Mode's left-behind check, which alerts characters still in a system the rest of their group has moved on from. `left_behind.zig` runs it every 2 s from the tick; `stragglers.zig` (pure) works out the group's system and who's behind.
 

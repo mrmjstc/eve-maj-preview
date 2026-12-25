@@ -282,19 +282,8 @@ const RowSpan = struct {
 
 /// A rect's part inside a pixel buffer, and how thick its outline can be.
 const ClippedRect = struct {
-    left: usize,
-    top: usize,
-    right: usize,
-    bottom: usize,
+    box: ClippedBox,
     thickness: usize,
-
-    fn width(self: ClippedRect) usize {
-        return self.right - self.left;
-    }
-
-    fn height(self: ClippedRect) usize {
-        return self.bottom - self.top;
-    }
 };
 
 /// A box's part inside a pixel buffer, as pixel indices.
@@ -363,29 +352,31 @@ pub fn fillCornersRounded(canvas: Canvas, box: Rect, radius: usize, corners: Cor
 /// A rect starting off the canvas is moved onto its edge, not clipped.
 pub fn drawRectOutline(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize, color: u32) void {
     const clipped = clipToCanvas(canvas, x, y, rect_width, rect_height, thickness) orelse return;
+    const box = clipped.box;
     const line = clipped.thickness;
-    fillRect(canvas, clipped.left, clipped.top, clipped.width(), line, color);
-    fillRect(canvas, clipped.left, clipped.bottom - line, clipped.width(), line, color);
-    fillRect(canvas, clipped.left, clipped.top, line, clipped.height(), color);
-    fillRect(canvas, clipped.right - line, clipped.top, line, clipped.height(), color);
+    fillRect(canvas, box.left, box.top, box.width(), line, color);
+    fillRect(canvas, box.left, box.bottom - line, box.width(), line, color);
+    fillRect(canvas, box.left, box.top, line, box.height(), color);
+    fillRect(canvas, box.right - line, box.top, line, box.height(), color);
 }
 
 /// Like drawRectOutline, in `dash`-px dashes with gaps as long, each side starting from its top or left corner.
 pub fn drawDashedRectOutline(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize, dash: usize, color: u32) void {
     if (dash == 0) return;
     const clipped = clipToCanvas(canvas, x, y, rect_width, rect_height, thickness) orelse return;
+    const box = clipped.box;
     const line = clipped.thickness;
-    var pixel_x = clipped.left;
-    while (pixel_x < clipped.right) : (pixel_x += 2 * dash) {
-        const run = @min(dash, clipped.right - pixel_x);
-        fillRect(canvas, pixel_x, clipped.top, run, line, color);
-        fillRect(canvas, pixel_x, clipped.bottom - line, run, line, color);
+    var pixel_x = box.left;
+    while (pixel_x < box.right) : (pixel_x += 2 * dash) {
+        const run = @min(dash, box.right - pixel_x);
+        fillRect(canvas, pixel_x, box.top, run, line, color);
+        fillRect(canvas, pixel_x, box.bottom - line, run, line, color);
     }
-    var pixel_y = clipped.top;
-    while (pixel_y < clipped.bottom) : (pixel_y += 2 * dash) {
-        const run = @min(dash, clipped.bottom - pixel_y);
-        fillRect(canvas, clipped.left, pixel_y, line, run, color);
-        fillRect(canvas, clipped.right - line, pixel_y, line, run, color);
+    var pixel_y = box.top;
+    while (pixel_y < box.bottom) : (pixel_y += 2 * dash) {
+        const run = @min(dash, box.bottom - pixel_y);
+        fillRect(canvas, box.left, pixel_y, line, run, color);
+        fillRect(canvas, box.right - line, pixel_y, line, run, color);
     }
 }
 
@@ -746,12 +737,11 @@ fn clippedSource(canvas: Canvas, left: i32, top: i32, length: usize, width: i32)
 
 /// Null when nothing of the rect is inside the canvas.
 fn clipToCanvas(canvas: Canvas, x: i32, y: i32, rect_width: usize, rect_height: usize, thickness: usize) ?ClippedRect {
-    const left: usize = @intCast(std.math.clamp(x, 0, @as(i32, @intCast(canvas.width))));
-    const top: usize = @intCast(std.math.clamp(y, 0, @as(i32, @intCast(canvas.height))));
-    const right = @min(canvas.width, left + rect_width);
-    const bottom = @min(canvas.height, top + rect_height);
-    if (right <= left or bottom <= top) return null;
-    return .{ .left = left, .top = top, .right = right, .bottom = bottom, .thickness = @min(thickness, @min(right - left, bottom - top)) };
+    const left = clampedTo(x, canvas.width);
+    const top = clampedTo(y, canvas.height);
+    const box: ClippedBox = .{ .left = left, .top = top, .right = @min(canvas.width, left + rect_width), .bottom = @min(canvas.height, top + rect_height) };
+    if (box.right <= box.left or box.bottom <= box.top) return null;
+    return .{ .box = box, .thickness = @min(thickness, @min(box.width(), box.height())) };
 }
 
 const testing = std.testing;

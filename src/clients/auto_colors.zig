@@ -12,7 +12,7 @@ const slog = log.Scoped("auto_colors");
 const AUTO_COLORS_FILE = files.AUTO_COLORS_FILE;
 
 /// Runtime state, not a setting: saved to AUTO_COLORS_FILE so a profile save mid-preview can't leak unsaved edits.
-pub const AutoColorStore = struct {
+pub const Store = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     system: color_mod.AutoColors = .{},
@@ -35,19 +35,19 @@ pub const AutoColorStore = struct {
         color: wire.Argb,
     };
 
-    pub fn init(allocator: std.mem.Allocator, io: std.Io) AutoColorStore {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io) Store {
         return .{ .allocator = allocator, .io = io };
     }
 
     /// Flushes first, so pending colours aren't lost.
-    pub fn deinit(self: *AutoColorStore) void {
+    pub fn deinit(self: *Store) void {
         self.flush();
         self.system.deinit(self.allocator);
         self.character.deinit(self.allocator);
     }
 
     /// A custom override first, then the unique generated colour if enabled, then the configured default.
-    pub fn systemNameColor(self: *AutoColorStore, config: *const config_mod.Config, system_name: []const u8) u32 {
+    pub fn systemNameColor(self: *Store, config: *const config_mod.Config, system_name: []const u8) u32 {
         if (config.findSystemColor(system_name)) |custom_color| return custom_color;
         const shown = config.shownColors();
         if (!shown.uses_unique_system_colors) return shown.system_name_color;
@@ -62,7 +62,7 @@ pub const AutoColorStore = struct {
     }
 
     /// As systemNameColor, but a system with no unique colour yet gets the configured default rather than a new one.
-    pub fn knownSystemNameColor(self: *AutoColorStore, config: *const config_mod.Config, system_name: []const u8) u32 {
+    pub fn knownSystemNameColor(self: *Store, config: *const config_mod.Config, system_name: []const u8) u32 {
         if (config.findSystemColor(system_name)) |custom_color| return custom_color;
         const shown = config.shownColors();
         if (!shown.uses_unique_system_colors) return shown.system_name_color;
@@ -72,17 +72,17 @@ pub const AutoColorStore = struct {
     }
 
     /// The character's own override, then the unique colour if enabled; null means the caller's own default.
-    pub fn characterNameColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?u32 {
+    pub fn characterNameColor(self: *Store, config: *const config_mod.Config, character_name: []const u8) ?u32 {
         return self.nameColor(config, character_name, config.shownColors().uses_unique_name_colors);
     }
 
     /// characterNameColor for the client list, whose unique name colours are its own setting in every view mode.
-    pub fn listNameColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?u32 {
+    pub fn listNameColor(self: *Store, config: *const config_mod.Config, character_name: []const u8) ?u32 {
         return self.nameColor(config, character_name, config.list_view.use_unique_character_name_colors);
     }
 
     /// The character's own active border colour, else the unique colour if enabled; the others are left as set.
-    pub fn characterBorderColors(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) ?config_mod.CharacterBorderColors {
+    pub fn characterBorderColors(self: *Store, config: *const config_mod.Config, character_name: []const u8) ?config_mod.CharacterBorderColors {
         const configured = if (config.findCharacterConst(character_name)) |character| character.border_colors else null;
         if (!config.shownColors().uses_unique_border_colors) return configured;
 
@@ -91,7 +91,7 @@ pub const AutoColorStore = struct {
         return colors;
     }
 
-    fn nameColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8, uses_unique: bool) ?u32 {
+    fn nameColor(self: *Store, config: *const config_mod.Config, character_name: []const u8, uses_unique: bool) ?u32 {
         if (config.findCharacterConst(character_name)) |character| {
             if (character.name_color) |custom_color| return custom_color;
         }
@@ -101,7 +101,7 @@ pub const AutoColorStore = struct {
     }
 
     /// Shared by the character's name and border; avoids every character's own name and active border colours.
-    fn characterColor(self: *AutoColorStore, config: *const config_mod.Config, character_name: []const u8) u32 {
+    fn characterColor(self: *Store, config: *const config_mod.Config, character_name: []const u8) u32 {
         self.load();
 
         var overrides: [color_mod.AutoColors.max_avoided]u32 = undefined;
@@ -119,7 +119,7 @@ pub const AutoColorStore = struct {
         return self.character.colorFor(self.allocator, character_name, overrides[0..override_count]);
     }
 
-    fn load(self: *AutoColorStore) void {
+    fn load(self: *Store) void {
         if (self.is_loaded) return;
         self.is_loaded = true;
 
@@ -147,7 +147,7 @@ pub const AutoColorStore = struct {
         self.loadEntries(&self.character, file.character_colors);
     }
 
-    fn loadEntries(self: *AutoColorStore, store: *color_mod.AutoColors, entries: []const Entry) void {
+    fn loadEntries(self: *Store, store: *color_mod.AutoColors, entries: []const Entry) void {
         for (entries) |entry| {
             store.put(self.allocator, entry.name, entry.color.value) catch |err| {
                 slog.warn("Failed to load auto color '{s}': {}", .{ entry.name, err });
@@ -157,19 +157,19 @@ pub const AutoColorStore = struct {
     }
 
     /// Each tick: writes only once the last client has left the roster, so a session with EVE open never writes.
-    pub fn flushIfNoClients(self: *AutoColorStore, client_count: usize) void {
+    pub fn flushIfNoClients(self: *Store, client_count: usize) void {
         if (client_count == 0) self.flush();
     }
 
     /// Writes at once, for deinit and an exit that skips it.
-    pub fn flush(self: *AutoColorStore) void {
+    pub fn flush(self: *Store) void {
         if (!self.system.is_dirty and !self.character.is_dirty) return;
         self.system.is_dirty = false;
         self.character.is_dirty = false;
         self.save();
     }
 
-    fn save(self: *const AutoColorStore) void {
+    fn save(self: *const Store) void {
         if (self.is_file_unreadable) {
             slog.info("Left '{s}' as it was: it couldn't be read, so this run's colours aren't saved", .{AUTO_COLORS_FILE});
             return;
@@ -209,16 +209,16 @@ pub const AutoColorStore = struct {
 const testing = std.testing;
 
 test "the colours file keeps its camelCase keys and hex colours" {
-    const entries = [_]AutoColorStore.Entry{.{ .name = "Jita", .color = .{ .value = 0xFF102030 } }};
-    const json = try std.json.Stringify.valueAlloc(testing.allocator, wire.toWire(AutoColorStore.File, .{ .system_colors = &entries }), .{});
+    const entries = [_]Store.Entry{.{ .name = "Jita", .color = .{ .value = 0xFF102030 } }};
+    const json = try std.json.Stringify.valueAlloc(testing.allocator, wire.toWire(Store.File, .{ .system_colors = &entries }), .{});
     defer testing.allocator.free(json);
     try testing.expectEqualStrings("{\"systemColors\":[{\"name\":\"Jita\",\"color\":\"0xFF102030\"}],\"characterColors\":[]}", json);
 }
 
 test "a colours file saved before the rename still loads" {
-    const parsed = try wire.parse(AutoColorStore.File.Wire, testing.allocator, "{\"systemColors\":[{\"name\":\"Jita\",\"color\":\"0xFF102030\"}],\"characterColors\":[{\"name\":\"Pilot\",\"color\":\"0xFF405060\"}]}");
+    const parsed = try wire.parse(Store.File.Wire, testing.allocator, "{\"systemColors\":[{\"name\":\"Jita\",\"color\":\"0xFF102030\"}],\"characterColors\":[{\"name\":\"Pilot\",\"color\":\"0xFF405060\"}]}");
     defer parsed.deinit();
-    const file = try wire.fromWire(AutoColorStore.File, parsed.value, testing.allocator);
+    const file = try wire.fromWire(Store.File, parsed.value, testing.allocator);
     try testing.expectEqualStrings("Jita", file.system_colors[0].name);
     try testing.expectEqual(0xFF405060, file.character_colors[0].color.value);
 }

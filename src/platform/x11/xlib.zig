@@ -455,7 +455,7 @@ pub extern "X11" fn XDefaultScreen(display: *Display) c_int;
 pub extern "X11" fn XRootWindow(display: *Display, screen: c_int) Window;
 pub extern "X11" fn XConnectionNumber(display: *Display) c_int;
 pub extern "X11" fn XInternAtom(display: *Display, name: [*:0]const u8, only_if_exists: Bool) Atom;
-pub extern "X11" fn XGetWindowProperty(display: *Display, window: Window, property: Atom, long_offset: c_long, long_length: c_long, delete: Bool, req_type: Atom, actual_type: *Atom, actual_format: *c_int, item_count: *c_ulong, bytes_after: *c_ulong, prop: *?[*]u8) c_int;
+pub extern "X11" fn XGetWindowProperty(display: *Display, window: Window, property: Atom, long_offset: c_long, long_length: c_long, delete: Bool, requested_type: Atom, actual_type: *Atom, actual_format: *c_int, item_count: *c_ulong, bytes_after: *c_ulong, data: *?[*]u8) c_int;
 pub extern "X11" fn XGetGeometry(display: *Display, drawable: XID, root: *Window, x: *c_int, y: *c_int, width: *c_uint, height: *c_uint, border_width: *c_uint, depth: *c_uint) c_int;
 pub extern "X11" fn XFree(data: ?*anyopaque) c_int;
 pub extern "X11" fn XSelectInput(display: *Display, window: Window, mask: c_long) c_int;
@@ -496,7 +496,7 @@ pub extern "X11" fn XFreeColormap(display: *Display, colormap: Colormap) c_int;
 pub extern "X11" fn XCreateGC(display: *Display, drawable: XID, value_mask: c_ulong, values: ?*anyopaque) ?GC;
 pub extern "X11" fn XFreeGC(display: *Display, gc: GC) c_int;
 pub extern "X11" fn XInitImage(image: *XImage) c_int;
-pub extern "X11" fn XPutImage(display: *Display, drawable: XID, gc: GC, image: *XImage, src_x: c_int, src_y: c_int, dest_x: c_int, dest_y: c_int, width: c_uint, height: c_uint) c_int;
+pub extern "X11" fn XPutImage(display: *Display, drawable: XID, gc: GC, image: *XImage, source_x: c_int, source_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) c_int;
 pub extern "X11" fn XFreePixmap(display: *Display, pixmap: Pixmap) c_int;
 pub extern "X11" fn XUnmapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMoveWindow(display: *Display, window: Window, x: c_int, y: c_int) c_int;
@@ -541,8 +541,8 @@ pub extern "Xrender" fn XRenderFindVisualFormat(display: *Display, visual: *cons
 pub extern "Xrender" fn XRenderCreatePicture(display: *Display, drawable: XID, format: *const XRenderPictFormat, value_mask: c_ulong, attributes: ?*const anyopaque) Picture;
 pub extern "Xrender" fn XRenderFreePicture(display: *Display, picture: Picture) void;
 pub extern "Xrender" fn XRenderSetPictureTransform(display: *Display, picture: Picture, transform: *XTransform) void;
-pub extern "Xrender" fn XRenderSetPictureFilter(display: *Display, picture: Picture, filter: [*:0]const u8, params: ?[*]XFixed, param_count: c_int) void;
-pub extern "Xrender" fn XRenderComposite(display: *Display, op: c_int, src: Picture, mask: Picture, dst: Picture, src_x: c_int, src_y: c_int, mask_x: c_int, mask_y: c_int, dst_x: c_int, dst_y: c_int, width: c_uint, height: c_uint) void;
+pub extern "Xrender" fn XRenderSetPictureFilter(display: *Display, picture: Picture, filter: [*:0]const u8, parameters: ?[*]XFixed, parameter_count: c_int) void;
+pub extern "Xrender" fn XRenderComposite(display: *Display, operation: c_int, source: Picture, mask: Picture, destination: Picture, source_x: c_int, source_y: c_int, mask_x: c_int, mask_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) void;
 
 pub extern "Xdamage" fn XDamageQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
 pub extern "Xdamage" fn XDamageCreate(display: *Display, drawable: XID, level: c_int) Damage;

@@ -51,6 +51,7 @@ const Transfer = struct {
     /// Why a callback stopped the transfer, which curl itself reports only as a write error.
     failure: ?anyerror = null,
 
+    /// 0 until a response has come, as curl has it.
     fn status(self: *const Transfer) u32 {
         var code: c_long = 0;
         if (curl.curl_easy_getinfo(self.handle, curl.CURLINFO_RESPONSE_CODE, &code) != curl.CURLE_OK) return 0;

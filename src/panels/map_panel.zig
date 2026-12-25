@@ -146,7 +146,7 @@ pub const MapPanel = struct {
         const was_shown = window.panel.isShown();
         const fills_screen = window.fillsScreen();
         input.closePopup(window, self.inputContext(), .hand_back);
-        self.stopTimers(window);
+        stopTimers(window);
         if (self.title_drag != null) {
             // Ended first, so the capture_lost from releasing the pointer finds no drag.
             self.title_drag = null;
@@ -316,14 +316,8 @@ pub const MapPanel = struct {
         const window = if (self.window) |*w| w else return;
         if (!window.panel.isShown()) return;
         input.closePopup(window, self.inputContext(), .keyboard_gone);
-        self.stopTimers(window);
+        stopTimers(window);
         window.hide();
-    }
-
-    fn stopTimers(_: *const MapPanel, window: *MapPanelWindow) void {
-        setPumping(window, false);
-        setRippling(window, false);
-        window.panel.stopTimer(FRAME_TIMER_ID);
     }
 
     /// Not while hidden, as a frame would re-show the panel: a message can follow hideWindow, such as the close button's mouse leave.
@@ -412,9 +406,15 @@ pub const MapPanel = struct {
     }
 };
 
-fn initWindow(context: panel_host.Context, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global, is_click_through: bool) !MapPanelWindow {
+fn initWindow(context: panel_host.Context, intel_history: ?*const history.History, global: ?*const config_mod.Global, is_click_through: bool) !MapPanelWindow {
     try impl.Class.register(context.instance);
     return .init(context, WINDOW_CLASS_NAME, intel_history, global, is_click_through);
+}
+
+fn stopTimers(window: *MapPanelWindow) void {
+    setPumping(window, false);
+    setRippling(window, false);
+    window.panel.stopTimer(FRAME_TIMER_ID);
 }
 
 fn setPumping(window: *MapPanelWindow, is_wanted: bool) void {

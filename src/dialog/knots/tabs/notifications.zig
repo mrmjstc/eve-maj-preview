@@ -85,10 +85,10 @@ fn testVoice(window: *Window) void {
 fn speed(window: *Window, context: *ui.Frame, ref: NotificationRef) !void {
     const row = try window.widgets.openBinding(context, .str("knots.notifications.tts_speed"), "Speed");
     const current: i8 = ref.get("tts_rate");
-    var nearest: usize = 0;
+    var nearest_index: usize = 0;
     for (SPEEDS, 0..) |step, index| {
-        if (@abs(@as(i16, step.rate) - current) < @abs(@as(i16, SPEEDS[nearest].rate) - current)) nearest = index;
+        if (@abs(@as(i16, step.rate) - current) < @abs(@as(i16, SPEEDS[nearest_index].rate) - current)) nearest_index = index;
     }
-    if (try window.widgets.segmented(context, .str("knots.notifications.tts_speed.steps"), &SPEED_LABELS, nearest)) |picked| ref.set("tts_rate", SPEEDS[picked].rate);
+    if (try window.widgets.segmented(context, .str("knots.notifications.tts_speed.steps"), &SPEED_LABELS, nearest_index)) |picked| ref.set("tts_rate", SPEEDS[picked].rate);
     try row.close(context);
 }

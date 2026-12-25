@@ -112,7 +112,7 @@ pub const LogFile = struct {
         self.pollOnce(allocator, io, backoff, handler) catch |err| {
             // Reopened on the next poll, in case the handle itself went bad.
             self.closeFile(io);
-            self.pace.failed(backoff);
+            self.pace.noteFailed(backoff);
             self.failure_count +|= 1;
             if (self.failure_count == 1) slog.err("Failed to read '{s}' for '{s}', retrying less often: {}", .{ self.path, self.character_name, err });
             return;
@@ -166,20 +166,20 @@ pub const LogFile = struct {
 
         switch (tail_math.growth(size, self.last_size, self.position)) {
             .unchanged => {
-                if (self.pace.idle(backoff)) |old_multiplier| {
+                if (self.pace.noteUnchanged(backoff)) |old_multiplier| {
                     slog.debug("Poll backoff {s} ({s}): {}x -> {}x", .{ self.character_name, if (self.is_chatlog) "chatlog" else "gamelog", old_multiplier, self.pace.multiplier });
                 }
                 return;
             },
             .shrank => {
-                self.pace.active();
+                self.pace.noteChanged();
                 self.position = tail_math.characterBoundary(self.is_chatlog, size);
                 self.last_size = size;
                 self.lines.reset();
                 slog.info("'{s}' shrank, following it from its new end", .{self.path});
                 return;
             },
-            .grew => self.pace.active(),
+            .grew => self.pace.noteChanged(),
         }
 
         comptime std.debug.assert(READ_CHUNK_SIZE <= SCAN_CHUNK_SIZE);

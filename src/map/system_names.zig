@@ -5,7 +5,7 @@ const std = @import("std");
 const DATA = @embedFile("system_names.bin");
 const HEADER_SIZE = 8;
 const ENTRY_COUNT: usize = std.mem.readInt(u32, DATA[4..8], .little);
-const ENTRIES = HEADER_SIZE + (ENTRY_COUNT + 1) * 4;
+const ENTRIES_OFFSET = HEADER_SIZE + (ENTRY_COUNT + 1) * 4;
 
 comptime {
     std.debug.assert(std.mem.eql(u8, DATA[0..4], "EVEN"));
@@ -31,8 +31,8 @@ pub fn englishName(translated: []const u8) ?[]const u8 {
 
 /// `index` must be below ENTRY_COUNT; null for an entry missing its separator, which a test rules out.
 fn entryAt(index: usize) ?Entry {
-    const start = ENTRIES + offsetAt(index);
-    const end = ENTRIES + offsetAt(index + 1);
+    const start = ENTRIES_OFFSET + offsetAt(index);
+    const end = ENTRIES_OFFSET + offsetAt(index + 1);
     const bytes = DATA[start..end];
     const separator = std.mem.findScalar(u8, bytes, 0) orelse return null;
     return .{ .translated = bytes[0..separator], .english = bytes[separator + 1 ..] };

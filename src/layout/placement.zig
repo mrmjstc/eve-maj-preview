@@ -11,7 +11,6 @@ const spaces = @import("spaces.zig");
 const log = @import("../log.zig");
 
 const RegionFitGrid = region_grid.RegionFitGrid;
-const RegionFitCap = region_grid.RegionFitCap;
 const scalePixels = geometry.scalePixels;
 const dpiToScale = geometry.dpiToScale;
 const slog = log.Scoped("layout");
@@ -80,13 +79,13 @@ pub const Layout = struct {
     screens: Screens = .{},
 
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.
-    fn savedPosition(self: Layout, character_name: []const u8) ?config_mod.Position {
+    fn savedPosition(self: *const Layout, character_name: []const u8) ?config_mod.Position {
         if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
         return self.config.characterPosition(character_name);
     }
 
     /// Ranks this thumbnail's slot in the left-to-right spawn row, which only hand-placed thumbnails with no saved position join.
-    fn unpositionedIndex(self: Layout, up_to: usize) usize {
+    fn unpositionedIndex(self: *const Layout, up_to: usize) usize {
         var count: usize = 0;
         for (self.names[0..@min(up_to, self.names.len)]) |name| {
             if (self.savedPosition(name) != null) continue;
@@ -96,7 +95,7 @@ pub const Layout = struct {
         return count;
     }
 
-    pub fn spaceCounts(self: Layout) spaces.SpaceCounts {
+    pub fn spaceCounts(self: *const Layout) spaces.SpaceCounts {
         var counts: spaces.SpaceCounts = @splat(0);
         for (self.names) |name| {
             if (spaces.spaceFor(self.config, name)) |space_index| counts[space_index] += 1;
@@ -105,7 +104,7 @@ pub const Layout = struct {
     }
 
     /// Every active space's grid, sized for `counts` cells; the same for every thumbnail in a pass, so compute it once.
-    pub fn spaceCells(self: Layout, counts: *const spaces.SpaceCounts) SpaceCells {
+    pub fn spaceCells(self: *const Layout, counts: *const spaces.SpaceCounts) SpaceCells {
         var cells: SpaceCells = @splat(null);
         for (spaces.listed(self.config), 0..) |*space, i| {
             const region = spaces.activeRect(space) orelse continue;
@@ -117,7 +116,7 @@ pub const Layout = struct {
 
     /// A hand-placed thumbnail's spot: its saved position, else the next slot in the spawn row.
     pub fn calculateThumbnailPosition(
-        self: Layout,
+        self: *const Layout,
         character_name: []const u8,
         thumbnail_width: i32,
         thumbnail_height: i32,
@@ -167,12 +166,12 @@ pub const Layout = struct {
     }
 
     /// Spaces always keep the configured thumbnail's shape.
-    fn regionFitAspectRatio(self: Layout) f32 {
+    fn regionFitAspectRatio(self: *const Layout) f32 {
         return @as(f32, @floatFromInt(self.config.thumbnail.width)) / @as(f32, @floatFromInt(self.config.thumbnail.height));
     }
 
     /// In physical pixels, scaled for the space's own monitor rather than the app's; null unless `should_limit`.
-    fn thumbnailSizeCap(self: Layout, region: geometry.Rect, should_limit: bool) ?RegionFitCap {
+    fn thumbnailSizeCap(self: *const Layout, region: geometry.Rect, should_limit: bool) ?geometry.Size {
         if (!should_limit) return null;
         const scale = dpiToScale(monitors.dpiForMonitor(.nearestTo(region.center())));
         return .{ .width = scalePixels(self.config.thumbnail.width, scale), .height = scalePixels(self.config.thumbnail.height, scale) };

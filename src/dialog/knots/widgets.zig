@@ -299,20 +299,31 @@ pub const TextOptions = struct {
 };
 
 /// What an optional colour row changed to.
-pub const ColorChange = union(enum) { cleared, set: u32 };
+pub const ColorChange = union(enum) {
+    cleared,
+    set: u32,
+
+    /// As the setting saves it; null when cleared.
+    pub fn color(self: ColorChange) ?u32 {
+        return switch (self) {
+            .cleared => null,
+            .set => |argb| argb,
+        };
+    }
+};
 
 /// A slider's ends, and the step it moves by.
 pub const SliderRange = struct { min: f32, max: f32, step: f32 = 1 };
 
 /// A finished drag: item `from` now goes before what was item `before`.
-pub const Move = struct { from: usize, before: usize };
+pub const Move = struct { from_index: usize, before_index: usize };
 
 /// A settings row is inset for its hover highlight; a modal's sits flush with the text and buttons around it.
 const RowLook = enum { settings, modal };
 
 /// A row being dragged, drawn under the cursor with a gap where it would land.
 const Lifted = struct {
-    from: usize,
+    from_index: usize,
     /// The gap's place among the other rows.
     slot: usize,
     /// Where the row's top is drawn, in window coordinates.
@@ -331,14 +342,14 @@ pub const ReorderList = struct {
 
     pub fn begin(widgets: *Widgets, context: *ui.Frame, base: ui.Key, count: usize, first_slot: usize) ReorderList {
         const lifted = widgets.reorderLifted(context, base);
-        const is_valid = if (lifted) |row| row.from < count else false;
+        const is_valid = if (lifted) |row| row.from_index < count else false;
         return .{ .widgets = widgets, .lifted = if (is_valid) lifted else null, .first_slot = first_slot };
     }
 
     /// Whether to draw row `index` in its place; false for the lifted row, which is drawn after end.
     pub fn next(self: *ReorderList, context: *ui.Frame, index: usize) !bool {
         const lifted = self.lifted orelse return true;
-        if (index == lifted.from) return false;
+        if (index == lifted.from_index) return false;
         try self.gapIfDue(context, lifted);
         self.slot += 1;
         return true;
@@ -348,7 +359,7 @@ pub const ReorderList = struct {
     pub fn end(self: *const ReorderList, context: *ui.Frame) !?usize {
         const lifted = self.lifted orelse return null;
         try self.gapIfDue(context, lifted);
-        return lifted.from;
+        return lifted.from_index;
     }
 
     /// `row_style` raised and under the cursor, over the rows container keyed `container`; unchanged when no row is lifted.
@@ -364,7 +375,7 @@ pub const ReorderList = struct {
 
     fn gapIfDue(self: *const ReorderList, context: *ui.Frame, lifted: Lifted) !void {
         if (self.slot != @max(lifted.slot, self.first_slot)) return;
-        if (self.widgets.pending.reorder) |*drag| drag.drawn_slot = self.slot;
+        if (self.widgets.pending.reorder) |*drag| drag.drawn_slot_index = self.slot;
         const gap_style = try context.arena().create(ui.Style);
         gap_style.* = style.reorder_gap.with(.{ .height = .fixed(lifted.row_height) });
         try context.e(Rect{ .key = .src(@src()), .style = gap_style });
@@ -448,16 +459,16 @@ const Carried = struct {
 /// A row being dragged to a new place in its list.
 const Reorder = struct {
     list: u64,
-    from: usize,
+    from_index: usize,
     start_y: f64,
     /// From the row's top to the cursor at the press, so the lifted row stays where it was picked up.
     grab_y: f32,
     row_height: f32,
-    insert: usize,
+    insert_index: usize,
     /// The gap's slot in this frame's layout, starting at `from`, where the row sits before it lifts.
-    drawn_slot: usize,
+    drawn_slot_index: usize,
     /// The gap's slot in the layout the measured boxes come from, a frame behind.
-    measured_slot: usize,
+    measured_slot_index: usize,
     has_moved: bool = false,
 };
 
@@ -956,13 +967,13 @@ pub const Widgets = struct {
             const mouse_y = ui_state.input.mouse_pos[1];
             self.pending.reorder = .{
                 .list = base.hash(),
-                .from = index,
+                .from_index = index,
                 .start_y = mouse_y,
                 .grab_y = @as(f32, @floatCast(mouse_y)) - box.y(),
                 .row_height = box.h(),
-                .insert = index,
-                .drawn_slot = index,
-                .measured_slot = index,
+                .insert_index = index,
+                .drawn_slot_index = index,
+                .measured_slot_index = index,
             };
         }
     }
@@ -978,24 +989,24 @@ pub const Widgets = struct {
             if (drag.has_moved) {
                 ui_state.requestCursor(.move);
                 const place: reorder_math.Drag = .{
-                    .from = drag.from,
-                    .measured_slot = drag.measured_slot,
+                    .from_index = drag.from_index,
+                    .measured_slot_index = drag.measured_slot_index,
                     .top = @as(f32, @floatCast(mouse_y)) - drag.grab_y,
                     .row_height = drag.row_height,
                 };
                 if (rowMiddles(context, base, count)) |middles| {
-                    drag.insert = reorder_math.insertIndex(middles, place);
+                    drag.insert_index = reorder_math.insertIndex(middles, place);
                 } else |err| slog.err("Failed to follow a dragged row: {}", .{err});
                 context.requestRedraw();
             }
-            drag.measured_slot = drag.drawn_slot;
+            drag.measured_slot_index = drag.drawn_slot_index;
             return null;
         }
         const finished = drag.*;
         self.pending.reorder = null;
         context.requestRedraw();
-        if (!finished.has_moved or !reorder_math.isMove(finished.from, finished.insert)) return null;
-        return .{ .from = finished.from, .before = finished.insert };
+        if (!finished.has_moved or !reorder_math.isMove(finished.from_index, finished.insert_index)) return null;
+        return .{ .from_index = finished.from_index, .before_index = finished.insert_index };
     }
 
     /// A run of settings that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
@@ -1314,8 +1325,8 @@ pub const Widgets = struct {
         if (drag.list != base.hash() or !drag.has_moved) return null;
         const mouse_y: f32 = @floatCast(context.ui().input.mouse_pos[1]);
         return .{
-            .from = drag.from,
-            .slot = reorder_math.landingIndex(drag.from, drag.insert),
+            .from_index = drag.from_index,
+            .slot = reorder_math.landingIndex(drag.from_index, drag.insert_index),
             .top = mouse_y - drag.grab_y,
             .row_height = drag.row_height,
         };

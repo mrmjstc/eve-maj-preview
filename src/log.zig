@@ -63,14 +63,17 @@ var g_is_console_shown = false;
 
 /// Set once by setIo before any thread logs, then only read.
 var g_io: std.Io = undefined;
-/// Guards the file and buffers below, which every logging thread writes.
+/// Held to write a line, by any thread.
 var g_log_mutex: std.Io.Mutex = .init;
+/// Guarded by g_log_mutex.
 var g_log_file: ?std.Io.File = null;
-/// Buffers debug/info lines, so the frequent debug-level scan tick costs a memcpy rather than a write syscall.
+/// Buffers debug/info lines, so the frequent debug-level scan tick costs a memcpy rather than a write syscall; guarded by g_log_mutex.
 var g_log_buffer: [16 * 1024]u8 = undefined;
+/// Guarded by g_log_mutex.
 var g_log_buffer_length: usize = 0;
-/// The console's copy of the lines, written out together by flushConsole: each console write costs far more than a file write.
+/// The console's copy of the lines, written out together by flushConsole: each console write costs far more than a file write; guarded by g_log_mutex.
 var g_console_buffer: [16 * 1024]u8 = undefined;
+/// Guarded by g_log_mutex.
 var g_console_buffer_length: usize = 0;
 /// Set by the main thread, read by every logging thread; on until the settings say otherwise, so startup lines are hidden too.
 var g_hides_names: std.atomic.Value(bool) = .init(true);
@@ -80,6 +83,7 @@ var g_hidden: redact.List = .{};
 var g_name_key: NameKey = @splat(0);
 /// Lines logged before the first setLevel, each after its HELD_HEADER_SIZE header; guarded by g_log_mutex.
 var g_held_buffer: [16 * 1024]u8 = undefined;
+/// Guarded by g_log_mutex.
 var g_held_length: usize = 0;
 /// Held lines that didn't fit; guarded by g_log_mutex.
 var g_held_dropped_count: usize = 0;

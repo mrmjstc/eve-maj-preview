@@ -81,7 +81,7 @@ pub const Scout = struct {
     next_logout_order: u64 = 1,
     /// Title-change, minimize and destroy watches per tracked process, so other apps' events never wake us.
     process_hooks: std.AutoHashMapUnmanaged(u32, ProcessWatch),
-    /// Set when a window stops being tracked; update() then stops watching processes left with none, outside any report.
+    /// Set when a window stops being tracked; update() then closes the watches left with none, as a watch mustn't be closed from inside its own report.
     has_stale_process_hooks: bool = false,
     /// Called from the watches when a tracked window is renamed, minimized, restored or closed; null until listenForEvents.
     on_event: ?*const fn () void = null,
@@ -255,13 +255,7 @@ pub const Scout = struct {
         if (!eve_window.is_eve_client) return;
 
         var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-        const current_title = window_scan.title(eve_window.window, &title_buffer) catch |err| switch (err) {
-            error.MissingWindowTitle => return,
-            else => {
-                slog.err("Failed to get window title for '{s}': {}", .{ eve_window.character_name, err });
-                return;
-            },
-        };
+        const current_title = window_scan.title(eve_window.window, &title_buffer) orelse return;
 
         const new_character_name = extractCharacterName(current_title);
         if (!std.mem.eql(u8, eve_window.character_name, new_character_name)) {
@@ -527,19 +521,11 @@ fn hashFilters(filters: []const WindowFilter) u64 {
     hasher.update(std.mem.asBytes(&filters.len));
     for (filters) |*filter| {
         hasher.update(std.mem.asBytes(&filter.enabled));
-        hashStrings(&hasher, filter.class_names.items);
-        hashStrings(&hasher, filter.executable_names.items);
+        // Each string's length counts too, so ["ab", "c"] and ["a", "bc"] differ.
+        std.hash.autoHashStrat(&hasher, filter.class_names.items, .DeepRecursive);
+        std.hash.autoHashStrat(&hasher, filter.executable_names.items, .DeepRecursive);
     }
     return hasher.final();
-}
-
-/// Each with its length, so ["ab", "c"] and ["a", "bc"] differ.
-fn hashStrings(hasher: *std.hash.Wyhash, strings: []const []const u8) void {
-    hasher.update(std.mem.asBytes(&strings.len));
-    for (strings) |string| {
-        hasher.update(std.mem.asBytes(&string.len));
-        hasher.update(string);
-    }
 }
 
 /// By its class where windows have one, else by its executable.
@@ -576,13 +562,7 @@ fn trackIfMatching(scan: *const Scan, window: WindowId) void {
     };
 
     var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-    const title = window_scan.title(window, &title_buffer) catch |err| switch (err) {
-        error.MissingWindowTitle => return,
-        else => {
-            slog.err("Failed to get window title for window {x}: {}", .{ window.toInt(), err });
-            return;
-        },
-    };
+    const title = window_scan.title(window, &title_buffer) orelse return;
 
     // Non-EVE titles aren't a stable per-window identity, so fall back to the filter's own name.
     const is_eve_client = isEveClient(window, process_id);

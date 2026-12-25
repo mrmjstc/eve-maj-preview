@@ -65,11 +65,6 @@ const CHIP_COUNT_PERCENT = 75;
 pub const CATEGORY_ORDER = [_]notification.Category{ .fleet, .mining, .combat, .navigation, .chat, .general };
 pub const CATEGORY_COUNT = CATEGORY_ORDER.len;
 
-/// The panel's sizes for the current settings, in pixels; its width and height are the configured ones.
-pub const Metrics = struct {
-    row_height: i32,
-};
-
 /// Where the category chips sit.
 pub const ChipLayout = struct {
     /// In CATEGORY_ORDER.
@@ -122,8 +117,8 @@ pub const Names = struct {
 };
 
 /// Rows grow with the font as the client list's do.
-pub fn metrics(history_settings: *const panels.HistoryPanel) Metrics {
-    return .{ .row_height = list_look.rowHeight(history_settings.font_size) };
+pub fn rowHeight(history_settings: *const panels.HistoryPanel) i32 {
+    return list_look.rowHeight(history_settings.font_size);
 }
 
 /// A chip's width round its label and count, each `*_width` wide.
@@ -249,7 +244,7 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
     var shown_count: usize = 0;
     for (entries, 0..) |*entry, i| {
         if (options.filter) |filter| {
-            if (!showsCategory(filter, notification.notificationCategory(entry.notification_type))) continue;
+            if (!showsCategory(filter, notification.categoryOf(entry.notification_type))) continue;
         }
 
         if (options.merges and shown_count > 0) {

@@ -1,4 +1,4 @@
-//! The configuration window's Characters tab: a reorderable roster beside the selected character's details, down to its name, hotkey, appearance and colors in Simple Mode; main thread only.
+//! The configuration window's Characters tab: a reorderable roster beside the selected character's details, of which Simple Mode shows only the name, hotkey, appearance and colors; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -102,7 +102,7 @@ fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Ch
     if (positions.isListed(logged_in_names, character.name)) try context.e(Rect{ .key = ui.Key.str("knots.roster.online").indexed(index), .style = &style.roster_online_ring });
     try portrait_box.close(context);
     var badge: []const u8 = "";
-    if (character.hotkey.len > 0) {
+    if (!character.hotkey.isEmpty()) {
         var text: std.Io.Writer.Allocating = .init(arena);
         try text.writer.writeByte('[');
         try hotkey.writeKeys(&text.writer, character.hotkey);
@@ -133,8 +133,8 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const action = try list.close(context, .{ .add_label = "Add Character", .has_open_clients = true });
 
     if (window.widgets.reorderFinish(context, ROW_KEY, characters.len)) |moved| {
-        profile.move("characters", moved.from, moved.before);
-        window.kept.characters.selected.afterMove(moved.from, moved.before);
+        profile.move("characters", moved.from_index, moved.before_index);
+        window.kept.characters.selected.afterMove(moved.from_index, moved.before_index);
     }
     // After the reorder, which reads `characters`, since adding can move the list.
     switch (action) {
@@ -260,10 +260,7 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     }
     const swatch_group = try widgets.openInlineGroup(context, ui.Key.str("knots.character.blank").indexed(character.index), is_blank);
     if (try window.widgets.optionalColorBox(context, ui.Key.str("knots.character.blank_color").indexed(character.index), character.get("blank_thumbnail_color"), blankFallback(window, character) | OPAQUE)) |change| {
-        character.set("blank_thumbnail_color", switch (change) {
-            .cleared => null,
-            .set => |argb| argb,
-        });
+        character.set("blank_thumbnail_color", change.color());
     }
     try swatch_group.close(context);
     try row.close(context);
@@ -283,29 +280,17 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const borders: config.CharacterBorderColors = character.get("border_colors") orelse .{};
     var next = borders;
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.active").indexed(character.index), "Active Border Color", borders.active_border_color, window.session.profile().target.focusedBorderColor())) |change| {
-        next.active_border_color = switch (change) {
-            .cleared => null,
-            .set => |argb| argb,
-        };
+        next.active_border_color = change.color();
     }
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.inactive").indexed(character.index), "Inactive Border Color", borders.inactive_border_color, inherited.inactive_border_color)) |change| {
-        next.inactive_border_color = switch (change) {
-            .cleared => null,
-            .set => |argb| argb,
-        };
+        next.inactive_border_color = change.color();
     }
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.hover").indexed(character.index), "Hover Border Color", borders.hover_border_color, inherited.hover_border_color)) |change| {
-        next.hover_border_color = switch (change) {
-            .cleared => null,
-            .set => |argb| argb,
-        };
+        next.hover_border_color = change.color();
     }
     if (!std.meta.eql(next, borders)) character.set("border_colors", if (std.meta.eql(next, config.CharacterBorderColors{})) null else next);
     if (try window.widgets.optionalColor(context, ui.Key.str("knots.character.name_color").indexed(character.index), "Character Name Color", character.get("name_color"), inherited.character_name_text.color | OPAQUE)) |change| {
-        character.set("name_color", switch (change) {
-            .cleared => null,
-            .set => |argb| argb,
-        });
+        character.set("name_color", change.color());
     }
     try window.widgets.hintText(context, .str("knots.character.name_color.hint"), "Overrides unique name colors. Reset uses the normal color.");
     try group.close(context);

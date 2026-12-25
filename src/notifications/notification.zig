@@ -137,7 +137,7 @@ pub const CustomText = struct {
     alt: ?[]const u8 = null,
 };
 
-pub fn notificationCategory(notification_type: Kind) Category {
+pub fn categoryOf(notification_type: Kind) Category {
     return switch (notification_type) {
         .fleet_invite, .fleet_follow, .fleet_regroup, .fleet_disband => .fleet,
         .mining_compression, .asteroid_depleted, .mining_idle, .mining_stopped, .cargo_full, .crystal_broke => .mining,

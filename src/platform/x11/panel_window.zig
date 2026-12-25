@@ -193,7 +193,7 @@ pub const PanelWindow = struct {
 
     /// For the owner's paint event, which X11's panels never send, as handleXEvent shows the frame again itself.
     pub fn paint(self: *const PanelWindow) void {
-        self.represent();
+        self.presentAgain();
     }
 
     pub fn deinit(self: *PanelWindow) void {
@@ -268,7 +268,7 @@ pub const PanelWindow = struct {
             self.opacity = opacity;
             popup_window.setOpacity(connection, self.window.window, opacity);
         }
-        self.represent();
+        self.presentAgain();
         self.show();
     }
 
@@ -336,7 +336,7 @@ pub const PanelWindow = struct {
     }
 
     /// The last frame again, as X keeps no copy of a window's pixels; nothing before the first frame.
-    fn represent(self: *const PanelWindow) void {
+    fn presentAgain(self: *const PanelWindow) void {
         const bitmap = if (self.bitmap) |*drawn| drawn else return;
         const connection = connection_mod.current() orelse return;
         // Debug only, as it's per frame; the last frame stays up until the next one.
@@ -371,10 +371,11 @@ pub const PanelWindow = struct {
     }
 };
 
-/// Main thread only, as is every global here.
+/// Main thread only.
 var g_classes: [MAX_CLASSES]?Class = @splat(null);
+/// Main thread only.
 var g_entries: [MAX_PANELS]?Entry = @splat(null);
-/// Null until setMailbox, which panel timers need.
+/// Main thread only; null until setMailbox, which panel timers need.
 var g_mailbox: ?Mailbox = null;
 
 /// Records `handle` for the panels of `class_name`, which attachOwner then routes their input to.
@@ -422,7 +423,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
     }
     const decoded = event_decoder.fromXEvent(event) orelse return;
     switch (decoded) {
-        .paint => return panel.represent(),
+        .paint => return panel.presentAgain(),
         .resized => |size| if (panel.kind == .managed and (size.width != panel.width or size.height != panel.height)) {
             // A resize by hand ends without a word, so it counts as over once the size has settled.
             panel.startTimer(SETTLE_TIMER_ID, SETTLE_DELAY_MS) catch |err| slog.debug("Failed to wait for a panel's resize to end: {}", .{err});

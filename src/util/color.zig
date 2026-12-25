@@ -17,7 +17,7 @@ const Candidate = struct { rgb: u32, lab: Oklab };
 
 const DistinctPalette = struct {
     candidates: [MAX_DISTINCT_CANDIDATES]Candidate,
-    count: usize,
+    candidate_count: usize,
 };
 
 /// Names mapped to colors that stay fixed once assigned, least recently seen first; persistence is the owner's job (see `is_dirty`).
@@ -173,7 +173,7 @@ pub fn oklchToRgb(lightness: f32, chroma: f32, hue_degrees: f32) ?u32 {
 
 /// The palette colour (0xRRGGBB) farthest in OKLab from all of `taken`; `seed_string` picks the start and breaks ties, so it's deterministic.
 fn pickDistinctColor(seed_string: []const u8, taken: []const u32) u32 {
-    const candidates = DISTINCT_PALETTE.candidates[0..DISTINCT_PALETTE.count];
+    const candidates = DISTINCT_PALETTE.candidates[0..DISTINCT_PALETTE.candidate_count];
     const count = candidates.len;
 
     var taken_labs: [MAX_DISTINCT_TAKEN]Oklab = undefined;
@@ -200,14 +200,14 @@ fn pickDistinctColor(seed_string: []const u8, taken: []const u32) u32 {
 /// Comptime only: drops the hue/lightness/chroma steps that fall outside sRGB.
 fn buildDistinctPalette() DistinctPalette {
     @setEvalBranchQuota(1_000_000);
-    var palette: DistinctPalette = .{ .candidates = undefined, .count = 0 };
+    var palette: DistinctPalette = .{ .candidates = undefined, .candidate_count = 0 };
     for (0..DISTINCT_HUE_STEPS) |hue_step| {
         const hue = @as(f32, @floatFromInt(hue_step)) * (360.0 / @as(f32, DISTINCT_HUE_STEPS));
         for (DISTINCT_LIGHTNESS) |lightness| {
             for (DISTINCT_CHROMA) |chroma| {
                 const rgb = oklchToRgb(lightness, chroma, hue) orelse continue;
-                palette.candidates[palette.count] = .{ .rgb = rgb, .lab = rgbToOklab(rgb) };
-                palette.count += 1;
+                palette.candidates[palette.candidate_count] = .{ .rgb = rgb, .lab = rgbToOklab(rgb) };
+                palette.candidate_count += 1;
             }
         }
     }

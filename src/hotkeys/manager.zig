@@ -116,14 +116,14 @@ pub const HotkeyManager = struct {
             _ = registered.append(virtual_key);
             slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description });
         }
-        if (registered.isEmpty()) return entry.keys.len;
+        if (registered.isEmpty()) return entry.keys.count;
 
         self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
             slog.err("Failed to track hotkey ({s}): {}", .{ entry.description, err });
             for (registered.slice()) |virtual_key| hooks.unregister(virtual_key);
-            return entry.keys.len;
+            return entry.keys.count;
         };
-        return entry.keys.len - registered.len;
+        return entry.keys.count - registered.count;
     }
 
     /// Replaces whatever is registered with the saved bindings, or while suspended with the suspend hotkey alone.

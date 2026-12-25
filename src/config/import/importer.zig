@@ -9,9 +9,11 @@ const own = @import("own.zig");
 const patch = @import("../patch.zig");
 const profiles = @import("../profiles.zig");
 const config = @import("../../config.zig");
+const log = @import("../../log.zig");
 
 const Value = std.json.Value;
 const Draft = draft_mod.Draft;
+const slog = log.Scoped("import");
 
 pub const Text = draft_mod.Text;
 pub const Section = draft_mod.Section;
@@ -99,16 +101,17 @@ pub fn build(arena: std.mem.Allocator, text: []const u8, source_profile: ?[]cons
 
 fn detect(arena: std.mem.Allocator, raw_text: []const u8) !?Source {
     const text = textOf(raw_text);
-    if (std.json.parseFromSliceLeaky(Value, arena, text, .{ .duplicate_field_behavior = .use_last })) |root| {
-        if (root != .object) return null;
-        if (own.isFile(root)) return .{ .maj = root };
-        if (eve_x.isFile(root)) return .{ .evex = root };
-        if (eve_o.isFile(root)) return .{ .eveo = root };
+    const root = std.json.parseFromSliceLeaky(Value, arena, text, .{ .duplicate_field_behavior = .use_last }) catch |err| {
+        const ini: eve_apm.Ini = try .parse(arena, text);
+        if (ini.sections.count() > 0) return .{ .apm = ini };
+        slog.warn("Failed to read a settings file as JSON, and it isn't EVE-APM Preview's: {}", .{err});
         return null;
-    } else |_| {}
-    const ini: eve_apm.Ini = try .parse(arena, text);
-    if (ini.sections.count() == 0) return null;
-    return .{ .apm = ini };
+    };
+    if (root != .object) return null;
+    if (own.isFile(root)) return .{ .maj = root };
+    if (eve_x.isFile(root)) return .{ .evex = root };
+    if (eve_o.isFile(root)) return .{ .eveo = root };
+    return null;
 }
 
 fn textOf(raw_text: []const u8) []const u8 {

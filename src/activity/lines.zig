@@ -6,6 +6,8 @@ const log_template = @import("../chatlog/log_template.zig");
 /// Room for one gamelog line's text once its HTML is stripped.
 pub const MAX_STRIPPED_LENGTH = 512;
 
+/// Starts a combat line, after its time.
+const COMBAT_TAG = "(combat)";
 /// Separates a combat line's target, weapon and hit quality.
 const DASH = " - ";
 
@@ -59,9 +61,7 @@ pub const ParsedMiningEvent = struct {
 /// `color` is the line's `amountColor`, read when its words aren't English.
 pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit {
     if (color == .lost_energy) return null;
-    const combat_prefix = "(combat)";
-    const combat_index = std.mem.find(u8, stripped_line, combat_prefix) orelse return null;
-    const stripped = std.mem.trimStart(u8, stripped_line[combat_index + combat_prefix.len ..], " \t");
+    const stripped = payloadAfter(stripped_line, COMBAT_TAG) orelse return null;
 
     // Remote repairs and capacitor transfers aren't damage.
     if (std.mem.find(u8, stripped, "boosts your") != null or
@@ -96,22 +96,13 @@ pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit
     };
 
     // The weapon is the segment before the hit quality, found from the end since target names can contain " - " too.
-    var weapon: []const u8 = "";
-    if (std.mem.findLast(u8, rest, DASH)) |quality_dash| {
-        const before_quality = rest[0..quality_dash];
-        if (std.mem.findLast(u8, before_quality, DASH)) |weapon_dash| {
-            weapon = std.mem.trim(u8, before_quality[weapon_dash + DASH.len ..], " \t");
-        }
-    }
-
+    const weapon = if (std.mem.findLast(u8, rest, DASH)) |quality_dash| trailingWeapon(rest[0..quality_dash]) else "";
     return .{ .amount = leading.amount, .is_incoming = is_incoming, .weapon = weapon };
 }
 
 /// Read from the unstripped line.
 pub fn amountColor(line: []const u8) AmountColor {
-    const combat_prefix = "(combat)";
-    const combat_index = std.mem.find(u8, line, combat_prefix) orelse return .none;
-    const payload = std.mem.trimStart(u8, line[combat_index + combat_prefix.len ..], " \t");
+    const payload = payloadAfter(line, COMBAT_TAG) orelse return .none;
     if (std.mem.startsWith(u8, payload, INCOMING_DAMAGE_COLOR)) return .incoming_damage;
     if (std.mem.startsWith(u8, payload, OUTGOING_DAMAGE_COLOR)) return .outgoing_damage;
     if (std.mem.startsWith(u8, payload, LOST_ENERGY_COLOR)) return .lost_energy;
@@ -153,10 +144,7 @@ pub fn isWeaponExcluded(weapon: []const u8, excluded_csv: []const u8) bool {
 
 /// The first number, with thousands separators ("246,153 ISK", "246 153 ISK"), since some languages put words before it.
 pub fn parseBountyLine(line: []const u8) ?f32 {
-    const bounty_prefix = "(bounty)";
-    const bounty_index = std.mem.find(u8, line, bounty_prefix) orelse return null;
-    const payload = std.mem.trimStart(u8, line[bounty_index + bounty_prefix.len ..], " \t");
-
+    const payload = payloadAfter(line, "(bounty)") orelse return null;
     var stripped_buffer: [MAX_STRIPPED_LENGTH]u8 = undefined;
     const stripped = stripHtml(payload, &stripped_buffer);
 
@@ -184,10 +172,7 @@ pub fn parseBountyLine(line: []const u8) ?f32 {
 
 /// Null for residue lines, which the player doesn't gain.
 pub fn parseMiningLine(line: []const u8) ?ParsedMiningEvent {
-    const mining_prefix = "(mining)";
-    const mining_index = std.mem.find(u8, line, mining_prefix) orelse return null;
-    const payload = std.mem.trimStart(u8, line[mining_index + mining_prefix.len ..], " \t");
-
+    const payload = payloadAfter(line, "(mining)") orelse return null;
     var stripped_buffer: [MAX_STRIPPED_LENGTH]u8 = undefined;
     const stripped = stripHtml(payload, &stripped_buffer);
 
@@ -245,6 +230,12 @@ pub fn stripHtml(html: []const u8, out_buffer: []u8) []const u8 {
     return out_buffer[0..out_length];
 }
 
+/// What follows the line's `tag`, past any spaces.
+fn payloadAfter(line: []const u8, tag: []const u8) ?[]const u8 {
+    _, const payload = std.mem.cut(u8, line, tag) orelse return null;
+    return std.mem.trimStart(u8, payload, " \t");
+}
+
 /// A miss in another client language, either way.
 fn localizedMiss(stripped: []const u8) ?CombatHit {
     // Outgoing first, as a target's name can make one read like a miss against you.
@@ -255,7 +246,7 @@ fn localizedMiss(stripped: []const u8) ?CombatHit {
     return .{ .amount = 0, .is_incoming = true, .weapon = miss.target orelse trailingWeapon(stripped) };
 }
 
-/// The weapon a miss line ends with, or empty.
+/// The weapon `stripped` ends with, or empty.
 fn trailingWeapon(stripped: []const u8) []const u8 {
     const dash = std.mem.findLast(u8, stripped, DASH) orelse return "";
     return std.mem.trim(u8, stripped[dash + DASH.len ..], " \t");
@@ -294,13 +285,13 @@ fn groupedAmount(text: []const u8) ?u32 {
 fn parseLeadingAmount(text: []const u8) ?struct { amount: u32, end: usize } {
     var amount: u32 = 0;
     var digits_end: usize = 0;
-    for (text, 0..) |c, i| {
-        if (std.ascii.isDigit(c)) {
-            amount = appendDigit(u32, amount, c) orelse return null;
+    for (text, 0..) |byte, i| {
+        if (std.ascii.isDigit(byte)) {
+            amount = appendDigit(u32, amount, byte) orelse return null;
             digits_end = i + 1;
         } else if (digits_end != 0) {
             break;
-        } else if (c != ' ' and c != '\t') {
+        } else if (byte != ' ' and byte != '\t') {
             return null;
         }
     }

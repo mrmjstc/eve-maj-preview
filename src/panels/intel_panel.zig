@@ -137,7 +137,7 @@ const Content = struct {
     pub const header_text = intel_look.HEADER_TEXT;
     pub const header_actions = [_]panel_header.Action{ .mute, .pin, .menu };
     pub const settings_label = "Intel Panel Settings\u{2026}";
-    pub const History = *const history.NotificationHistory;
+    pub const History = *const history.History;
 
     /// Each row's system, for clicks after the history has moved on.
     row_systems: [history.CAPACITY]?universe.SystemIndex = undefined,

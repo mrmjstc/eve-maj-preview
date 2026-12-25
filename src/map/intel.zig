@@ -19,7 +19,7 @@ pub const Intel = struct {
     /// Systems named lately, which the Map Panel marks.
     pins: intel_pins.IntelPins = .{},
     /// Every report, listed by the Intel Panel and the map's attached Intel card.
-    history: history_mod.NotificationHistory = .{},
+    history: history_mod.History = .{},
 
     /// For a report the map shows; the Notifier lists reports in `history` itself, since it measures from the nearest client.
     pub fn pin(self: *Intel, system: SystemIndex, message: []const u8, is_clear: bool, rules: PinRules, now_ms: u64) void {

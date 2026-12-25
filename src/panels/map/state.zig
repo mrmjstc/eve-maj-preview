@@ -1,6 +1,5 @@
 //! What the Map Panel shows and what's under the cursor, which its input changes and its painting reads; no I/O.
 const std = @import("std");
-const geometry = @import("../../util/geometry.zig");
 const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
 const look = @import("look.zig");
@@ -354,6 +353,7 @@ pub const MapState = struct {
 };
 
 const testing = std.testing;
+const geometry = @import("../../util/geometry.zig");
 
 /// A panel with no title bar, its body at the corner.
 const TEST_BOUNDS: geometry.Rect = .{ .left = 0, .top = 0, .right = 800, .bottom = 600 };

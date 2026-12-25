@@ -9,7 +9,7 @@ const log = @import("../log.zig");
 const PanelWindow = panel_window.PanelWindow;
 const Point = geometry.Point;
 const ThumbnailSet = set.ThumbnailSet;
-const slog = log.Scoped("drag");
+const slog = log.Scoped("panels_drag");
 
 /// A drag a panel runs itself, from the press on its handle until the release; main thread only.
 pub const PointerDrag = struct {

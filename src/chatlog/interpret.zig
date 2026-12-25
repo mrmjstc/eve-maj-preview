@@ -361,6 +361,9 @@ pub const Interpreter = struct {
 
 const testing = std.testing;
 const NOW: clock.Ticks = .{ .ms = 1_000_000 };
+const JUMP_LINE = "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ";
+const CARGO_FULL_LINE = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+const BOUNTY_LINE = "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout";
 const FLEET_INTEL_LINE = "[ 2026.10.29 21:27:12 ] Some Pilot > Maurasi hostile gang";
 
 /// An Interpreter and the queues and set it borrows.
@@ -426,7 +429,7 @@ test "a gamelog jump queues a jump system update and a system change alert" {
     defer fixture.deinit();
     var file = gamelog("Alpha");
 
-    fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
+    fixture.interpreter.interpret(&file, JUMP_LINE, NOW);
 
     try testing.expectEqual(1, fixture.systemUpdates().len);
     const update = fixture.systemUpdates()[0];
@@ -501,19 +504,18 @@ test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
     fixture.init();
     defer fixture.deinit();
     var file = gamelog("Alpha");
-    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
 
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
     try testing.expectEqual(1, fixture.queuedNotifications().len);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:01:00 ] (mining) You mined 61 units of Xenotime", NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
     try testing.expectEqual(2, fixture.queuedNotifications().len);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
     try testing.expectEqual(4, fixture.queuedNotifications().len);
     try testing.expectEqual(notification_mod.Kind.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
 }
@@ -529,10 +531,9 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
     const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
-    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
 
-    fixture.interpreter.interpret(&file, cargo_full, later);
-    fixture.interpreter.interpret(&file, cargo_full, later);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, later);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, later);
     try testing.expectEqual(1, window.lasers.laser_count);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
@@ -550,7 +551,7 @@ test "a jump forgets the lasers mined with before it" {
     for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
 
-    fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
+    fixture.interpreter.interpret(&file, JUMP_LINE, NOW);
     try testing.expectEqual(0, window.lasers.laser_count);
 }
 
@@ -622,7 +623,7 @@ test "your own misses keep a run of shots going, and a jump or undocking ends it
     var file = gamelog("Alpha");
     const miss = "[ 2026.09.17 19:28:06 ] (combat) Your Berserker II misses Gist Seraphim completely - Berserker II";
     const moves = [_][]const u8{
-        "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ",
+        JUMP_LINE,
         "[ 2026.09.05 01:17:08 ] (None) Undocking from Some Station to 8-WYQZ solar system.",
     };
 
@@ -645,7 +646,7 @@ test "a bounty payout feeds the bounty tracker" {
     fixture.interpreter.setTrackers(null, null, &bounty);
     var file = gamelog("Alpha");
 
-    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout", NOW);
+    fixture.interpreter.interpret(&file, BOUNTY_LINE, NOW);
 
     const window = bounty.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
     try testing.expectEqual(1, window.ring.entry_count);
@@ -660,7 +661,7 @@ test "forget drops a character's tracker history" {
     defer bounty.deinit();
     fixture.interpreter.setTrackers(null, null, &bounty);
     var file = gamelog("Alpha");
-    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout", NOW);
+    fixture.interpreter.interpret(&file, BOUNTY_LINE, NOW);
 
     fixture.interpreter.forget("Alpha");
 

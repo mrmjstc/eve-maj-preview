@@ -204,7 +204,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     }
     try faces.close(context);
 
-    if (group.forward_key.len > 0) {
+    if (!group.forward_key.isEmpty()) {
         try hotkey.showCombo(context, key.indexed(5), group.forward_key.slice()[0]);
     } else {
         try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = lang.text("Not set"), .style = &style.overview_step_detail });
@@ -280,7 +280,7 @@ fn viewMode(shown: Shown) ViewMode {
 
 fn hasCyclingGroup(profile: *const config.Config) bool {
     for (profile.hotkey_groups.items) |group| {
-        if (group.forward_key.len > 0) return true;
+        if (!group.forward_key.isEmpty()) return true;
     }
     return false;
 }

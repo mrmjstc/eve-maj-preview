@@ -125,7 +125,7 @@ pub const MapPanelWindow = struct {
     /// A leave is armed, to clear the hover.
     is_tracking_mouse: bool = false,
     /// The reports the Intel card lists; borrowed from App's intel, outlives the window.
-    intel_history: ?*const history.NotificationHistory,
+    intel_history: ?*const history.History,
     /// The settings every profile shares, for Eve Stars; borrowed, outlives the window.
     global: ?*const config_mod.Global,
     /// What had the keyboard before the search, to hand it back.
@@ -143,7 +143,7 @@ pub const MapPanelWindow = struct {
     last_frame_us: u64 = 0,
 
     /// `class_name` must already be registered.
-    pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.NotificationHistory, global: ?*const config_mod.Global, is_click_through: bool) !MapPanelWindow {
+    pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.History, global: ?*const config_mod.Global, is_click_through: bool) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
         const panel = try initPanel(context, class_name, is_click_through);
         return .{
@@ -703,7 +703,7 @@ pub const MapPanelWindow = struct {
     }
 
     /// What the Intel card depends on.
-    fn hashIntel(self: *const MapPanelWindow, hasher: *std.hash.Wyhash, intel_history: *const history.NotificationHistory) void {
+    fn hashIntel(self: *const MapPanelWindow, hasher: *std.hash.Wyhash, intel_history: *const history.History) void {
         const intel_settings = &self.config.intel_panel;
         hasher.update(std.mem.asBytes(&intel_history.revision));
         panel_look.hashSettings(hasher, intel_settings.*);

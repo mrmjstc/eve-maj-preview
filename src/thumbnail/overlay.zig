@@ -28,7 +28,6 @@ const RenderSettings = look.RenderSettings;
 const TextStyle = look.TextStyle;
 const TextPosition = types.TextPosition;
 const TextDimensions = draw.TextDimensions;
-const TextOrigin = draw.TextOrigin;
 const FontCache = font_cache.FontCache;
 const Tools = overlay_tools.Tools;
 const Corners = pixel_buffer.Corners;
@@ -112,8 +111,8 @@ const DrawLine = struct {
     font: Font,
     /// Borrowed for one render pass.
     text: []const u8,
-    render_origin: TextOrigin,
-    background_origin: TextOrigin,
+    render_origin: geometry.Point,
+    background_origin: geometry.Point,
     background_dimensions: TextDimensions,
     color: u32,
     bg_color: u32,
@@ -144,7 +143,7 @@ const Layout = struct {
         return &self.text_buffers[self.used_text_count];
     }
 
-    fn position(self: *const Layout, anchor: TextPosition, dimensions: TextDimensions, offset_x: i32, offset_y: i32) TextOrigin {
+    fn position(self: *const Layout, anchor: TextPosition, dimensions: TextDimensions, offset_x: i32, offset_y: i32) geometry.Point {
         return draw.calculateTextPosition(anchor, dimensions, .{ .width = self.width, .height = self.height }, offset_x, offset_y);
     }
 
@@ -224,7 +223,7 @@ const Layout = struct {
 /// Lines in their own colours under one background, drawn last so nothing covers them.
 const NotificationBlock = struct {
     font: Font,
-    origin: TextOrigin,
+    origin: geometry.Point,
     dimensions: TextDimensions,
     line_heights: [look.MAX_NOTIFICATION_LINES]usize,
 };

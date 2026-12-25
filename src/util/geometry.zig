@@ -97,6 +97,15 @@ pub fn scalePixels(value: i32, scale: f32) i32 {
     return @intFromFloat(@round(@as(f32, @floatFromInt(value)) * scale));
 }
 
+/// To the nearest point of the line from `start` to `end`, which may be the same point.
+pub fn distanceToSegment(point: @Vector(2, f32), start: @Vector(2, f32), end: @Vector(2, f32)) f32 {
+    const segment = end - start;
+    const length_squared = @reduce(.Add, segment * segment);
+    const along = if (length_squared == 0) 0 else std.math.clamp(@reduce(.Add, (point - start) * segment) / length_squared, 0, 1);
+    const offset = point - (start + segment * @as(@Vector(2, f32), @splat(along)));
+    return @sqrt(@reduce(.Add, offset * offset));
+}
+
 const testing = std.testing;
 
 const TEST_RECT: Rect = .{ .left = 10, .top = 20, .right = 110, .bottom = 70 };
@@ -151,6 +160,12 @@ test "inset shrinks every side and a negative amount grows it" {
 test "clampTo pulls each edge inside the bounds" {
     const bounds: Rect = .{ .left = 0, .top = 0, .right = 100, .bottom = 60 };
     try testing.expectEqual(Rect{ .left = 10, .top = 20, .right = 100, .bottom = 60 }, TEST_RECT.clampTo(bounds));
+}
+
+test "distanceToSegment measures to the line's middle, past its ends and to a lone point" {
+    try testing.expectEqual(3, distanceToSegment(.{ 5, 3 }, .{ 0, 0 }, .{ 10, 0 }));
+    try testing.expectEqual(5, distanceToSegment(.{ 13, 4 }, .{ 0, 0 }, .{ 10, 0 }));
+    try testing.expectEqual(5, distanceToSegment(.{ 3, 4 }, .{ 0, 0 }, .{ 0, 0 }));
 }
 
 test "scalePixels rounds to the nearest pixel" {

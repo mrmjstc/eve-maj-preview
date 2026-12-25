@@ -14,6 +14,8 @@ const Window = window_mod.Window;
 
 /// Every text ends with these, so they sit in one place whichever text is selected.
 const STYLE_ROWS = [_]Row{ .sync, .font, .background };
+/// What Same for All Texts copies from the style being edited.
+const SYNCED_FIELDS = [_][]const u8{ "font_name", "font_size", "font_weight", "bg_color", "bg_corner_radius" };
 const WINDOW_HINT = "The rate is averaged over this time.";
 const UPDATE_INTERVAL: Row = .{ .number = .{ .field = "update_interval_ms", .label = "Update Interval", .unit = "s", .shows_seconds = true, .hint = "How often the number changes.", .tracks = true } };
 const RATE_WINDOW: Row = .{ .number = .{ .field = "window_seconds", .label = "Averaging Window", .unit = "s", .hint = WINDOW_HINT, .tracks = true } };
@@ -368,11 +370,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
         if (!window.session.global().target.chatlog.enabled) try window.widgets.notice(context, .str("knots.chip.chatlog:" ++ chip.label), notice);
     }
 
-    const font_before = style_ref.get("font_name");
-    const size_before = style_ref.get("font_size");
-    const weight_before = style_ref.get("font_weight");
-    const background_before = style_ref.get("bg_color");
-    const radius_before = style_ref.get("bg_corner_radius");
+    const style_before = style_ref.target.*;
 
     var is_color_disabled = false;
     // The rows after the chip's sub-gate wait on it, up to the style rows.
@@ -432,8 +430,10 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     }
     if (gate) |group| try group.close(context);
 
-    const is_restyled = !std.mem.eql(u8, font_before, style_ref.get("font_name")) or size_before != style_ref.get("font_size") or
-        weight_before != style_ref.get("font_weight") or background_before != style_ref.get("bg_color") or radius_before != style_ref.get("bg_corner_radius");
+    // An edited string is a new copy, so comparing slices without their text is enough.
+    const is_restyled = inline for (SYNCED_FIELDS) |field| {
+        if (!std.meta.eql(@field(style_before, field), style_ref.get(field))) break true;
+    } else false;
     if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, index);
 }
 
@@ -502,11 +502,7 @@ fn copyStyleToOthers(window: *Window, comptime source_index: usize) void {
     inline for (CHIPS, 0..) |chip, index| {
         if (index != source_index) {
             const to = styleRef(window, chip.section);
-            to.set("font_name", from.get("font_name"));
-            to.set("font_size", from.get("font_size"));
-            to.set("font_weight", from.get("font_weight"));
-            to.set("bg_color", from.get("bg_color"));
-            to.set("bg_corner_radius", from.get("bg_corner_radius"));
+            inline for (SYNCED_FIELDS) |field| to.set(field, from.get(field));
         }
     }
 }

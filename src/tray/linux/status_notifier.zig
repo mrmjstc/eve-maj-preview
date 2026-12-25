@@ -46,7 +46,7 @@ const PIXMAP_BYTES = blk: {
 };
 
 /// Writes the named property's variant; false for a name it doesn't know.
-const PropertyWriter = fn (parent: *Writer, name: []const u8, notifier: *const Notifier) error{OutOfMemory}!bool;
+const PropertyWriter = *const fn (parent: *Writer, name: []const u8, notifier: *const Notifier) error{OutOfMemory}!bool;
 
 /// Main thread only, as libdbus calls back while the main loop dispatches.
 const Notifier = struct {
@@ -192,7 +192,7 @@ fn handleMenuCall(bus: *const Bus, message: *Message) bool {
         var reader: Reader = .init(message);
         const is_root = reader.int32() == ROOT_ID;
         if (is_root) rebuild(notifier);
-        replyAboutToShow(bus, message, is_root);
+        answer(bus, message, "answer the tray menu opening", Writer.boolean, .{is_root});
     } else if (session_bus.isCall(message, MENU_INTERFACE, "AboutToShowGroup")) {
         replyAboutToShowGroup(bus, message, notifier);
     } else if (session_bus.isCall(message, MENU_INTERFACE, "Event")) {
@@ -239,38 +239,46 @@ fn nodeAt(notifier: *const Notifier, id: i32) ?*const Node {
     return &notifier.nodes[@intCast(id)];
 }
 
-fn replyProperty(bus: *const Bus, message: *Message, interface: []const u8, comptime write: PropertyWriter, notifier: *const Notifier) void {
+/// Logs a failure as "Failed to `doing`"; see buildReply for the rest.
+fn answer(bus: *const Bus, message: *Message, comptime doing: []const u8, comptime write: anytype, arguments: anytype) void {
+    const reply = buildReply(message, write, arguments) catch |err| return slog.warn("Failed to " ++ doing ++ ": {}", .{err});
+    bus.send(reply) catch |err| slog.warn("Failed to " ++ doing ++ ": {}", .{err});
+}
+
+/// `write` fills the reply: a function taking its *Writer, then `arguments`, a tuple.
+fn buildReply(message: *Message, comptime write: anytype, arguments: anytype) !*Message {
+    const reply = dbus.dbus_message_new_method_return(message) orelse return error.OutOfMemory;
+    errdefer dbus.dbus_message_unref(reply);
+    var writer: Writer = .init(reply);
+    try @call(.auto, write, .{&writer} ++ arguments);
+    return reply;
+}
+
+fn replyProperty(bus: *const Bus, message: *Message, interface: []const u8, write: PropertyWriter, notifier: *const Notifier) void {
     var reader: Reader = .init(message);
     const asked_interface = reader.string() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
     const name = reader.string() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
     if (!std.mem.eql(u8, asked_interface, interface)) return bus.replyError(message, UNKNOWN_PROPERTY_ERROR);
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to answer a tray property read: out of memory", .{});
-    var writer: Writer = .init(reply);
-    const is_known = write(&writer, name, notifier) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to answer a read of tray property '{s}': {}", .{ name, err });
+    const reply = buildReply(message, writeProperty, .{ write, name, notifier }) catch |err| switch (err) {
+        error.UnknownProperty => return bus.replyError(message, UNKNOWN_PROPERTY_ERROR),
+        error.OutOfMemory => return slog.warn("Failed to answer a read of tray property '{s}': {}", .{ name, err }),
     };
-    if (!is_known) {
-        dbus.dbus_message_unref(reply);
-        return bus.replyError(message, UNKNOWN_PROPERTY_ERROR);
-    }
     bus.send(reply) catch |err| slog.warn("Failed to answer a read of tray property '{s}': {}", .{ name, err });
 }
 
-/// An interface other than `interface` has none, so its answer is empty.
-fn replyAllProperties(bus: *const Bus, message: *Message, interface: []const u8, names: []const [:0]const u8, comptime write: PropertyWriter, notifier: *const Notifier) void {
-    var reader: Reader = .init(message);
-    const asked_interface = reader.string() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to answer a tray properties read: out of memory", .{});
-    writeAllProperties(reply, if (std.mem.eql(u8, asked_interface, interface)) names else &.{}, write, notifier) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to answer a tray properties read: {}", .{err});
-    };
-    bus.send(reply) catch |err| slog.warn("Failed to answer a tray properties read: {}", .{err});
+fn writeProperty(writer: *Writer, write: PropertyWriter, name: []const u8, notifier: *const Notifier) !void {
+    if (!try write(writer, name, notifier)) return error.UnknownProperty;
 }
 
-fn writeAllProperties(reply: *Message, names: []const [:0]const u8, comptime write: PropertyWriter, notifier: *const Notifier) !void {
-    var writer: Writer = .init(reply);
+/// An interface other than `interface` has none, so its answer is empty.
+fn replyAllProperties(bus: *const Bus, message: *Message, interface: []const u8, names: []const [:0]const u8, write: PropertyWriter, notifier: *const Notifier) void {
+    var reader: Reader = .init(message);
+    const asked_interface = reader.string() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
+    const shown_names: []const [:0]const u8 = if (std.mem.eql(u8, asked_interface, interface)) names else &.{};
+    answer(bus, message, "answer a tray properties read", writeAllProperties, .{ shown_names, write, notifier });
+}
+
+fn writeAllProperties(writer: *Writer, names: []const [:0]const u8, write: PropertyWriter, notifier: *const Notifier) !void {
     var properties: Writer = undefined;
     try writer.open(dbus.DBUS_TYPE_ARRAY, "{sv}", &properties);
     for (names) |name| {
@@ -375,19 +383,14 @@ fn replyLayout(bus: *const Bus, message: *Message, notifier: *Notifier) void {
     const depth = reader.int32() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
     if (notifier.nodes.len == 0) rebuild(notifier);
     if (nodeAt(notifier, parent_id) == null) return bus.replyError(message, INVALID_ARGS_ERROR);
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to send the tray menu: out of memory", .{});
     var call_arena: std.heap.ArenaAllocator = .init(notifier.allocator);
     defer call_arena.deinit();
-    var writer: Writer = .init(reply);
-    writer.uint32(notifier.revision) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to send the tray menu: {}", .{err});
-    };
-    writeNode(&writer, call_arena.allocator(), notifier, parent_id, depth) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to send the tray menu: {}", .{err});
-    };
-    bus.send(reply) catch |err| slog.warn("Failed to send the tray menu: {}", .{err});
+    answer(bus, message, "send the tray menu", writeLayout, .{ call_arena.allocator(), notifier, parent_id, depth });
+}
+
+fn writeLayout(writer: *Writer, arena: std.mem.Allocator, notifier: *const Notifier, parent_id: i32, depth: i32) !void {
+    try writer.uint32(notifier.revision);
+    try writeNode(writer, arena, notifier, parent_id, depth);
 }
 
 /// `depth` -1 writes every level; `id` must be a node's.
@@ -445,17 +448,12 @@ fn replyAboutToShowGroup(bus: *const Bus, message: *Message, notifier: *Notifier
     } else false;
     if (has_root) rebuild(notifier);
     const updated: []const i32 = if (has_root) &.{ROOT_ID} else &.{};
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to answer the tray menu opening: out of memory", .{});
-    writeIdLists(reply, &.{ updated, &.{} }) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to answer the tray menu opening: {}", .{err});
-    };
-    bus.send(reply) catch |err| slog.warn("Failed to answer the tray menu opening: {}", .{err});
+    const id_lists: []const []const i32 = &.{ updated, &.{} };
+    answer(bus, message, "answer the tray menu opening", writeIdLists, .{id_lists});
 }
 
 /// Each list as an "ai" value, in order.
-fn writeIdLists(reply: *Message, lists: []const []const i32) !void {
-    var writer: Writer = .init(reply);
+fn writeIdLists(writer: *Writer, lists: []const []const i32) !void {
     for (lists) |ids| {
         var list: Writer = undefined;
         try writer.open(dbus.DBUS_TYPE_ARRAY, "i", &list);
@@ -468,12 +466,8 @@ fn writeIdLists(reply: *Message, lists: []const []const i32) !void {
 fn replyEventGroup(bus: *const Bus, message: *Message, notifier: *const Notifier) void {
     var reader: Reader = .init(message);
     var events = reader.enter() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to answer a tray menu pick: out of memory", .{});
-    writeIdLists(reply, &.{&.{}}) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to answer a tray menu pick: {}", .{err});
-    };
-    bus.send(reply) catch |err| slog.warn("Failed to answer a tray menu pick: {}", .{err});
+    const id_lists: []const []const i32 = &.{&.{}};
+    answer(bus, message, "answer a tray menu pick", writeIdLists, .{id_lists});
     // Clicks run after the reply is sent, since one may end the app.
     while (events.enter()) |event_value| {
         var event = event_value;
@@ -487,18 +481,12 @@ fn replyEventGroup(bus: *const Bus, message: *Message, notifier: *const Notifier
 fn replyGroupProperties(bus: *const Bus, message: *Message, notifier: *const Notifier) void {
     var reader: Reader = .init(message);
     var ids = reader.enter() orelse return bus.replyError(message, INVALID_ARGS_ERROR);
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to send tray menu items: out of memory", .{});
     var call_arena: std.heap.ArenaAllocator = .init(notifier.allocator);
     defer call_arena.deinit();
-    writeGroupProperties(reply, call_arena.allocator(), notifier, &ids) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to send tray menu items: {}", .{err});
-    };
-    bus.send(reply) catch |err| slog.warn("Failed to send tray menu items: {}", .{err});
+    answer(bus, message, "send tray menu items", writeGroupProperties, .{ call_arena.allocator(), notifier, &ids });
 }
 
-fn writeGroupProperties(reply: *Message, arena: std.mem.Allocator, notifier: *const Notifier, ids: *Reader) !void {
-    var writer: Writer = .init(reply);
+fn writeGroupProperties(writer: *Writer, arena: std.mem.Allocator, notifier: *const Notifier, ids: *Reader) !void {
     var items: Writer = undefined;
     try writer.open(dbus.DBUS_TYPE_ARRAY, "(ia{sv})", &items);
     while (ids.int32()) |id| {
@@ -513,14 +501,4 @@ fn writeGroupProperties(reply: *Message, arena: std.mem.Allocator, notifier: *co
         try items.close(&item);
     }
     try writer.close(&items);
-}
-
-fn replyAboutToShow(bus: *const Bus, message: *Message, needs_update: bool) void {
-    const reply = dbus.dbus_message_new_method_return(message) orelse return slog.warn("Failed to answer the tray menu opening: out of memory", .{});
-    var writer: Writer = .init(reply);
-    writer.boolean(needs_update) catch |err| {
-        dbus.dbus_message_unref(reply);
-        return slog.warn("Failed to answer the tray menu opening: {}", .{err});
-    };
-    bus.send(reply) catch |err| slog.warn("Failed to answer the tray menu opening: {}", .{err});
 }

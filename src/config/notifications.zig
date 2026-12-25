@@ -44,7 +44,7 @@ pub const Alert = struct {
         if (notification_type == .taking_damage) return .{ .throttle_ms = COMBAT_THROTTLE_MS };
         if (notification_type == .attacked_by_player or notification_type == .energy_neutralized) return .{ .enabled = false, .throttle_ms = COMBAT_THROTTLE_MS };
         if (notification_type == .mining_compression or notification_type == .docking or notification_type == .stopped_shooting) return .{ .enabled = false };
-        return if (notification.notificationCategory(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
+        return if (notification.categoryOf(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
     }
 
     /// A const, not a fn: evaluated once instead of per comptime Wire field default, which exceeded the branch quota.
@@ -109,7 +109,7 @@ pub const Alerts = struct {
             break :blk map;
         };
 
-        pub fn jsonStringify(self: Wire, json_writer: anytype) !void {
+        pub fn jsonStringify(self: *const Wire, json_writer: anytype) !void {
             try json_writer.beginObject();
             inline for (@typeInfo(notification.Kind).@"enum".field_names) |name| {
                 try json_writer.objectField(wire.jsonTag(notification.Kind, name));

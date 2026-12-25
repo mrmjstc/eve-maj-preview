@@ -44,8 +44,8 @@ pub const TOOLTIP_MAX_LINES = 24;
 pub const TOOLTIP_LINE_MAX = 128;
 /// Below a legend's title and scale.
 const LEGEND_MAX_ROWS = 6;
-/// The rows a range's legend has left for naming regions, after its total and the line summing the rest.
-const RANGE_LEGEND_REGIONS = LEGEND_MAX_ROWS - 2;
+/// The rows a legend has left for naming regions or holders, beside its total and the line summing the rest.
+const LEGEND_NAMED_ROWS = LEGEND_MAX_ROWS - 2;
 /// Past this, a line of who's in a system stops naming them.
 const MAX_CHARACTERS_NAMED = 4;
 /// A count of systems, in a legend or a tooltip.
@@ -367,7 +367,7 @@ pub fn sovereigntyLegend(ranks: *const ownership.HolderRanks, snapshot: ?*const 
         legend.add(.{ .swatch = look.HEAT_NONE, .text = .print("Waiting for figures", .{}) });
         return legend;
     };
-    const named_count = @min(ranks.count, LEGEND_MAX_ROWS - 2);
+    const named_count = @min(ranks.count, LEGEND_NAMED_ROWS);
     for (ranks.holders[0..named_count], 0..) |ranked, index| {
         const name = stats.holder_names.items[ranked.holder];
         legend.add(.{
@@ -431,7 +431,7 @@ pub fn rangeLegend(reach: *const jump_range.Reach) Legend {
     for (&order, 0..) |*region, index| region.* = .fromInt(index);
     std.mem.sort(RegionIndex, &order, reach, reachesMore);
     var named_count: usize = 0;
-    for (order[0..RANGE_LEGEND_REGIONS]) |region| {
+    for (order[0..LEGEND_NAMED_ROWS]) |region| {
         const count = reach.region_counts[region.toInt()];
         if (count == 0) break;
         legend.add(.{ .swatch = look.RANGE, .text = .print("{s}", .{universe.regionName(region)}), .value = .print("{d}", .{count}) });

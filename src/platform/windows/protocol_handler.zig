@@ -40,7 +40,10 @@ fn isRegisteredAs(command: []const u8) bool {
     var registered_buffer: [COMMAND_SIZE]u8 = undefined;
     var size: win32.DWORD = registered_buffer.len;
     const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, COMMAND_KEY, null, win32.RRF_RT_REG_SZ, null, &registered_buffer, &size);
-    if (result != win32.ERROR_SUCCESS) return false;
+    if (result != win32.ERROR_SUCCESS) {
+        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read the protocol handler 'HKCU\\{s}': error {}", .{ COMMAND_KEY, result });
+        return false;
+    }
     // `size` counts the terminator.
     return std.mem.eql(u8, registered_buffer[0..size -| 1], command);
 }

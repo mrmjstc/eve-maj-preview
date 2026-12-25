@@ -4,6 +4,8 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("config");
 
+/// A panel's or the thumbnails' wait before hiding.
+pub const HIDE_DEBOUNCE_MS = .{ 0, 5000 };
 /// 20% of 255 up to fully opaque; below that, thumbnails and overlays effectively vanish.
 pub const OPACITY = .{ 51, 255 };
 pub const FONT_SIZE = .{ 6, 72 };
