@@ -24,6 +24,7 @@
 - A crash when a very large number was typed as a character's Thumbnail Size
 - A crash when a thumbnail's border is wider than the thumbnail has room for
 - Hotkey groups that stop at their ends: cycling doing nothing once the last client has closed
+- Linux: the Map using more CPU after a profile switched it off mid-animation and another brought it back
 
 ## [1.0.12] - 2026-12-22
 

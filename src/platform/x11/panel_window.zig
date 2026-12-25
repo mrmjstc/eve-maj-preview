@@ -367,7 +367,7 @@ pub const PanelWindow = struct {
     fn loopTimerId(self: *const PanelWindow, id: usize) !usize {
         if (id >= TIMERS_PER_PANEL) return error.TimerIdTooLarge;
         const slot = slotOf(self.window.window) orelse return error.MissingOwner;
-        return TIMER_ID_BASE + slot * TIMERS_PER_PANEL + id;
+        return loopTimerIdAt(slot, id);
     }
 };
 
@@ -518,7 +518,15 @@ fn slotOf(window: xlib.Window) ?usize {
     return null;
 }
 
+/// Ends the window's timers too, as DestroyWindow does on Windows; the slot's next panel would get them otherwise.
 fn unregister(window: xlib.Window) void {
     const slot = slotOf(window) orelse return;
     g_entries[slot] = null;
+    const mailbox = g_mailbox orelse return;
+    for (0..TIMERS_PER_PANEL) |id| mailbox.stopTimer(loopTimerIdAt(slot, id));
+}
+
+/// `id` must be below TIMERS_PER_PANEL.
+fn loopTimerIdAt(slot: usize, id: usize) usize {
+    return TIMER_ID_BASE + slot * TIMERS_PER_PANEL + id;
 }

@@ -290,7 +290,7 @@ pub const PanelWindow = struct {
         self.impl.releasePointer();
     }
 
-    /// Restarts the timer if it's running; each firing arrives as a timer event with `id`.
+    /// Restarts the timer if it's running; each firing arrives as a timer event with `id`, until stopTimer or deinit.
     pub fn startTimer(self: *const PanelWindow, id: usize, interval_ms: u32) !void {
         return self.impl.startTimer(id, interval_ms);
     }
