@@ -102,7 +102,7 @@ pub const MapPanelWindow = struct {
     label_font: text.CachedFont = .{},
     /// The systems' names in label_font, each drawn once and blended into every frame after.
     label_sprites: LabelSprites,
-    /// The Painter's mask, made the first frame that has a storm, incursion, sov timer or route, or no background.
+    /// The Painter's mask, made the first frame that has a storm, incursion, sov timer or route, or no background; freed by hide.
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
     title_font: text.CachedFont = .{},
@@ -177,6 +177,8 @@ pub const MapPanelWindow = struct {
 
     pub fn hide(self: *MapPanelWindow) void {
         self.panel.hide();
+        if (self.mask) |*mask| mask.deinit();
+        self.mask = null;
     }
 
     /// Swaps a normal window for a click-through overlay or back, without an owner yet; the caller deinits the returned old one once the new one shows.

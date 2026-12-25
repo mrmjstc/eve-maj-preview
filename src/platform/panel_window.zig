@@ -36,7 +36,7 @@ pub const PanelWindow = struct {
     regular_font: text.CachedFont = .{},
     /// Made by ensureSmallFont.
     small_font: text.CachedFont = .{},
-    /// The frame present last showed, for isUnchanged; null before the first.
+    /// The frame present last showed, for isUnchanged; null before the first and while hidden.
     last_signature: ?u64 = null,
     /// Where the settings or the user last put it, which showAt doesn't change.
     home: Point,
@@ -238,8 +238,12 @@ pub const PanelWindow = struct {
         self.impl.paint();
     }
 
+    /// Frees the frame's bitmap, so the panel shows again only once it's redrawn.
     pub fn hide(self: *PanelWindow) void {
         self.impl.hide();
+        if (self.impl.bitmap) |*bitmap| bitmap.deinit();
+        self.impl.bitmap = null;
+        self.last_signature = null;
     }
 
     /// On the screen; null, logged, if the window's position can't be read.
