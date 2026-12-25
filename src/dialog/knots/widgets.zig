@@ -1546,6 +1546,12 @@ pub fn rowSelect(context: *ui.Frame, labels: []const []const u8) !*const ui.Styl
     return selectStyle(context, labels, SELECT_MIN_WIDTH, SELECT_MAX_WIDTH);
 }
 
+/// Shows option `selected_index` in the closed dropdown keyed `key`, which otherwise keeps its own choice; call before drawing it.
+pub fn syncSelect(context: *ui.Frame, key: ui.Key, selected_index: u32) void {
+    const state = context.ui().state.get(.select_input, key.hash()) orelse return;
+    if (!state.open) state.selected = selected_index;
+}
+
 /// How wide `text` draws in `text_style`'s font and size, in the window's logical pixels.
 pub fn textWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Style) !f32 {
     const ui_state = context.ui();

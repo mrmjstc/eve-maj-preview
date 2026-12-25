@@ -183,6 +183,7 @@ fn sourceSelect(window: *Window, context: *ui.Frame) !?[]const u8 {
     }
     const values = try context.arena().alloc(u32, sources.names.len);
     for (values, 0..) |*value, index| value.* = @intCast(index);
+    widgets.syncSelect(context, key, sources.selected_index);
     const response = try context.interact(SelectInput(u32){
         .key = key,
         .labels = sources.names,

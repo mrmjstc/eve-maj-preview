@@ -188,7 +188,9 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Old profile to import from"), .style = &style.inline_label });
         const values = try context.arena().alloc(u32, analysis.profile_names.len);
         for (values, 0..) |*value, index| value.* = @intCast(index);
-        const response = try context.interact(SelectInput(u32){ .key = .src(@src()), .labels = analysis.profile_names, .values = values, .initial_selected = analysis.source_index, .style = &style.select_fill, .parts = .{ .popup = &style.select_popup } });
+        const key: ui.Key = .src(@src());
+        widgets.syncSelect(context, key, analysis.source_index);
+        const response = try context.interact(SelectInput(u32){ .key = key, .labels = analysis.profile_names, .values = values, .initial_selected = analysis.source_index, .style = &style.select_fill, .parts = .{ .popup = &style.select_popup } });
         if (response.selected) |selected| {
             if (selected.value != analysis.source_index) {
                 // An EVE-X file's profiles each have their own sections.

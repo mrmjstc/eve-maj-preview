@@ -457,9 +457,7 @@ pub const Bind = struct {
         }
         const box_key = fieldKey(ref, field).indexed(2);
         self.claimRowClickForSelect(context, box_key);
-        if (context.ui().state.get(.select_input, box_key.hash())) |state| {
-            if (!state.open) state.selected = selected_index;
-        }
+        widgets_mod.syncSelect(context, box_key, selected_index);
         const response = try context.interact(SelectInput(u32){
             .key = box_key,
             .labels = names,
@@ -609,10 +607,7 @@ pub const Bind = struct {
         const box_key = fieldKey(ref, field).indexed(2);
         self.claimRowClickForSelect(context, box_key);
         const current: u32 = @intCast(std.mem.findScalar(F, values, ref.get(field)) orelse 0);
-        // The dropdown keeps its own selection; while closed it follows the setting, which may have changed elsewhere.
-        if (context.ui().state.get(.select_input, box_key.hash())) |state| {
-            if (!state.open) state.selected = current;
-        }
+        widgets_mod.syncSelect(context, box_key, current);
         const response = try context.interact(SelectInput(F){
             .key = box_key,
             .labels = option_labels,
