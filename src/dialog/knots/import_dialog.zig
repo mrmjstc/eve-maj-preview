@@ -84,6 +84,8 @@ pub const State = struct {
     should_focus_name: bool = false,
     /// Owned; freed in deinit.
     new_name: std.ArrayList(u8) = .empty,
+    /// The name last filled in from a file; borrows from State.arena.
+    suggested_name: []const u8 = "",
     new_accent: ui.Color = color_convert.fromArgb(profiles.DEFAULT_ACCENT),
     /// The rainbow picker chose new_accent; see widgets.accentChoices.
     is_new_accent_custom: bool = false,
@@ -103,6 +105,7 @@ pub const State = struct {
         self.file_text = null;
         self.file_name = "";
         self.file_status = "";
+        self.suggested_name = "";
         self.analysis = null;
         self.summary = null;
     }
@@ -416,10 +419,13 @@ fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
             .is_chosen = section.is_available,
         };
     }
-    if (window.import_dialog.new_name.items.len == 0 or source_profile != null) {
-        window.import_dialog.new_name.clearRetainingCapacity();
-        try window.import_dialog.new_name.appendSlice(window.allocator, found.default_name);
+    const new_name = &window.import_dialog.new_name;
+    // A name typed by hand stays; the last suggestion makes way for this one.
+    if (new_name.items.len == 0 or std.mem.eql(u8, new_name.items, window.import_dialog.suggested_name)) {
+        new_name.clearRetainingCapacity();
+        try new_name.appendSlice(window.allocator, found.default_name);
     }
+    window.import_dialog.suggested_name = found.default_name;
     window.import_dialog.analysis = .{ .format = found.format, .profile_names = found.profile_names, .source_index = source_index, .sections = sections };
     window.import_dialog.file_status = switch (found.format) {
         .maj => "Detected EVE-Maj Preview profile file.",
