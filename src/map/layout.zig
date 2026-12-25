@@ -670,10 +670,7 @@ pub const Layout = struct {
         var nearest: ?RegionIndex = null;
         var nearest_distance: i64 = std.math.maxInt(i64);
         for (self.nodes[0..self.node_count]) |node| {
-            // Wide, as a zoomed-in map puts far systems well off the area.
-            const delta_x: i64 = node.x - x;
-            const delta_y: i64 = node.y - y;
-            const distance = delta_x * delta_x + delta_y * delta_y;
+            const distance = distanceSquared(x, y, node.x, node.y);
             if (distance < nearest_distance) {
                 nearest_distance = distance;
                 nearest = universe.systemInfo(node.system).region;
@@ -1277,7 +1274,7 @@ fn gateCount(system: SystemIndex) usize {
 /// The index of the item in `items` nearest `x`,`y`, within HIT_RADIUS; `T` has `x` and `y` fields.
 fn nearestInReach(comptime T: type, items: []const T, x: i32, y: i32) ?usize {
     var nearest: ?usize = null;
-    var nearest_distance: i32 = HIT_RADIUS * HIT_RADIUS + 1;
+    var nearest_distance: i64 = HIT_RADIUS * HIT_RADIUS + 1;
     for (items, 0..) |item, index| {
         const distance = distanceSquared(x, y, item.x, item.y);
         if (distance < nearest_distance) {
@@ -1288,9 +1285,10 @@ fn nearestInReach(comptime T: type, items: []const T, x: i32, y: i32) ?usize {
     return nearest;
 }
 
-fn distanceSquared(from_x: i32, from_y: i32, to_x: i32, to_y: i32) i32 {
-    const delta_x = from_x - to_x;
-    const delta_y = from_y - to_y;
+/// Wide, as a zoomed-in map puts far systems well off the area.
+fn distanceSquared(from_x: i32, from_y: i32, to_x: i32, to_y: i32) i64 {
+    const delta_x: i64 = from_x - to_x;
+    const delta_y: i64 = from_y - to_y;
     return delta_x * delta_x + delta_y * delta_y;
 }
 
@@ -1896,4 +1894,10 @@ test "the nearest item in reach is picked, and one past the hit radius isn't" {
     try testing.expectEqual(1, nearestInReach(Place, &places, 3, 0));
     try testing.expectEqual(0, nearestInReach(Place, &places, -1, 0));
     try testing.expectEqual(null, nearestInReach(Place, &places, 100 + HIT_RADIUS + 1, 100));
+}
+
+test "an item far off a zoomed-in map is out of reach rather than an overflow" {
+    const Place = struct { x: i32, y: i32 };
+    const places = [_]Place{ .{ .x = 60_000, .y = -60_000 }, .{ .x = 5, .y = 5 } };
+    try testing.expectEqual(1, nearestInReach(Place, &places, 4, 5));
 }
