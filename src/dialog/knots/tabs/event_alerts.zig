@@ -58,7 +58,7 @@ pub const Kept = struct {
 /// A notification type's own settings; its `index`, for keys and the sound picker, is the type's tag.
 pub fn typeRef(window: *Window, notification_type: notification.Kind) TypeRef {
     const configs = &window.session.profile().target.notifications.type_configs;
-    return .{ .session = window.session, .doc = .profile, .target = configs.map.getPtr(notification_type), .layout = .none, .index = @backingInt(notification_type) };
+    return .{ .session = window.session, .document = .profile, .target = configs.map.getPtr(notification_type), .layout = .none, .index = @backingInt(notification_type) };
 }
 
 pub fn show(window: *Window, context: *ui.Frame) !void {

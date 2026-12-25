@@ -7,6 +7,7 @@ pub const BOOL = c_int;
 pub const BYTE = u8;
 pub const WORD = u16;
 pub const DWORD = u32;
+pub const ULONG = u32;
 pub const UINT = c_uint;
 pub const LONG = i32;
 pub const HRESULT = i32;
@@ -146,10 +147,6 @@ pub const INVALID_HANDLE_VALUE: HANDLE = @ptrFromInt(@as(usize, @bitCast(@as(isi
 pub fn isInvalidHandle(handle: *const anyopaque) bool {
     return handle == INVALID_HANDLE_VALUE;
 }
-pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
-pub const WAIT_OBJECT_0 = 0x00000000;
-pub const WAIT_ABANDONED = 0x00000080;
-pub const WAIT_TIMEOUT = 0x00000102;
 
 pub const HWND_TOPMOST: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
 pub const HWND_NOTOPMOST: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -2))));
@@ -176,20 +173,9 @@ pub const IDC_SIZEALL: LPCSTR = @ptrFromInt(32646);
 pub const IDC_HAND: LPCSTR = @ptrFromInt(32649);
 pub const IDC_HELP: LPCSTR = @ptrFromInt(32651);
 
-pub const ERROR_ALREADY_EXISTS = 183;
-
-pub const INFINITE = 0xFFFFFFFF;
-
-pub const HKEY_CURRENT_USER: HKEY = @ptrFromInt(0x80000001);
-pub const KEY_WRITE: DWORD = 0x20006;
-pub const REG_SZ: DWORD = 1;
-pub const RRF_RT_REG_SZ: DWORD = 0x00000002;
-pub const REG_OPTION_NON_VOLATILE: DWORD = 0;
-pub const ERROR_SUCCESS: LONG = 0;
-pub const ERROR_FILE_NOT_FOUND: LONG = 2;
-pub const ERROR_NO_MORE_FILES = 18;
-
 pub const POINT = geometry.Point;
+pub const RECT = geometry.Rect;
+pub const SIZE = geometry.Size;
 
 pub const TME_LEAVE = 0x00000002;
 /// With TME_LEAVE, for WM_NCMOUSELEAVE instead.
@@ -228,7 +214,6 @@ pub const KBDLLHOOKSTRUCT = extern struct {
 pub const LLKHF_EXTENDED: DWORD = 0x01;
 /// nCode value meaning a WH_KEYBOARD_LL/WH_MOUSE_LL hook must process the event.
 pub const HC_ACTION: c_int = 0;
-pub const RECT = geometry.Rect;
 
 /// The rectangle every monitor fits in, in physical pixels.
 pub fn virtualScreenRect() RECT {
@@ -351,6 +336,7 @@ pub const MB_OK = 0x00000000;
 pub const MB_ICONERROR = 0x00000010;
 pub extern "user32" fn MessageBoxA(hWnd: ?HWND, lpText: [*:0]const u8, lpCaption: [*:0]const u8, uType: UINT) callconv(.c) c_int;
 
+pub const ERROR_ALREADY_EXISTS = 183;
 pub extern "kernel32" fn CreateMutexW(lpMutexAttributes: ?*anyopaque, bInitialOwner: BOOL, lpName: [*:0]const u16) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn GetLastError() callconv(.c) DWORD;
 pub extern "kernel32" fn SetLastError(dwErrCode: DWORD) callconv(.c) void;
@@ -373,7 +359,6 @@ pub const EXCEPTION_CONTINUE_SEARCH: LONG = 0;
 pub const TopLevelExceptionFilter = *const fn (*EXCEPTION_POINTERS) callconv(.c) LONG;
 pub extern "kernel32" fn SetUnhandledExceptionFilter(lpTopLevelExceptionFilter: ?TopLevelExceptionFilter) callconv(.c) ?TopLevelExceptionFilter;
 
-pub const ULONG = u32;
 /// Sees first-chance exceptions before Zig's handler rethrows them as a breakpoint, so only it can log the real fault address.
 pub extern "kernel32" fn AddVectoredExceptionHandler(First: ULONG, Handler: ?TopLevelExceptionFilter) callconv(.c) ?*anyopaque;
 
@@ -384,6 +369,11 @@ pub const EXCEPTION_STACK_OVERFLOW: DWORD = 0xc00000fd;
 
 pub extern "kernel32" fn GetCurrentProcess() callconv(.c) HANDLE;
 pub extern "kernel32" fn GetCurrentProcessId() callconv(.c) DWORD;
+pub extern "kernel32" fn GetCurrentThreadId() callconv(.c) DWORD;
+pub extern "kernel32" fn GetCurrentThread() callconv(.c) HANDLE;
+pub extern "kernel32" fn SetThreadPriority(hThread: HANDLE, nPriority: c_int) callconv(.c) BOOL;
+pub const THREAD_PRIORITY_TIME_CRITICAL: c_int = 15;
+
 pub extern "kernel32" fn CreateFileW(
     lpFileName: [*:0]const u16,
     dwDesiredAccess: DWORD,
@@ -422,6 +412,14 @@ pub extern "dbghelp" fn MiniDumpWriteDump(
 ) callconv(.c) BOOL;
 
 pub extern "kernel32" fn SetCurrentDirectoryA(lpPathName: LPCSTR) callconv(.c) BOOL;
+
+pub const HKEY_CURRENT_USER: HKEY = @ptrFromInt(0x80000001);
+pub const KEY_WRITE: DWORD = 0x20006;
+pub const REG_SZ: DWORD = 1;
+pub const RRF_RT_REG_SZ: DWORD = 0x00000002;
+pub const REG_OPTION_NON_VOLATILE: DWORD = 0;
+pub const ERROR_SUCCESS: LONG = 0;
+pub const ERROR_FILE_NOT_FOUND: LONG = 2;
 pub extern "advapi32" fn RegCreateKeyExA(
     hKey: HKEY,
     lpSubKey: LPCSTR,
@@ -460,14 +458,11 @@ pub extern "advapi32" fn RegGetValueA(
 pub extern "advapi32" fn RegCloseKey(hKey: HKEY) callconv(.c) LONG;
 pub extern "advapi32" fn RegDeleteValueA(hKey: HKEY, lpValueName: ?LPCSTR) callconv(.c) LONG;
 pub extern "advapi32" fn RegDeleteTreeA(hKey: HKEY, lpSubKey: ?LPCSTR) callconv(.c) LONG;
+
 pub extern "user32" fn BringWindowToTop(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn SetFocus(hWnd: HWND) callconv(.c) ?HWND;
 pub extern "user32" fn GetWindowPlacement(hWnd: HWND, lpwndpl: *WINDOWPLACEMENT) callconv(.c) BOOL;
 pub extern "user32" fn AttachThreadInput(idAttach: DWORD, idAttachTo: DWORD, fAttach: BOOL) callconv(.c) BOOL;
-pub extern "kernel32" fn GetCurrentThreadId() callconv(.c) DWORD;
-pub extern "kernel32" fn GetCurrentThread() callconv(.c) HANDLE;
-pub extern "kernel32" fn SetThreadPriority(hThread: HANDLE, nPriority: c_int) callconv(.c) BOOL;
-pub const THREAD_PRIORITY_TIME_CRITICAL: c_int = 15;
 pub extern "user32" fn IsWindow(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn IsIconic(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn IsZoomed(hWnd: HWND) callconv(.c) BOOL;
@@ -496,8 +491,18 @@ pub extern "user32" fn GetDC(hWnd: ?HWND) callconv(.c) ?HDC;
 pub extern "user32" fn ReleaseDC(hWnd: ?HWND, hDC: HDC) callconv(.c) c_int;
 pub extern "user32" fn LoadCursorA(hInstance: ?HINSTANCE, lpCursorName: LPCSTR) callconv(.c) ?HCURSOR;
 pub extern "user32" fn SetCursor(hCursor: ?HCURSOR) callconv(.c) ?HCURSOR;
+pub const LWA_ALPHA = 0x00000002;
 pub extern "user32" fn SetLayeredWindowAttributes(hwnd: HWND, crKey: DWORD, bAlpha: BYTE, dwFlags: DWORD) callconv(.c) BOOL;
 pub extern "user32" fn GetLayeredWindowAttributes(hwnd: HWND, pcrKey: ?*DWORD, pbAlpha: ?*BYTE, pdwFlags: ?*DWORD) callconv(.c) BOOL;
+pub const ULW_ALPHA = 0x00000002;
+pub const AC_SRC_OVER = 0x00;
+pub const AC_SRC_ALPHA = 0x01;
+pub const BLENDFUNCTION = extern struct {
+    BlendOp: BYTE,
+    BlendFlags: BYTE,
+    SourceConstantAlpha: BYTE,
+    AlphaFormat: BYTE,
+};
 pub extern "user32" fn UpdateLayeredWindow(
     hWnd: HWND,
     hdcDst: ?HDC,
@@ -638,6 +643,7 @@ pub extern "user32" fn SetWindowsHookExA(idHook: c_int, lpfn: HOOKPROC, hmod: ?H
 pub extern "user32" fn UnhookWindowsHookEx(hhk: HHOOK) callconv(.c) BOOL;
 pub extern "user32" fn CallNextHookEx(hhk: ?HHOOK, nCode: c_int, wParam: WPARAM, lParam: LPARAM) callconv(.c) LRESULT;
 
+pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
 pub extern "kernel32" fn FindFirstChangeNotificationW(
     lpPathName: [*:0]const u16,
     bWatchSubtree: BOOL,
@@ -645,6 +651,11 @@ pub extern "kernel32" fn FindFirstChangeNotificationW(
 ) callconv(.c) HANDLE;
 pub extern "kernel32" fn FindNextChangeNotification(hChangeHandle: HANDLE) callconv(.c) BOOL;
 pub extern "kernel32" fn FindCloseChangeNotification(hChangeHandle: HANDLE) callconv(.c) BOOL;
+
+pub const INFINITE = 0xFFFFFFFF;
+pub const WAIT_OBJECT_0 = 0x00000000;
+pub const WAIT_ABANDONED = 0x00000080;
+pub const WAIT_TIMEOUT = 0x00000102;
 pub extern "kernel32" fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) callconv(.c) DWORD;
 pub extern "kernel32" fn CreateEventA(lpEventAttributes: ?*anyopaque, bManualReset: BOOL, bInitialState: BOOL, lpName: ?LPCSTR) callconv(.c) ?HANDLE;
 pub extern "kernel32" fn SetEvent(hEvent: HANDLE) callconv(.c) BOOL;
@@ -667,6 +678,7 @@ pub const WIN32_FIND_DATAW = extern struct {
 };
 
 /// Filters by a name pattern such as "Local_*.txt".
+pub const ERROR_NO_MORE_FILES = 18;
 pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) HFINDFILE;
 pub extern "kernel32" fn FindNextFileW(hFindFile: HFINDFILE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
 pub extern "kernel32" fn FindClose(hFindFile: HFINDFILE) callconv(.c) BOOL;
@@ -813,6 +825,7 @@ pub const PDH_HQUERY = *opaque {};
 pub const PDH_HCOUNTER = *opaque {};
 pub const PDH_STATUS = LONG;
 pub const PDH_MORE_DATA: PDH_STATUS = @bitCast(@as(u32, 0x800007D2));
+pub const PDH_NO_DATA: PDH_STATUS = @bitCast(@as(u32, 0x800007D5));
 pub const PDH_FMT_LARGE: DWORD = 0x00000400;
 
 pub const PDH_FMT_COUNTERVALUE = extern struct {
@@ -1019,6 +1032,13 @@ pub const SRCCOPY: DWORD = 0x00CC0020;
 pub extern "gdi32" fn BitBlt(hdc: HDC, x: c_int, y: c_int, cx: c_int, cy: c_int, hdcSrc: HDC, x1: c_int, y1: c_int, rop: DWORD) callconv(.c) BOOL;
 pub const GDI_ERROR: DWORD = 0xFFFF_FFFF;
 pub extern "gdi32" fn GetFontData(hdc: HDC, dwTable: DWORD, dwOffset: DWORD, pvBuffer: ?*anyopaque, cjBuffer: DWORD) callconv(.c) DWORD;
+pub const FW_NORMAL = 400;
+pub const FW_BOLD = 700;
+pub const DEFAULT_CHARSET = 1;
+pub const OUT_DEFAULT_PRECIS = 0;
+pub const CLIP_DEFAULT_PRECIS = 0;
+pub const DEFAULT_QUALITY = 0;
+pub const DEFAULT_PITCH = 0;
 pub extern "gdi32" fn CreateFontA(
     cHeight: c_int,
     cWidth: c_int,
@@ -1096,19 +1116,6 @@ pub const DWMWA_USE_IMMERSIVE_DARK_MODE: DWORD = 20;
 /// Windows 11 only; earlier versions reject it.
 pub const DWMWA_BORDER_COLOR: DWORD = 34;
 
-pub const FW_NORMAL = 400;
-pub const FW_BOLD = 700;
-pub const DEFAULT_CHARSET = 1;
-pub const OUT_DEFAULT_PRECIS = 0;
-pub const CLIP_DEFAULT_PRECIS = 0;
-pub const DEFAULT_QUALITY = 0;
-pub const DEFAULT_PITCH = 0;
-
-pub const LWA_ALPHA = 0x00000002;
-pub const ULW_ALPHA = 0x00000002;
-pub const AC_SRC_OVER = 0x00;
-pub const AC_SRC_ALPHA = 0x01;
-
 pub const HWINEVENTHOOK = *opaque {};
 pub const WINEVENTPROC = *const fn (
     hWinEventHook: HWINEVENTHOOK,
@@ -1130,15 +1137,6 @@ pub const WINEVENT_OUTOFCONTEXT = 0x0000;
 
 pub const BI_RGB = 0;
 pub const DIB_RGB_COLORS = 0;
-
-pub const BLENDFUNCTION = extern struct {
-    BlendOp: BYTE,
-    BlendFlags: BYTE,
-    SourceConstantAlpha: BYTE,
-    AlphaFormat: BYTE,
-};
-
-pub const SIZE = geometry.Size;
 
 pub const BITMAPINFOHEADER = extern struct {
     biSize: DWORD,

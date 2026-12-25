@@ -9,8 +9,19 @@ const faction_warfare = @import("faction_warfare.zig");
 
 const SystemIndex = universe.SystemIndex;
 
-/// In SystemStats.holder: nobody holds it.
-pub const NO_HOLDER = std.math.maxInt(u16);
+/// Into Snapshot.holder_ids.
+pub const HolderIndex = enum(u16) {
+    _,
+
+    /// `index` must fit a u16.
+    pub fn fromInt(index: usize) HolderIndex {
+        return @fromBackingInt(@intCast(index));
+    }
+
+    pub fn toInt(self: HolderIndex) usize {
+        return @backingInt(self);
+    }
+};
 
 /// Each count covers ESI's last hour, or the span Eve Stars summed.
 pub const SystemStats = struct {
@@ -20,8 +31,8 @@ pub const SystemStats = struct {
     /// npc_kills less the hour before's; 0 until Snapshot.has_npc_delta, and always from ESI.
     npc_delta: i32 = 0,
     jumps: u32 = 0,
-    /// Into Snapshot.holder_ids.
-    holder: u16 = NO_HOLDER,
+    /// Null while nobody holds it.
+    holder: ?HolderIndex = null,
 };
 
 const KillRow = struct { system_id: u32, ship_kills: u32 = 0, pod_kills: u32 = 0, npc_kills: u32 = 0 };
@@ -192,7 +203,7 @@ pub const Snapshot = struct {
         defer arena.deinit();
         const rows = try parseRows(SovereigntyRow, arena.allocator(), body);
 
-        var known: std.AutoHashMapUnmanaged(u32, u16) = .empty;
+        var known: std.AutoHashMapUnmanaged(u32, HolderIndex) = .empty;
         for (rows) |row| {
             const holder_id = row.alliance_id orelse row.faction_id orelse continue;
             const stats = self.statsOf(row.system_id) orelse continue;
@@ -204,12 +215,12 @@ pub const Snapshot = struct {
     }
 
     /// `id`'s place in holder_ids, added there unless it already is; searched linearly, so applySovereignty keeps its own map.
-    fn holderOf(self: *Snapshot, id: u32) !u16 {
-        if (std.mem.findScalar(u32, self.holder_ids.items, id)) |index| return @intCast(index);
+    fn holderOf(self: *Snapshot, id: u32) !HolderIndex {
+        if (std.mem.findScalar(u32, self.holder_ids.items, id)) |index| return .fromInt(index);
         try self.holder_ids.ensureUnusedCapacity(self.allocator, 1);
         try self.holder_names.append(self.allocator, "");
         self.holder_ids.appendAssumeCapacity(id);
-        return @intCast(self.holder_ids.items.len - 1);
+        return .fromInt(self.holder_ids.items.len - 1);
     }
 
     /// Borrows from the snapshot; null while unknown.
@@ -233,9 +244,8 @@ pub const Snapshot = struct {
 
     /// Borrows from the snapshot; null while unknown.
     pub fn holderName(self: *const Snapshot, system: SystemIndex) ?[]const u8 {
-        const holder = self.systems[system.toInt()].holder;
-        if (holder == NO_HOLDER) return null;
-        const name = self.holder_names.items[holder];
+        const holder = self.systems[system.toInt()].holder orelse return null;
+        const name = self.holder_names.items[holder.toInt()];
         return if (name.len > 0) name else null;
     }
 

@@ -318,7 +318,7 @@ pub const Destinations = struct {
         var character_ids: [evestars.MAX_TARGETS]u64 = undefined;
         var character_count: usize = 0;
         for (self.targets.slice()) |*target| {
-            if (!target.isSendableCharacter()) continue;
+            if (target.sendableCharacter() == null) continue;
             character_ids[character_count] = target.id;
             character_count += 1;
         }
@@ -334,17 +334,21 @@ pub const Destinations = struct {
         var characters: [evestars.MAX_TARGETS]constellation_split.Character = undefined;
         var character_count: usize = 0;
         for (self.targets.slice()) |*target| {
-            if (!target.isSendableCharacter()) continue;
-            characters[character_count] = .{ .id = target.id, .location = target.location };
+            const character = target.sendableCharacter() orelse continue;
+            characters[character_count] = .{ .id = target.id, .location = character.location };
             character_count += 1;
         }
         self.startSpread(request, timer_system, characters[0..character_count]);
     }
 
-    /// Spreads `group`'s characters that can take a route over `timer_system`'s constellation, or says why it can't.
-    pub fn spreadGroup(self: *Destinations, request: RouteRequest, group: *const evestars.Target, timer_system: SystemIndex) void {
-        if (!group.can_send) {
-            self.showFailureText(.print("{s}: {s}", .{ group.name.slice(), group.why.slice() }), request.now_ms);
+    /// Spreads `target`'s characters that can take a route over `timer_system`'s constellation, or says why it can't; nothing for a character.
+    pub fn spreadGroup(self: *Destinations, request: RouteRequest, target: *const evestars.Target, timer_system: SystemIndex) void {
+        const group = switch (target.kind) {
+            .group => |*group| group,
+            .character => return,
+        };
+        if (!target.can_send) {
+            self.showFailureText(.print("{s}: {s}", .{ target.name.slice(), target.why.slice() }), request.now_ms);
             return;
         }
         var characters: [evestars.MAX_TARGETS]constellation_split.Character = undefined;
@@ -353,8 +357,8 @@ pub const Destinations = struct {
         while (members.next()) |index| {
             if (index >= self.targets.count) continue;
             const member = &self.targets.items[index];
-            if (!member.isSendableCharacter()) continue;
-            characters[character_count] = .{ .id = member.id, .location = member.location };
+            const character = member.sendableCharacter() orelse continue;
+            characters[character_count] = .{ .id = member.id, .location = character.location };
             character_count += 1;
         }
         self.startSpread(request, timer_system, characters[0..character_count]);

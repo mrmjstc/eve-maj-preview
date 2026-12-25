@@ -138,6 +138,7 @@ enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(ro
 # §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.
 enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+enum-from-int map/stats.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 # §6 decl literal: T is a comptime parameter just asked for this very declaration.
 decl-literal config/wire.zig return T.fromWire(saved, allocator);  # reads beside fromWire(T, ...), the file's own function
 

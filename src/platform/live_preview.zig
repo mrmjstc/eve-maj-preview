@@ -21,19 +21,19 @@ pub const LivePreview = struct {
     impl: impl.LivePreview,
 
     /// Shows `source`'s client area scaled to `size` in `destination`, a thumbnail_windows.Pair's picture, from its top-left corner.
-    pub fn start(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
-        return .{ .impl = try .start(destination, source, size) };
+    pub fn init(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
+        return .{ .impl = try .init(destination, source, size) };
     }
 
     pub fn resize(self: *LivePreview, size: Size) void {
         self.impl.resize(size);
     }
 
-    pub fn stop(self: *const LivePreview) void {
-        self.impl.stop();
+    pub fn deinit(self: *LivePreview) void {
+        self.impl.deinit();
     }
 
-    /// True once the OS has dropped it, as Windows drops every DWM thumbnail when DWM restarts; the caller still stops it.
+    /// True once the OS has dropped it, as Windows drops every DWM thumbnail when DWM restarts; the caller still deinits it.
     pub fn isLost(self: *const LivePreview) bool {
         return self.impl.isLost();
     }

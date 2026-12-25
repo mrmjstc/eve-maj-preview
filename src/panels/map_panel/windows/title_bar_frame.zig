@@ -3,8 +3,10 @@ const win32 = @import("../../../platform/windows/win32.zig");
 const panel_window = @import("../../../platform/windows/panel_window.zig");
 const geometry = @import("../../../util/geometry.zig");
 const title_bar = @import("../../title_bar.zig");
+const log = @import("../../../log.zig");
 
 const TitleBar = title_bar.TitleBar;
+const slog = log.Scoped("title_bar");
 
 /// What a frame message did to the title bar.
 pub const Outcome = struct {
@@ -20,14 +22,12 @@ pub fn handleMessage(bar: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: 
         win32.WM_NCMOUSEMOVE => {
             // Windows' own button, as hitTest reports it, so Snap Layouts opens over it.
             const is_over_maximize = wParam == @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON));
-            if (is_over_maximize and !bar.is_tracking_frame_leave) bar.is_tracking_frame_leave = win32.trackFrameMouseLeave(hwnd);
+            // Asked for again on each move, as asking twice changes nothing and each leave ends it.
+            if (is_over_maximize) _ = win32.trackFrameMouseLeave(hwnd);
             const needs_redraw = bar.setHovered(if (is_over_maximize) .maximize else null);
             return .{ .result = if (is_over_maximize) 0 else null, .needs_redraw = needs_redraw };
         },
-        win32.WM_NCMOUSELEAVE => {
-            bar.is_tracking_frame_leave = false;
-            return .{ .needs_redraw = title_bar.isButton(bar.hovered, .maximize) and bar.setHovered(null) };
-        },
+        win32.WM_NCMOUSELEAVE => return .{ .needs_redraw = title_bar.isButton(bar.hovered, .maximize) and bar.setHovered(null) },
         win32.WM_NCLBUTTONDOWN, win32.WM_NCLBUTTONDBLCLK => {
             // Left to Windows, its press would draw its own button.
             if (wParam != @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON))) return .{};
@@ -47,7 +47,10 @@ fn hitTest(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.L
     _ = win32.ScreenToClient(hwnd, &point);
     if (point.y >= title_bar.HEIGHT) return win32.HTCLIENT;
     var client: geometry.Rect = undefined;
-    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTCAPTION;
+    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) {
+        slog.warn("Failed to read the title bar's width, so its buttons can't be clicked: error {d}", .{win32.GetLastError()});
+        return win32.HTCAPTION;
+    }
     const button = title_bar.buttonAt(client.right, point) orelse return win32.HTCAPTION;
     return if (button == .maximize) win32.HTMAXBUTTON else win32.HTCLIENT;
 }

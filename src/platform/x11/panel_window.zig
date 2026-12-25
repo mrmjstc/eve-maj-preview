@@ -121,6 +121,23 @@ pub const PanelWindow = struct {
         return panel;
     }
 
+    pub fn clientSize(self: *const PanelWindow) geometry.Size {
+        return .{ .width = self.width, .height = self.height };
+    }
+
+    pub fn setClientSize(self: *PanelWindow, size: geometry.Size) void {
+        self.width = size.width;
+        self.height = size.height;
+    }
+
+    pub fn placedAt(self: *const PanelWindow) geometry.Point {
+        return self.placed;
+    }
+
+    pub fn setPlaced(self: *PanelWindow, place: geometry.Point) void {
+        self.placed = place;
+    }
+
     /// Also sets where the window manager first places the window, as the same hints carry both.
     pub fn setMinimumSize(self: *const PanelWindow, width: i32, height: i32) void {
         const connection = connection_mod.current() orelse return;
@@ -273,6 +290,8 @@ pub const PanelWindow = struct {
     }
 
     pub fn hide(self: *PanelWindow) void {
+        if (self.bitmap) |*bitmap| bitmap.deinit();
+        self.bitmap = null;
         if (!self.is_shown) return;
         self.is_shown = false;
         const connection = connection_mod.current() orelse return;

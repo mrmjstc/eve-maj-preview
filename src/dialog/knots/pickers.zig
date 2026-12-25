@@ -65,21 +65,21 @@ pub const Pickers = struct {
         return self.picks.takeAll();
     }
 
-    /// `mailbox` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
-    pub fn browse(self: *Pickers, io: std.Io, target: Target, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    /// `mailbox` receives `picked` with the result, unless the user cancels; `title` is in English, and shown translated.
+    pub fn browse(self: *Pickers, io: std.Io, target: Target, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox) void {
         if (self.picks.runCount() > 0) return;
-        self.startPicker(io, target, title, owner, mailbox, command) catch |err| {
+        self.startPicker(io, target, title, owner, mailbox) catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
         };
     }
 
     /// Copies the wording, since the language module is the main thread's.
-    fn startPicker(self: *Pickers, io: std.Io, target: Target, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) !void {
+    fn startPicker(self: *Pickers, io: std.Io, target: Target, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox) !void {
         const shown_title = try self.allocator.dupe(u8, lang.text(title));
         errdefer self.allocator.free(shown_title);
         const file_type_name = try self.allocator.dupe(u8, lang.text(fileTypeName(target)));
         errdefer self.allocator.free(file_type_name);
-        try self.picks.start(self.allocator, pickerThread, .{ io, target, shown_title, file_type_name, owner, mailbox, command });
+        try self.picks.start(self.allocator, pickerThread, .{ io, target, shown_title, file_type_name, owner, mailbox });
     }
 };
 
@@ -88,7 +88,7 @@ fn destroyPicked(_: std.mem.Allocator, picked: *Picked) void {
 }
 
 /// Owns `title` and `file_type_name`.
-fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
+fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox) void {
     const allocator = run.allocator();
     defer allocator.free(title);
     defer allocator.free(file_type_name);
@@ -116,7 +116,7 @@ fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, title: []const u
     };
     picked.* = .{ .allocator = allocator, .target = target, .path = path };
     run.push(picked);
-    events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
+    events.AppEvent.post(.{ .knots_command = .picked }, mailbox) catch |err| {
         slog.err("Failed to pass on the picked path, it waits for the next pick: {}", .{err});
     };
 }

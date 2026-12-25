@@ -45,6 +45,14 @@ const FONT_OPTIONS = [_][]const u8{
     "Impact",
     "Comic Sans MS",
 };
+/// A field's own box, dropdown, slider or swatch, whose key boxKey returns.
+const BOX_INDEX = 2;
+/// A box for a value that isn't one setting, e.g. a slider's "85 %".
+const VALUE_BOX_INDEX = 4;
+/// The unit after such a box.
+const VALUE_UNIT_INDEX = 5;
+/// The frame round a box and its unit.
+const UNIT_FRAME_INDEX = 6;
 /// sizeBoxes keys its × as the width field's key indexed by this, clear of the boxes' own parts.
 const SIZE_TIMES_INDEX = 7;
 
@@ -165,7 +173,7 @@ pub const Bind = struct {
     pub fn unitNumberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, unit: []const u8, options: NumberOptions) !void {
         const key = fieldKey(ref, field);
         const shown_unit = shownUnit(ref, field, unit, options);
-        const box = try openUnitField(context, key.indexed(6), key.indexed(2), shown_unit, try numberRoom(context, ref, field, options));
+        const box = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key.indexed(BOX_INDEX), shown_unit, try numberRoom(context, ref, field, options));
         try self.styledNumberBox(context, ref, field, options, &style.unit_field_input);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_unit, .style = &style.muted_text });
         try box.close(context);
@@ -255,12 +263,12 @@ pub const Bind = struct {
         return committed;
     }
 
-    /// optionalValueBox with `unit` inside the box, e.g. "px"; draws its frame and unit with `key` indices 5 and 6.
+    /// optionalValueBox with `unit` inside the box, e.g. "px".
     pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, unit: []const u8) !Typed {
         const shown_unit = lang.text(unit);
-        const field_rect = try openUnitField(context, key.indexed(6), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
+        const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.optionalValueBox(context, key, value, placeholder, &style.unit_field_input);
-        try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = shown_unit, .style = &style.muted_text });
+        try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = shown_unit, .style = &style.muted_text });
         try field_rect.close(context);
         return typed;
     }
@@ -415,7 +423,7 @@ pub const Bind = struct {
         const row = try self.widgets.openBinding(context, key, label);
         var selected: [fields.len]bool = undefined;
         inline for (fields, 0..) |field, index| selected[index] = ref.get(field);
-        if (try self.widgets.toggleSegments(context, key.indexed(2), option_labels, &selected)) |clicked| {
+        if (try self.widgets.toggleSegments(context, key.indexed(BOX_INDEX), option_labels, &selected)) |clicked| {
             inline for (fields, 0..) |field, index| {
                 if (index == clicked) ref.set(field, !selected[index]);
             }
@@ -518,12 +526,12 @@ pub const Bind = struct {
         try edit.draw(context, box_style, options.placeholder);
     }
 
-    /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur, using `key` indices 4 to 6.
+    /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur.
     fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8, box_style: *const ui.Style) !?f64 {
-        const box_key = key.indexed(4);
-        const field_rect = try openUnitField(context, key.indexed(6), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
+        const box_key = key.indexed(VALUE_BOX_INDEX);
+        const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.valueBox(context, box_key, value, box_style);
-        if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = unit, .style = &style.muted_text });
+        if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = unit, .style = &style.muted_text });
         try field_rect.close(context);
         return typed;
     }
@@ -562,7 +570,7 @@ pub const Bind = struct {
     fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style, box_style: *const ui.Style) !?f64 {
         var slider_value = value;
         var changed: ?f64 = null;
-        const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(2), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(2), &slider_value, range);
+        const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(BOX_INDEX), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(BOX_INDEX), &slider_value, range);
         if (moved) changed = @round(slider_value);
         const shown: f64 = switch (display) {
             .value, .percent => @round(slider_value),
@@ -640,7 +648,7 @@ pub const Bind = struct {
 
 /// The key a field's own box, dropdown or swatch is drawn with, e.g. to read its caret.
 pub fn boxKey(ref: anytype, comptime field: []const u8) ui.Key {
-    return fieldKey(ref, field).indexed(2);
+    return fieldKey(ref, field).indexed(BOX_INDEX);
 }
 
 pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {

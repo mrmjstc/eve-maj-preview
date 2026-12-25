@@ -26,7 +26,7 @@ pub const OverlayBitmap = struct {
     }
 
     pub fn canvas(self: *const OverlayBitmap) Canvas {
-        return .{ .pixels = self.pixels.ptr, .width = self.width, .height = self.height };
+        return .{ .pixels = self.pixels, .width = self.width, .height = self.height };
     }
 };
 

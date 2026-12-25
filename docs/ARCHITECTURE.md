@@ -584,7 +584,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 
 - `knots/host.zig`: window lifecycle, nested loop, close prompt, saved position.
   - Every save goes through `saveChanges`, which refuses while `plan.conflicts` finds hotkey conflicts.
-  - Anything that replaces documents or touches the app is posted as a `knots_command` event and runs between frames.
+  - Anything that replaces documents or touches the app is posted as a `knots_command` event, one of `dialog/command.zig`'s `Command`s, and runs between frames.
 - `platform/dialog_window.zig` (`DialogWindow`): the OS's side of the window. It routes input to the host first: the close, move end, focus loss and timers as `WindowEvent`s, and a hotkey field's recording as `key_capture.CaptureInput`s, which keep the key details recording needs (Windows' fake Shift before Shift+Numpad).
   - On Windows it subclasses knots' window.
   - On X11 it's knots' `Config.event_filter`, and the window's timers run on the main loop. Its place is saved as it closes, as X11 says nothing when a move ends.

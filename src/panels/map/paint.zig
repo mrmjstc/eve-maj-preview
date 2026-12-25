@@ -327,9 +327,9 @@ pub const Painter = struct {
             }
             peak = std.mem.max(u32, &totals);
         }
-        var region_holders: [universe.REGION_COUNT]u16 = @splat(stats_mod.NO_HOLDER);
+        var region_holders: [universe.REGION_COUNT]?stats_mod.HolderIndex = @splat(null);
         var ranks: ownership.HolderRanks = .{};
-        var region_occupiers: [universe.REGION_COUNT]u8 = @splat(faction_warfare.NO_FACTION);
+        var region_occupiers: [universe.REGION_COUNT]?faction_warfare.Faction = @splat(null);
         if (scene.stats) |stats| {
             switch (metric) {
                 .sovereignty => {
@@ -344,7 +344,7 @@ pub const Painter = struct {
             const region: RegionIndex = .fromInt(region_index);
             const metric_color = switch (metric) {
                 .sovereignty => ranks.colorOf(region_holders[region_index]),
-                .faction_warfare => if (region_occupiers[region_index] == faction_warfare.NO_FACTION) security.securityColor(bubble.security_tenths) else look.factionColorOf(region_occupiers[region_index]),
+                .faction_warfare => if (region_occupiers[region_index]) |occupier| look.factionColorOf(occupier) else security.securityColor(bubble.security_tenths),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(total, peak) else security.securityColor(bubble.security_tenths),
             };
             const bubble_color = if (self.state.reach) |*reach| look.regionRangeColor(reach.region_counts[region_index]) else metric_color;

@@ -56,7 +56,7 @@ pub const HoverZoom = struct {
         const rect = zoom.zoomedRect(base, interaction.hover_zoom_percent, interaction.hover_zoom_anchor, bounds);
         const size: geometry.Size = rect.size();
 
-        self.live_preview = LivePreview.start(windows.picture(), thumbnail.source_window, size) catch |err| {
+        self.live_preview = LivePreview.init(windows.picture(), thumbnail.source_window, size) catch |err| {
             slog.warn("Failed to show the hover zoom preview for '{s}': {}", .{ thumbnail.character_name, err });
             return;
         };
@@ -86,7 +86,7 @@ pub const HoverZoom = struct {
     pub fn hide(self: *HoverZoom) void {
         // Hidden before the preview stops, so the window never shows its empty background.
         if (self.windows) |windows| windows.hide();
-        if (self.live_preview) |preview| preview.stop();
+        if (self.live_preview) |*preview| preview.deinit();
         self.live_preview = null;
         self.source_window = null;
     }

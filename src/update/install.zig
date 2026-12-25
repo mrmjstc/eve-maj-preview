@@ -15,6 +15,7 @@ const log = @import("../log.zig");
 const Dir = std.Io.Dir;
 const Found = release.Found;
 const Kind = release.Kind;
+const Mailbox = mailbox_mod.Mailbox;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const slog = log.Scoped("update");
 
@@ -36,15 +37,6 @@ pub const Failure = enum(u8) {
     install,
     /// Installed, but the new version couldn't be started.
     restart,
-};
-
-/// Posted to `mailbox` as knots commands, which carry no pointer.
-pub const Notify = struct {
-    mailbox: mailbox_mod.Mailbox,
-    /// Posted after each stage and every PROGRESS_STEP_BYTES.
-    progress_command: usize,
-    /// Posted once the new version is starting, so the app exits.
-    ready_command: usize,
 };
 
 /// App's, lent to the configuration window, since its thread can outlive the window that started it.
@@ -84,15 +76,16 @@ pub const Install = struct {
         return self.stage.load(.acquire) == .restarting;
     }
 
-    /// Main thread only; false if it didn't start, logged unless one is already running. `found` is copied.
-    /// `notify`: null when the caller watches the Install itself, as the install at startup does.
-    pub fn start(self: *Install, allocator: std.mem.Allocator, io: std.Io, found: Found, kind: Kind, notify: ?Notify) bool {
+    /// Main thread only; false if it didn't start, logged unless one is already running.
+    /// `found`: copied.
+    /// `mailbox`: gets update_progress as it goes and update_ready at the end; null when the caller watches the Install itself.
+    pub fn start(self: *Install, allocator: std.mem.Allocator, io: std.Io, found: Found, kind: Kind, mailbox: ?Mailbox) bool {
         if (self.isRunning()) return false;
         const files = release.filesFor(found, kind) orelse {
             slog.warn("Failed to install {s}: it lacks a file for a {s} copy, or signed checksums", .{ found.version, @tagName(kind) });
             return false;
         };
-        const job = Job.create(allocator, io, kind, found.version, files, notify) catch |err| {
+        const job = Job.create(allocator, io, kind, found.version, files, mailbox) catch |err| {
             slog.err("Failed to prepare to install {s}: {}", .{ found.version, err });
             return false;
         };
@@ -122,13 +115,13 @@ const Job = struct {
     version: []const u8 = "",
     /// Borrows from arena.
     files: release.Files = undefined,
-    notify: ?Notify,
+    mailbox: ?Mailbox,
 
     /// Copies `version` and `files`.
-    fn create(allocator: std.mem.Allocator, io: std.Io, kind: Kind, version: []const u8, files: release.Files, notify: ?Notify) !*Job {
+    fn create(allocator: std.mem.Allocator, io: std.Io, kind: Kind, version: []const u8, files: release.Files, mailbox: ?Mailbox) !*Job {
         const job = try allocator.create(Job);
         errdefer allocator.destroy(job);
-        job.* = .{ .allocator = allocator, .io = io, .arena = .init(allocator), .kind = kind, .notify = notify };
+        job.* = .{ .allocator = allocator, .io = io, .arena = .init(allocator), .kind = kind, .mailbox = mailbox };
         errdefer job.arena.deinit();
         const arena = job.arena.allocator();
         job.version = try arena.dupe(u8, version);
@@ -145,7 +138,7 @@ const Job = struct {
 /// Writes a download to its file, hashing and counting it on the way.
 const Download = struct {
     install: *Install,
-    notify: ?Notify,
+    mailbox: ?Mailbox,
     writer: *std.Io.Writer,
     hasher: Sha256 = .init(.{}),
     received_bytes: u64 = 0,
@@ -162,7 +155,7 @@ const Download = struct {
         self.install.received_bytes.store(self.received_bytes, .release);
         if (self.received_bytes - self.posted_bytes < PROGRESS_STEP_BYTES) return;
         self.posted_bytes = self.received_bytes;
-        postProgress(self.notify);
+        postProgress(self.mailbox);
     }
 };
 
@@ -172,12 +165,12 @@ fn run(install: *Install, job: *Job) void {
     if (handOver(install, job)) |failure| {
         install.failure.store(failure, .release);
         install.stage.store(.failed, .release);
-        postProgress(job.notify);
+        postProgress(job.mailbox);
         return;
     }
     install.stage.store(.restarting, .release);
     slog.info("Handed over to {s}, exiting", .{job.version});
-    postReady(job.notify);
+    postReady(job.mailbox);
 }
 
 /// Null once the new version is starting; else why it stopped, having logged it.
@@ -224,14 +217,14 @@ fn handOver(install: *Install, job: *Job) ?Failure {
         return .download;
     };
     install.stage.store(.verifying, .release);
-    postProgress(job.notify);
+    postProgress(job.mailbox);
     if (!std.mem.eql(u8, &expected, &actual)) {
         slog.err("Failed to verify '{s}': its checksum isn't the signed one", .{asset.name});
         return .verify;
     }
 
     install.stage.store(.installing, .release);
-    postProgress(job.notify);
+    postProgress(job.mailbox);
     switch (job.kind) {
         .installed => startInstaller(arena, executable_dir_path, asset.name) catch |err| {
             slog.err("Failed to start {s}'s installer: {}", .{ job.version, err });
@@ -259,7 +252,7 @@ fn downloadAsset(install: *Install, job: *Job, session: *const http_client.Sessi
     defer file.close(io);
     var buffer: [FILE_BUFFER_BYTES]u8 = undefined;
     var file_writer = file.writer(io, &buffer);
-    var download: Download = .{ .install = install, .notify = job.notify, .writer = &file_writer.interface, .expected_bytes = asset.size_bytes };
+    var download: Download = .{ .install = install, .mailbox = job.mailbox, .writer = &file_writer.interface, .expected_bytes = asset.size_bytes };
     try session.download(job.arena.allocator(), asset.url, .{ .context = &download, .write = Download.write });
     try file_writer.interface.flush();
     if (download.received_bytes != asset.size_bytes) return error.SizeMismatch;
@@ -271,16 +264,14 @@ fn startInstaller(arena: std.mem.Allocator, executable_dir_path: []const u8, ins
     try detached_start.start(arena, installer_path, &INSTALLER_ARGUMENTS);
 }
 
-fn postProgress(notify: ?Notify) void {
-    const target = notify orelse return;
-    events.AppEvent.post(.{ .knots_command = target.progress_command }, target.mailbox) catch |err| {
+fn postProgress(mailbox: ?Mailbox) void {
+    events.AppEvent.post(.{ .knots_command = .update_progress }, mailbox orelse return) catch |err| {
         slog.warn("Failed to report the update's progress: {}", .{err});
     };
 }
 
-fn postReady(notify: ?Notify) void {
-    const target = notify orelse return;
-    events.AppEvent.post(.{ .knots_command = target.ready_command }, target.mailbox) catch |err| {
+fn postReady(mailbox: ?Mailbox) void {
+    events.AppEvent.post(.{ .knots_command = .update_ready }, mailbox orelse return) catch |err| {
         slog.err("Failed to report that the update is ready, so the app won't restart into it: {}", .{err});
     };
 }

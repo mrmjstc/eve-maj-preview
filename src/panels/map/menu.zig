@@ -529,7 +529,7 @@ fn targetRow(target: *const evestars.Target, hidden: ?*const NameBook) PopupRow 
     const name = shownTargetName(target, hidden);
     const color = if (target.can_send) list_look.NAME else list_look.MUTED;
     return switch (target.kind) {
-        .group => .{ .text = .print("{s}", .{name}), .value = .print("{d}", .{target.character_count}), .color = color, .glyph = .group },
+        .group => |group| .{ .text = .print("{s}", .{name}), .value = .print("{d}", .{group.reachable_count}), .color = color, .glyph = .group },
         .character => .{
             .text = .print("{s}", .{name}),
             .value = if (target.can_send) .{} else .print("can't send", .{}),
@@ -615,7 +615,7 @@ fn testMenu() Menu {
 fn testTargets(group_count: usize, character_count: usize) Targets {
     var targets: Targets = .{};
     for (0..group_count + character_count) |index| {
-        targets.items[index] = .{ .id = index, .name = .print("Target {d}", .{index}), .kind = if (index < group_count) .group else .character };
+        targets.items[index] = .{ .id = index, .name = .print("Target {d}", .{index}), .kind = if (index < group_count) .{ .group = .{ .reachable_count = 1 } } else .{ .character = .{} } };
     }
     targets.count = group_count + character_count;
     return targets;
@@ -775,13 +775,12 @@ test "the Avoid Zones row lists the zones avoided, and is muted with Ansiblex ga
 }
 
 test "a target's row says why it may not get the route, and a group's gives its size" {
-    var target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .character };
+    var target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .{ .character = .{} } };
     try testing.expectEqualStrings("Alpha", targetRow(&target, null).text.slice());
     try testing.expectEqualStrings("", targetRow(&target, null).value.slice());
     target.can_send = false;
     try testing.expectEqualStrings("can't send", targetRow(&target, null).value.slice());
-    target.kind = .group;
-    target.character_count = 4;
+    target.kind = .{ .group = .{ .reachable_count = 4 } };
     try testing.expectEqualStrings("4", targetRow(&target, null).value.slice());
 }
 
@@ -876,10 +875,10 @@ test "while names are hidden, a character target shows its stand-in, or Pilot un
     var book: NameBook = .{};
     defer book.deinit(testing.allocator);
     try book.add(testing.allocator, "Alpha");
-    var target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .character };
+    var target: evestars.Target = .{ .id = 1, .name = .print("Alpha", .{}), .kind = .{ .character = .{} } };
     try testing.expectEqualStrings("Pilot 1", targetRow(&target, &book).text.slice());
     target.name = .print("Bravo", .{});
     try testing.expectEqualStrings("Pilot", targetRow(&target, &book).text.slice());
-    target.kind = .group;
+    target.kind = .{ .group = .{ .reachable_count = 1 } };
     try testing.expectEqualStrings("Bravo", targetRow(&target, &book).text.slice());
 }

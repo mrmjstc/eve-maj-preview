@@ -18,7 +18,10 @@ const palette = @import("../../palette.zig");
 const log = @import("../../log.zig");
 
 const Rect = geometry.Rect;
+const Button = region_math.Button;
 const Cursor = region_window.Cursor;
+const Field = region_math.Field;
+const Handle = region_math.Handle;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Pen = text_mod.Pen;
 const WindowEvent = window_event.WindowEvent;
@@ -40,7 +43,6 @@ const OTHER_REGION_BORDER: u32 = 0xC0FFFFFF;
 const OTHER_REGION_DASH: usize = 6;
 /// Regions past this aren't shown.
 pub const MAX_OTHER_REGIONS = 32;
-const HANDLE_HIT_PX: u32 = 6;
 const HANDLE_SIZE: i32 = 8;
 const HANDLE_COLOR: u32 = 0xFFFFFFFF;
 const LABEL_PADDING_X: usize = 10;
@@ -69,9 +71,7 @@ const HINT_LINE_PADDING_X: i32 = 5;
 const HINT_LINE_PADDING_Y: i32 = 2;
 const EMPTY_RECT: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
-const Handle = enum { none, move, left, right, top, bottom, top_left, top_right, bottom_left, bottom_right };
 const Outline = enum { solid, dashed };
-const Button = enum { save, cancel };
 
 const ControlFace = struct {
     fill: u32,
@@ -79,13 +79,6 @@ const ControlFace = struct {
     text_color: u32,
     radius: usize,
     border_px: usize,
-};
-const Field = enum { width, height };
-
-/// The size fields sit in a row above Save/Cancel, each the width of the button below it.
-const Controls = struct {
-    fields: std.EnumArray(Field, Rect),
-    buttons: std.EnumArray(Button, Rect),
 };
 
 pub const Labels = struct {
@@ -303,31 +296,6 @@ pub const Overlay = struct {
         pen.draw(font, text, text_x, text_y, self.session.label_color);
     }
 
-    fn hitTestEditRect(self: *const Overlay, point: geometry.Point) Handle {
-        const rect = self.session.edit_rect;
-        const slop: i32 = @intCast(HANDLE_HIT_PX);
-        if (point.x < rect.left - slop or point.x > rect.right + slop or point.y < rect.top - slop or point.y > rect.bottom + slop) return .none;
-
-        const distance_left = @abs(point.x - rect.left);
-        const distance_right = @abs(point.x - rect.right);
-        const distance_top = @abs(point.y - rect.top);
-        const distance_bottom = @abs(point.y - rect.bottom);
-        const is_near_left = distance_left <= HANDLE_HIT_PX and distance_left <= distance_right;
-        const is_near_right = distance_right <= HANDLE_HIT_PX and distance_right < distance_left;
-        const is_near_top = distance_top <= HANDLE_HIT_PX and distance_top <= distance_bottom;
-        const is_near_bottom = distance_bottom <= HANDLE_HIT_PX and distance_bottom < distance_top;
-
-        if (is_near_top and is_near_left) return .top_left;
-        if (is_near_top and is_near_right) return .top_right;
-        if (is_near_bottom and is_near_left) return .bottom_left;
-        if (is_near_bottom and is_near_right) return .bottom_right;
-        if (is_near_left) return .left;
-        if (is_near_right) return .right;
-        if (is_near_top) return .top;
-        if (is_near_bottom) return .bottom;
-        return .move;
-    }
-
     /// Points are read from the cursor on the screen, as the overlay spans every monitor; false for an event left to the OS.
     fn handleEvent(self: *Overlay, event: WindowEvent) bool {
         switch (event) {
@@ -341,7 +309,7 @@ pub const Overlay = struct {
                     else if (self.buttonAt(point) != null or self.session.pressed_button != null)
                         .hand
                     else
-                        cursorForHandle(self.hitTestEditRect(point));
+                        cursorForHandle(region_math.handleAt(self.session.edit_rect, point));
                     return self.window.setCursor(cursor);
                 }
                 // A crosshair, so the whole screen reads as somewhere to drag.
@@ -363,7 +331,7 @@ pub const Overlay = struct {
                         return true;
                     }
                     self.commitField();
-                    const handle = self.hitTestEditRect(point);
+                    const handle = region_math.handleAt(self.session.edit_rect, point);
                     if (handle == .none) {
                         self.redraw();
                         return true;
@@ -463,33 +431,12 @@ pub const Overlay = struct {
     }
 
     fn applyEditDrag(self: *Overlay, point: geometry.Point) void {
-        const delta_x = point.x - self.session.edit_grab.x;
-        const delta_y = point.y - self.session.edit_grab.y;
-        const bounds = self.session.bounds;
-        var rect = self.session.edit_grab_rect;
-
-        if (self.session.edit_handle == .move) {
-            const width = rect.width();
-            const height = rect.height();
-            var left = rect.left + delta_x;
-            var top = rect.top + delta_y;
-            left += region_math.snapSpanOffset(left, left + width, .x, self.otherRegions(), bounds, region_math.SNAP_DISTANCE_PX);
-            top += region_math.snapSpanOffset(top, top + height, .y, self.otherRegions(), bounds, region_math.SNAP_DISTANCE_PX);
-            rect.left = std.math.clamp(left, bounds.left, bounds.right - width);
-            rect.top = std.math.clamp(top, bounds.top, bounds.bottom - height);
-            rect.right = rect.left + width;
-            rect.bottom = rect.top + height;
-        } else {
-            const moves_left = self.session.edit_handle == .left or self.session.edit_handle == .top_left or self.session.edit_handle == .bottom_left;
-            const moves_right = self.session.edit_handle == .right or self.session.edit_handle == .top_right or self.session.edit_handle == .bottom_right;
-            const moves_top = self.session.edit_handle == .top or self.session.edit_handle == .top_left or self.session.edit_handle == .top_right;
-            const moves_bottom = self.session.edit_handle == .bottom or self.session.edit_handle == .bottom_left or self.session.edit_handle == .bottom_right;
-            if (moves_left) rect.left = std.math.clamp(self.snapEdge(rect.left + delta_x, .x), bounds.left, rect.right - MIN_DRAG_PX);
-            if (moves_right) rect.right = std.math.clamp(self.snapEdge(rect.right + delta_x, .x), rect.left + MIN_DRAG_PX, bounds.right);
-            if (moves_top) rect.top = std.math.clamp(self.snapEdge(rect.top + delta_y, .y), bounds.top, rect.bottom - MIN_DRAG_PX);
-            if (moves_bottom) rect.bottom = std.math.clamp(self.snapEdge(rect.bottom + delta_y, .y), rect.top + MIN_DRAG_PX, bounds.bottom);
-        }
-        self.session.edit_rect = rect;
+        const grab = self.session.edit_grab;
+        self.session.edit_rect = region_math.dragged(self.session.edit_grab_rect, self.session.edit_handle, .{ .x = point.x - grab.x, .y = point.y - grab.y }, .{
+            .others = self.otherRegions(),
+            .bounds = self.session.bounds,
+            .min_length = MIN_DRAG_PX,
+        });
     }
 
     fn otherRegions(self: *const Overlay) []const Rect {
@@ -546,31 +493,13 @@ pub const Overlay = struct {
         return @max(BUTTON_WIDTH, widest * BUTTON_CHAR_WIDTH + 2 * BUTTON_TEXT_PADDING);
     }
 
-    /// Width/Height over Save/Cancel, right-aligned under the region; flips above it, or inside its bottom edge, when there's no room below.
-    fn controlRects(self: *const Overlay, region: Rect) Controls {
-        const width = self.scaled(self.buttonWidth());
-        const height = self.scaled(palette.CONTROL_HEIGHT);
-        const gap = self.scaled(BUTTON_GAP);
-        const margin = self.scaled(BUTTON_MARGIN);
-        const group_width = width * 2 + gap;
-        const group_height = height * 2 + gap;
-
-        const x = @max(self.session.bounds.left + margin, @min(region.right - margin - group_width, self.session.bounds.right - margin - group_width));
-        var y = region.bottom + margin;
-        if (y + group_height > self.session.bounds.bottom) y = region.top - margin - group_height;
-        if (y < self.session.bounds.top) y = @max(self.session.bounds.top, region.bottom - margin - group_height);
-        const button_y = y + height + gap;
-
-        return .{
-            .fields = .init(.{
-                .width = .fromSized(.{ .left = x, .top = y, .width = width, .height = height }),
-                .height = .fromSized(.{ .left = x + width + gap, .top = y, .width = width, .height = height }),
-            }),
-            .buttons = .init(.{
-                .save = .fromSized(.{ .left = x, .top = button_y, .width = width, .height = height }),
-                .cancel = .fromSized(.{ .left = x + width + gap, .top = button_y, .width = width, .height = height }),
-            }),
-        };
+    fn controlRects(self: *const Overlay, region: Rect) region_math.Controls {
+        return region_math.controlRects(region, self.session.bounds, .{
+            .width = self.scaled(self.buttonWidth()),
+            .height = self.scaled(palette.CONTROL_HEIGHT),
+            .gap = self.scaled(BUTTON_GAP),
+            .margin = self.scaled(BUTTON_MARGIN),
+        });
     }
 
     fn buttonAt(self: *const Overlay, point: geometry.Point) ?Button {

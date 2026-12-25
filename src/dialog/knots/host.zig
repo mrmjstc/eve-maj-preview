@@ -17,6 +17,7 @@ const panel_host = @import("../../panels/panel_host.zig");
 const hooks = @import("../../hotkeys/hooks.zig");
 const region_select = @import("../tools/region_select.zig");
 const dialog_host = @import("../dialog_host.zig");
+const command_mod = @import("../command.zig");
 const session_mod = @import("session.zig");
 const window_mod = @import("window.zig");
 const form = @import("form.zig");
@@ -37,6 +38,7 @@ const mining = @import("tabs/mining.zig");
 const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
+const Command = command_mod.Command;
 const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
@@ -57,31 +59,6 @@ const WATCH_INTERVAL_MS = 250;
 /// Per open, so an error every frame can't reopen the window forever.
 const MAX_REOPENS = 2;
 const REOPENED_NOTICE = "Reopened after an error. Your unsaved changes are kept.";
-
-/// Posted to the main loop as a knots_command event, so none runs inside a tray handler or a frame.
-pub const Command = enum(usize) {
-    /// Runs the window's loop, which returns once it closes.
-    open,
-    /// Save and Discard restart subsystems or replace documents the frame is reading.
-    save,
-    discard,
-    save_and_close,
-    discard_and_close,
-    /// Whatever the profile menu queued in profiles.zig.
-    profile_action,
-    /// Picker results wait in Pickers.takeAll; no command carries a pointer, since any process can post one.
-    picked,
-    /// Load results wait in Portraits.takeAll.
-    portrait_loaded,
-    /// Another language was picked: the window takes its width and title.
-    fit_language,
-    /// The update check started as the window opened has finished; the frame it draws shows what it found.
-    update_checked,
-    /// Update Now's download moved on, or it stopped; the update notice shows how far it got.
-    update_progress,
-    /// Update Now handed over to the new version, so the app exits.
-    update_ready,
-};
 
 /// What the configuration window keeps for the app's whole run, open or not.
 pub const Host = struct {
@@ -139,11 +116,7 @@ pub const Host = struct {
             return false;
         };
         // Its progress comes back as knots commands, which redraw the update notice.
-        return self.session.appContext().update_install.start(self.allocator, self.io, found, kind, .{
-            .mailbox = mailbox,
-            .progress_command = @backingInt(Command.update_progress),
-            .ready_command = @backingInt(Command.update_ready),
-        });
+        return self.session.appContext().update_install.start(self.allocator, self.io, found, kind, mailbox);
     }
 
     /// The footer's Close: asks about unsaved changes like the title bar's close button.
@@ -156,7 +129,7 @@ pub const Host = struct {
             slog.err("Failed to run a knots configuration window command: the main loop isn't ready", .{});
             return;
         };
-        events.AppEvent.post(.{ .knots_command = @backingInt(command) }, mailbox) catch |err| {
+        events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
             slog.err("Failed to run a knots configuration window command: {}", .{err});
         };
     }
@@ -201,7 +174,7 @@ pub const Host = struct {
             slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(self.io, target, title, self.native.pickerOwner(), mailbox, @backingInt(Command.picked));
+        self.pickers.browse(self.io, target, title, self.native.pickerOwner(), mailbox);
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
@@ -375,7 +348,7 @@ pub const Host = struct {
         hooks.setKeyCapturedHandler(onKeyCaptured);
         defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
-        self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
+        self.portraits.begin(self.session.mailbox());
         self.portraits.is_shown = self.session.global().get("show_portraits");
         for (self.session.profile().target.characters.items) |character| self.portraits.preload(character.name);
         // A language picked but not saved goes with the window.
@@ -670,11 +643,7 @@ pub fn showUpdate() void {
     host.redraw();
 }
 
-fn runCommand(command_value: usize) void {
-    const command = std.enums.fromInt(Command, command_value) orelse {
-        slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{command_value});
-        return;
-    };
+fn runCommand(command: Command) void {
     const host = currentHost() orelse return;
     host.onCommand(command);
 }
@@ -769,7 +738,7 @@ fn routeInput(context: *anyopaque, input: dialog_window.Input) bool {
 /// Update check thread only.
 fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, mailbox: mailbox_mod.Mailbox, includes_dev_builds: bool) void {
     update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
-    events.AppEvent.post(.{ .knots_command = @backingInt(Command.update_checked) }, mailbox) catch |err| {
+    events.AppEvent.post(.{ .knots_command = .update_checked }, mailbox) catch |err| {
         slog.warn("Failed to show the update check's result: {}", .{err});
     };
 }

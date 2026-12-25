@@ -1,12 +1,47 @@
-//! Snapping and sizing math for the region-select overlay; no I/O.
+//! Snapping, dragging, hit-testing and layout math for the region-select overlay; no I/O.
 const std = @import("std");
 const geometry = @import("../../util/geometry.zig");
 
+const Point = geometry.Point;
 const Rect = geometry.Rect;
 
 pub const SNAP_DISTANCE_PX: i32 = 8;
+/// How near an edge a press takes hold of it.
+const HANDLE_HIT_PX = 6;
 
 pub const Axis = enum { x, y };
+
+/// What a press on the region takes hold of.
+pub const Handle = enum { none, move, left, right, top, bottom, top_left, top_right, bottom_left, bottom_right };
+
+pub const Button = enum { save, cancel };
+
+pub const Field = enum { width, height };
+
+/// The size fields sit in a row above Save and Cancel, each the width of the button below it.
+pub const Controls = struct {
+    fields: std.EnumArray(Field, Rect),
+    buttons: std.EnumArray(Button, Rect),
+};
+
+/// In screen pixels.
+pub const ControlMetrics = struct {
+    /// Each button's, and the field's above it.
+    width: i32,
+    height: i32,
+    /// Between the two columns, and the two rows.
+    gap: i32,
+    /// Between the controls and the region.
+    margin: i32,
+};
+
+/// What a drag of a handle is held to.
+pub const DragLimits = struct {
+    /// Borrowed for the call: the regions whose edges it snaps to.
+    others: []const Rect,
+    bounds: Rect,
+    min_length: i32,
+};
 
 /// `value` moved onto the nearest edge within `distance`, else unchanged.
 pub fn snapEdge(value: i32, axis: Axis, others: []const Rect, bounds: Rect, distance: i32) i32 {
@@ -40,6 +75,83 @@ pub fn withLength(rect: Rect, axis: Axis, length: i32, bounds: Rect, min_length:
     return resized;
 }
 
+/// The part of `rect` at `point`; `none` well outside it, and `move` inside it away from its edges.
+pub fn handleAt(rect: Rect, point: Point) Handle {
+    if (point.x < rect.left - HANDLE_HIT_PX or point.x > rect.right + HANDLE_HIT_PX or point.y < rect.top - HANDLE_HIT_PX or point.y > rect.bottom + HANDLE_HIT_PX) return .none;
+
+    const distance_left = @abs(point.x - rect.left);
+    const distance_right = @abs(point.x - rect.right);
+    const distance_top = @abs(point.y - rect.top);
+    const distance_bottom = @abs(point.y - rect.bottom);
+    const is_near_left = distance_left <= HANDLE_HIT_PX and distance_left <= distance_right;
+    const is_near_right = distance_right <= HANDLE_HIT_PX and distance_right < distance_left;
+    const is_near_top = distance_top <= HANDLE_HIT_PX and distance_top <= distance_bottom;
+    const is_near_bottom = distance_bottom <= HANDLE_HIT_PX and distance_bottom < distance_top;
+
+    if (is_near_top and is_near_left) return .top_left;
+    if (is_near_top and is_near_right) return .top_right;
+    if (is_near_bottom and is_near_left) return .bottom_left;
+    if (is_near_bottom and is_near_right) return .bottom_right;
+    if (is_near_left) return .left;
+    if (is_near_right) return .right;
+    if (is_near_top) return .top;
+    if (is_near_bottom) return .bottom;
+    return .move;
+}
+
+/// `rect`, as it was when the drag began, with `handle` dragged by `delta`.
+pub fn dragged(rect: Rect, handle: Handle, delta: Point, limits: DragLimits) Rect {
+    const bounds = limits.bounds;
+    var result = rect;
+    if (handle == .move) {
+        var left = rect.left + delta.x;
+        var top = rect.top + delta.y;
+        left += snapSpanOffset(left, left + rect.width(), .x, limits.others, bounds, SNAP_DISTANCE_PX);
+        top += snapSpanOffset(top, top + rect.height(), .y, limits.others, bounds, SNAP_DISTANCE_PX);
+        return .fromSized(.{
+            .left = std.math.clamp(left, bounds.left, bounds.right - rect.width()),
+            .top = std.math.clamp(top, bounds.top, bounds.bottom - rect.height()),
+            .width = rect.width(),
+            .height = rect.height(),
+        });
+    }
+    const moves_left = handle == .left or handle == .top_left or handle == .bottom_left;
+    const moves_right = handle == .right or handle == .top_right or handle == .bottom_right;
+    const moves_top = handle == .top or handle == .top_left or handle == .top_right;
+    const moves_bottom = handle == .bottom or handle == .bottom_left or handle == .bottom_right;
+    if (moves_left) result.left = std.math.clamp(snapEdge(rect.left + delta.x, .x, limits.others, bounds, SNAP_DISTANCE_PX), bounds.left, rect.right - limits.min_length);
+    if (moves_right) result.right = std.math.clamp(snapEdge(rect.right + delta.x, .x, limits.others, bounds, SNAP_DISTANCE_PX), rect.left + limits.min_length, bounds.right);
+    if (moves_top) result.top = std.math.clamp(snapEdge(rect.top + delta.y, .y, limits.others, bounds, SNAP_DISTANCE_PX), bounds.top, rect.bottom - limits.min_length);
+    if (moves_bottom) result.bottom = std.math.clamp(snapEdge(rect.bottom + delta.y, .y, limits.others, bounds, SNAP_DISTANCE_PX), rect.top + limits.min_length, bounds.bottom);
+    return result;
+}
+
+/// Right-aligned under `region`; above it, or inside its bottom edge, when there's no room below.
+pub fn controlRects(region: Rect, bounds: Rect, metrics: ControlMetrics) Controls {
+    const width = metrics.width;
+    const height = metrics.height;
+    const group_width = width * 2 + metrics.gap;
+    const group_height = height * 2 + metrics.gap;
+
+    const x = @max(bounds.left + metrics.margin, @min(region.right - metrics.margin - group_width, bounds.right - metrics.margin - group_width));
+    var y = region.bottom + metrics.margin;
+    if (y + group_height > bounds.bottom) y = region.top - metrics.margin - group_height;
+    if (y < bounds.top) y = @max(bounds.top, region.bottom - metrics.margin - group_height);
+    const second_x = x + width + metrics.gap;
+    const button_y = y + height + metrics.gap;
+
+    return .{
+        .fields = .init(.{
+            .width = .fromSized(.{ .left = x, .top = y, .width = width, .height = height }),
+            .height = .fromSized(.{ .left = second_x, .top = y, .width = width, .height = height }),
+        }),
+        .buttons = .init(.{
+            .save = .fromSized(.{ .left = x, .top = button_y, .width = width, .height = height }),
+            .cancel = .fromSized(.{ .left = second_x, .top = button_y, .width = width, .height = height }),
+        }),
+    };
+}
+
 /// The edge of `others` or `bounds` along `axis` nearest `value`, if one is within `distance`.
 fn nearestEdge(value: i32, axis: Axis, others: []const Rect, bounds: Rect, distance: i32) ?i32 {
     var best: ?i32 = null;
@@ -71,6 +183,9 @@ fn resizedSpan(start: i32, length: i32, low: i32, high: i32, min_length: i32) [2
 const testing = std.testing;
 
 const MONITOR: Rect = .{ .left = 0, .top = 0, .right = 1920, .bottom = 1080 };
+const REGION: Rect = .{ .left = 100, .top = 100, .right = 500, .bottom = 400 };
+const LIMITS: DragLimits = .{ .others = &.{}, .bounds = MONITOR, .min_length = 10 };
+const METRICS: ControlMetrics = .{ .width = 80, .height = 30, .gap = 8, .margin = 8 };
 
 test "an edge within the snap distance of another region's edge snaps onto it" {
     const others = [_]Rect{.{ .left = 100, .top = 100, .right = 500, .bottom = 400 }};
@@ -124,4 +239,32 @@ test "a typed length is held between the minimum and the monitor" {
     const rect: Rect = .{ .left = 100, .top = 100, .right = 300, .bottom = 300 };
     try testing.expectEqual(10, withLength(rect, .x, 2, MONITOR, 10).width());
     try testing.expectEqual(Rect{ .left = 0, .top = 100, .right = 1920, .bottom = 300 }, withLength(rect, .x, 5000, MONITOR, 10));
+}
+
+test "a press takes hold of the nearest corner or edge, or the whole region inside it" {
+    try testing.expectEqual(.top_left, handleAt(REGION, .{ .x = 97, .y = 104 }));
+    try testing.expectEqual(.bottom_right, handleAt(REGION, .{ .x = 506, .y = 394 }));
+    try testing.expectEqual(.right, handleAt(REGION, .{ .x = 498, .y = 250 }));
+    try testing.expectEqual(.top, handleAt(REGION, .{ .x = 300, .y = 95 }));
+    try testing.expectEqual(.move, handleAt(REGION, .{ .x = 300, .y = 250 }));
+    try testing.expectEqual(.none, handleAt(REGION, .{ .x = 507, .y = 250 }));
+}
+
+test "dragging a corner moves its two edges, and never past the opposite ones" {
+    try testing.expectEqual(Rect{ .left = 150, .top = 120, .right = 500, .bottom = 400 }, dragged(REGION, .top_left, .{ .x = 50, .y = 20 }, LIMITS));
+    try testing.expectEqual(Rect{ .left = 490, .top = 100, .right = 500, .bottom = 400 }, dragged(REGION, .left, .{ .x = 900, .y = 0 }, LIMITS));
+}
+
+test "moving a region keeps its size and stops at the monitor's edge" {
+    try testing.expectEqual(Rect{ .left = 1520, .top = 780, .right = 1920, .bottom = 1080 }, dragged(REGION, .move, .{ .x = 5000, .y = 5000 }, LIMITS));
+    try testing.expectEqual(Rect{ .left = 0, .top = 150, .right = 400, .bottom = 450 }, dragged(REGION, .move, .{ .x = -95, .y = 50 }, LIMITS));
+}
+
+test "the controls sit under the region, above it at the screen's bottom, and inside one that fills the screen" {
+    try testing.expectEqual(408, controlRects(REGION, MONITOR, METRICS).fields.get(.width).top);
+    const low: Rect = .{ .left = 100, .top = 700, .right = 500, .bottom = 1060 };
+    try testing.expectEqual(692, controlRects(low, MONITOR, METRICS).buttons.get(.save).bottom);
+    const full = controlRects(MONITOR, MONITOR, METRICS);
+    try testing.expectEqual(1072, full.buttons.get(.cancel).bottom);
+    try testing.expectEqual(1912, full.buttons.get(.cancel).right);
 }

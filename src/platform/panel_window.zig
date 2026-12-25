@@ -73,14 +73,14 @@ pub const PanelWindow = struct {
 
     /// The client area's; negative before an overlay's first frame.
     pub fn clientSize(self: *const PanelWindow) Size {
-        return .{ .width = self.impl.width, .height = self.impl.height };
+        return self.impl.clientSize();
     }
 
     /// For a normal window's resized event, which its owner hands back; false if the size didn't change.
     pub fn setClientSize(self: *PanelWindow, new_size: Size) bool {
-        if (new_size.width == self.impl.width and new_size.height == self.impl.height) return false;
-        self.impl.width = new_size.width;
-        self.impl.height = new_size.height;
+        const size = self.impl.clientSize();
+        if (new_size.width == size.width and new_size.height == size.height) return false;
+        self.impl.setClientSize(new_size);
         return true;
     }
 
@@ -106,7 +106,8 @@ pub const PanelWindow = struct {
 
     /// Whether followPosition has nothing to do for `place`, so a home elsewhere is where the user left it.
     pub fn isSettledAt(self: *const PanelWindow, place: Point) bool {
-        return self.impl.placed.x == place.x and self.impl.placed.y == place.y;
+        const placed = self.impl.placedAt();
+        return placed.x == place.x and placed.y == place.y;
     }
 
     /// Moves the panel when its configured position changes.
@@ -115,7 +116,7 @@ pub const PanelWindow = struct {
         if (self.isSettledAt(place)) return;
         // Already there when the settings only saved the user's own drag.
         if (self.shown_at == null and self.home.x == x and self.home.y == y) {
-            self.impl.placed = place;
+            self.impl.setPlaced(place);
             return;
         }
         self.impl.followPosition(x, y);
@@ -241,8 +242,6 @@ pub const PanelWindow = struct {
     /// Frees the frame's bitmap, so the panel shows again only once it's redrawn.
     pub fn hide(self: *PanelWindow) void {
         self.impl.hide();
-        if (self.impl.bitmap) |*bitmap| bitmap.deinit();
-        self.impl.bitmap = null;
         self.last_signature = null;
     }
 

@@ -315,7 +315,7 @@ fn focusedBorder(context: *ui.Frame, profile: *const config.Config, stage_size: 
     const height: usize = @intCast(@max(thumbnail.height, 1));
     const pixels = try context.arena().alloc(u32, width * height);
     @memset(pixels, 0);
-    draw.drawBorder(.{ .pixels = pixels.ptr, .width = width, .height = height }, thumbnail.border_width, border_color, thumbnail.border_style);
+    draw.drawBorder(.{ .pixels = pixels, .width = width, .height = height }, thumbnail.border_width, border_color, thumbnail.border_style);
 
     const look = extern struct { width: u32, height: u32, border_width: u32, color: u32, style: u32 }{
         .width = @intCast(width),

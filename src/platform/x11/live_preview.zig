@@ -28,7 +28,7 @@ pub const LivePreview = struct {
     damage: xlib.Damage,
     size: Size,
 
-    pub fn start(destination_window: OwnWindow, source: WindowId, size: Size) !LivePreview {
+    pub fn init(destination_window: OwnWindow, source: WindowId, size: Size) !LivePreview {
         const destination = destination_window.toInt();
         const connection = connection_mod.current() orelse return error.MissingConnection;
         if (connection.damage_event_base == null) return error.MissingDamageExtension;
@@ -62,12 +62,11 @@ pub const LivePreview = struct {
         self.draw(connection);
     }
 
-    pub fn stop(self: *const LivePreview) void {
+    pub fn deinit(self: *LivePreview) void {
         const connection = connection_mod.current() orelse return;
         xlib.XDamageDestroy(connection.display, self.damage);
         xlib.XRenderFreePicture(connection.display, self.destination_picture);
-        var released = self.*;
-        released.freeSourcePixmap(connection);
+        self.freeSourcePixmap(connection);
     }
 
     /// The redirect is the app's own, so a compositor restarting doesn't drop it.

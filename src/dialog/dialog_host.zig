@@ -9,7 +9,9 @@ const notifier_mod = @import("../notifications/notifier.zig");
 const panel_host = @import("../panels/panel_host.zig");
 const ore_prices_mod = @import("../activity/ore_prices.zig");
 const install = @import("../update/install.zig");
+const command_mod = @import("command.zig");
 
+const Command = command_mod.Command;
 const ThumbnailSet = set.ThumbnailSet;
 
 /// How far a live profile edit moves thumbnails; `spaces` reflows only active spaces.
@@ -78,6 +80,5 @@ pub const DialogHooks = struct {
     open_at: *const fn (page: panel_host.SettingsPage) void,
     /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
-    /// A knots_command event's payload, unchecked.
-    run_command: *const fn (command: usize) void,
+    run_command: *const fn (command: Command) void,
 };

@@ -20,6 +20,7 @@ const color = @import("../../util/color.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
 const Rect = geometry.Rect;
+const Faction = faction_warfare.Faction;
 const MetricSegment = metric_segments.MetricSegment;
 const NodeIndex = layout.NodeIndex;
 const TrafficSpan = types.TrafficSpan;
@@ -707,15 +708,13 @@ pub fn stormEdgeColor(mark: storms.EdgeMark) u32 {
 
 /// Its occupier's colour, the stronger the further it's contested; HEAT_NONE outside a warzone.
 pub fn warfareColor(system: faction_warfare.System) u32 {
-    if (system.occupier == faction_warfare.NO_FACTION) return HEAT_NONE;
-    const shade = factionColorOf(system.occupier);
+    const shade = factionColorOf(system.occupier orelse return HEAT_NONE);
     const percent = WARFARE_CALM_PERCENT + @as(u32, system.contested_percent) * (100 - WARFARE_CALM_PERCENT) / 100;
     return color.mix(shade, HEAT_NONE, percent);
 }
 
-/// `place` is an occupier or owner, past NO_FACTION.
-pub fn factionColorOf(place: u8) u32 {
-    return holder_colors.factionColor(faction_warfare.faction(place).id) orelse list_look.MUTED;
+pub fn factionColorOf(faction: Faction) u32 {
+    return holder_colors.factionColor(@backingInt(faction)) orelse list_look.MUTED;
 }
 
 /// How much bigger a zoom makes a marker.
@@ -1157,9 +1156,9 @@ fn testChromeText(title_width: i32) ChromeText {
 
 test "a warzone system grows stronger in its occupier's colour as it's contested" {
     try testing.expectEqual(HEAT_NONE, warfareColor(.{}));
-    const calm = warfareColor(.{ .occupier = 1 });
-    const contested = warfareColor(.{ .occupier = 1, .contested_percent = 100 });
-    try testing.expectEqual(factionColorOf(1), contested);
+    const calm = warfareColor(.{ .occupier = .caldari_state });
+    const contested = warfareColor(.{ .occupier = .caldari_state, .contested_percent = 100 });
+    try testing.expectEqual(factionColorOf(.caldari_state), contested);
     try testing.expect(calm != contested and calm != HEAT_NONE);
 }
 

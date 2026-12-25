@@ -112,6 +112,23 @@ pub const PanelWindow = struct {
         return .{ .width = rect.width(), .height = rect.bottom };
     }
 
+    pub fn clientSize(self: *const PanelWindow) geometry.Size {
+        return .{ .width = self.width, .height = self.height };
+    }
+
+    pub fn setClientSize(self: *PanelWindow, size: geometry.Size) void {
+        self.width = size.width;
+        self.height = size.height;
+    }
+
+    pub fn placedAt(self: *const PanelWindow) geometry.Point {
+        return self.placed;
+    }
+
+    pub fn setPlaced(self: *PanelWindow, place: geometry.Point) void {
+        self.placed = place;
+    }
+
     pub fn setMinimumSize(self: *PanelWindow, width: i32, height: i32) void {
         if (self.native) |*native| native.minimum = .{ .width = width, .height = height };
     }
@@ -297,9 +314,10 @@ pub const PanelWindow = struct {
     }
 
     /// Called every tick while hidden, like `show`.
-    pub fn hide(self: *const PanelWindow) void {
-        if (!self.isShown()) return;
-        _ = win32.ShowWindow(self.hwnd, win32.SW_HIDE);
+    pub fn hide(self: *PanelWindow) void {
+        if (self.isShown()) _ = win32.ShowWindow(self.hwnd, win32.SW_HIDE);
+        if (self.bitmap) |*bitmap| bitmap.deinit();
+        self.bitmap = null;
     }
 
     pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
@@ -422,7 +440,10 @@ pub fn hitTestFrame(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM
     const border = resizeBorder(hwnd);
     if (point.y >= border) return win32.HTCLIENT;
     var client: geometry.Rect = undefined;
-    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) return win32.HTTOP;
+    if (!win32.toBool(win32.GetClientRect(hwnd, &client))) {
+        slog.warn("Failed to read the window's width, so its top corners only change its height: error {d}", .{win32.GetLastError()});
+        return win32.HTTOP;
+    }
     if (point.x < border) return win32.HTTOPLEFT;
     if (point.x >= client.right - border) return win32.HTTOPRIGHT;
     return win32.HTTOP;

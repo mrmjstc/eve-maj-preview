@@ -64,7 +64,7 @@ pub const ThumbnailWindow = struct {
     pub fn deinit(self: *ThumbnailWindow, allocator: std.mem.Allocator) void {
         self.render_cache.deinit(allocator);
         // The live preview goes before the window it draws into.
-        if (self.live_preview) |preview| preview.stop();
+        if (self.live_preview) |*preview| preview.deinit();
         self.windows.deinit();
         self.freeStrings(allocator);
     }
@@ -195,16 +195,16 @@ pub const ThumbnailWindow = struct {
         if (self.live_preview != null) return;
 
         const size = self.windows.clientSize() orelse return error.GetClientRectFailed;
-        self.live_preview = try .start(self.windows.picture(), self.source_window, size);
+        self.live_preview = try .init(self.windows.picture(), self.source_window, size);
         // Black from the next repaint, not now, so the fill shows until the preview's first frame.
         self.windows.setBackground(0);
     }
 
     pub fn dropLivePreview(self: *ThumbnailWindow) void {
-        const preview = self.live_preview orelse return;
+        const preview = if (self.live_preview) |*running| running else return;
         // Under the preview first, so black never shows between it going and the fill being painted.
         self.windows.repaint(self.cached_blank_color);
-        preview.stop();
+        preview.deinit();
         self.live_preview = null;
     }
 

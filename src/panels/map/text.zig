@@ -29,6 +29,7 @@ const Bridges = evestars.Bridges;
 const Kill = zkill.Kill;
 const KillNames = zkill.Names;
 const Connections = wormholes_mod.Connections;
+const Faction = faction_warfare.Faction;
 const FixedText = fixed_text.FixedText;
 const Incursions = incursions_mod.Incursions;
 const MapMetric = types.MapMetric;
@@ -369,7 +370,7 @@ pub fn sovereigntyLegend(ranks: *const ownership.HolderRanks, snapshot: ?*const 
     };
     const named_count = @min(ranks.count, LEGEND_NAMED_ROWS);
     for (ranks.holders[0..named_count], 0..) |ranked, index| {
-        const name = stats.holder_names.items[ranked.holder];
+        const name = stats.holder_names.items[ranked.holder.toInt()];
         legend.add(.{
             .swatch = ranks.colors[index],
             .text = .print("{s}", .{if (name.len > 0) name else "Unknown"}),
@@ -394,24 +395,25 @@ pub fn warfareLegend(snapshot: ?*const Snapshot, nodes: []const layout.Node) Leg
         legend.add(.{ .swatch = look.HEAT_NONE, .text = .print("Waiting for figures", .{}) });
         return legend;
     };
-    var counts: [faction_warfare.FACTIONS.len + 1]usize = @splat(0);
-    for (nodes) |node| counts[stats.warfare[node.system.toInt()].occupier] += 1;
-    if (std.mem.allEqual(usize, counts[1..], 0)) {
+    var counts: std.EnumArray(Faction, usize) = .initFill(0);
+    for (nodes) |node| {
+        if (stats.warfare[node.system.toInt()].occupier) |occupier| counts.getPtr(occupier).* += 1;
+    }
+    if (std.mem.allEqual(usize, &counts.values, 0)) {
         legend.add(.{ .swatch = look.HEAT_NONE, .text = .print("No warzone on the map", .{}) });
         return legend;
     }
     legend.ramp = &look.WARFARE_RAMP;
     legend.ramp_low = .print("Calm", .{});
     legend.ramp_high = .print("Contested", .{});
-    var places: [faction_warfare.FACTIONS.len]u8 = undefined;
-    for (&places, 1..) |*place, index| place.* = @intCast(index);
-    std.mem.sort(u8, &places, &counts, occupiesMore);
-    for (places) |place| {
-        if (counts[place] == 0) break;
+    var factions = std.enums.values(Faction)[0..].*;
+    std.mem.sort(Faction, &factions, &counts, occupiesMore);
+    for (factions) |faction| {
+        if (counts.get(faction) == 0) break;
         legend.add(.{
-            .swatch = look.factionColorOf(place),
-            .text = .print("{s}", .{faction_warfare.faction(place).name}),
-            .value = .print("{d}", .{counts[place]}),
+            .swatch = look.factionColorOf(faction),
+            .text = .print("{s}", .{faction.name()}),
+            .value = .print("{d}", .{counts.get(faction)}),
         });
     }
     return legend;
@@ -628,22 +630,22 @@ fn campaignKindName(kind: campaigns_mod.Kind) []const u8 {
     };
 }
 
-fn occupiesMore(counts: *const [faction_warfare.FACTIONS.len + 1]usize, first: u8, second: u8) bool {
-    if (counts[first] != counts[second]) return counts[first] > counts[second];
-    return first < second;
+/// Factions with as many systems keep their order, as the sort is stable.
+fn occupiesMore(counts: *const std.EnumArray(Faction, usize), first: Faction, second: Faction) bool {
+    return counts.get(first) > counts.get(second);
 }
 
 /// Who occupies a warzone system, how far it's contested, and who owns it when that's another.
 fn addWarfare(tooltip: *Tooltip, system: faction_warfare.System) void {
-    if (system.occupier == faction_warfare.NO_FACTION) return;
-    const occupier = faction_warfare.faction(system.occupier).name;
-    const shade = look.factionColorOf(system.occupier);
+    const occupier = system.occupier orelse return;
+    const shade = look.factionColorOf(occupier);
     switch (system.state) {
-        .vulnerable => tooltip.addColoredRow("Warfare", shade, "{s}, vulnerable", .{occupier}),
-        .captured => tooltip.addColoredRow("Warfare", shade, "{s}, captured", .{occupier}),
-        .uncontested, .contested => tooltip.addColoredRow("Warfare", shade, "{s}, {d}% contested", .{ occupier, system.contested_percent }),
+        .vulnerable => tooltip.addColoredRow("Warfare", shade, "{s}, vulnerable", .{occupier.name()}),
+        .captured => tooltip.addColoredRow("Warfare", shade, "{s}, captured", .{occupier.name()}),
+        .uncontested, .contested => tooltip.addColoredRow("Warfare", shade, "{s}, {d}% contested", .{ occupier.name(), system.contested_percent }),
     }
-    if (system.owner != system.occupier) tooltip.addRow("Owned by", "{s}", .{faction_warfare.faction(system.owner).name});
+    const owner = system.owner orelse return;
+    if (owner != occupier) tooltip.addRow("Owned by", "{s}", .{owner.name()});
 }
 
 /// "45m", "2h 10m" or "1d 4h"; at least a minute.
@@ -803,7 +805,7 @@ test "the sovereignty legend sums up what it doesn't name" {
     var ranks: ownership.HolderRanks = .{ .colors = @splat(0), .unclaimed_count = 2 };
     ranks.count = ranks.holders.len;
     for (&ranks.holders, 0..) |*ranked, index| {
-        ranked.* = .{ .holder = @intCast(index), .system_count = 3 };
+        ranked.* = .{ .holder = .fromInt(index), .system_count = 3 };
         try snapshot.holder_ids.append(testing.allocator, @intCast(index));
         try snapshot.holder_names.append(testing.allocator, "");
     }
@@ -1061,9 +1063,9 @@ test "the warfare legend lists the occupiers on the map, most systems first" {
     defer snapshot.deinit();
     const nodes = [_]layout.Node{ .{ .system = .fromInt(0), .x = 0, .y = 0 }, .{ .system = .fromInt(1), .x = 0, .y = 0 }, .{ .system = .fromInt(2), .x = 0, .y = 0 } };
     try testing.expectEqualStrings("No warzone on the map", warfareLegend(&snapshot, &nodes).rows[0].text.slice());
-    snapshot.warfare[0] = .{ .occupier = 4 };
-    snapshot.warfare[1] = .{ .occupier = 1 };
-    snapshot.warfare[2] = .{ .occupier = 1 };
+    snapshot.warfare[0] = .{ .occupier = .gallente_federation };
+    snapshot.warfare[1] = .{ .occupier = .caldari_state };
+    snapshot.warfare[2] = .{ .occupier = .caldari_state };
     const legend = warfareLegend(&snapshot, &nodes);
     try testing.expectEqual(2, legend.row_count);
     try testing.expectEqualStrings("Caldari State", legend.rows[0].text.slice());

@@ -288,7 +288,7 @@ pub fn renderOverlay(tools: *Tools, cache: *RenderCache, target: *const thumbnai
         draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color, line.bg_corner_radius, line.bg_corners);
     }
     if (notifications) |block| {
-        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color, settings.notifications_bg_corner_radius, .full);
+        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_style.bg_color, settings.notifications_style.bg_corner_radius, .full);
     }
 
     if (settings.shows_border) {
@@ -518,7 +518,8 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
 /// Not size-cached: the stack changes too often for a cache to hit.
 fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) !?NotificationBlock {
     if (!settings.shows_notifications or settings.notification_line_count == 0) return null;
-    const font = try fonts.get(.notification, settings.notifications_font_name, settings.notifications_font_size, settings.notifications_font_weight);
+    const block_style = &settings.notifications_style;
+    const font = try fonts.get(.notification, block_style.font_name, block_style.font_size, block_style.font_weight);
     var block: NotificationBlock = .{ .font = font, .origin = undefined, .dimensions = .{ .width = 0, .height = 0 }, .line_heights = undefined };
     for (settings.notification_lines[0..settings.notification_line_count], 0..) |line, i| {
         const dimensions = draw.measureText(font, line.text);
@@ -526,7 +527,7 @@ fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) 
         block.dimensions.width = @max(block.dimensions.width, dimensions.width);
         block.dimensions.height += dimensions.height;
     }
-    block.origin = layout.position(settings.notifications_position, block.dimensions, settings.notifications_offset_x, settings.notifications_offset_y);
+    block.origin = layout.position(block_style.position, block.dimensions, block_style.offset_x, block_style.offset_y);
     return block;
 }
 

@@ -27,7 +27,7 @@ pub const Corners = std.EnumSet(Corner);
 /// A `width` x `height` buffer of 0xAARRGGBB pixels, rows packed with no padding.
 pub const Canvas = struct {
     /// Borrowed.
-    pixels: [*]u32,
+    pixels: []u32,
     width: usize,
     height: usize,
 };

@@ -18,7 +18,7 @@ const ListItem = field_strings.ListItem;
 const fieldDefault = field_strings.fieldDefault;
 const slog = log.Scoped("dialog_knots");
 
-pub const Doc = enum { profile, global };
+pub const Document = enum { profile, global };
 
 const Retired = struct { allocator: std.mem.Allocator, bytes: []const u8 };
 
@@ -94,7 +94,7 @@ pub const Session = struct {
 
     /// The running profile, edited and previewed live.
     pub fn profile(self: *Session) Ref(Config) {
-        return .{ .session = self, .doc = .profile, .target = &self.context.store.live, .layout = .none };
+        return .{ .session = self, .document = .profile, .target = &self.context.store.live, .layout = .none };
     }
 
     /// Whether the edited profile shows thumbnails, which decides where thumbnail-only settings are offered.
@@ -120,7 +120,7 @@ pub const Session = struct {
 
     /// Only while the window is open, between begin and end.
     pub fn global(self: *Session) Ref(config.Global) {
-        if (self.global_draft) |*draft| return .{ .session = self, .doc = .global, .target = draft, .layout = .none };
+        if (self.global_draft) |*draft| return .{ .session = self, .document = .global, .target = draft, .layout = .none };
         unreachable;
     }
 
@@ -193,10 +193,10 @@ pub const Session = struct {
         return self.edited_this_frame;
     }
 
-    fn edited(self: *Session, doc: Doc, field_layout: LiveLayout, ref_layout: LiveLayout) void {
+    fn edited(self: *Session, document: Document, field_layout: LiveLayout, ref_layout: LiveLayout) void {
         self.is_dirty_stale = true;
         self.edited_this_frame = true;
-        switch (doc) {
+        switch (document) {
             .profile => {
                 self.context.store.live.validate();
                 self.run(.{ .live_profile_edited = wider(field_layout, ref_layout) });
@@ -249,8 +249,8 @@ pub const Session = struct {
         return !std.mem.eql(u8, try editableJson(arena, draft), try editableJson(arena, self.context.global_settings));
     }
 
-    fn documentAllocator(self: *Session, doc: Doc) std.mem.Allocator {
-        return switch (doc) {
+    fn documentAllocator(self: *Session, document: Document) std.mem.Allocator {
+        return switch (document) {
             .profile => self.profile().target.allocator,
             // begin clones the draft with it.
             .global => self.context.allocator,
@@ -296,7 +296,7 @@ pub fn Ref(comptime T: type) type {
     return struct {
         /// Borrows the session the document belongs to.
         session: *Session,
-        doc: Doc,
+        document: Document,
         target: *T,
         /// What the thumbnails need after an edit.
         layout: LiveLayout,
@@ -317,7 +317,7 @@ pub fn Ref(comptime T: type) type {
                 const old_text: ?[]const u8 = slot.*;
                 const new_text: ?[]const u8 = value;
                 if (isSameText(old_text, new_text)) return;
-                const allocator = self.session.documentAllocator(self.doc);
+                const allocator = self.session.documentAllocator(self.document);
                 const owned: ?[]const u8 = if (new_text) |text| allocator.dupe(u8, text) catch |err| {
                     slog.err("Failed to store setting '{s}': {}", .{ field, err });
                     return;
@@ -328,7 +328,7 @@ pub fn Ref(comptime T: type) type {
                 if (std.meta.eql(slot.*, value)) return;
                 slot.* = value;
             }
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
         }
 
         /// `set` for several non-string fields, previewed once so thumbnails never lay out a half-applied change; `values` is e.g. `.{ .width = w, .height = h }`.
@@ -346,22 +346,22 @@ pub fn Ref(comptime T: type) type {
                     layout = wider(layout, comptime layoutFor(T, field));
                 }
             }
-            if (is_changed) self.session.edited(self.doc, layout, self.layout);
+            if (is_changed) self.session.edited(self.document, layout, self.layout);
         }
 
         /// A nested section, e.g. `profile().child("thumbnail")`.
         pub fn child(self: Self, comptime field: []const u8) Ref(@FieldType(T, field)) {
-            return .{ .session = self.session, .doc = self.doc, .target = &@field(self.target, field), .layout = comptime layoutFor(T, field), .index = self.index };
+            return .{ .session = self.session, .document = self.document, .target = &@field(self.target, field), .layout = comptime layoutFor(T, field), .index = self.index };
         }
 
         /// Item `index` of the list field `field`, e.g. `profile().item("characters", 2)`.
         pub fn item(self: Self, comptime field: []const u8, index: usize) Ref(ListItem(@FieldType(T, field))) {
-            return .{ .session = self.session, .doc = self.doc, .target = &@field(self.target, field).items[index], .layout = comptime layoutFor(T, field), .index = index };
+            return .{ .session = self.session, .document = self.document, .target = &@field(self.target, field).items[index], .layout = comptime layoutFor(T, field), .index = index };
         }
 
         /// Appends a copy of `value`; null once it has logged a failure.
         pub fn append(self: Self, comptime field: []const u8, value: ListItem(@FieldType(T, field))) ?Ref(ListItem(@FieldType(T, field))) {
-            const allocator = self.session.documentAllocator(self.doc);
+            const allocator = self.session.documentAllocator(self.document);
             const list = &@field(self.target, field);
             var entry = value;
             // Copied, since a later set frees the string it replaces.
@@ -375,8 +375,8 @@ pub fn Ref(comptime T: type) type {
                 return null;
             };
             // Characters and hotkey groups are tracked by id, e.g. to keep a selection across a reorder.
-            if (self.doc == .profile) patch.assignIds(Config, self.session.profile().target, &self.session.context.store.ids);
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            if (self.document == .profile) patch.assignIds(Config, self.session.profile().target, &self.session.context.store.ids);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
             return self.item(field, list.items.len - 1);
         }
 
@@ -386,9 +386,9 @@ pub fn Ref(comptime T: type) type {
             const list = &@field(self.target, field);
             if (index >= list.items.len) return;
             const removed = list.orderedRemove(index);
-            const allocator = self.session.documentAllocator(self.doc);
+            const allocator = self.session.documentAllocator(self.document);
             if (Item == []const u8) self.session.retireString(allocator, removed, "") else self.session.retireStrings(Item, allocator, removed);
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
         }
 
         /// Moves item `from_index` of the list field `field` to sit before what was item `before_index` (the length for the end).
@@ -397,12 +397,12 @@ pub fn Ref(comptime T: type) type {
             if (from_index >= list.items.len or before_index > list.items.len or !reorder_math.isMove(from_index, before_index)) return;
             const item_value = list.orderedRemove(from_index);
             list.insertAssumeCapacity(reorder_math.landingIndex(from_index, before_index), item_value);
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
         }
 
         /// Adds a copy of `value` to the end of the string list `field`.
         pub fn appendString(self: Self, comptime field: []const u8, value: []const u8) void {
-            const allocator = self.session.documentAllocator(self.doc);
+            const allocator = self.session.documentAllocator(self.document);
             const owned = allocator.dupe(u8, value) catch |err| {
                 slog.err("Failed to add to '{s}': {}", .{ field, err });
                 return;
@@ -412,21 +412,21 @@ pub fn Ref(comptime T: type) type {
                 allocator.free(owned);
                 return;
             };
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
         }
 
         /// Replaces entry `index` of the string list `field` with a copy of `value`.
         pub fn setStringAt(self: Self, comptime field: []const u8, index: usize, value: []const u8) void {
             const list = &@field(self.target, field);
             if (index >= list.items.len or std.mem.eql(u8, list.items[index], value)) return;
-            const allocator = self.session.documentAllocator(self.doc);
+            const allocator = self.session.documentAllocator(self.document);
             const owned = allocator.dupe(u8, value) catch |err| {
                 slog.err("Failed to store an entry of '{s}': {}", .{ field, err });
                 return;
             };
             self.session.retireString(allocator, list.items[index], "");
             list.items[index] = owned;
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
         }
 
         /// Replaces the whole string list `field` with copies of `values`.
@@ -437,7 +437,7 @@ pub fn Ref(comptime T: type) type {
                     if (!std.mem.eql(u8, old, new)) break;
                 } else return;
             }
-            const allocator = self.session.documentAllocator(self.doc);
+            const allocator = self.session.documentAllocator(self.document);
             var replacement: std.ArrayList([]const u8) = .empty;
             for (values) |value| {
                 const owned = allocator.dupe(u8, value) catch |err| {
@@ -457,7 +457,7 @@ pub fn Ref(comptime T: type) type {
             for (list.items) |old| self.session.retireString(allocator, old, "");
             list.deinit(allocator);
             list.* = replacement;
-            self.session.edited(self.doc, comptime layoutFor(T, field), self.layout);
+            self.session.edited(self.document, comptime layoutFor(T, field), self.layout);
         }
     };
 }

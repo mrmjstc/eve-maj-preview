@@ -38,6 +38,18 @@ const GLYPH_SIZE = 0.6;
 const STROKE_THICKNESS = 0.1;
 /// A ring's stroke as a fraction of its radius, so the no-entry sign and the circled check match.
 const RING_THICKNESS = 0.18;
+/// The no-entry sign's radius, as a fraction of half the thumbnail's shorter side.
+const NO_ENTRY_RADIUS = 0.7;
+/// The circled check's radius, as a fraction of the thumbnail's shorter side.
+const CIRCLED_CHECK_RADIUS = 0.35;
+/// The square of the check inside the circle, as a fraction of the circle's radius.
+const CIRCLED_CHECK_SIZE = 1.1;
+/// The corner check's square, as a fraction of the thumbnail's shorter side.
+const CORNER_CHECK_SIZE = 0.3;
+/// Between the corner check's square and the thumbnail's edges, as a fraction of its shorter side.
+const CORNER_CHECK_MARGIN = 0.06;
+/// Half the diagonal slash's thickness, in pixels down a column.
+const SLASH_HALF_THICKNESS = 5;
 
 pub const TextDimensions = struct {
     width: usize,
@@ -174,7 +186,7 @@ pub fn drawExclusionOverlay(canvas: Canvas, color: u32, style: types.ExclusionOv
         .circle_slash => {
             const center_x: f32 = @as(f32, @floatFromInt(width)) / 2;
             const center_y: f32 = @as(f32, @floatFromInt(height)) / 2;
-            const radius = @min(center_x, center_y) * 0.7;
+            const radius = @min(center_x, center_y) * NO_ENTRY_RADIUS;
             const thickness = @max(2.0, radius * RING_THICKNESS);
             // Slash extends a bit past the ring, matching the standard "no entry" glyph.
             const slash_reach = radius * 1.15;
@@ -233,13 +245,13 @@ pub fn drawCheckMarkOverlay(canvas: Canvas, color: u32, style: types.CheckMarkOv
         .solid_tint => @memset(canvas.pixels[0 .. canvas.width * canvas.height], blended),
         .check => drawGlyph(canvas, blended, center, short_side * GLYPH_SIZE, &CHECK_STROKES),
         .circle_check => {
-            const radius = short_side * 0.35;
+            const radius = short_side * CIRCLED_CHECK_RADIUS;
             drawRing(canvas, blended, center, radius, @max(2.0, radius * RING_THICKNESS));
-            drawGlyph(canvas, blended, center, radius * 1.1, &CHECK_STROKES);
+            drawGlyph(canvas, blended, center, radius * CIRCLED_CHECK_SIZE, &CHECK_STROKES);
         },
         .corner_check => {
-            const size = short_side * 0.3;
-            const margin = short_side * 0.06;
+            const size = short_side * CORNER_CHECK_SIZE;
+            const margin = short_side * CORNER_CHECK_MARGIN;
             const width: f32 = @floatFromInt(canvas.width);
             drawGlyph(canvas, blended, .{ width - margin - size / 2, margin + size / 2 }, size, &CHECK_STROKES);
         },
@@ -360,7 +372,7 @@ fn drawDiagonalSlash(canvas: Canvas, color: u32) void {
     const height = canvas.height;
     const signed_width: i32 = @intCast(width);
     const signed_height: i32 = @intCast(height);
-    const half_width: i32 = @max(1, @divTrunc(5 * signed_width, signed_height));
+    const half_width: i32 = @max(1, @divTrunc(SLASH_HALF_THICKNESS * signed_width, signed_height));
     for (0..height) |y| {
         const signed_y: i32 = @intCast(y);
         const row = pixels[y * width .. y * width + width];
