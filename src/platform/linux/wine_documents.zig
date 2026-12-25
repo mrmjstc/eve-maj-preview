@@ -2,8 +2,10 @@
 const std = @import("std");
 const local_app_data = @import("../local_app_data.zig");
 const proc = @import("proc.zig");
+const log = @import("../../log.zig");
 
 const Folder = local_app_data.Folder;
+const slog = log.Scoped("wine_documents");
 
 /// EVE Online's Steam app ID, which names its Proton prefix.
 const EVE_STEAM_APP_ID = "8500";
@@ -61,7 +63,10 @@ pub fn findLocalAppData(arena: std.mem.Allocator, environment: Environment) ![]c
             if (std.c.access(settings_dir.ptr, std.c.F_OK) != 0) continue;
             // Steam's folder is reached through its older link too.
             var resolved_buffer: [std.c.PATH_MAX]u8 = undefined;
-            const resolved = std.c.realpath(path.ptr, &resolved_buffer) orelse continue;
+            const resolved = std.c.realpath(path.ptr, &resolved_buffer) orelse {
+                slog.warn("Failed to resolve '{s}', leaving out its EVE settings: {}", .{ path, std.c.errno(-1) });
+                continue;
+            };
             const entry = try prefix_names.getOrPut(arena, try arena.dupe(u8, std.mem.span(resolved)));
             if (!entry.found_existing) entry.value_ptr.* = prefixName(prefix);
         }

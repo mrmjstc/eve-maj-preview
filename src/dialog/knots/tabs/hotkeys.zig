@@ -183,7 +183,7 @@ const DraftUrlHotkey = struct {
         if (value.isEmpty()) return;
         const added = self.window.session.global().append("url_hotkeys", .{}) orelse return;
         added.set("hotkey", value);
-        if (self.url.len > 0) added.set("url", self.url);
+        added.set("url", self.url);
     }
 };
 

@@ -164,7 +164,7 @@ pub fn cycleGroups(commands: *const Commands, group_indices: []const usize, is_f
 
 /// In the order the characters were excluded.
 pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?WindowId {
-    slog.info("Cycle excluded character hotkey pressed ({s})", .{directionName(is_forward)});
+    slog.info("Cycle excluded character requested ({s})", .{directionName(is_forward)});
     const excluded_names = commands.exclusions.names.items;
 
     const excluded_count = excluded_names.len;
@@ -191,7 +191,7 @@ pub fn cycleExcluded(commands: *const Commands, is_forward: bool) ?WindowId {
 
 /// Forward visits the oldest notification first (FIFO).
 pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?WindowId {
-    slog.info("Cycle notified character hotkey pressed ({s})", .{directionName(is_forward)});
+    slog.info("Cycle notified character requested ({s})", .{directionName(is_forward)});
     const retention_ms: u64 = @as(u64, commands.live().notifications.notified_cycle_retention_seconds) * std.time.ms_per_s;
 
     var names = commands.notified_queue.namesWithin(commands.allocator, retention_ms, .now()) catch |err| {
@@ -225,7 +225,7 @@ pub fn cycleNotified(commands: *const Commands, is_forward: bool) ?WindowId {
 
 /// In Characters-list order, unconfigured clients after in Scout's; unlike other cycles, every entry is running.
 pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?WindowId {
-    slog.info("Cycle all clients hotkey pressed ({s})", .{directionName(is_forward)});
+    slog.info("Cycle all clients requested ({s})", .{directionName(is_forward)});
     const windows = commands.scout.eveWindows();
     const window_count = windows.len;
     if (window_count == 0) {
@@ -267,7 +267,7 @@ pub fn cycleAllClients(commands: *const Commands, is_forward: bool) ?WindowId {
 
 /// Cycles windows still at the login screen ("EVE" title), in the order they logged out.
 pub fn cycleNotLoggedIn(commands: *const Commands, is_forward: bool) ?WindowId {
-    slog.info("Cycle not-logged-in hotkey pressed ({s})", .{directionName(is_forward)});
+    slog.info("Cycle not-logged-in requested ({s})", .{directionName(is_forward)});
     var windows = commands.scout.notLoggedInWindows(commands.allocator) catch |err| {
         slog.err("Failed to build not-logged-in window list: {}", .{err});
         return null;

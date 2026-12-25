@@ -20,7 +20,7 @@ const Command = struct {
     volume_percent: u8,
     is_minor: bool,
 
-    pub fn deinit(self: Command, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Command, allocator: std.mem.Allocator) void {
         allocator.free(self.path);
     }
 

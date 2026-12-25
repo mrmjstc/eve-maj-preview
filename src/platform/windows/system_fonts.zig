@@ -20,10 +20,10 @@ pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight
     const terminated_name = try allocator.dupeSentinel(u8, name, 0);
     defer allocator.free(terminated_name);
     const font = createFont(terminated_name, weight) orelse return error.CreateFontFailed;
-    defer _ = win32.DeleteObject(font);
+    defer _ = win32.DeleteObject(win32.gdiObject(font));
     const hdc = win32.CreateCompatibleDC(null) orelse return error.CreateDCFailed;
     defer _ = win32.DeleteDC(hdc);
-    const original_font = win32.SelectObject(hdc, font) orelse return error.SelectObjectFailed;
+    const original_font = win32.SelectObject(hdc, win32.gdiObject(font)) orelse return error.SelectObjectFailed;
     defer _ = win32.SelectObject(hdc, original_font);
 
     if (try fontData(allocator, hdc, COLLECTION_TABLE)) |collection| {

@@ -428,7 +428,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
             // A resize by hand ends without a word, so it counts as over once the size has settled.
             panel.startTimer(SETTLE_TIMER_ID, SETTLE_DELAY_MS) catch |err| slog.debug("Failed to wait for a panel's resize to end: {}", .{err});
         },
-        else => {},
+        .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .close_requested, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click => {},
     }
     _ = entry.handler(entry.owner, decoded);
     // X has no WM_SETCURSOR, so the cursor is picked again after each move, unless the move closed the panel.

@@ -131,7 +131,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try timing.close(context);
 
     // The search's index draws every tab in one frame, and Game Events' own alert settings already give it these words.
-    if (!window.search.needsIndex()) try event_alerts.alertSettings(window, context, alert, notification_type, .rule_sound_file, index);
+    if (!window.search.needsIndex()) try event_alerts.alertSettings(window, context, alert, notification_type, .{ .rule_sound_file = index });
     try rest.close(context);
     try stack.close(context);
 

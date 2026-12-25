@@ -59,11 +59,13 @@ const BackupName = union(enum) {
 };
 
 const PatchOutcome = struct {
+    /// Owned; the caller frees it.
     text: []u8,
     changed: bool,
 };
 
 const PatchedLine = struct {
+    /// Owned; the caller frees it.
     text: []const u8,
     changed: bool,
 };

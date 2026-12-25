@@ -23,6 +23,13 @@ pub const HBRUSH = *opaque {};
 pub const HMENU = *opaque {};
 pub const HFONT = *opaque {};
 pub const HBITMAP = *opaque {};
+/// Any GDI object, which SelectObject and DeleteObject take; see gdiObject.
+pub const HGDIOBJ = *opaque {};
+pub const HGLOBAL = *opaque {};
+/// FindFirstFileW's search, which FindClose closes rather than CloseHandle.
+pub const HFINDFILE = *opaque {};
+/// IcmpCreateFile's, which IcmpCloseHandle closes rather than CloseHandle.
+pub const HICMP = *opaque {};
 pub const HTHUMBNAIL = *opaque {};
 pub const HMODULE = HINSTANCE;
 pub const HKEY = *opaque {};
@@ -134,6 +141,11 @@ pub const DWM_TNP_RECTDESTINATION = 0x1;
 pub const DWM_TNP_SOURCECLIENTAREAONLY = 0x10;
 
 pub const INVALID_HANDLE_VALUE: HANDLE = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
+
+/// For a handle type of its own, which can't be compared with INVALID_HANDLE_VALUE.
+pub fn isInvalidHandle(handle: *const anyopaque) bool {
+    return handle == INVALID_HANDLE_VALUE;
+}
 pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
 pub const WAIT_OBJECT_0 = 0x00000000;
 pub const WAIT_ABANDONED = 0x00000080;
@@ -655,9 +667,9 @@ pub const WIN32_FIND_DATAW = extern struct {
 };
 
 /// Filters by a name pattern such as "Local_*.txt".
-pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) HANDLE;
-pub extern "kernel32" fn FindNextFileW(hFindFile: HANDLE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
-pub extern "kernel32" fn FindClose(hFindFile: HANDLE) callconv(.c) BOOL;
+pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) HFINDFILE;
+pub extern "kernel32" fn FindNextFileW(hFindFile: HFINDFILE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
+pub extern "kernel32" fn FindClose(hFindFile: HFINDFILE) callconv(.c) BOOL;
 
 pub const FILE_ATTRIBUTE_READONLY = 0x00000001;
 pub const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFFFFFF;
@@ -902,10 +914,10 @@ pub const ICMP_ECHO_REPLY = extern struct {
 };
 
 pub extern "iphlpapi" fn GetExtendedTcpTable(pTcpTable: ?*anyopaque, pdwSize: *DWORD, bOrder: BOOL, ulAf: ULONG, TableClass: c_int, Reserved: ULONG) callconv(.c) DWORD;
-pub extern "iphlpapi" fn IcmpCreateFile() callconv(.c) HANDLE;
-pub extern "iphlpapi" fn IcmpCloseHandle(IcmpHandle: HANDLE) callconv(.c) BOOL;
+pub extern "iphlpapi" fn IcmpCreateFile() callconv(.c) HICMP;
+pub extern "iphlpapi" fn IcmpCloseHandle(IcmpHandle: HICMP) callconv(.c) BOOL;
 pub extern "iphlpapi" fn IcmpSendEcho2(
-    IcmpHandle: HANDLE,
+    IcmpHandle: HICMP,
     Event: ?HANDLE,
     ApcRoutine: ?*anyopaque,
     ApcContext: ?*anyopaque,
@@ -1023,8 +1035,15 @@ pub extern "gdi32" fn CreateFontA(
     iPitchAndFamily: DWORD,
     pszFaceName: ?LPCSTR,
 ) callconv(.c) ?HFONT;
-pub extern "gdi32" fn SelectObject(hdc: HDC, h: HANDLE) callconv(.c) ?HANDLE;
-pub extern "gdi32" fn DeleteObject(ho: HANDLE) callconv(.c) BOOL;
+pub extern "gdi32" fn SelectObject(hdc: HDC, h: HGDIOBJ) callconv(.c) ?HGDIOBJ;
+pub extern "gdi32" fn DeleteObject(ho: HGDIOBJ) callconv(.c) BOOL;
+/// A bitmap, brush or font as SelectObject and DeleteObject take it.
+pub fn gdiObject(handle: anytype) HGDIOBJ {
+    return switch (@TypeOf(handle)) {
+        HBITMAP, HBRUSH, HFONT => @ptrCast(handle),
+        else => @compileError(@typeName(@TypeOf(handle)) ++ " isn't a GDI object"),
+    };
+}
 pub extern "gdi32" fn CreateCompatibleDC(hdc: ?HDC) callconv(.c) ?HDC;
 pub extern "gdi32" fn CreateDIBSection(
     hdc: ?HDC,
@@ -1036,7 +1055,7 @@ pub extern "gdi32" fn CreateDIBSection(
 ) callconv(.c) ?HBITMAP;
 pub extern "gdi32" fn DeleteDC(hdc: HDC) callconv(.c) BOOL;
 pub extern "gdi32" fn CreateSolidBrush(color: DWORD) callconv(.c) ?HBRUSH;
-pub extern "gdi32" fn GetStockObject(i: c_int) callconv(.c) ?HANDLE;
+pub extern "gdi32" fn GetStockObject(i: c_int) callconv(.c) ?HGDIOBJ;
 /// Returns the previous colour, not success.
 pub extern "gdi32" fn SetDCBrushColor(hdc: HDC, color: DWORD) callconv(.c) DWORD;
 pub extern "user32" fn FillRect(hDC: HDC, lprc: *const RECT, hbr: HBRUSH) callconv(.c) c_int;
@@ -1387,12 +1406,12 @@ pub fn shellOpenUrl(url: []const u8) bool {
 pub extern "user32" fn OpenClipboard(hWndNewOwner: ?HWND) callconv(.c) BOOL;
 pub extern "user32" fn CloseClipboard() callconv(.c) BOOL;
 pub extern "user32" fn EmptyClipboard() callconv(.c) BOOL;
-pub extern "user32" fn GetClipboardData(uFormat: UINT) callconv(.c) ?HANDLE;
-pub extern "user32" fn SetClipboardData(uFormat: UINT, hMem: HANDLE) callconv(.c) ?HANDLE;
-pub extern "kernel32" fn GlobalAlloc(uFlags: UINT, dwBytes: usize) callconv(.c) ?HANDLE;
-pub extern "kernel32" fn GlobalFree(hMem: HANDLE) callconv(.c) ?HANDLE;
-pub extern "kernel32" fn GlobalLock(hMem: HANDLE) callconv(.c) ?*anyopaque;
-pub extern "kernel32" fn GlobalUnlock(hMem: HANDLE) callconv(.c) BOOL;
+pub extern "user32" fn GetClipboardData(uFormat: UINT) callconv(.c) ?HGLOBAL;
+pub extern "user32" fn SetClipboardData(uFormat: UINT, hMem: HGLOBAL) callconv(.c) ?HGLOBAL;
+pub extern "kernel32" fn GlobalAlloc(uFlags: UINT, dwBytes: usize) callconv(.c) ?HGLOBAL;
+pub extern "kernel32" fn GlobalFree(hMem: HGLOBAL) callconv(.c) ?HGLOBAL;
+pub extern "kernel32" fn GlobalLock(hMem: HGLOBAL) callconv(.c) ?*anyopaque;
+pub extern "kernel32" fn GlobalUnlock(hMem: HGLOBAL) callconv(.c) BOOL;
 
 /// UTF-16, since CF_TEXT is in the system code page and garbles anything past ASCII.
 pub const CF_UNICODETEXT: UINT = 13;
@@ -1512,6 +1531,7 @@ pub const IFileOpenDialog = extern struct {
         return self.vtable.Show(self, hwnd);
     }
 
+    /// The caller releases it.
     pub fn chosenItem(self: *IFileOpenDialog) ?*IShellItem {
         var result: ?*IShellItem = null;
         const hr = self.vtable.GetResult(self, &result);
@@ -1551,6 +1571,7 @@ pub const IShellItem = extern struct {
         _ = self.vtable.Release(self);
     }
 
+    /// The caller frees it with CoTaskMemFree.
     pub fn displayName(self: *IShellItem, sigdn_name: u32) ?[*:0]u16 {
         var name: [*:0]u16 = undefined;
         const hr = self.vtable.GetDisplayName(self, sigdn_name, &name);
@@ -1568,6 +1589,8 @@ pub const IID_IShellItem: GUID = .{
 
 pub extern "shell32" fn SHCreateItemFromParsingName(pszPath: [*:0]const u16, pbc: ?*anyopaque, riid: *const GUID, ppv: *?*IShellItem) callconv(.c) HRESULT;
 
+/// What IFileOpenDialog.show returns when the user closes it without picking.
+pub const HRESULT_CANCELLED: HRESULT = @bitCast(@as(u32, 0x800704C7));
 /// CoInitializeEx's "already initialized as multithreaded", which still lets this thread use COM.
 const RPC_E_CHANGED_MODE: HRESULT = @bitCast(@as(u32, 0x80010106));
 

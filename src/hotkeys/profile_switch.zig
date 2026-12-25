@@ -9,7 +9,7 @@ const slog = log.Scoped("hotkeys");
 
 /// The profile after or before `current_profile` in the profiles folder, wrapping, which the caller owns; null, logged, when there's none.
 pub fn cycleTarget(allocator: std.mem.Allocator, io: std.Io, current_profile: []const u8, is_forward: bool) ?[]const u8 {
-    slog.info("{s} profile hotkey pressed", .{if (is_forward) "Next" else "Previous"});
+    slog.info("{s} profile requested", .{if (is_forward) "Next" else "Previous"});
 
     var profiles = config.listProfiles(allocator, io) catch |err| {
         slog.err("Failed to enumerate profiles: {}", .{err});

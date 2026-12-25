@@ -22,7 +22,7 @@ const SharedFiles = struct {
     list: std.DoublyLinkedList = .{},
 
     /// Counted as one more use; null if no font reads it yet.
-    fn reuse(self: *const SharedFiles, name: []const u8, weight: fonts.Weight) ?*SharedFile {
+    fn reuse(self: *SharedFiles, name: []const u8, weight: fonts.Weight) ?*SharedFile {
         var next = self.list.first;
         while (next) |node| : (next = node.next) {
             const shared: *SharedFile = @fieldParentPtr("node", node);

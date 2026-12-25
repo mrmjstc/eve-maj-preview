@@ -38,7 +38,7 @@ pub const Loaded = struct {
     next: ?*Loaded = null,
 
     pub fn deinit(self: *Loaded) void {
-        if (self.image) |decoded| decoded.deinit(self.allocator);
+        if (self.image) |*decoded| decoded.deinit(self.allocator);
         self.allocator.free(self.id);
         self.allocator.destroy(self);
     }
@@ -97,7 +97,7 @@ pub const Portraits = struct {
         self.loads.deinit();
         var it = self.entries.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.image) |decoded| decoded.deinit(self.context.allocator);
+            if (entry.value_ptr.image) |*decoded| decoded.deinit(self.context.allocator);
             self.context.allocator.free(entry.key_ptr.*);
         }
         self.entries.deinit(self.context.allocator);

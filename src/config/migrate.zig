@@ -111,19 +111,6 @@ const THUMBNAIL_TEXTS = [_]PrefixedText{
     .{ .prefix = "sessionTimer", .section = "sessionTimerText", .renames = &.{.{ .old = "showSessionTimer", .new = "shown" }} },
 };
 
-/// A display setting that moved into its own section under a new name.
-const Move = struct { old: []const u8, section: []const u8, new: []const u8 };
-
-const TextSplit = struct { section: []const u8, text: []const u8, tracking: []const []const u8 };
-
-/// A text whose keys were each `prefix`ed, e.g. incomingFontSize, beside those named in `renames`.
-const PrefixedText = struct { prefix: []const u8, section: []const u8, renames: []const Rename };
-
-const Rename = struct { old: []const u8, new: []const u8 };
-
-/// A setting that moved from one section to another under a new name.
-const SectionMove = struct { from: []const u8, old: []const u8, to: []const u8, new: []const u8 };
-
 const REGROUP_MOVES = [_]SectionMove{
     .{ .from = "mapPanel", .old = "intelShrinkSec", .to = "intel", .new = "shrinkSec" },
     .{ .from = "mapPanel", .old = "intelShowClear", .to = "intel", .new = "showClear" },
@@ -236,6 +223,19 @@ const PANEL_MOVES = [_]Move{
     .{ .old = "intelPanelOpacity", .section = "intelPanel", .new = "opacity" },
     .{ .old = "intelPanelColorSystemNames", .section = "intelPanel", .new = "colorSystemNames" },
 };
+
+/// A display setting that moved into its own section under a new name.
+const Move = struct { old: []const u8, section: []const u8, new: []const u8 };
+
+const TextSplit = struct { section: []const u8, text: []const u8, tracking: []const []const u8 };
+
+/// A text whose keys were each `prefix`ed, e.g. incomingFontSize, beside those named in `renames`.
+const PrefixedText = struct { prefix: []const u8, section: []const u8, renames: []const Rename };
+
+const Rename = struct { old: []const u8, new: []const u8 };
+
+/// A setting that moved from one section to another under a new name.
+const SectionMove = struct { from: []const u8, old: []const u8, to: []const u8, new: []const u8 };
 
 /// A profile already on the current schema is left alone.
 pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {

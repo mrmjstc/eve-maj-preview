@@ -33,9 +33,10 @@ const MAX_STAGE_HEIGHT: f32 = 180;
 /// Within this many stage pixels a dragged chip locks flush to its anchor.
 const SNAP_DISTANCE: f32 = 5;
 const CLIENT_BACKGROUND = 0xFF2A3240;
+const PART_COUNT = std.enums.values(chips.Part).len;
 
 const Drag = struct {
-    index: usize,
+    part: chips.Part,
     /// Where in the chip it was grabbed.
     grab: [2]f32,
     start: [2]f64,
@@ -94,9 +95,7 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
     _ = try stage.open(context);
     if (thumbnail.show_live_preview) try stageBackground(window, context, stage_size, opacity);
 
-    inline for (chips.CHIPS, 0..) |chip, index| {
-        try showChip(window, context, chip, index, stage_box, stage_size, scale);
-    }
+    inline for (comptime std.enums.values(chips.Part)) |part| try showChip(window, context, part, stage_box, stage_size, scale);
     try focusedBorder(context, window.session.profile().target, stage_size);
 
     try stage.close(context);
@@ -112,21 +111,20 @@ pub fn showDesk(window: *Window, context: *ui.Frame) !void {
     try bench.openDesk(context, &style.bench_desk_flush);
     try window.kept.stage.picker.partList(window, context, &partRows(window), partSwitch);
     try bench.openInspector(context);
-    inline for (chips.CHIPS, 0..) |chip, index| {
-        if (index == @backingInt(window.kept.stage.picker.selected)) try chips.showSettings(window, context, chip, index);
+    switch (window.kept.stage.picker.selected) {
+        inline else => |part| try chips.showSettings(window, context, part),
     }
     try bench.close(context);
 }
 
 /// Every text's row in the parts list, its dot in the text's colour.
-fn partRows(window: *Window) [chips.CHIPS.len]panel_preview.Picker(chips.Part).Row {
-    var part_rows: [chips.CHIPS.len]panel_preview.Picker(chips.Part).Row = undefined;
-    inline for (chips.CHIPS, 0..) |chip, index| {
-        const part: chips.Part = @fromBackingInt(index);
-        const look = chips.look(window, chip);
-        part_rows[index] = .{
+fn partRows(window: *Window) [PART_COUNT]panel_preview.Picker(chips.Part).Row {
+    var part_rows: [PART_COUNT]panel_preview.Picker(chips.Part).Row = undefined;
+    inline for (comptime std.enums.values(chips.Part), &part_rows) |part, *row| {
+        const look = chips.look(window, part);
+        row.* = .{
             .part = part,
-            .label = chip.label,
+            .label = chips.CHIPS.get(part).label,
             .is_shown = look.off_switch == null,
             .color = look.color,
             .starts_group = part.startsGroup(),
@@ -136,18 +134,18 @@ fn partRows(window: *Window) [chips.CHIPS.len]panel_preview.Picker(chips.Part).R
 }
 
 fn partSwitch(window: *Window, context: *ui.Frame, part: chips.Part) !void {
-    inline for (chips.CHIPS, 0..) |chip, index| {
-        if (index == @backingInt(part)) try chips.showSwitch(window, context, chip);
+    switch (part) {
+        inline else => |known| try chips.showSwitch(window, context, known),
     }
 }
 
 /// With its sample text and a tooltip saying how to use it; skipped while hidden, a dashed ghost while otherwise off.
-fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comptime index: usize, stage_box: Box, stage_size: [2]f32, scale: f32) !void {
+fn showChip(window: *Window, context: *ui.Frame, comptime part: chips.Part, stage_box: Box, stage_size: [2]f32, scale: f32) !void {
     const ui_state = context.ui();
-    const part: chips.Part = @fromBackingInt(index);
+    const chip = comptime chips.CHIPS.get(part);
     const key = window.kept.stage.picker.keyOf(part);
     const id = key.hash();
-    const look = chips.look(window, chip);
+    const look = chips.look(window, part);
     const state = window.kept.stage.picker.stateOf(part, look.off_switch == null);
     if (state.isHidden()) return;
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
@@ -155,12 +153,12 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
     // First frame: not laid out yet, so draw once more with its real size.
     if (box.w() == 0) context.requestRedraw();
     const chip_size = [2]f32{ box.w(), box.h() };
-    const range = chips.offsetRange(chip);
+    const range = chips.offsetRange(part);
 
     const mouse = ui_state.input.mouse_pos;
     if (ui_state.leftPressed(id, .within)) {
         window.stage.drag = .{
-            .index = index,
+            .part = part,
             .grab = .{ @as(f32, @floatCast(mouse[0])) - box.x(), @as(f32, @floatCast(mouse[1])) - box.y() },
             .start = mouse,
             .position = .{ box.x() - stage_box.x(), box.y() - stage_box.y() },
@@ -168,7 +166,7 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
     }
 
     var position = settledPosition(look, chip_size, stage_size, scale);
-    if (window.stage.drag) |*drag| if (drag.index == index) {
+    if (window.stage.drag) |*drag| if (drag.part == part) {
         if (ui_state.input.mouseButton(.left).down) {
             if (@abs(mouse[0] - drag.start[0]) + @abs(mouse[1] - drag.start[1]) > widgets.DRAG_THRESHOLD) drag.has_moved = true;
             if (drag.has_moved) drag.position = dragTarget(mouse, drag.grab, stage_box, chip_size, stage_size, scale, range);
@@ -177,7 +175,7 @@ fn showChip(window: *Window, context: *ui.Frame, comptime chip: chips.Chip, comp
             // A drag only moves the chip, so it selects without scrolling the settings into view.
             if (drag.has_moved) {
                 const drop = dropResult(drag.position, chip_size, stage_size, scale, range);
-                chips.place(window, chip, drop.anchor, drop.offset[0], drop.offset[1]);
+                chips.place(window, part, drop.anchor, drop.offset[0], drop.offset[1]);
                 position = drag.position;
                 window.kept.stage.picker.select(context, part);
             } else {

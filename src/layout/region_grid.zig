@@ -190,7 +190,7 @@ test "fitAspect fits the box by its tighter side and never goes below 1px" {
 }
 
 test "regionFitColumnRow starts each direction in its own corner" {
-    inline for (comptime std.enums.values(types.RegionFitDirection)) |direction| {
+    for (std.enums.values(types.RegionFitDirection)) |direction| {
         // Expected (column, row) of index 0 and index 1 in a 3x2 grid.
         const expected: [2][2]i32 = switch (direction) {
             .RowFirst_LTR_TTB => .{ .{ 0, 0 }, .{ 1, 0 } },

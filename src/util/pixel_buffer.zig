@@ -52,7 +52,7 @@ pub const Mask = struct {
         errdefer allocator.free(depth);
         @memset(depth, 0);
         const row_spans = try allocator.alloc(RowSpan, height);
-        @memset(row_spans, RowSpan.empty);
+        @memset(row_spans, .empty);
         return .{ .allocator = allocator, .depth = depth, .width = width, .height = height, .top = height, .row_spans = row_spans };
     }
 

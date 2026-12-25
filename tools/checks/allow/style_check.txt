@@ -53,7 +53,7 @@ catch-fallback clients/name_book.zig catch return cut(&writer);  # NameBook.reda
 bare-catch dialog/knots/portraits.zig atomic_file.write(allocator, io, path, body) catch return;  # atomic_file.write logs every failure itself
 bare-catch map/stats_feed.zig atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;  # atomic_file.write logs every failure itself
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
-bare-catch protocol/run.zig const command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
+bare-catch protocol/run.zig var command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
 bare-catch dialog/tools/region_select.zig .regular) catch return;  # CachedFont.ensure logs its own failures
 bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure
 bare-catch map/stats_feed.zig session.fetch(  # Session.fetch logs every failure itself
@@ -65,7 +65,6 @@ catch-fallback * http_client.Session.init() catch return  # Session.init logs it
 catch-fallback * session.fetch(  # Session.fetch logs every failure itself
 catch-fallback * session.send(  # Session.send logs every failure itself
 catch-fallback activity/esi_prices.zig }) catch return result;  # the end of a session.fetch call, which logs every failure itself
-catch-fallback hotkeys/x11.zig self.grab(allocator, combo) catch continue;  # Grabber.grab logs its own failure
 catch-fallback platform/x11/clipboard.zig owner.allocator.dupe(  # setText says it doesn't log, and its callers do
 catch-fallback config/files.zig .awake) catch return err;  # the read's own error is returned, for the caller to log
 # §4: a parse miss on a ?T path is the expected "no value", not a failure to log.
@@ -104,6 +103,7 @@ receiver activity/runtime.zig fn setupSampler(  # writes the tracker slot it's h
 receiver activity/ping.zig pub fn poll(  # updates the echoes it owns
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
 receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
+receiver platform/font_files.zig fn reuse(  # raises a listed file's use_count through its node
 receiver clients/auto_colors.zig fn loadEntries(  # fills a store the outer Store owns
 receiver util/background.zig pub fn take(self: *Self) ?*Result {  # empties the shared cell's slot through its pointer
 receiver util/background.zig pub fn takeFailure(  # clears the shared cell's failure through its pointer
@@ -126,7 +126,6 @@ anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file he
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.
 orelse-unreachable dialog/knots/host.zig const host = currentHost() orelse unreachable;  # liveGlobal is only reached through the hooks host.init returns, after it sets g_host
 # §6 exceptions, inline: each needs a comptime value or doesn't compile without it.
-inline-tuple activity/ores.zig inline for (.{ true, false }) |is_exact|  # find takes is_exact at comptime
 inline-fn chatlog/utf16.zig inline fn encode(  # doesn't compile without it: callers use the result as comptime-known
 # §6 exceptions, enum-index: the map chrome's segmented bars are laid out by position through shared slice helpers.
 enum-index panels/map/input.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons

@@ -690,7 +690,7 @@ def check_idioms(s):
         for argument in re.finditer(r"[(,]\s*(?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(\w+)\(", code):
             if is_constructor(argument.group(1), argument.group(2)) and ends_argument(code, argument.end(2)) and is_typed_argument(code, argument.start()):
                 s.add(i, "decl-literal", f"the parameter gives the type: write `.{argument.group(2)}(...)`, not {argument.group(1)}.{argument.group(2)} (§6)")
-        if re.search(r"\bfn deinit\(self: \*const ", code):
+        if re.search(r"\bfn deinit\(self: (?:\*const |[A-Z])", code):
             s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
@@ -1126,9 +1126,17 @@ def check_app(s):
     """§9: app.zig branches on no setting; the feature it calls checks its own."""
     if s.path != "app.zig":
         return
+    # Locals of the function being read that hold a setting; testing one is the same branch, but comparing it with what's running isn't.
+    held = set()
     for i, code in enumerate(s.codes):
+        if re.match(r"^\s*(?:pub )?fn ", code):
+            held = set()
+        local = re.match(r"^\s*(?:const|var) (\w+)(?::[^=]*)? = ((?:self\.)?(?:store\.(?:live|saved)|global_settings)(?:\.\w+)+);", code)
+        if local:
+            held.add(local.group(1))
         for m in re.finditer(r"\b(?:if|while|switch)\s*\(", code):
-            if SETTING_READ.search(parenthesized(code, m.end())):
+            condition = parenthesized(code, m.end())
+            if SETTING_READ.search(condition) or any(re.search(r"(?:^|\b(?:and|or)\b|[!(])\s*" + name + r"(?:\.\w+\([^()]*\))?\s*(?:$|\)|\b(?:and|or)\b)", condition) for name in held):
                 s.add(i, "app-setting-branch", "App doesn't branch on a setting: let the feature check it, and call the feature unconditionally")
 
 

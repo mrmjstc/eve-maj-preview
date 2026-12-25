@@ -42,7 +42,10 @@ pub fn setLocked(allocator: std.mem.Allocator, io: std.Io, profile_dir: []const 
             return err;
         } orelse break;
         if (entry.kind != .file or !isSettingsFile(entry.name)) continue;
-        const path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ profile_dir, entry.name });
+        const path = std.Io.Dir.path.join(allocator, &[_][]const u8{ profile_dir, entry.name }) catch |err| {
+            slog.err("Failed to {s} '{s}' in '{s}': {}", .{ if (should_lock) "lock" else "unlock", entry.name, profile_dir, err });
+            return err;
+        };
         defer allocator.free(path);
         read_only_file.setReadOnly(allocator, io, path, should_lock) catch |err| {
             slog.err("Failed to {s} '{s}': {}", .{ if (should_lock) "lock" else "unlock", path, err });

@@ -12,11 +12,11 @@ const slog = log.Scoped("icmp_echo");
 const REPLY_BUFFER_SIZE = @sizeOf(win32.ICMP_ECHO_REPLY) + icmp_echo.PAYLOAD.len + 8 + 2 * @sizeOf(usize);
 
 pub const Channel = struct {
-    handle: win32.HANDLE,
+    handle: win32.HICMP,
 
     pub fn open() !Channel {
         const handle = win32.IcmpCreateFile();
-        if (handle == win32.INVALID_HANDLE_VALUE) return error.IcmpCreateFileFailed;
+        if (win32.isInvalidHandle(handle)) return error.IcmpCreateFileFailed;
         return .{ .handle = handle };
     }
 
@@ -27,7 +27,7 @@ pub const Channel = struct {
 
 pub const Echo = struct {
     /// Borrows the channel's handle.
-    icmp: win32.HANDLE,
+    icmp: win32.HICMP,
     /// Manual-reset; signalled once the reply, or the timeout, has been written.
     event: win32.HANDLE,
     reply: [REPLY_BUFFER_SIZE]u8 align(@alignOf(win32.ICMP_ECHO_REPLY)) = undefined,

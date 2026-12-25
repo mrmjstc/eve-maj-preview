@@ -148,7 +148,7 @@ fn fetchLogoColor(session: *const http_client.Session, allocator: std.mem.Alloca
     const url = try std.mem.print(&url_buffer, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
     const body = try session.fetch(allocator, url, .{});
     defer allocator.free(body);
-    const decoded = try image.decodeRgba(allocator, body);
+    var decoded = try image.decodeRgba(allocator, body);
     defer decoded.deinit(allocator);
     return holder_colors.logoColor(decoded.pixels) orelse holder_colors.NO_COLOR;
 }

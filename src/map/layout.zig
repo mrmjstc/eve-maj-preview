@@ -1050,16 +1050,24 @@ const Bounds = struct {
         return .{ .min_x = self.min_x + shift_x, .min_y = self.min_y + shift_y, .max_x = self.max_x + shift_x, .max_y = self.max_y + shift_y };
     }
 
+    fn width(self: Bounds) i32 {
+        return self.max_x - self.min_x;
+    }
+
+    fn height(self: Bounds) i32 {
+        return self.max_y - self.min_y;
+    }
+
     fn size(self: Bounds) Vector {
-        return .{ @floatFromInt(self.max_x - self.min_x), @floatFromInt(self.max_y - self.min_y) };
+        return .{ @floatFromInt(self.width()), @floatFromInt(self.height()) };
     }
 
     /// Keeps the map's proportions, centred; a lone system sits in the middle.
     fn fitTo(self: Bounds, area: Rect) Fit {
         const room_x: f32 = @floatFromInt(@max(1, area.width() - 2 * MARGIN));
         const room_y: f32 = @floatFromInt(@max(1, area.height() - 2 * MARGIN));
-        const span_x: f32 = @floatFromInt(self.max_x - self.min_x);
-        const span_y: f32 = @floatFromInt(self.max_y - self.min_y);
+        const span_x: f32 = @floatFromInt(self.width());
+        const span_y: f32 = @floatFromInt(self.height());
         const scale_x = if (span_x > 0) room_x / span_x else std.math.inf(f32);
         const scale_y = if (span_y > 0) room_y / span_y else std.math.inf(f32);
         const smaller = @min(scale_x, scale_y);

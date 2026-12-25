@@ -9,7 +9,7 @@ const slog = log.Scoped("matching_files");
 pub const MAX_NAME_LENGTH = win32.MAX_PATH * 3;
 
 pub const MatchingFiles = struct {
-    handle: win32.HANDLE,
+    handle: win32.HFINDFILE,
     find_data: win32.WIN32_FIND_DATAW,
     has_pending: bool,
     name_buffer: [MAX_NAME_LENGTH]u8 = undefined,
@@ -29,7 +29,7 @@ pub const MatchingFiles = struct {
 
         var files: MatchingFiles = .{ .handle = undefined, .find_data = undefined, .has_pending = true };
         files.handle = win32.FindFirstFileW(terminated_search.ptr, &files.find_data);
-        if (files.handle == win32.INVALID_HANDLE_VALUE) {
+        if (win32.isInvalidHandle(files.handle)) {
             // No match at all is also INVALID_HANDLE_VALUE.
             const error_code = win32.GetLastError();
             if (error_code != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to list '{s}': error {}", .{ search, error_code });

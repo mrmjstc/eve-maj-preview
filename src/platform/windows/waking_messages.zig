@@ -1,6 +1,6 @@
 //! Which window messages wake the tick on Windows; no I/O.
 const std = @import("std");
-const win32 = @import("../../platform/windows/win32.zig");
+const win32 = @import("win32.zig");
 
 /// Input, hotkeys and the app's own posted messages; never the tick's timer, or what a tick's own drawing posts.
 pub fn isWaking(msg: win32.UINT) bool {

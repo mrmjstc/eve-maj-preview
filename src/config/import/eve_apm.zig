@@ -228,7 +228,7 @@ fn intValue(raw: ?[]const u8) ?f64 {
 fn parseTuple(raw: ?[]const u8) ?Tuple {
     const text = unquote(raw) orelse return null;
     if (text.len == 0) return null;
-    var fields: [5]?i64 = .{ null, null, null, null, null };
+    var fields: [5]?i64 = @splat(null);
     var parts = std.mem.splitScalar(u8, text, ',');
     var field_count: usize = 0;
     while (parts.next()) |part| : (field_count += 1) {

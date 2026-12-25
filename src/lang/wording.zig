@@ -9,30 +9,6 @@ const ENGLISH = @embedFile("en.json");
 /// A language file: each English string to its translation.
 pub const Strings = std.json.ArrayHashMap([]const u8);
 
-/// The names between braces in a string, in order.
-const Placeholders = struct {
-    rest: []const u8,
-
-    fn init(text: []const u8) Placeholders {
-        return .{ .rest = text };
-    }
-
-    fn next(self: *Placeholders) ?[]const u8 {
-        const open = std.mem.findScalar(u8, self.rest, '{') orelse return null;
-        const close = std.mem.findScalarPos(u8, self.rest, open + 1, '}') orelse return null;
-        defer self.rest = self.rest[close + 1 ..];
-        return self.rest[open + 1 .. close];
-    }
-
-    fn contains(text: []const u8, wanted: []const u8) bool {
-        var names: Placeholders = .init(text);
-        while (names.next()) |name| {
-            if (std.mem.eql(u8, name, wanted)) return true;
-        }
-        return false;
-    }
-};
-
 /// The language's own file of "English": "translation" pairs; English's lists every string, for translators to start from.
 pub fn fileText(language: Language) []const u8 {
     return switch (language) {
@@ -58,19 +34,6 @@ pub fn fill(writer: *std.Io.Writer, template: []const u8, args: anytype) std.Io.
     try writer.writeAll(rest);
 }
 
-/// Whether `template`'s placeholders are the same set as `english`'s, so a translation can't lose or invent one.
-fn hasSamePlaceholders(english: []const u8, template: []const u8) bool {
-    var english_names: Placeholders = .init(english);
-    while (english_names.next()) |name| {
-        if (!Placeholders.contains(template, name)) return false;
-    }
-    var names: Placeholders = .init(template);
-    while (names.next()) |name| {
-        if (!Placeholders.contains(english, name)) return false;
-    }
-    return true;
-}
-
 fn writeArgument(writer: *std.Io.Writer, name: []const u8, args: anytype) std.Io.Writer.Error!bool {
     const info = @typeInfo(@TypeOf(args)).@"struct";
     inline for (info.field_names) |field_name| {
@@ -92,11 +55,48 @@ fn writeValue(writer: *std.Io.Writer, value: anytype) std.Io.Writer.Error!void {
 
 const testing = std.testing;
 
+/// The names between braces in a string, in order.
+const Placeholders = struct {
+    rest: []const u8,
+
+    fn init(text: []const u8) Placeholders {
+        return .{ .rest = text };
+    }
+
+    fn next(self: *Placeholders) ?[]const u8 {
+        const open = std.mem.findScalar(u8, self.rest, '{') orelse return null;
+        const close = std.mem.findScalarPos(u8, self.rest, open + 1, '}') orelse return null;
+        defer self.rest = self.rest[close + 1 ..];
+        return self.rest[open + 1 .. close];
+    }
+
+    fn contains(text: []const u8, wanted: []const u8) bool {
+        var names: Placeholders = .init(text);
+        while (names.next()) |name| {
+            if (std.mem.eql(u8, name, wanted)) return true;
+        }
+        return false;
+    }
+};
+
 fn filled(template: []const u8, args: anytype) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     errdefer out.deinit();
     try fill(&out.writer, template, args);
     return out.toOwnedSlice();
+}
+
+/// Whether `template`'s placeholders are the same set as `english`'s, so a translation can't lose or invent one.
+fn hasSamePlaceholders(english: []const u8, template: []const u8) bool {
+    var english_names: Placeholders = .init(english);
+    while (english_names.next()) |name| {
+        if (!Placeholders.contains(template, name)) return false;
+    }
+    var names: Placeholders = .init(template);
+    while (names.next()) |name| {
+        if (!Placeholders.contains(english, name)) return false;
+    }
+    return true;
 }
 
 /// The first key of `translated` that en.json lacks, or whose translation loses or invents a placeholder.

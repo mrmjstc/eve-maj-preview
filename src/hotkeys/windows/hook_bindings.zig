@@ -57,8 +57,8 @@ pub const HookBindings = struct {
         /// GetLastError of a failed install, for the main thread to log.
         install_error: ?win32.DWORD = null,
 
-        fn run(request: *ChangeRequest) void {
-            request.result = request.bindings.apply(request.change, request);
+        fn run(self: *ChangeRequest) void {
+            self.result = self.bindings.apply(self.change, self);
         }
     };
 

@@ -696,7 +696,7 @@ fn pickHit(window: *MapPanelWindow, context: Context, hit_index: usize) void {
 
 fn onSearchCharacter(window: *MapPanelWindow, character: u16) void {
     const open = if (window.state.search) |*shown| shown else return;
-    _ = open.typeCharacter(character);
+    open.typeCharacter(character);
 }
 
 /// Ctrl+F opens the search while it's closed.
@@ -716,15 +716,13 @@ fn onSearchKey(window: *MapPanelWindow, context: Context, key: u32) void {
         vk.VK_RIGHT => open.move(if (is_ctrl_down) .word_right else .right, extent),
         vk.VK_HOME => open.move(.home, extent),
         vk.VK_END => open.move(.end, extent),
-        vk.VK_DELETE => _ = open.deleteForward(),
+        vk.VK_DELETE => open.deleteForward(),
         // Letter keys' codes are their capitals; the control characters typed for these are ignored.
         'A' => if (is_ctrl_down) open.selectAll(),
         'C' => if (is_ctrl_down) {
             _ = copySelection(open);
         },
-        'X' => if (is_ctrl_down and copySelection(open)) {
-            _ = open.deleteForward();
-        },
+        'X' => if (is_ctrl_down and copySelection(open)) open.deleteForward(),
         'V' => if (is_ctrl_down) paste(window, open),
         else => {},
     }
@@ -747,5 +745,5 @@ fn paste(window: *const MapPanelWindow, open: *search.Search) void {
     };
     defer allocator.free(text);
     // A name copied from chat or a list often ends in a space or line break.
-    _ = open.insert(std.mem.trim(u8, text, " \t\r\n"));
+    open.insert(std.mem.trim(u8, text, " \t\r\n"));
 }

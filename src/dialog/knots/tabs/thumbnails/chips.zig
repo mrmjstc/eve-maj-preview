@@ -23,9 +23,8 @@ const RATE_WINDOW: Row = .{ .number = .{ .field = "window_seconds", .label = "Av
 const NEEDS_LOGS = "Requires Log Monitoring to be enabled.";
 const ALERTS_NEED_LOGS = "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.";
 
-/// In Part's order.
-pub const CHIPS = [_]Chip{
-    .{
+pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
+    .character_name = .{
         .label = "Character Name",
         .sample = "Pilot Alpha",
         .section = .character_name_text,
@@ -42,7 +41,7 @@ pub const CHIPS = [_]Chip{
             },
         } ++ STYLE_ROWS),
     },
-    .{
+    .system_name = .{
         .label = "System Name",
         .sample = "Jita",
         .section = .system_name_text,
@@ -60,21 +59,21 @@ pub const CHIPS = [_]Chip{
             },
         } ++ STYLE_ROWS),
     },
-    .{
+    .group_badge = .{
         .label = "Group Badge",
         .sample = "Miners",
         .section = .quick_group_badge_text,
         .show_field = "shown",
         .rows = &STYLE_ROWS,
     },
-    .{
+    .session_timer = .{
         .label = "Session Timer",
         .sample = "1:42:07",
         .section = .session_timer_text,
         .show_field = "shown",
         .rows = &STYLE_ROWS,
     },
-    .{
+    .alert = .{
         .label = "Alert",
         .sample = "Fleet Invite",
         .section = .alert_text,
@@ -83,7 +82,7 @@ pub const CHIPS = [_]Chip{
         .chatlog_notice = ALERTS_NEED_LOGS,
         .rows = &STYLE_ROWS,
     },
-    .{
+    .incoming_dps = .{
         .label = "Incoming DPS",
         .sample = "412",
         .prefix = "IN: ",
@@ -107,7 +106,7 @@ pub const CHIPS = [_]Chip{
             } },
         } ++ STYLE_ROWS),
     },
-    .{
+    .outgoing_dps = .{
         .label = "Outgoing DPS",
         .sample = "980",
         .prefix = "OUT: ",
@@ -124,7 +123,7 @@ pub const CHIPS = [_]Chip{
             UPDATE_INTERVAL,
         } ++ STYLE_ROWS),
     },
-    .{
+    .mining_rate = .{
         .label = "Mining Rate",
         .sample = "1,284 m3/hr",
         .prefix = "M: ",
@@ -144,7 +143,7 @@ pub const CHIPS = [_]Chip{
             .{ .segmented = .{ .field = "isk_rate_unit", .label = "ISK Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows ISK earned per minute or per hour.", .tracks = true } },
         } ++ STYLE_ROWS),
     },
-    .{
+    .bounty_rate = .{
         .label = "Bounty Rate",
         .sample = "38.2m ISK/hr",
         .prefix = "ISK: ",
@@ -167,7 +166,7 @@ pub const CHIPS = [_]Chip{
             },
         } ++ STYLE_ROWS),
     },
-    .{
+    .resource_usage = .{
         .label = "Resource Usage",
         .sample = "CPU 12% 1.8G",
         .section = .resources_text,
@@ -180,7 +179,7 @@ pub const CHIPS = [_]Chip{
             UPDATE_INTERVAL,
         } ++ STYLE_ROWS),
     },
-    .{
+    .ping = .{
         .label = "Ping",
         .sample = "38 ms",
         .section = .ping_text,
@@ -190,10 +189,10 @@ pub const CHIPS = [_]Chip{
             UPDATE_INTERVAL,
         } ++ STYLE_ROWS),
     },
-};
+});
 
-/// The texts in CHIPS' order, as the preview's parts.
-pub const Part = enum(u8) {
+/// The preview's parts, in the parts list's order.
+pub const Part = enum {
     character_name,
     system_name,
     group_badge,
@@ -284,8 +283,7 @@ pub const Kept = struct {
 };
 
 comptime {
-    std.debug.assert(CHIPS.len == std.enums.values(Part).len);
-    for (CHIPS) |chip| {
+    for (CHIPS.values) |chip| {
         const tail = chip.rows[chip.rows.len - STYLE_ROWS.len ..];
         for (tail, STYLE_ROWS) |row, style_row| {
             const Tag = @typeInfo(Row).@"union".tag_type.?;
@@ -294,7 +292,8 @@ comptime {
     }
 }
 
-pub fn look(window: *Window, comptime chip: Chip) Look {
+pub fn look(window: *Window, comptime part: Part) Look {
+    const chip = comptime CHIPS.get(part);
     const ref = refFor(window, chip.section);
     const style_ref = styleRef(window, chip.section);
     const switch_ref = switchRef(window, chip);
@@ -335,27 +334,29 @@ pub fn tipText(arena: std.mem.Allocator, off_switch: ?[]const u8) ![]const u8 {
 }
 
 /// Saves a drag's result; `offset_x`/`offset_y` are already clamped to the field's range.
-pub fn place(window: *Window, comptime chip: Chip, position: types.TextPosition, offset_x: i32, offset_y: i32) void {
-    const style_ref = styleRef(window, chip.section);
+pub fn place(window: *Window, comptime part: Part, position: types.TextPosition, offset_x: i32, offset_y: i32) void {
+    const style_ref = styleRef(window, CHIPS.get(part).section);
     style_ref.set("position", position);
     style_ref.set("offset_x", offset_x);
     style_ref.set("offset_y", offset_y);
 }
 
 /// [min, max] of a chip's offset settings, in real pixels.
-pub fn offsetRange(comptime chip: Chip) [2]f32 {
-    return (comptime bind.rangeOf(StyleType(chip.section), "offset_x")).?;
+pub fn offsetRange(comptime part: Part) [2]f32 {
+    return (comptime bind.rangeOf(StyleType(CHIPS.get(part).section), "offset_x")).?;
 }
 
 /// A chip's on switch, for its row in the parts list.
-pub fn showSwitch(window: *Window, context: *ui.Frame, comptime chip: Chip) !void {
+pub fn showSwitch(window: *Window, context: *ui.Frame, comptime part: Part) !void {
+    const chip = comptime CHIPS.get(part);
     var switch_ref = switchRef(window, chip);
     switch_ref.index = panel_preview.INSPECTOR_INDEX;
     try window.bind.toggle(context, switch_ref, chip.show_field, "");
 }
 
 /// A chip's settings beside the parts list: its notice, then its rows.
-pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, comptime index: usize) !void {
+pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part) !void {
+    const chip = comptime CHIPS.get(part);
     var ref = refFor(window, chip.section);
     ref.index = panel_preview.INSPECTOR_INDEX;
     var style_ref = styleRef(window, chip.section);
@@ -404,7 +405,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
                 if (gate) |group| try group.close(context);
                 gate = null;
                 if (try window.widgets.checkbox(context, .str("knots.chip.sync:" ++ chip.label), "Same for All Texts", &window.kept.chips.should_sync_styling)) {
-                    if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, index);
+                    if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, part);
                 }
                 try window.widgets.hintText(context, .str("knots.chip.sync.hint:" ++ chip.label), "Changing one text's font or background changes them all.");
             },
@@ -433,7 +434,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     const is_restyled = inline for (SYNCED_FIELDS) |field| {
         if (!std.meta.eql(@field(style_before, field), style_ref.get(field))) break true;
     } else false;
-    if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, index);
+    if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, part);
 }
 
 fn SectionType(comptime section: Section) type {
@@ -495,12 +496,11 @@ fn switchRef(window: *Window, comptime chip: Chip) session.Ref(SectionType(chip.
     return refFor(window, chip.switch_section orelse chip.section);
 }
 
-fn copyStyleToOthers(window: *Window, comptime source_index: usize) void {
-    const source = CHIPS[source_index];
-    const from = styleRef(window, source.section);
-    inline for (CHIPS, 0..) |chip, index| {
-        if (index != source_index) {
-            const to = styleRef(window, chip.section);
+fn copyStyleToOthers(window: *Window, comptime source: Part) void {
+    const from = styleRef(window, CHIPS.get(source).section);
+    inline for (comptime std.enums.values(Part)) |part| {
+        if (part != source) {
+            const to = styleRef(window, CHIPS.get(part).section);
             inline for (SYNCED_FIELDS) |field| to.set(field, from.get(field));
         }
     }

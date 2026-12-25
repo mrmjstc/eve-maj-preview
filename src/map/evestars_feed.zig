@@ -95,7 +95,7 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
             /// Owned; null for a call that sends none.
             body: ?[]u8,
 
-            fn deinit(self: Request, allocator: std.mem.Allocator) void {
+            fn deinit(self: *Request, allocator: std.mem.Allocator) void {
                 allocator.free(self.url);
                 allocator.free(self.header);
                 if (self.body) |body| allocator.free(body);
@@ -141,9 +141,10 @@ fn Call(comptime T: type, comptime parse: fn (std.mem.Allocator, []const u8) any
             allocator.destroy(delivery);
         }
 
-        /// Owns `request`.
-        fn thread(run: CallJob.Run, request: Request) void {
+        /// Takes ownership of `owned_request`.
+        fn thread(run: CallJob.Run, owned_request: Request) void {
             const allocator = run.allocator();
+            var request = owned_request;
             defer request.deinit(allocator);
             const delivery = allocator.create(Delivery) catch |err| {
                 slog.err("Failed to keep Eve Stars' reply: {}", .{err});

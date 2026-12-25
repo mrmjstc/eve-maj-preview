@@ -66,7 +66,7 @@ fn presentAt(hwnd: win32.HWND, position: ?geometry.Point, image: Canvas) !void {
     const width: i32 = @intCast(image.width);
     const height: i32 = @intCast(image.height);
     // UpdateLayeredWindow keeps its own copy, so the bitmap goes once it's shown.
-    var bitmap: gdi_overlay.OverlayBitmap = try .init(screen_hdc, width, height);
+    var bitmap: gdi_overlay.OverlayBitmap = try .init(width, height);
     defer bitmap.deinit();
     const pixel_count = image.width * image.height;
     @memcpy(bitmap.pixels[0..pixel_count], image.pixels[0..pixel_count]);

@@ -181,8 +181,12 @@ pub const Global = struct {
 
     /// The key for log.setNameKey; null if the file had none, or a damaged one.
     pub fn logNameKey(self: *const Global) ?log.NameKey {
+        if (self.log_name_key.len == 0) return null;
         var key: log.NameKey = undefined;
-        if (self.log_name_key.len != key.len * 2) return null;
+        if (self.log_name_key.len != key.len * 2) {
+            slog.warn("Failed to read the saved log name key, so a new one is made: it has {d} characters instead of {d}", .{ self.log_name_key.len, key.len * 2 });
+            return null;
+        }
         _ = std.fmt.hexToBytes(&key, self.log_name_key) catch |err| {
             slog.warn("Failed to read the saved log name key, so a new one is made: {}", .{err});
             return null;

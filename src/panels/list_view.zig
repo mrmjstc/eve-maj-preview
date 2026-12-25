@@ -23,6 +23,7 @@ const panel_chrome = @import("panel_chrome.zig");
 const panel_header = @import("panel_header.zig");
 const panel_look = @import("panel_look.zig");
 const panel_host = @import("panel_host.zig");
+const panel_lifecycle = @import("panel_lifecycle.zig");
 const panel_menu = @import("panel_menu.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const panel_section = @import("panel_section.zig");
@@ -701,6 +702,16 @@ const PillColors = struct {
     /// The pill's notification's own colour, else the list's chip colour; null for a shade of `alert`.
     chip: ?u32,
 };
+
+/// Makes or drops the window in `slot` as the running profile's view mode starts or stops showing the list; the rest is as init takes it.
+pub fn followViewMode(slot: *?ListWindow, context: panel_host.Context, host: panel_host.Host, row_input: RowInput) void {
+    if (!context.store.live.display.view_mode.showsClientList()) {
+        if (slot.*) |*window| window.deinit();
+        slot.* = null;
+    } else if (slot.* == null) {
+        panel_lifecycle.install(ListWindow, slot, .init(context, host, row_input), null, "Client List");
+    }
+}
 
 /// The thumbnails' visibility and drag, from App's current set.
 pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {

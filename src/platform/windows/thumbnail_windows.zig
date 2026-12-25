@@ -202,22 +202,27 @@ pub const Batch = struct {
         const height = if (size) |s| s.height else 0;
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
         const after_picture = win32.DeferWindowPos(hdwp, pair.picture, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        self.hdwp = if (after_picture) |next| win32.DeferWindowPos(next, pair.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) else null;
-        return self.hdwp != null;
+        return self.advance(if (after_picture) |next| win32.DeferWindowPos(next, pair.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) else null);
     }
 
     pub fn raise(self: *Batch, pair: *const Pair) bool {
         const hdwp = self.hdwp orelse return false;
         const after_picture = win32.deferRaiseTopmost(hdwp, pair.picture);
-        self.hdwp = if (after_picture) |next| win32.deferRaiseTopmost(next, pair.overlay) else null;
-        return self.hdwp != null;
+        return self.advance(if (after_picture) |next| win32.deferRaiseTopmost(next, pair.overlay) else null);
     }
 
     pub fn show(self: *Batch, pair: *const Pair) bool {
         const hdwp = self.hdwp orelse return false;
         const after_picture = deferShow(hdwp, pair.picture);
-        self.hdwp = if (after_picture) |next| deferShow(next, pair.overlay) else null;
-        return self.hdwp != null;
+        return self.advance(if (after_picture) |next| deferShow(next, pair.overlay) else null);
+    }
+
+    /// Logs the batch's first failure; the steps after it are refused without a word.
+    fn advance(self: *Batch, next: ?win32.HDWP) bool {
+        self.hdwp = next;
+        if (next != null) return true;
+        slog.warn("Failed to move, raise or show the thumbnails together: error {d}", .{win32.GetLastError()});
+        return false;
     }
 
     pub fn end(self: *const Batch) void {
@@ -249,7 +254,7 @@ pub fn registerClasses(handler: Handler) !void {
         const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;
         // Owned by the class once registered.
         gdi_overlay.registerWindowClass(instance, pictureProc, WINDOW_CLASS_NAME, thumbnail_background_brush) catch |err| {
-            _ = win32.DeleteObject(thumbnail_background_brush);
+            _ = win32.DeleteObject(win32.gdiObject(thumbnail_background_brush));
             return err;
         };
         g_has_registered_thumbnail_class = true;

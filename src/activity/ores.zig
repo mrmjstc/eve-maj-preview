@@ -136,7 +136,7 @@ pub const PriceCheck = struct {
 
 /// Per unit; an exact name beats a grade variant.
 pub fn volume(name: []const u8) ?f64 {
-    inline for (.{ true, false }) |is_exact| {
+    for ([_]bool{ true, false }) |is_exact| {
         if (find(&CATALOG, name, is_exact)) |ore| return ore.volume_m3;
     }
     return null;
@@ -145,7 +145,7 @@ pub fn volume(name: []const u8) ?f64 {
 /// An exact name beats a grade variant; within each, a saved price beats the catalogue's snapshot.
 /// `saved`: a slice of anything with `name` and `price`, e.g. Global.ore_table's items.
 pub fn price(saved: anytype, name: []const u8) ?f64 {
-    inline for (.{ true, false }) |is_exact| {
+    for ([_]bool{ true, false }) |is_exact| {
         if (find(saved, name, is_exact)) |entry| return entry.price;
         if (find(&CATALOG, name, is_exact)) |entry| return entry.price;
     }
@@ -159,7 +159,7 @@ pub fn arePricesStale(fetched_at_seconds: i64, now_seconds: i64, max_age_seconds
 }
 
 /// `entries` is a slice of anything with a `name` field; unless `is_exact`, a grade variant of the name matches too.
-pub fn find(entries: anytype, name: []const u8, comptime is_exact: bool) ?@TypeOf(entries[0]) {
+pub fn find(entries: anytype, name: []const u8, is_exact: bool) ?@TypeOf(entries[0]) {
     for (entries) |entry| {
         const is_match = if (is_exact) std.mem.eql(u8, entry.name, name) else isGradeVariant(name, entry.name);
         if (is_match) return entry;

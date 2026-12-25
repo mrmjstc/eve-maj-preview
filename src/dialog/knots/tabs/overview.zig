@@ -239,8 +239,8 @@ fn isOn(window: *Window, feature: Feature) bool {
     const profile = window.session.profile().target;
     const view_mode = profile.display.view_mode;
     return switch (feature) {
-        .thumbnails => view_mode == .thumbnails or view_mode == .thumbnails_and_list,
-        .client_list => view_mode == .client_list or view_mode == .thumbnails_and_list,
+        .thumbnails => view_mode.showsThumbnails(),
+        .client_list => view_mode.showsClientList(),
         .log_monitoring => global.chatlog.enabled,
         .map => profile.map_panel.show,
         .intel => profile.intel_panel.show,

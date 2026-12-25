@@ -12,13 +12,16 @@ pub const OverlayBitmap = struct {
     pixels: [*]u32,
     width: usize,
     height: usize,
-    old_bitmap: win32.HANDLE,
+    old_bitmap: win32.HGDIOBJ,
 
     pub fn canvas(self: *const OverlayBitmap) pixel_buffer.Canvas {
         return .{ .pixels = self.pixels, .width = self.width, .height = self.height };
     }
 
-    pub fn init(screen_hdc: win32.HDC, width: i32, height: i32) !OverlayBitmap {
+    /// Compatible with the screen.
+    pub fn init(width: i32, height: i32) !OverlayBitmap {
+        const screen_hdc = win32.GetDC(null) orelse return error.GetDCFailed;
+        defer _ = win32.ReleaseDC(null, screen_hdc);
         const memory_hdc = win32.CreateCompatibleDC(screen_hdc) orelse return error.CreateDCFailed;
         errdefer _ = win32.DeleteDC(memory_hdc);
 
@@ -33,10 +36,10 @@ pub const OverlayBitmap = struct {
 
         var pixels: ?*anyopaque = null;
         const bitmap = win32.CreateDIBSection(memory_hdc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return error.CreateBitmapFailed;
-        errdefer _ = win32.DeleteObject(bitmap);
+        errdefer _ = win32.DeleteObject(win32.gdiObject(bitmap));
 
         const pixel_data: [*]u32 = @ptrCast(@alignCast(pixels orelse return error.CreateBitmapFailed));
-        const old_bitmap = win32.SelectObject(memory_hdc, bitmap) orelse return error.SelectObjectFailed;
+        const old_bitmap = win32.SelectObject(memory_hdc, win32.gdiObject(bitmap)) orelse return error.SelectObjectFailed;
 
         return .{
             .memory_hdc = memory_hdc,
@@ -50,15 +53,8 @@ pub const OverlayBitmap = struct {
 
     pub fn deinit(self: *OverlayBitmap) void {
         _ = win32.SelectObject(self.memory_hdc, self.old_bitmap);
-        _ = win32.DeleteObject(self.bitmap);
+        _ = win32.DeleteObject(win32.gdiObject(self.bitmap));
         _ = win32.DeleteDC(self.memory_hdc);
-    }
-
-    /// Compatible with the screen.
-    pub fn create(width: i32, height: i32) !OverlayBitmap {
-        const screen_hdc = win32.GetDC(null) orelse return error.GetDCFailed;
-        defer _ = win32.ReleaseDC(null, screen_hdc);
-        return init(screen_hdc, width, height);
     }
 
     pub fn hasSize(self: *const OverlayBitmap, width: i32, height: i32) bool {

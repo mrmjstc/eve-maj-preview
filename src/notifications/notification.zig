@@ -244,7 +244,7 @@ pub fn sample(notification_type: Kind) Notification {
     };
 }
 
-/// Falls back to defaultText when unset or a used placeholder has no value; may point into `buffer`.
+/// Falls back to defaultText when unset or a used placeholder has no value; may borrow from `buffer` or `notification`.
 pub fn text(notification: Notification, custom: CustomText, character_name: ?[]const u8, buffer: []u8) []const u8 {
     const is_alt = if (altState(notification.notification_type)) |alt| notification.state == alt else false;
     const custom_text = (if (is_alt) custom.alt else custom.primary) orelse return defaultText(notification, buffer);
@@ -268,7 +268,7 @@ pub fn templateValues(notification: Notification, character_name: ?[]const u8) t
     };
 }
 
-/// Built-in wording for each type; the returned slice may point into `buffer`.
+/// Built-in wording for each type; may borrow from `buffer` or `notification`.
 pub fn defaultText(notification: Notification, buffer: []u8) []const u8 {
     return switch (notification.notification_type) {
         .fleet_invite => "Fleet invite",

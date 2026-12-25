@@ -1,4 +1,4 @@
-//! Generates each settings struct's saved JSON shape, loading, saving, freeing and preview patching from its fields.
+//! Generates each settings struct's saved JSON shape, loading, saving, cloning and freeing from its fields.
 const std = @import("std");
 const key_list = @import("key_list.zig");
 const readable = @import("readable.zig");
@@ -55,7 +55,7 @@ pub fn parseHexColor(text: []const u8) !u32 {
     return std.fmt.parseInt(u32, hex_text, 16) catch error.InvalidColorFormat;
 }
 
-/// Generated or hand-written, a type with a `Wire` saves, loads, frees and patches itself.
+/// Generated or hand-written, a type with a `Wire` saves, loads, clones and frees itself.
 pub fn isNested(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasDecl(T, "Wire");
 }
@@ -309,7 +309,7 @@ pub fn hasPointers(comptime T: type) bool {
         .optional => |o| return hasPointers(o.child),
         .array => |a| return hasPointers(a.child),
         inline .@"struct", .@"union" => |info| {
-            inline for (info.field_types) |F| {
+            for (info.field_types) |F| {
                 if (hasPointers(F)) return true;
             }
             return false;
@@ -380,7 +380,9 @@ fn Omitting(comptime W: type, comptime left_out: []const []const u8) type {
     return struct {
         saved: W,
 
-        pub fn jsonStringify(self: @This(), json_writer: anytype) !void {
+        const Self = @This();
+
+        pub fn jsonStringify(self: Self, json_writer: anytype) !void {
             try json_writer.beginObject();
             inline for (info.field_names, info.field_types, is_kept) |name, F, keeps| {
                 const value = @field(self.saved, name);
@@ -452,7 +454,7 @@ fn isKeyField(comptime name: []const u8) bool {
 /// A field in `R.wire_defaults` loads with that default when its key is missing, for defaults a runtime field can't hold (e.g. a non-empty list).
 fn hasWireDefault(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "wire_defaults")) return false;
-    inline for (@typeInfo(@TypeOf(R.wire_defaults)).@"struct".field_names) |default| {
+    for (@typeInfo(@TypeOf(R.wire_defaults)).@"struct".field_names) |default| {
         if (!@hasField(R, default)) @compileError(@typeName(R) ++ ".wire_defaults names '" ++ default ++ "', which isn't a field");
     }
     return @hasField(@TypeOf(R.wire_defaults), name);

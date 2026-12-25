@@ -22,7 +22,7 @@ pub const OverlayBitmap = struct {
             existing.deinit();
         }
         slot.* = null;
-        slot.* = .{ .impl = try .create(width, height) };
+        slot.* = .{ .impl = try .init(width, height) };
         return &slot.*.?;
     }
 

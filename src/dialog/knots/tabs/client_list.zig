@@ -41,8 +41,8 @@ const PART_COUNT = std.enums.values(Part).len;
 /// One line of sample rows, one per column.
 const SAMPLE_LINE: ui.Style = .{ .width = .grow(), .direction = .row };
 
-/// Each rate's sample, in list_look.Stat order: mining in m3 per minute, scaled to its unit, and bounty in ISK per its unit.
-const SAMPLE_VALUES = [list_look.STAT_COUNT]f32{ 412, 980, 21.4, 38_200_000 };
+/// Each rate's sample: mining in m3 per minute, scaled to its unit, and bounty in ISK per its unit.
+const SAMPLE_VALUES: std.EnumArray(list_look.Stat, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_rate = 21.4, .bounty_rate = 38_200_000 });
 /// Drawn in Fleet Invite's own colour, or the list's notification colour when it has none.
 const SAMPLE_NOTIFICATION = "Fleet Invite";
 /// As few as show every part, two to a system so grouping by system adds only two headings; two rates to a stats row, so each fits a column.
@@ -596,7 +596,8 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     }
 
     var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
-    for (std.enums.values(list_look.Stat), SAMPLE_VALUES) |stat, sample| {
+    for (std.enums.values(list_look.Stat)) |stat| {
+        const sample = SAMPLE_VALUES.get(stat);
         const unit = list_look.rateUnit(stat_settings, stat);
         const value = if (stat == .mining_rate) sample * profile.mining.m3_rate_unit.seconds() / std.time.s_per_min else sample;
         var writer: std.Io.Writer = .fixed(try arena.alloc(u8, list_look.STAT_TEXT_MAX));

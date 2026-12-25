@@ -22,6 +22,12 @@ const Scan = struct {
     /// Owned by `arena`.
     names: []const []const u8,
     selected_index: u32 = 0,
+
+    /// Null with no client open.
+    fn selectedName(self: *const Scan) ?[]const u8 {
+        if (self.names.len == 0) return null;
+        return self.names[@min(self.selected_index, self.names.len - 1)];
+    }
 };
 
 /// Reset each time the window opens.
@@ -195,7 +201,7 @@ fn sourceSelect(window: *Window, context: *ui.Frame) !?[]const u8 {
         .parts = .{ .popup = &style.select_popup },
     });
     if (response.selected) |selected| sources.selected_index = selected.value;
-    const source = sources.names[@min(sources.selected_index, sources.names.len - 1)];
+    const source = sources.selectedName() orelse return null;
     try window.widgets.nameSelect(context, key, source);
     return source;
 }
@@ -212,7 +218,7 @@ fn scanSources(window: *Window) void {
 }
 
 fn scanOpenClients(window: *Window) !Scan {
-    const previous: ?[]const u8 = if (window.client_windows.sources) |sources| if (sources.names.len > 0) sources.names[@min(sources.selected_index, sources.names.len - 1)] else null else null;
+    const previous = if (window.client_windows.sources) |*sources| sources.selectedName() else null;
     var arena: std.heap.ArenaAllocator = .init(window.allocator);
     errdefer arena.deinit();
     const names = try positions.openClients(window.session, arena.allocator());

@@ -39,8 +39,8 @@ const Command = union(enum) {
     set_volume_percent: u8,
     set_rate: i8,
 
-    pub fn deinit(self: Command, allocator: std.mem.Allocator) void {
-        if (self == .speak) allocator.free(self.speak.text);
+    pub fn deinit(self: *Command, allocator: std.mem.Allocator) void {
+        if (self.* == .speak) allocator.free(self.speak.text);
     }
 
     /// Voice settings are never dropped, or later alerts would speak with stale ones.

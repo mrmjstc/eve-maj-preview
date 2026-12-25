@@ -357,30 +357,29 @@ pub const Scout = struct {
         };
     }
 
-    /// `started_at_seconds` is UTC Unix; null if the login time stays as it was.
-    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
-        const index = self.indexOf(window) orelse return null;
+    /// Only ever moves the login time earlier, once, and within the client's lifetime; `started_at_seconds` is UTC Unix.
+    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) void {
+        const index = self.indexOf(window) orelse return;
         const eve_window = &self.windows.items[index];
-        if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return null;
+        if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return;
 
         const process_started_seconds = window_scan.processStartSeconds(eve_window.process_id) orelse {
             slog.warn("Failed to read when the client for '{s}' started, keeping its first-seen login time", .{eve_window.character_name});
-            return null;
+            return;
         };
         // Log names are whole seconds.
         if (started_at_seconds < process_started_seconds - 1 or started_at_seconds > now_seconds) {
             slog.debug("Ignoring gamelog session start for {s}: outside its client's lifetime", .{eve_window.character_name});
-            return null;
+            return;
         }
 
         const session_ms: u64 = @intCast((now_seconds - started_at_seconds) * std.time.ms_per_s);
         const backdated: clock.Ticks = .{ .ms = clock.Ticks.now().ms -| session_ms };
-        if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return null;
+        if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return;
 
         eve_window.logged_in_at = backdated;
         eve_window.is_login_time_exact = true;
         slog.info("Backdated login for {s} by {}s to its gamelog's session start", .{ eve_window.character_name, session_ms / std.time.ms_per_s });
-        return backdated;
     }
 
     /// First live window with this name, which a filter's windows and logged-out clients share.
@@ -472,7 +471,7 @@ fn hideCharacterName(is_eve_client: bool, name: []const u8) void {
 }
 
 fn loginTime(is_eve_client: bool, character_name: []const u8) clock.Ticks {
-    return if (is_eve_client and !isGenericCharacterName(character_name)) clock.Ticks.now() else .{};
+    return if (is_eve_client and !isGenericCharacterName(character_name)) .now() else .{};
 }
 
 fn freeClosedWindows(allocator: std.mem.Allocator, list: *std.ArrayList(ClosedWindow)) void {

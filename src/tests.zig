@@ -61,8 +61,6 @@ test {
     _ = @import("control/minimize_rules.zig");
     _ = @import("control/restart_plan.zig");
     _ = @import("control/tick_pace.zig");
-    _ = @import("control/windows/waking_messages.zig");
-    _ = @import("control/x11/waking_events.zig");
     _ = @import("dialog/knots/color_convert.zig");
     _ = @import("dialog/knots/labels.zig");
     _ = @import("dialog/knots/release_notes.zig");
@@ -163,12 +161,14 @@ test {
     _ = @import("platform/windows/keyboard_layout.zig");
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
+    _ = @import("platform/windows/waking_messages.zig");
     _ = @import("platform/windows/win32.zig");
     _ = @import("platform/x11/client_process.zig");
     _ = @import("platform/x11/cut_out.zig");
     _ = @import("platform/x11/event_decoder.zig");
     _ = @import("platform/x11/keysyms.zig");
     _ = @import("platform/x11/resources.zig");
+    _ = @import("platform/x11/waking_events.zig");
     _ = @import("protocol/url.zig");
     _ = @import("thumbnail/draw.zig");
     _ = @import("thumbnail/look.zig");

@@ -4,6 +4,7 @@ const file_picker = @import("../../platform/file_picker.zig");
 const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_id = @import("../../platform/window_id.zig");
 const lang = @import("../../lang/lang.zig");
+const notification = @import("../../notifications/notification.zig");
 const background = @import("../../util/background.zig");
 const events = @import("../../events.zig");
 const log = @import("../../log.zig");
@@ -14,13 +15,13 @@ const slog = log.Scoped("dialog_knots");
 /// Next to the exe; the release scripts, installer and build.zig ship the bundled alert sounds there.
 const SOUNDS_FOLDER = "sounds";
 
-pub const Target = enum {
+pub const Target = union(enum) {
     chatlog_dir,
     gamelog_dir,
-    /// A notification type's sound; Picked.index is the type.
-    sound_file,
-    /// A chat alert rule's sound; Picked.index is the rule.
-    rule_sound_file,
+    /// A notification type's sound.
+    sound_file: notification.Kind,
+    /// A chat alert rule's sound, by the rule's index in the profile's chat_alerts.
+    rule_sound_file: usize,
     /// A settings file for the Import dialog.
     import_file,
 };
@@ -30,8 +31,6 @@ pub const Picked = struct {
     /// The Pickers' allocator, which `path` and the Picked itself came from.
     allocator: std.mem.Allocator,
     target: Target,
-    /// Which item the path is for, e.g. the notification type of a sound.
-    index: usize,
     /// Owned; freed by the main thread with `destroy`.
     path: []const u8,
     /// The next result, linked by the pickers' queue.
@@ -67,20 +66,20 @@ pub const Pickers = struct {
     }
 
     /// `mailbox` receives `command` with the result, unless the user cancels; `title` is in English, and shown translated.
-    pub fn browse(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
+    pub fn browse(self: *Pickers, io: std.Io, target: Target, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
         if (self.picks.runCount() > 0) return;
-        self.startPicker(io, target, index, title, owner, mailbox, command) catch |err| {
+        self.startPicker(io, target, title, owner, mailbox, command) catch |err| {
             slog.err("Failed to open the picker: {}", .{err});
         };
     }
 
     /// Copies the wording, since the language module is the main thread's.
-    fn startPicker(self: *Pickers, io: std.Io, target: Target, index: usize, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) !void {
+    fn startPicker(self: *Pickers, io: std.Io, target: Target, title: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) !void {
         const shown_title = try self.allocator.dupe(u8, lang.text(title));
         errdefer self.allocator.free(shown_title);
         const file_type_name = try self.allocator.dupe(u8, lang.text(fileTypeName(target)));
         errdefer self.allocator.free(file_type_name);
-        try self.picks.start(self.allocator, pickerThread, .{ io, target, index, shown_title, file_type_name, owner, mailbox, command });
+        try self.picks.start(self.allocator, pickerThread, .{ io, target, shown_title, file_type_name, owner, mailbox, command });
     }
 };
 
@@ -89,7 +88,7 @@ fn destroyPicked(_: std.mem.Allocator, picked: *Picked) void {
 }
 
 /// Owns `title` and `file_type_name`.
-fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, index: usize, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
+fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, title: []const u8, file_type_name: []const u8, owner: ?WindowId, mailbox: mailbox_mod.Mailbox, command: usize) void {
     const allocator = run.allocator();
     defer allocator.free(title);
     defer allocator.free(file_type_name);
@@ -107,7 +106,7 @@ fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, index: usize, ti
         .import_file => file_picker.show(allocator, io, .{ .title = title, .filter = .{ .name = file_type_name, .spec = "*.json;*.ini" }, .owner = owner }),
     };
     const path = shown catch |err| {
-        slog.err("Failed to open the picker: {}", .{err});
+        slog.err("Failed to get a path from the picker: {}", .{err});
         return;
     } orelse return;
     const picked = allocator.create(Picked) catch |err| {
@@ -115,7 +114,7 @@ fn pickerThread(run: PickQueue.Run, io: std.Io, target: Target, index: usize, ti
         allocator.free(path);
         return;
     };
-    picked.* = .{ .allocator = allocator, .target = target, .index = index, .path = path };
+    picked.* = .{ .allocator = allocator, .target = target, .path = path };
     run.push(picked);
     events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
         slog.err("Failed to pass on the picked path, it waits for the next pick: {}", .{err});

@@ -58,8 +58,8 @@ pub const Command = union(enum) {
     },
     open_config: void,
 
-    pub fn deinit(self: Command, allocator: std.mem.Allocator) void {
-        switch (self) {
+    pub fn deinit(self: *Command, allocator: std.mem.Allocator) void {
+        switch (self.*) {
             .switch_character, .profile => |name| allocator.free(name),
             .group => |group| allocator.free(group.name),
             .hotkey, .open_config => {},
@@ -174,11 +174,11 @@ fn hexDigit(char: u8) ?u8 {
 const testing = std.testing;
 
 test "parse reads switch and profile commands and decodes their names" {
-    const switch_command = try parse(testing.allocator, "evemajpreview://switch/Some%20Pilot");
+    var switch_command = try parse(testing.allocator, "evemajpreview://switch/Some%20Pilot");
     defer switch_command.deinit(testing.allocator);
     try testing.expectEqualStrings("Some Pilot", switch_command.switch_character);
 
-    const profile_command = try parse(testing.allocator, "evemajpreview://profile/My%20Alts/");
+    var profile_command = try parse(testing.allocator, "evemajpreview://profile/My%20Alts/");
     defer profile_command.deinit(testing.allocator);
     try testing.expectEqualStrings("My Alts", profile_command.profile);
 }
@@ -195,7 +195,7 @@ test "parse reads every group action with its decoded group name" {
     var buffer: [128]u8 = undefined;
     for (std.enums.values(GroupAction)) |action| {
         const text = try std.mem.print(&buffer, "evemajpreview://group/{s}/Mining%20Fleet", .{@tagName(action)});
-        const command = try parse(testing.allocator, text);
+        var command = try parse(testing.allocator, text);
         defer command.deinit(testing.allocator);
         try testing.expectEqual(action, command.group.action);
         try testing.expectEqualStrings("Mining Fleet", command.group.name);

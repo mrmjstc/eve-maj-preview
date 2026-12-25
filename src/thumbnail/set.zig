@@ -451,7 +451,9 @@ pub const ThumbnailSet = struct {
 
     /// Applies `view_mode` in place: a mode without thumbnails drops them all, and populate brings them back for a mode with them.
     pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
+        if (self.view_mode == view_mode) return;
         self.view_mode = view_mode;
+        slog.info("Switched to view mode {s}", .{@tagName(view_mode)});
         if (view_mode.showsThumbnails()) return;
         for (self.thumbnails.items) |*thumbnail| thumbnail.deinit(self.allocator);
         self.thumbnails.clearRetainingCapacity();

@@ -57,6 +57,10 @@ const BorderRegion = struct {
     y_start: usize,
     x_end: usize,
     y_end: usize,
+
+    fn width(self: BorderRegion) usize {
+        return self.x_end - self.x_start;
+    }
 };
 
 /// A mark and a gap, repeated along each edge, then optionally a second mark and gap in the same repeat.
@@ -248,6 +252,7 @@ pub fn drawBorder(canvas: Canvas, requested_width: usize, color: u32, style: Bor
     const width = canvas.width;
     const height = canvas.height;
     const border_width = @min(requested_width, @min(width, height) / 2);
+    if (border_width == 0) return;
     switch (style) {
         .solid => {
             @memset(pixels[0 .. border_width * width], color);
@@ -261,13 +266,10 @@ pub fn drawBorder(canvas: Canvas, requested_width: usize, color: u32, style: Bor
             }
         },
         .dashed => drawLengthwisePattern(canvas, border_width, color, .{ .mark = DASH_LENGTH, .gap = DASH_GAP }),
-        .dotted => {
-            const dot_length = if (border_width == 0) 0 else @max(1, border_width);
-            drawLengthwisePattern(canvas, border_width, color, .{ .mark = dot_length, .gap = dot_length * 2 });
-        },
+        .dotted => drawLengthwisePattern(canvas, border_width, color, .{ .mark = border_width, .gap = border_width * 2 }),
         .double => {
             // CSS-style double border; too thin for a gap, it renders solid.
-            const line_width = if (border_width == 0) 0 else @max(1, border_width / 3);
+            const line_width = @max(1, border_width / 3);
             const inner_start = border_width - line_width;
 
             @memset(pixels[0 .. line_width * width], color);
@@ -297,15 +299,12 @@ pub fn drawBorder(canvas: Canvas, requested_width: usize, color: u32, style: Bor
                 }
             }
         },
-        .dash_dot => {
-            const dot_length: usize = if (border_width == 0) 0 else @max(1, border_width);
-            drawLengthwisePattern(canvas, border_width, color, .{
-                .mark = DASH_LENGTH,
-                .gap = DASH_GAP,
-                .second_mark = dot_length,
-                .second_gap = DASH_GAP,
-            });
-        },
+        .dash_dot => drawLengthwisePattern(canvas, border_width, color, .{
+            .mark = DASH_LENGTH,
+            .gap = DASH_GAP,
+            .second_mark = border_width,
+            .second_gap = DASH_GAP,
+        }),
         .corner_brackets => {
             // Capped at a third of the shorter side so adjacent corners' brackets never meet.
             const arm_length = @min(border_width * 4, @min(width, height) / 3);
@@ -437,7 +436,7 @@ fn drawLengthwisePattern(canvas: Canvas, border_width: usize, color: u32, patter
     const height = canvas.height;
 
     for (borderRegions(width, height, border_width)) |region| {
-        const is_horizontal = (region.x_end - region.x_start) == width;
+        const is_horizontal = region.width() == width;
 
         for (region.y_start..region.y_end) |y| {
             const row_start = y * width;

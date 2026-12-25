@@ -80,7 +80,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Call it for one type per frame: its keys are the same for every type, so a second call would clash.
-pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, sound_target: pickers.Target, sound_index: usize) !void {
+pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, sound_target: pickers.Target) !void {
     try customText(window, context, ref, notification_type);
 
     const behavior = try window.widgets.openSubsection(context, .str("knots.events.behavior"), "Behavior", "When the alert holds back, and whether it's read aloud.");
@@ -106,7 +106,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     try window.widgets.hintText(context, .src(@src()), "Reset uses the default color.");
     try border_options.close(context);
     try border.close(context);
-    try sound(window, context, ref, sound_target, sound_index);
+    try sound(window, context, ref, sound_target);
 }
 
 /// Fires an alert on every client with the settings the window has for it, saved or not.
@@ -167,7 +167,7 @@ fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notificati
     try timing.close(context);
     try trigger(window, context, notification_type);
 
-    try alertSettings(window, context, ref, notification_type, .sound_file, ref.index);
+    try alertSettings(window, context, ref, notification_type, .{ .sound_file = notification_type });
     try rest.close(context);
     try stack.close(context);
 }
@@ -551,7 +551,7 @@ fn preview(context: *ui.Frame, notification_type: notification.Kind, comptime fi
     try row.close(context);
 }
 
-fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: pickers.Target, sound_index: usize) !void {
+fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: pickers.Target) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.events.sound"), "Sound", "A sound of your own, played with the alert.");
     try window.bind.toggle(context, ref, "sound_enabled", "Play Custom Sound");
     try window.widgets.hintText(context, .src(@src()), "Plays a sound file of your choice with the alert.");
@@ -561,7 +561,7 @@ fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: picker
     // The file's name only; the full path is what's saved.
     try widgets.boxedText(context, .src(@src()), if (path.len == 0) "None" else std.Io.Dir.path.basename(path), &style.path_box, if (path.len == 0) &style.path_text_empty else &style.path_text);
     if (path.len > 0 and (try context.interact(Button{ .key = .src(@src()), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) ref.set("sound_path", null);
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseSoundFile(sound_target, sound_index);
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseSoundFile(sound_target);
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "A WAV or MP3 file.");
     try window.bind.slider(context, ref, "sound_volume", "Volume", .{ .display = .percent });

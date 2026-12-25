@@ -58,13 +58,13 @@ extern "mfplat" fn MFShutdown() callconv(.c) HRESULT;
 extern "mfplat" fn MFCreateMediaType(pp_type: *?*IMFMediaType) callconv(.c) HRESULT;
 extern "mfreadwrite" fn MFCreateSourceReaderFromURL(url: [*:0]const WCHAR, attributes: ?*anyopaque, reader: *?*IMFSourceReader) callconv(.c) HRESULT;
 
-extern "winmm" fn waveOutOpen(phwo: *?HANDLE, device_id: u32, format: *const WAVEFORMATEX, callback: usize, instance: usize, flags: u32) callconv(.c) u32;
-extern "winmm" fn waveOutPrepareHeader(hwo: HANDLE, header: *WAVEHDR, size: u32) callconv(.c) u32;
-extern "winmm" fn waveOutUnprepareHeader(hwo: HANDLE, header: *WAVEHDR, size: u32) callconv(.c) u32;
-extern "winmm" fn waveOutWrite(hwo: HANDLE, header: *WAVEHDR, size: u32) callconv(.c) u32;
-extern "winmm" fn waveOutReset(hwo: HANDLE) callconv(.c) u32;
-extern "winmm" fn waveOutClose(hwo: HANDLE) callconv(.c) u32;
-extern "winmm" fn waveOutSetVolume(hwo: ?HANDLE, volume: u32) callconv(.c) u32;
+extern "winmm" fn waveOutOpen(phwo: *?HWAVEOUT, device_id: u32, format: *const WAVEFORMATEX, callback: usize, instance: usize, flags: u32) callconv(.c) u32;
+extern "winmm" fn waveOutPrepareHeader(hwo: HWAVEOUT, header: *WAVEHDR, size: u32) callconv(.c) u32;
+extern "winmm" fn waveOutUnprepareHeader(hwo: HWAVEOUT, header: *WAVEHDR, size: u32) callconv(.c) u32;
+extern "winmm" fn waveOutWrite(hwo: HWAVEOUT, header: *WAVEHDR, size: u32) callconv(.c) u32;
+extern "winmm" fn waveOutReset(hwo: HWAVEOUT) callconv(.c) u32;
+extern "winmm" fn waveOutClose(hwo: HWAVEOUT) callconv(.c) u32;
+extern "winmm" fn waveOutSetVolume(hwo: ?HWAVEOUT, volume: u32) callconv(.c) u32;
 
 const MFMediaType_Audio: GUID = .{
     .Data1 = 0x73647561,
@@ -206,6 +206,8 @@ const IMFSourceReader = extern struct {
         _ = self.vtable.Release(self);
     }
 };
+
+const HWAVEOUT = *opaque {};
 
 const WAVEFORMATEX = extern struct {
     wFormatTag: u16 = WAVE_FORMAT_PCM,
@@ -353,7 +355,7 @@ fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: 
     const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return error.CreateEventFailed;
     defer _ = win32.CloseHandle(event);
 
-    var hwo_pointer: ?HANDLE = null;
+    var hwo_pointer: ?HWAVEOUT = null;
     if (waveOutOpen(&hwo_pointer, WAVE_MAPPER, &format, @intFromPtr(event), 0, CALLBACK_EVENT) != 0) return error.WaveOutOpenFailed;
     const hwo = hwo_pointer orelse return error.WaveOutOpenFailed;
     defer _ = waveOutClose(hwo);

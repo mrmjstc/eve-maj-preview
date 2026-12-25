@@ -10,7 +10,6 @@ const monitor_id = @import("../../platform/monitor_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
-const notification = @import("../../notifications/notification.zig");
 const scout = @import("../../clients/scout.zig");
 const update = @import("../../update.zig");
 const release = @import("../../update/release.zig");
@@ -182,27 +181,27 @@ pub const Host = struct {
 
     /// The picker owns its own modal loop on another thread; the result arrives as a `picked` command.
     pub fn browseFolder(self: *Host, target: pickers_mod.Target, title: []const u8) void {
-        self.browse(target, 0, title);
+        self.browse(target, title);
     }
 
     /// A settings file for the Import dialog, read once the picker closes.
     pub fn browseImportFile(self: *Host) void {
-        self.browse(.import_file, 0, "Select Settings File");
+        self.browse(.import_file, "Select Settings File");
     }
 
-    /// A notification type's or chat alert rule's custom sound, set once the picker closes; `index` is whichever `target` names.
-    pub fn browseSoundFile(self: *Host, target: pickers_mod.Target, index: usize) void {
-        self.browse(target, index, "Select Sound File");
+    /// A notification type's or chat alert rule's custom sound, set once the picker closes.
+    pub fn browseSoundFile(self: *Host, target: pickers_mod.Target) void {
+        self.browse(target, "Select Sound File");
     }
 
     /// Linux without kdialog or zenity says to type the path instead.
-    fn browse(self: *Host, target: pickers_mod.Target, index: usize, title: []const u8) void {
+    fn browse(self: *Host, target: pickers_mod.Target, title: []const u8) void {
         if (!file_picker.isAvailable()) return self.showStatus(.info, "No file picker found: install zenity or kdialog, or type the path", .{});
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(self.io, target, index, title, self.native.pickerOwner(), mailbox, @backingInt(Command.picked));
+        self.pickers.browse(self.io, target, title, self.native.pickerOwner(), mailbox, @backingInt(Command.picked));
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
@@ -798,16 +797,10 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
         .chatlog_dir => chatlog.set("chatlog_dir", picked.path),
         .gamelog_dir => chatlog.set("gamelog_dir", picked.path),
         .import_file => import_dialog.loadFile(window, picked.path),
-        .sound_file => {
-            const notification_type = std.enums.fromInt(notification.Kind, picked.index) orelse {
-                slog.err("Failed to set an alert's sound: no notification type has index {}", .{picked.index});
-                return;
-            };
-            useSound(event_alerts.typeRef(window, notification_type), picked.path);
-        },
+        .sound_file => |notification_type| useSound(event_alerts.typeRef(window, notification_type), picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => if (picked.index < window.session.profile().target.chat_alerts.items.len) {
-            useSound(window.session.profile().item("chat_alerts", picked.index).child("alert"), picked.path);
+        .rule_sound_file => |index| if (index < window.session.profile().target.chat_alerts.items.len) {
+            useSound(window.session.profile().item("chat_alerts", index).child("alert"), picked.path);
         },
     }
 }

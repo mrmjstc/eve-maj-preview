@@ -193,8 +193,8 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 
 Driven by `WM_TIMER` at `timer.scan_interval_ms` for 2 s after anything happens, and otherwise every 1 s (`control/tick_pace.zig`, pure, tested).
 - **What starts the fast tick (`App.wake`):** With no clients open, waking alone doesn't speed it up.
-  - Input, hotkeys and the app's own messages, seen in the message loop (`main_windows.zig`, through `control/windows/waking_messages.zig`). The cursor moving over the Client List or the History, Intel or Map panels doesn't count (`App.wakeForPointerMove`).
-  - On Linux, X input (`main_linux.zig`, through `control/x11/waking_events.zig`) and every mailbox post. The StatusNotifierItem tray's clicks arrive over D-Bus and wake it themselves.
+  - Input, hotkeys and the app's own messages, seen in the message loop (`main_windows.zig`, through `platform/windows/waking_messages.zig`). The cursor moving over the Client List or the History, Intel or Map panels doesn't count (`App.wakeForPointerMove`).
+  - On Linux, X input (`main_linux.zig`, through `platform/x11/waking_events.zig`) and every mailbox post. The StatusNotifierItem tray's clicks arrive over D-Bus and wake it themselves.
   - The foreground hook, `WM_COPYDATA`, and Scout's rename, minimize and destroy hooks.
   - A tick that finds a client joining, leaving or logging in or out.
 - **What keeps it fast (`App.isBusy`):** the dialog, a drag or a hover zoom. Also an alert that's flashing or about to expire, an auto-minimize about to fall due, a pending auto-move check, or CPU Priority settling.

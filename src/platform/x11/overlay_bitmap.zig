@@ -10,7 +10,7 @@ pub const OverlayBitmap = struct {
     height: usize,
 
     /// From the page allocator, as it's large and rarely remade; X refuses a zero-sized window, so it's at least 1×1.
-    pub fn create(width: i32, height: i32) !OverlayBitmap {
+    pub fn init(width: i32, height: i32) !OverlayBitmap {
         const clamped_width = clamped(width);
         const clamped_height = clamped(height);
         const pixels = try std.heap.page_allocator.alloc(u32, clamped_width * clamped_height);

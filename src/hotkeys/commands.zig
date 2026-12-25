@@ -125,23 +125,23 @@ pub const Commands = struct {
                 membership.assignHoveredToGroup(self, active_set, assign.group_index);
             },
             .minimize_group => |minimize| {
-                slog.info("Minimize group hotkey pressed", .{});
+                slog.info("Minimize group requested", .{});
                 actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, minimize.group_index, .minimize);
             },
             .close_group => |close| {
-                slog.info("Close group hotkey pressed", .{});
+                slog.info("Close group requested", .{});
                 actions.applyToGroup(self.scout.eveWindows(), self.live(), self.config.hotkey_groups.items, close.group_index, .close);
             },
             .minimize_all => {
-                slog.info("Minimize all hotkey pressed", .{});
+                slog.info("Minimize all requested", .{});
                 actions.minimizeAllClients(self.scout.eveWindows(), self.live());
             },
             .close_all => {
-                slog.info("Close all hotkey pressed", .{});
+                slog.info("Close all requested", .{});
                 actions.closeAllClients(self.scout.eveWindows(), self.live(), self.exclusions);
             },
             .toggle_visibility => {
-                slog.info("Toggle visibility hotkey pressed", .{});
+                slog.info("Toggle visibility requested", .{});
                 const active_set = thumbnail_set orelse {
                     slog.info("No thumbnails to show or hide while they're rebuilt", .{});
                     return .none;
@@ -156,7 +156,7 @@ pub const Commands = struct {
             .previous_excluded => return activating(cycling.cycleExcluded(self, false)),
             .suspend_hotkeys => return .{ .app = .suspend_hotkeys },
             .toggle_auto_minimize => {
-                slog.info("Toggle auto-minimize hotkey pressed", .{});
+                slog.info("Toggle auto-minimize requested", .{});
                 return .{ .app = .toggle_auto_minimize };
             },
             .toggle_alert_mute => self.notifier.alert_effects.toggleMuted(),
@@ -168,14 +168,14 @@ pub const Commands = struct {
             .next_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, true)),
             .previous_not_logged_in => return activating(cycling.cycleNotLoggedIn(self, false)),
             .move_to_saved_positions => {
-                slog.info("Move to saved positions hotkey pressed", .{});
+                slog.info("Move to saved positions requested", .{});
                 actions.moveAllClientsToSavedPositions(self.scout.eveWindows(), self.live(), &self.notifier);
             },
             .return_to_last_app => return .{ .app = .return_to_last_app },
             .next_app => launch.cycleApps(self.global_settings, true),
             .previous_app => launch.cycleApps(self.global_settings, false),
             .exit_app => {
-                slog.info("Exit hotkey pressed", .{});
+                slog.info("Exit requested", .{});
                 return .{ .app = .exit };
             },
             .close_active => self.closeForegroundClient(),
@@ -183,7 +183,7 @@ pub const Commands = struct {
             .toggle_travel_mode => self.toggleTravelMode(),
             .toggle_notification_history => return .{ .app = .toggle_notification_history },
             .clear_notification_history => {
-                slog.info("Clear notification history hotkey pressed", .{});
+                slog.info("Clear notification history requested", .{});
                 self.notifier.clearHistories();
             },
             .toggle_map_panel => return .{ .app = .toggle_map_panel },
@@ -210,7 +210,7 @@ pub const Commands = struct {
             return .none;
         }
         const target_profile = profile_hotkeys[profile_index].target_profile;
-        slog.info("Switch to profile hotkey pressed: {s} -> {s}", .{ self.config.profile_name, target_profile });
+        slog.info("Switch to profile requested: {s} -> {s}", .{ self.config.profile_name, target_profile });
         return .{ .switch_profile = target_profile };
     }
 
@@ -219,7 +219,7 @@ pub const Commands = struct {
             slog.debug("Focused window is not an EVE client, exclusion toggle ignored", .{});
             return;
         };
-        slog.info("Toggle exclusion hotkey pressed for: {s}", .{eve_window.character_name});
+        slog.info("Toggle exclusion requested for: {s}", .{eve_window.character_name});
         membership.toggleExclusion(self, eve_window.window);
         // Now rather than on the next tick, so the exclusion shows at once.
         if (thumbnail_set) |active_set| active_set.renderDirtyThumbnails(null);
@@ -252,7 +252,7 @@ pub const Commands = struct {
             slog.debug("Focused window is a filtered non-EVE window, close ignored", .{});
             return;
         }
-        slog.info("Close active hotkey pressed for: {s}", .{eve_window.character_name});
+        slog.info("Close active requested for: {s}", .{eve_window.character_name});
         _ = actions.closeClient(eve_window);
     }
 };

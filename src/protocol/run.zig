@@ -13,7 +13,7 @@ const slog = log.Scoped("protocol");
 pub fn handleText(app: *App, text: []const u8) void {
     slog.info("Protocol command received: '{s}'", .{text});
     // parse logs its own failures.
-    const command = url.parse(app.allocator, text) catch return;
+    var command = url.parse(app.allocator, text) catch return;
     defer command.deinit(app.allocator);
     if (command.closeAction()) |action| {
         if (!isAllowed(&app.global_settings.protocol_links, action)) {

@@ -6,10 +6,8 @@ const incursions_mod = @import("incursions.zig");
 const storms_mod = @import("storms.zig");
 const wormholes_mod = @import("wormholes.zig");
 const faction_warfare = @import("faction_warfare.zig");
-const log = @import("../log.zig");
 
 const SystemIndex = universe.SystemIndex;
-const slog = log.Scoped("map");
 
 /// In SystemStats.holder: nobody holds it.
 pub const NO_HOLDER = std.math.maxInt(u16);
@@ -253,10 +251,7 @@ pub fn namesRequest(arena: std.mem.Allocator, holder_ids: []const u32) ![]const 
 }
 
 fn parseRows(comptime Row: type, arena: std.mem.Allocator, body: []const u8) ![]const Row {
-    return std.json.parseFromSliceLeaky([]const Row, arena, body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
-        slog.warn("Failed to parse an ESI reply: {}", .{err});
-        return err;
-    };
+    return std.json.parseFromSliceLeaky([]const Row, arena, body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
 }
 
 /// Field by field, as the padding between them is undefined.

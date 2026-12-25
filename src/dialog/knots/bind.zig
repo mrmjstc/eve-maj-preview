@@ -1,4 +1,4 @@
-//! Form controls bound to one setting each, whose `ref` is always a session.Ref: they read it every frame and write it through `Ref.set`; main thread only.
+//! Form controls: those given a `ref`, a session.Ref, read and write one setting, and the rest return what was typed; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const fonts = @import("../../platform/fonts.zig");

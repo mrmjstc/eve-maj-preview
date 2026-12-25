@@ -397,15 +397,8 @@ pub const App = struct {
     /// Applies the view mode in place: adds or removes the client list, and drops thumbnails for a mode without them, which populate remakes.
     pub fn followViewMode(self: *App) void {
         const thumbnail_set = self.rebuilt.thumbnail_set orelse return;
-        const view_mode = self.store.live.display.view_mode;
-        if (thumbnail_set.view_mode == view_mode) return;
-        thumbnail_set.followViewMode(view_mode);
-        if (!view_mode.showsClientList()) {
-            self.destroyListWindow();
-        } else if (self.rebuilt.list_window == null) {
-            self.createListWindow();
-        }
-        slog.info("Switched the thumbnails to view mode {s}", .{@tagName(view_mode)});
+        thumbnail_set.followViewMode(self.store.live.display.view_mode);
+        self.followListWindow();
     }
 
     pub fn tick(self: *App) void {
@@ -659,34 +652,21 @@ pub const App = struct {
             .roster = &self.persistent.roster,
         }, thumbnail_input.HANDLER);
         self.rebuilt.thumbnail_set = new_set;
-        if (new_set.view_mode.showsClientList()) self.createListWindow();
+        self.followListWindow();
         return new_set;
     }
 
-    fn createListWindow(self: *App) void {
-        self.rebuilt.list_window = list_view.ListWindow.init(self.panelContext(), PANEL_HOST, .{
+    fn followListWindow(self: *App) void {
+        list_view.followViewMode(&self.rebuilt.list_window, self.panelContext(), PANEL_HOST, .{
             .press = thumbnail_input.press,
             .release = thumbnail_input.release,
             .apply_hover_cursor = thumbnail_input.applyHoverCursor,
-        }) catch |err| {
-            slog.err("Failed to create list window: {}", .{err});
-            return;
-        };
-        const list_window = &self.rebuilt.list_window.?;
-        list_window.panel.attachOwner(list_window) catch |err| {
-            slog.err("Failed to link the list window to its list: {}", .{err});
-            list_window.deinit();
-            self.rebuilt.list_window = null;
-        };
-    }
-
-    fn destroyListWindow(self: *App) void {
-        if (self.rebuilt.list_window) |*list_window| list_window.deinit();
-        self.rebuilt.list_window = null;
+        });
     }
 
     pub fn destroyThumbnailSet(self: *App) void {
-        self.destroyListWindow();
+        if (self.rebuilt.list_window) |*list_window| list_window.deinit();
+        self.rebuilt.list_window = null;
         const old_set = self.rebuilt.thumbnail_set orelse return;
         self.rebuilt.thumbnail_set = null;
         old_set.deinit();
@@ -731,8 +711,8 @@ pub const App = struct {
                 .toggle_panel_click_through => self.persistent.panels.toggleClickThrough(self.panelContext()),
                 .return_to_last_app => launch.returnToLastApp(&self.focus.last_non_eve_foreground),
                 .previous_client => {
-                    const window = focus_mod.previousClient(self) orelse return slog.debug("Previous client hotkey pressed, but no other open client has had focus", .{});
-                    slog.info("Previous client hotkey pressed", .{});
+                    const window = focus_mod.previousClient(self) orelse return slog.debug("Previous client requested, but no other open client has had focus", .{});
+                    slog.info("Previous client requested", .{});
                     activation.activate(self, window);
                 },
                 .suspend_hotkeys => {
@@ -772,10 +752,7 @@ pub const App = struct {
         // Strict, so a mistyped name from a link or hotkey is refused rather than switching to the default.
         const loaded = try config.loadExistingProfile(self.allocator, self.io, new_profile_name);
         // Built before anything is torn down, so a failure here leaves the running profile intact.
-        const new_store = config.ProfileStore.init(loaded, self.io) catch |err| {
-            slog.err("Failed to set up profile '{s}': {}", .{ new_profile_name, err });
-            return err;
-        };
+        const new_store: config.ProfileStore = try .init(loaded, self.io);
 
         const profile_changed = !std.mem.eql(u8, self.store.live.profile_name, new_store.live.profile_name);
         if (profile_changed) self.persistent.auto_minimizer.reset();

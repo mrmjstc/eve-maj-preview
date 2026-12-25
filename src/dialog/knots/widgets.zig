@@ -1487,7 +1487,7 @@ pub fn partKey(key: ui.Key, part: Part) ui.Key {
 
 /// Opened with `title` as its heading, the rest of the dialog dimmed and blurred behind it; the caller fills and closes it.
 pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *const ui.Style, title: []const u8) !Dialog {
-    const dialog: Dialog = .{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
+    const dialog = Dialog{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
     _ = try dialog.open(context);
     try context.e(Text{ .selectable = false, .key = partKey(key, .heading), .content = title, .style = &style.heading });
     return dialog;

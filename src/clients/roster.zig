@@ -350,7 +350,7 @@ pub const Roster = struct {
             .is_eve_client = window.is_eve_client,
             .character_name = name,
             .logged_in_at = window.logged_in_at,
-            .inactive_since = clock.Ticks.now(),
+            .inactive_since = .now(),
             .last_sync = .joined,
         }) catch |err| {
             slog.err("Failed to add '{s}' to the roster: {}", .{ window.character_name, err });

@@ -256,7 +256,19 @@ pub fn characterIdFromFileName(file_name: []const u8) ?[]const u8 {
 /// YYYYMMDDHHMMSS from the "[ time ]" a whole line starts with, or 0.
 pub fn leadingTimestamp(line: []const u8) u64 {
     const close = std.mem.findScalar(u8, line, ']') orelse return 0;
-    return lineTimestamp(line, close);
+    const open = std.mem.findScalarLast(u8, line[0..close], '[') orelse return 0;
+    const inner = std.mem.trim(u8, line[open + 1 .. close], " \t");
+
+    if (inner.len < 19) return 0;
+    if (inner[4] != '.' or inner[7] != '.' or inner[10] != ' ' or inner[13] != ':' or inner[16] != ':') return 0;
+
+    const year = std.fmt.parseInt(u64, inner[0..4], 10) catch return 0;
+    const month = std.fmt.parseInt(u64, inner[5..7], 10) catch return 0;
+    const day = std.fmt.parseInt(u64, inner[8..10], 10) catch return 0;
+    const hour = std.fmt.parseInt(u64, inner[11..13], 10) catch return 0;
+    const minute = std.fmt.parseInt(u64, inner[14..16], 10) catch return 0;
+    const second = std.fmt.parseInt(u64, inner[17..19], 10) catch return 0;
+    return (year * 10000 + month * 100 + day) * DATE_SHIFT + (hour * 10000 + minute * 100 + second);
 }
 
 /// The character a log's header names, labelled in any client language; chatlogs label it in English whatever the language.
@@ -271,25 +283,6 @@ pub fn listenerName(header: []const u8) ?[]const u8 {
         }
     }
     return null;
-}
-
-/// YYYYMMDDHHMMSS from the last "[" in the 64 bytes before `match_index`, or 0.
-fn lineTimestamp(text: []const u8, match_index: usize) u64 {
-    const window_start = match_index -| 64;
-    const open = window_start + (std.mem.findScalarLast(u8, text[window_start..match_index], '[') orelse return 0);
-    const close = std.mem.findScalarPos(u8, text, open, ']') orelse return 0;
-    const inner = std.mem.trim(u8, text[open + 1 .. close], " \t");
-
-    if (inner.len < 19) return 0;
-    if (inner[4] != '.' or inner[7] != '.' or inner[10] != ' ' or inner[13] != ':' or inner[16] != ':') return 0;
-
-    const year = std.fmt.parseInt(u64, inner[0..4], 10) catch return 0;
-    const month = std.fmt.parseInt(u64, inner[5..7], 10) catch return 0;
-    const day = std.fmt.parseInt(u64, inner[8..10], 10) catch return 0;
-    const hour = std.fmt.parseInt(u64, inner[11..13], 10) catch return 0;
-    const minute = std.fmt.parseInt(u64, inner[14..16], 10) catch return 0;
-    const second = std.fmt.parseInt(u64, inner[17..19], 10) catch return 0;
-    return (year * 10000 + month * 100 + day) * DATE_SHIFT + (hour * 10000 + minute * 100 + second);
 }
 
 /// "[ time ] speaker > text", split at the first arrow: pilot names can't hold one, but a message can.
@@ -488,12 +481,6 @@ test "conduitDestination stops at the activator's passenger count" {
 test "conduitDestination reads a passenger's jump in other client languages" {
     try testing.expectEqualStrings("Ahbazon", conduitDestination("Das von Some Pilot aktivierte Leitungsfeld bringt dich nach Ahbazon.").?);
     try testing.expectEqualStrings("Ahbazon", conduitDestination("Some Pilot에 의해 활성화된 전송 필드로 인해 Ahbazon 항성계로 이동합니다.").?);
-}
-
-test "lineTimestamp reads the bracketed time before a position" {
-    const line = "[ 2026.09.21 21:10:31 ] EVE System > Channel changed to Local : Jita";
-    try testing.expectEqual(20260921211031, lineTimestamp(line, std.mem.find(u8, line, "EVE").?));
-    try testing.expectEqual(0, lineTimestamp("no bracket here", 10));
 }
 
 test "leadingTimestamp reads a whole line's time, with or without a BOM" {

@@ -48,10 +48,7 @@ const Grabber = struct {
     fn register(self: *Grabber, mailbox: Mailbox, combo: u32, id: c_int) !void {
         const allocator = self.allocator orelse return error.MissingAllocator;
         if (self.bindings.contains(combo)) return error.AlreadyBound;
-        self.bindings.put(allocator, combo, id) catch |err| {
-            slog.err("Failed to record hotkey {x}: {}", .{ combo, err });
-            return err;
-        };
+        try self.bindings.put(allocator, combo, id);
         errdefer _ = self.bindings.remove(combo);
         if (self.isGrabbed(id)) try self.grab(allocator, combo);
         self.mailbox = mailbox;
@@ -80,7 +77,7 @@ const Grabber = struct {
             const combo = binding.key_ptr.*;
             if (vk.extractModifiers(combo) != 0 or !self.isGrabbed(binding.value_ptr.*)) continue;
             self.grabs.release(connection, combo);
-            self.grab(allocator, combo) catch continue;
+            self.regrab(allocator, combo);
         }
     }
 
@@ -129,7 +126,7 @@ const Grabber = struct {
         while (it.next()) |binding| {
             const combo = binding.key_ptr.*;
             self.grabs.release(connection, combo);
-            if (self.isGrabbed(binding.value_ptr.*)) self.grab(allocator, combo) catch continue;
+            if (self.isGrabbed(binding.value_ptr.*)) self.regrab(allocator, combo);
         }
     }
 
@@ -139,14 +136,17 @@ const Grabber = struct {
         return id == exempt_id;
     }
 
-    /// Logs its own failure, except a missing connection.
     fn grab(self: *Grabber, allocator: std.mem.Allocator, combo: u32) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const takes_any_modifier = !self.requires_exact_modifiers and vk.extractModifiers(combo) == 0;
-        self.grabs.grab(allocator, connection, combo, .{ .takes_any_modifier = takes_any_modifier }) catch |err| {
+        try self.grabs.grab(allocator, connection, combo, .{ .takes_any_modifier = takes_any_modifier });
+    }
+
+    /// For a binding already registered, whose failure no caller sees.
+    fn regrab(self: *Grabber, allocator: std.mem.Allocator, combo: u32) void {
+        self.grab(allocator, combo) catch |err| {
             const name = vk.keyName(vk.extractVk(combo)) orelse "?";
-            slog.err("Failed to grab hotkey '{s}' with modifiers {x}: {}", .{ name, vk.extractModifiers(combo), err });
-            return err;
+            slog.err("Failed to grab hotkey '{s}' with modifiers {x} again: {}", .{ name, vk.extractModifiers(combo), err });
         };
     }
 };

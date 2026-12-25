@@ -17,7 +17,7 @@ pub const Decoded = struct {
     width: u32,
     height: u32,
 
-    pub fn deinit(self: Decoded, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Decoded, allocator: std.mem.Allocator) void {
         allocator.free(self.pixels);
     }
 };
