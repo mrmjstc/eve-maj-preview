@@ -5,8 +5,7 @@ const clock = @import("../platform/clock.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const config_mod = @import("../config.zig");
-const history = @import("../notifications/history.zig");
-const destinations_mod = @import("map/destinations.zig");
+const destinations_mod = @import("destinations.zig");
 const traffic_mod = @import("map/traffic.zig");
 const input = @import("map/input.zig");
 const scene_mod = @import("map/scene.zig");
@@ -79,7 +78,8 @@ pub const MapPanel = struct {
     intel: ?*const intel_mod.Intel = null,
     /// Holds the Eve Stars token; borrowed, outlives the panel.
     global: ?*const config_mod.Global = null,
-    destinations: Destinations = .{},
+    /// Panels', for the windows made here; null until start.
+    destinations: ?*Destinations = null,
     traffic: traffic_mod.Traffic = .{},
     kill_feed: zkill_feed.ZkillFeed = .{},
     /// zKillboard's kills within their lifetime; freed in deinit.
@@ -88,9 +88,10 @@ pub const MapPanel = struct {
     kill_names: zkill.Names = .{},
 
     /// Creates the window if the context's profile shows it.
-    pub fn start(self: *MapPanel, context: panel_host.Context, intel: *const intel_mod.Intel, global: *const config_mod.Global) void {
+    pub fn start(self: *MapPanel, context: panel_host.Context, intel: *const intel_mod.Intel, global: *const config_mod.Global, destinations: *Destinations) void {
         self.intel = intel;
         self.global = global;
+        self.destinations = destinations;
         panel_lifecycle.sync(self, context);
     }
 
@@ -102,7 +103,6 @@ pub const MapPanel = struct {
         self.kill_feed.deinit(allocator);
         self.kills.deinit(allocator);
         self.kill_names.deinit(allocator);
-        self.destinations.deinit();
         self.traffic.deinit();
         if (self.stats) |snapshot| stats_feed.destroySnapshot(snapshot);
         self.stats = null;
@@ -145,7 +145,7 @@ pub const MapPanel = struct {
         const window = if (self.window) |*w| w else return;
         const was_shown = window.panel.isShown();
         const fills_screen = window.fillsScreen();
-        input.closePopup(window, self.inputContext(), .hand_back);
+        input.closePopup(window, self.inputContext(window), .hand_back);
         stopTimers(window);
         if (self.title_drag != null) {
             // Ended first, so the capture_lost from releasing the pointer finds no drag.
@@ -213,9 +213,9 @@ pub const MapPanel = struct {
         }
         if (window.hasEveStars()) {
             const now_ms = clock.Ticks.now().ms;
-            self.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_SHOWN_STALE_MS, now_ms);
-            if (config.map_panel.show_ansiblex) self.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
-            self.destinations.refreshAvoid(allocator, window.evestarsToken(), destinations_mod.AVOID_STALE_MS, now_ms);
+            window.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_SHOWN_STALE_MS, now_ms);
+            if (config.map_panel.show_ansiblex) window.destinations.refreshBridges(allocator, window.evestarsToken(), now_ms);
+            window.destinations.refreshAvoid(allocator, window.evestarsToken(), destinations_mod.AVOID_STALE_MS, now_ms);
             const span = config.map_panel.traffic_span;
             if (window.showsSpans() and span != .hour) self.traffic.refreshTotals(allocator, window.evestarsToken(), span, now_ms);
             if (config.map_panel.live_stats and config.map_panel.metric == .npc_delta) {
@@ -254,28 +254,32 @@ pub const MapPanel = struct {
     /// For panel_lifecycle.
     pub fn createWindow(self: *MapPanel, context: panel_host.Context) void {
         // Linked to the panel rather than the window, as the window's input reaches the panel's feeds.
-        const intel_history = if (self.intel) |intel| &intel.history else null;
-        panel_lifecycle.install(MapPanelWindow, &self.window, initWindow(context, intel_history, self.global, self.is_click_through), self, "Map Panel");
+        const sources: window_mod.Sources = .{
+            .intel_history = if (self.intel) |intel| &intel.history else null,
+            .global = self.global,
+            .destinations = self.destinations orelse {
+                slog.err("Failed to create Map Panel window: the panel wasn't started", .{});
+                return;
+            },
+        };
+        panel_lifecycle.install(MapPanelWindow, &self.window, initWindow(context, sources, self.is_click_through), self, "Map Panel");
     }
 
     /// For panel_lifecycle.
     pub fn destroyWindow(self: *MapPanel) void {
         if (self.window) |*window| {
-            input.closeSearch(window, self.inputContext(), .hand_back);
+            input.closeSearch(window, self.inputContext(window), .hand_back);
             window.deinit();
         }
         self.window = null;
     }
 
-    /// Per tick, and on the pump timer: Eve Stars' replies and a spread's next send, an open menu's list, and New Eden closing once Ctrl is let go.
+    /// Per tick, and on the pump timer: Eve Stars' traffic, an open menu's list, and New Eden closing once Ctrl is let go.
     fn pump(self: *MapPanel, allocator: std.mem.Allocator) void {
-        const now_ms = clock.Ticks.now().ms;
-        self.destinations.poll(now_ms);
-        if (self.global) |settings| self.destinations.continueSpread(allocator, settings.evestars_token, now_ms);
         self.traffic.poll(self.stats);
         const window = if (self.window) |*w| w else return;
         input.finishChoosingRegions(window);
-        if (window.state.menu != null and window.hasEveStars()) self.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_STALE_MS, now_ms);
+        if (window.state.menu != null and window.hasEveStars()) window.destinations.refreshTargets(allocator, window.evestarsToken(), destinations_mod.TARGETS_STALE_MS, clock.Ticks.now().ms);
     }
 
     /// App's, or none before start.
@@ -287,13 +291,13 @@ pub const MapPanel = struct {
     /// Also from the window's own input, since the tick can be a second apart with no clients running.
     fn redraw(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
-        setPumping(window, window.state.isPopupOpen() or self.destinations.isWaiting() or self.traffic.isWaiting() or window.state.is_choosing_regions);
+        setPumping(window, window.state.isPopupOpen() or window.destinations.isWaiting() or self.traffic.isWaiting() or window.state.is_choosing_regions);
         var scene: Scene = .{
             .stats = self.stats,
             .logo_colors = self.logo_colors,
             .logo_revision = self.logo_revision,
             .pins = if (window.config.map_panel.show_intel) self.shownPins() else &NO_PINS,
-            .destinations = &self.destinations,
+            .destinations = window.destinations,
             .traffic = &self.traffic,
             .now_seconds = clock.unixSecondsNow(),
         };
@@ -315,7 +319,7 @@ pub const MapPanel = struct {
     pub fn hideWindow(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
         if (!window.panel.isShown()) return;
-        input.closePopup(window, self.inputContext(), .keyboard_gone);
+        input.closePopup(window, self.inputContext(window), .keyboard_gone);
         stopTimers(window);
         window.hide();
     }
@@ -361,14 +365,17 @@ pub const MapPanel = struct {
             .timer => |id| {
                 switch (id) {
                     FRAME_TIMER_ID => window.panel.stopTimer(FRAME_TIMER_ID),
-                    PUMP_TIMER_ID => self.pump(window.panel.panelAllocator()),
+                    PUMP_TIMER_ID => {
+                        window.destinations.pump(window.panel.panelAllocator(), window.evestarsToken(), clock.Ticks.now().ms);
+                        self.pump(window.panel.panelAllocator());
+                    },
                     else => {},
                 }
                 self.redrawAfterInput();
             },
             .close_requested => panel_lifecycle.hide(self, window.store),
             .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
-                const response = input.handleEvent(window, self.inputContext(), event) orelse {
+                const response = input.handleEvent(window, self.inputContext(window), event) orelse {
                     if (bar.needs_redraw) self.redrawAfterInput();
                     return false;
                 };
@@ -401,14 +408,14 @@ pub const MapPanel = struct {
         return true;
     }
 
-    fn inputContext(self: *MapPanel) input.Context {
-        return .{ .destinations = &self.destinations, .host = self.host };
+    fn inputContext(self: *const MapPanel, window: *const MapPanelWindow) input.Context {
+        return .{ .destinations = window.destinations, .host = self.host };
     }
 };
 
-fn initWindow(context: panel_host.Context, intel_history: ?*const history.History, global: ?*const config_mod.Global, is_click_through: bool) !MapPanelWindow {
+fn initWindow(context: panel_host.Context, sources: window_mod.Sources, is_click_through: bool) !MapPanelWindow {
     try impl.Class.register(context.instance);
-    return .init(context, WINDOW_CLASS_NAME, intel_history, global, is_click_through);
+    return .init(context, WINDOW_CLASS_NAME, sources, is_click_through);
 }
 
 fn stopTimers(window: *MapPanelWindow) void {

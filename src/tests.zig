@@ -123,12 +123,12 @@ test {
     _ = @import("notifications/template.zig");
     _ = @import("notifications/worker.zig");
     _ = @import("panels/click_through.zig");
+    _ = @import("panels/destinations.zig");
     _ = @import("panels/glyphs.zig");
     _ = @import("panels/history_look.zig");
     _ = @import("panels/intel_look.zig");
     _ = @import("panels/list_look.zig");
     _ = @import("panels/map/coloring.zig");
-    _ = @import("panels/map/destinations.zig");
     _ = @import("panels/map/look.zig");
     _ = @import("panels/map/marks.zig");
     _ = @import("panels/map/menu.zig");
@@ -146,6 +146,7 @@ test {
     _ = @import("panels/panel_menu_look.zig");
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
+    _ = @import("panels/system_menu.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/atomic_file.zig");
     _ = @import("platform/font_files.zig");

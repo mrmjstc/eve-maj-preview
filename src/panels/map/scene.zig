@@ -1,7 +1,7 @@
 //! What the Map Panel shows besides its own settings, and which of its layers the settings let through.
 const window_id = @import("../../platform/window_id.zig");
 const config_mod = @import("../../config.zig");
-const destinations_mod = @import("destinations.zig");
+const destinations_mod = @import("../destinations.zig");
 const traffic_mod = @import("traffic.zig");
 const stats_mod = @import("../../map/stats.zig");
 const holder_colors = @import("../../map/holder_colors.zig");

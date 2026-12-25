@@ -381,6 +381,11 @@ pub const Global = struct {
         slog.debug("Saved global settings", .{});
     }
 
+    /// Whether Eve Stars is on and has a token to call it with.
+    pub fn hasEveStars(self: *const Global) bool {
+        return self.evestars_enabled and self.evestars_token.len > 0;
+    }
+
     pub fn logSettings(self: *const Global) void {
         var shown = self.*;
         shown.evestars_token = "";

@@ -1,5 +1,6 @@
 //! The History, Intel and Map panels App keeps for the whole run: when each shows, and which windows are theirs.
 const std = @import("std");
+const clock = @import("../platform/clock.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
@@ -8,6 +9,7 @@ const roster_mod = @import("../clients/roster.zig");
 const history_mod = @import("../notifications/history.zig");
 const intel_mod = @import("../map/intel.zig");
 const click_through_mod = @import("click_through.zig");
+const destinations_mod = @import("destinations.zig");
 const history_panel = @import("history_panel.zig");
 const intel_panel = @import("intel_panel.zig");
 const map_panel = @import("map_panel.zig");
@@ -30,7 +32,7 @@ pub const Sources = struct {
     notifications: *history_mod.History,
     /// Its reports listed by the Intel Panel and its pins drawn on the map; outlives the panels.
     intel: *const intel_mod.Intel,
-    /// Holds the map's Eve Stars token; outlives the panels.
+    /// Holds the Eve Stars token; outlives the panels.
     global: *const config_mod.Global,
 };
 
@@ -40,6 +42,10 @@ pub const Panels = struct {
     /// In its own window, or drawn inside the map.
     intel: intel_panel.IntelPanel = .{},
     map: map_panel.MapPanel,
+    /// Eve Stars, for every panel's menu on a system.
+    destinations: destinations_mod.Destinations = .{},
+    /// Holds the Eve Stars token; borrowed, outlives the panels, and null until start.
+    global: ?*const config_mod.Global = null,
     /// On here rather than saved, so a restart starts unpaused.
     click_through: click_through_mod.ClickThrough = .{},
     /// The monitors followScreens last kept the panels on; empty until its first call.
@@ -51,10 +57,11 @@ pub const Panels = struct {
 
     /// Creates the windows the context's profile shows; in place, as each window links back to where its panel is stored.
     pub fn start(self: *Panels, context: panel_host.Context, sources: Sources) void {
+        self.global = sources.global;
         self.followClickThrough(context);
         self.history.start(context, .{ .host = self.map.host, .history = sources.notifications });
         self.intel.start(context, .{ .host = self.map.host, .history = &sources.intel.history });
-        self.map.start(context, sources.intel, sources.global);
+        self.map.start(context, sources.intel, sources.global, &self.destinations);
     }
 
     /// Only once the map's feed threads have finished; `allocator` is the one update was given.
@@ -62,6 +69,7 @@ pub const Panels = struct {
         self.map.deinit(allocator);
         self.history.deinit();
         self.intel.deinit();
+        self.destinations.deinit();
     }
 
     /// Matches every panel to the running profile, after a dialog edit or a new profile.
@@ -72,8 +80,9 @@ pub const Panels = struct {
         self.intel.sync(context);
     }
 
-    /// Per tick: the map takes any new figures, then every panel renders or hides.
+    /// Per tick: Eve Stars' replies and the map's new figures come in, then every panel renders or hides.
     pub fn update(self: *Panels, allocator: std.mem.Allocator, io: std.Io, config: *const config_mod.Config, presence: Presence) void {
+        if (self.global) |global| self.destinations.pump(allocator, global.evestars_token, clock.Ticks.now().ms);
         self.map.update(allocator, io, config, presence);
         self.updateAlerts(config, presence);
     }

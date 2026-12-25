@@ -1,14 +1,14 @@
-//! The Map Panel's Eve Stars state: who can be sent a destination, the account's Ansiblex gates and avoid list, a planned route, a spread over a constellation, and how each call turned out; main thread only.
+//! The panels' Eve Stars state: who can be sent a destination, the account's Ansiblex gates and avoid list, a planned route, a spread over a constellation, and how each call turned out; main thread only.
 const std = @import("std");
-const evestars = @import("../../map/evestars.zig");
-const evestars_feed = @import("../../map/evestars_feed.zig");
-const constellation_split = @import("../../map/constellation_split.zig");
-const universe = @import("../../map/universe.zig");
-const log = @import("../../log.zig");
+const evestars = @import("../map/evestars.zig");
+const evestars_feed = @import("../map/evestars_feed.zig");
+const constellation_split = @import("../map/constellation_split.zig");
+const universe = @import("../map/universe.zig");
+const log = @import("../log.zig");
 
 const Notice = evestars.Notice;
 const SystemIndex = universe.SystemIndex;
-const slog = log.Scoped("map");
+const slog = log.Scoped("destinations");
 
 /// While the menu stays open: soon enough for a login to show, well inside the lookups rate limit.
 pub const TARGETS_STALE_MS: u64 = 5 * std.time.ms_per_s;
@@ -113,8 +113,14 @@ pub const Destinations = struct {
         return self.feed.isBusy() or self.notice != null or self.spread != null;
     }
 
+    /// Takes any replies, and moves a spread on.
+    pub fn pump(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
+        self.poll(now_ms);
+        self.continueSpread(allocator, token, now_ms);
+    }
+
     /// Takes any replies and drops an expired notice.
-    pub fn poll(self: *Destinations, now_ms: u64) void {
+    fn poll(self: *Destinations, now_ms: u64) void {
         if (self.feed.characters.take()) |reply| {
             switch (reply) {
                 .answer => |targets| {
@@ -190,7 +196,7 @@ pub const Destinations = struct {
     }
 
     /// Sends a running spread's next system once the last one has answered.
-    pub fn continueSpread(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
+    fn continueSpread(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
         const running = if (self.spread) |*shown| shown else return;
         if (running.is_sending or running.isDone()) return;
         const leg = running.plan.slice()[running.next_leg_index];

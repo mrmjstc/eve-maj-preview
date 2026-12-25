@@ -1,14 +1,12 @@
 //! What the Map Panel does with the mouse and keyboard: hover, pan and zoom, clicks, the right-click menu and the search.
 const std = @import("std");
-const shell = @import("../../platform/shell.zig");
 const clipboard = @import("../../platform/clipboard.zig");
 const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
 const geometry = @import("../../util/geometry.zig");
-const config_mod = @import("../../config.zig");
-const destinations_mod = @import("destinations.zig");
+const config = @import("../../config.zig");
 const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const menu_mod = @import("menu.zig");
@@ -18,6 +16,9 @@ const pinned_list = @import("pinned_list.zig");
 const window_mod = @import("window.zig");
 const panel_host = @import("../panel_host.zig");
 const popup_look = @import("../popup_look.zig");
+const destinations_mod = @import("../destinations.zig");
+const system_menu = @import("../system_menu.zig");
+const system_menu_actions = @import("../system_menu_actions.zig");
 const universe = @import("../../map/universe.zig");
 const evestars = @import("../../map/evestars.zig");
 const layout = @import("../../map/layout.zig");
@@ -25,6 +26,7 @@ const system_links = @import("../../map/system_links.zig");
 const zkill = @import("../../map/zkill.zig");
 const log = @import("../../log.zig");
 
+const Actions = system_menu_actions.Actions;
 const Destinations = destinations_mod.Destinations;
 const Hover = state.Hover;
 const MapPan = state.MapPan;
@@ -399,7 +401,7 @@ fn openKillRow(window: *MapPanelWindow, context: Context, row_index: usize) void
         return;
     }
     const url: evestars.Text = .print(zkill.KILL_URL_FORMAT, .{kill.id});
-    openUrl(context.destinations, .zkillboard, url);
+    system_menu_actions.openUrl(context.destinations, .zkillboard, url, clock.Ticks.now().ms);
 }
 
 fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
@@ -492,7 +494,7 @@ fn toggleLayer(window: *MapPanelWindow, layer: look.Layer) void {
 fn pressRegionRow(window: *MapPanelWindow, context: Context, region_menu: menu_mod.RegionMenu, row_index: usize) void {
     const site = region_menu.siteAt(row_index) orelse return;
     closePopup(window, context, .hand_back);
-    openUrl(context.destinations, site, system_links.regionUrl(site, region_menu.region));
+    system_menu_actions.openUrl(context.destinations, site, system_links.regionUrl(site, region_menu.region), clock.Ticks.now().ms);
 }
 
 fn pressSubmenuRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
@@ -507,90 +509,62 @@ fn pressNestedRow(window: *MapPanelWindow, context: Context, row_index: usize) v
     runMenuAction(window, context, menu.pressNestedRow(&context.destinations.targets, row_index));
 }
 
-fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Action) void {
+fn runMenuAction(window: *MapPanelWindow, context: Context, action: system_menu.Action) void {
     const menu = window.state.menu orelse return;
     if (action.closesMenu()) closePopup(window, context, .hand_back);
-    const destinations = context.destinations;
-    const map_settings = &window.config.map_panel;
-    const now_ms = clock.Ticks.now().ms;
-    switch (action) {
-        .none => {},
-        .show_route => planRoute(window, destinations, menu.system, now_ms),
-        .toggle_pin => togglePin(window, destinations, menu.system, now_ms),
-        .avoid_system => destinations.toggleAvoid(window.panel.panelAllocator(), window.evestarsToken(), menu.system, now_ms),
-        .copy_name => copySystemName(destinations, menu.system),
-        .open_site => |site| openUrl(destinations, site, system_links.siteUrl(site, menu.system)),
+    const actions = menuActions(window, context.destinations);
+    const panel_action = actions.run(action, menu.system) orelse return;
+    switch (panel_action) {
+        .show_route => planRoute(window, &actions, menu.system),
+        .toggle_pin => togglePin(window, &actions, menu.system),
         .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
-        .cycle_preference => window.store.update(.{ .map_panel = .{ .route_preference = menu_mod.nextPreference(map_settings.route_preference) } }),
-        .toggle_ansiblex => window.store.update(.{ .map_panel = .{ .route_ansiblex = !map_settings.route_ansiblex } }),
-        .toggle_zone => |zone| toggleZone(window, zone),
-        .toggle_waypoints => window.store.update(.{ .map_panel = .{ .route_every_waypoint = !map_settings.route_every_waypoint } }),
-        .send_to_all => {
-            const options = routeOptions(window.config);
-            destinations.sendToAll(routeRequest(window, &options, now_ms), menu.system);
-        },
-        .send => |index| {
-            const options = routeOptions(window.config);
-            destinations.send(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
-        },
-        .spread_to_all => {
-            const options = routeOptions(window.config);
-            destinations.spreadToAll(routeRequest(window, &options, now_ms), menu.system);
-        },
-        .spread => |index| {
-            const options = routeOptions(window.config);
-            destinations.spreadGroup(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
-        },
     }
 }
 
-/// `zone` counts from 0, nearest the capital.
-fn toggleZone(window: *MapPanelWindow, zone: usize) void {
-    const map_settings = &window.config.map_panel;
-    switch (zone) {
-        0 => window.store.update(.{ .map_panel = .{ .route_avoid_zone1 = !map_settings.route_avoid_zone1 } }),
-        1 => window.store.update(.{ .map_panel = .{ .route_avoid_zone2 = !map_settings.route_avoid_zone2 } }),
-        2 => window.store.update(.{ .map_panel = .{ .route_avoid_zone3 = !map_settings.route_avoid_zone3 } }),
-        3 => window.store.update(.{ .map_panel = .{ .route_avoid_zone4 = !map_settings.route_avoid_zone4 } }),
-        4 => window.store.update(.{ .map_panel = .{ .route_avoid_zone5 = !map_settings.route_avoid_zone5 } }),
-        else => {},
-    }
+fn menuActions(window: *const MapPanelWindow, destinations: *Destinations) Actions {
+    return .{
+        .allocator = window.panel.panelAllocator(),
+        .store = window.store,
+        .token = window.evestarsToken(),
+        .destinations = destinations,
+        .now_ms = clock.Ticks.now().ms,
+    };
 }
 
 /// From the active client's system, which is where a route sent to it would start.
-fn planRoute(window: *const MapPanelWindow, destinations: *Destinations, system: SystemIndex, now_ms: u64) void {
+fn planRoute(window: *const MapPanelWindow, actions: *const Actions, system: SystemIndex) void {
     const active = window.state.marks.active() orelse {
-        destinations.showFailureText(.print("Switch to a client to plan from where it is", .{}), now_ms);
+        actions.destinations.showFailureText(.print("Switch to a client to plan from where it is", .{}), actions.now_ms);
         return;
     };
-    const options = routeOptions(window.config);
-    destinations.planRoute(routeRequest(window, &options, now_ms), active.system, system);
+    const options = system_menu_actions.routeOptions(window.config);
+    actions.destinations.planRoute(actions.routeRequest(&options), active.system, system);
 }
 
 /// Sets the route for the active client's character, who it was planned from.
 fn sendRouteRow(window: *const MapPanelWindow, destinations: *Destinations, row_index: usize) void {
-    const now_ms = clock.Ticks.now().ms;
+    const actions = menuActions(window, destinations);
     const active = window.state.marks.active() orelse {
-        destinations.showFailureText(.print("Switch to a client to send it the route", .{}), now_ms);
+        destinations.showFailureText(.print("Switch to a client to send it the route", .{}), actions.now_ms);
         return;
     };
-    const options = routeOptions(window.config);
-    destinations.sendRoute(routeRequest(window, &options, now_ms), row_index, active.character_name);
+    const options = system_menu_actions.routeOptions(window.config);
+    destinations.sendRoute(actions.routeRequest(&options), row_index, active.character_name);
 }
 
 /// Opens the Pinned card on a pin, so the system shows there.
-fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: SystemIndex, now_ms: u64) void {
+fn togglePin(window: *MapPanelWindow, actions: *const Actions, system: SystemIndex) void {
     const name = universe.systemName(system);
     const pinned = window.config.map_panel.pinned_system_ids.items;
     const is_pinning = !pinned_list.isPinned(pinned, system);
     const verb = if (is_pinning) "pin" else "unpin";
     if (is_pinning and pinned.len >= pinned_list.MAX_ENTRIES) {
-        destinations.showFailureText(.print("The Pinned card holds {d} systems at most", .{pinned_list.MAX_ENTRIES}), now_ms);
+        actions.destinations.showFailureText(.print("The Pinned card holds {d} systems at most", .{pinned_list.MAX_ENTRIES}), actions.now_ms);
         return;
     }
     const is_pinned = window.store.toggleMapSystem(.pinned_system_ids, universe.systemInfo(system).id) catch |err| {
         slog.err("Failed to {s} '{s}': {}", .{ verb, name, err });
-        destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), now_ms);
+        actions.destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), actions.now_ms);
         return;
     };
     if (is_pinned) window.state.is_pinned_collapsed = false;
@@ -614,44 +588,10 @@ fn togglePeered(window: *MapPanelWindow, destinations: *Destinations, system: Sy
 /// A full list drops its earliest to make room.
 fn togglePeeredId(window: *MapPanelWindow, id: u32) !void {
     const peered = window.config.map_panel.peered_system_ids.items;
-    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config_mod.MapPanel.max_peered_systems) {
+    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config.MapPanel.max_peered_systems) {
         _ = try window.store.toggleMapSystem(.peered_system_ids, peered[0]);
     }
     _ = try window.store.toggleMapSystem(.peered_system_ids, id);
-}
-
-fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
-    const name = universe.systemName(system);
-    const now_ms = clock.Ticks.now().ms;
-    if (clipboard.setText(name)) {
-        destinations.showInfo(.print("Copied {s}", .{name}), now_ms);
-        return;
-    }
-    slog.warn("Failed to copy '{s}' to the clipboard", .{name});
-    destinations.showFailureText(.print("Couldn't copy {s}", .{name}), now_ms);
-}
-
-fn openUrl(destinations: *Destinations, site: system_links.Site, url: evestars.Text) void {
-    shell.openUrl(url.slice()) catch |err| {
-        slog.warn("Failed to open '{s}': {}", .{ url.slice(), err });
-        destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), clock.Ticks.now().ms);
-        return;
-    };
-}
-
-/// `options` must outlive the request.
-fn routeRequest(window: *const MapPanelWindow, options: *const evestars.RouteOptions, now_ms: u64) destinations_mod.RouteRequest {
-    return .{ .allocator = window.panel.panelAllocator(), .token = window.evestarsToken(), .options = options, .now_ms = now_ms };
-}
-
-fn routeOptions(config: *const config_mod.Config) evestars.RouteOptions {
-    const map_settings = &config.map_panel;
-    return .{
-        .preference = map_settings.route_preference,
-        .uses_ansiblex = map_settings.route_ansiblex,
-        .sets_every_waypoint = map_settings.route_every_waypoint,
-        .avoids_zone = map_settings.avoidedZones(),
-    };
 }
 
 /// Takes the keyboard on top of the activation the click gave; the hotkeys are suspended meanwhile.

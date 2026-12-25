@@ -519,9 +519,9 @@ pub const App = struct {
         self.persistent.left_behind.checkIfDue(&self.notifier(), &self.persistent.exclusions, tick_start, self.tick_interval_ms);
     }
 
-    /// The Map Panel lists the Eve Stars account's characters, which needn't be running or in the profile.
+    /// A system's menu lists the Eve Stars account's characters, which needn't be running or in the profile.
     fn numberEveStarsCharacters(self: *App) void {
-        const destinations = &self.persistent.panels.map.destinations;
+        const destinations = &self.persistent.panels.destinations;
         if (!destinations.has_unnumbered_targets) return;
         destinations.has_unnumbered_targets = false;
         for (destinations.targets.slice()) |*target| {

@@ -11,6 +11,7 @@ const search_mod = @import("search.zig");
 const timer_list = @import("timer_list.zig");
 const wormhole_list = @import("wormhole_list.zig");
 const popup_menu = @import("../popup_menu.zig");
+const system_menu = @import("../system_menu.zig");
 const universe = @import("../../map/universe.zig");
 const jump_range = @import("../../map/jump_range.zig");
 const layout_mod = @import("../../map/layout.zig");
@@ -177,7 +178,7 @@ pub const MapState = struct {
     /// Collapsed until opened, so the map starts clear.
     is_intel_collapsed: bool = true,
     /// Null while it's closed.
-    menu: ?menu_mod.Menu = null,
+    menu: ?system_menu.Menu = null,
     /// Null while it's closed.
     region_menu: ?menu_mod.RegionMenu = null,
     /// Null while it's closed.

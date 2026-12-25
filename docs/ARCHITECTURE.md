@@ -339,7 +339,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - **X11** (`x11/panel_window.zig`): a panel is an override-redirect ARGB window. The Map Panel is a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`. Its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do.
   - **Click-through map:** `MapPanelWindow.replacePanel` swaps the Map Panel's normal window for an overlay over its client area, and back, since a window manager may not honour a managed window's empty input shape. `frameInset` gives the offset between the two places. The old window goes only once the new one is drawn, and Windows shows a normal window see-through until its first paint, so nothing flashes between them. On X11 the overlay goes under the thumbnails and other panels, where the normal window is kept (`ceiling.lowestShown`). With `map_only` the overlay's bitmap starts clear instead of filled, and `Painter.is_map_only` stops after the names and characters' tags, with a dark edge under the lines and intel rings. The cards are still measured, so the systems don't move when a pause brings them back.
   - **X11 events:** a registry maps each window to its owner. The main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`. A resize counts as ended once the size has settled (`move_ended`).
-- `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. Toggling an attached Intel Panel shows the map too. `click_through.zig` (pure, tested) says which panels let the mouse through, and holds the hotkey's and tray's pause.
+- `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. It also owns `Destinations`, the Eve Stars state behind every panel's menu on a system. Toggling an attached Intel Panel shows the map too. `click_through.zig` (pure, tested) says which panels let the mouse through, and holds the hotkey's and tray's pause.
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
@@ -358,12 +358,14 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `intel_look.zig` (pure, tested): the detached Intel Panel's range filter, distance pills, faded old reports and row sizes.
   - `history_window.zig`: `HistoryWindow(Content)`, the window the History and Intel panels share (setup, header, menu, render); each panel's `Content` adds its own rows' state, drawing and clicks.
   - `popup_menu.zig` + `popup_look.zig`: a menu with two levels of submenu, plus tooltip placement; used by the Map Panel. It's drawn inside the panel because `TrackPopupMenu` needs the foreground, which panels never take.
+  - `system_menu.zig` (pure, tested) + `system_menu_actions.zig`: a system's right-click menu, its rows and submenus and what pressing each asks for, and the part of that any panel can do: copying, opening sites, the route's settings and Eve Stars' sends. What only one panel can do comes back to it as a `PanelAction`.
+  - `destinations.zig` (tested): `Destinations`, the panels' Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates and saved avoid list, the planned route, a spread over a constellation (one send per system, one after another), and how each call turned out. That avoid list is the only one; profiles don't keep one.
   - `segmented.zig` (pure, tested): the segmented control shared by the Map Panel's metric bar, the Intel Panel's range filter and the `⋯` menu.
   - `glyphs.zig` (pure, tested): the one icon set, built at compile time from strokes on a 16-unit grid with a 1.5 px line, so no image files ship. `dialog/knots/glyphs.zig` lays them out for the dialog.
 
 ## Map Panel
 
-`panels/map_panel.zig` (`MapPanel`) is owned by `App`'s `Panels`, so it survives `ThumbnailSet` rebuilds. It holds the feeds and their latest results (stats snapshot, logo colours, zKillboard kills, Eve Stars state), the window's lifecycle, and when it redraws. Its window class is per OS: `map_panel/windows.zig` has its own window procedure for Windows' frame, title bar and move loop; `map_panel/x11.zig` goes through `PanelClass`. Intel pins it only reads, from `App`'s `Intel`.
+`panels/map_panel.zig` (`MapPanel`) is owned by `App`'s `Panels`, so it survives `ThumbnailSet` rebuilds. It holds the feeds and their latest results (stats snapshot, logo colours, zKillboard kills), the window's lifecycle, and when it redraws. Its window class is per OS: `map_panel/windows.zig` has its own window procedure for Windows' frame, title bar and move loop; `map_panel/x11.zig` goes through `PanelClass`. Intel pins it only reads, from `App`'s `Intel`.
 
 ### Panel UI and state (`panels/map/`)
 
@@ -379,7 +381,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `tooltips.zig` | Draws the tooltips and the Eve Stars notice. |
 | `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
 | `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. |
-| `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
+| `menu.zig` | *(pure, tested)* The right-click menu on a region, and the Layers checklist; a system's is `panels/system_menu.zig`. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
 | `look.zig` | *(pure, tested)* Sizes, colours blended from the profile's `config.MapColors`, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
@@ -390,7 +392,6 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region. |
 | `pinned_list.zig` | *(pure, tested)* The Pinned card's list, from the profile's pinned system IDs, in the order pinned. |
 | `timer_list.zig` | *(pure, tested)* The sov timer card's list, soonest first. |
-| `destinations.zig` | The panel's Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates and saved avoid list, the planned route, a spread over a constellation (one send per system, one after another), and how each call turned out. That avoid list is the only one; profiles don't keep one. |
 | `traffic.zig` | Owns the Eve Stars activity feed for the panel: keeps the latest kill and jump totals for each span, and fills in the NPC delta's missing hour (see **NPC delta** under [Map data and feeds](#map-data-and-feeds-map)). |
 
 ### Map data and feeds (`map/`)

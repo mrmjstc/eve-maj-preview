@@ -12,11 +12,10 @@ const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
 const history_rows = @import("../history_rows.zig");
 const list_look = @import("../list_look.zig");
-const destinations_mod = @import("destinations.zig");
+const destinations_mod = @import("../destinations.zig");
 const label_sprites_mod = @import("label_sprites.zig");
 const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
-const menu_mod = @import("menu.zig");
 const paint = @import("paint.zig");
 const pinned_list = @import("pinned_list.zig");
 const scene_mod = @import("scene.zig");
@@ -28,6 +27,8 @@ const panel_chrome = @import("../panel_chrome.zig");
 const panel_host = @import("../panel_host.zig");
 const panel_lifecycle = @import("../panel_lifecycle.zig");
 const panel_look = @import("../panel_look.zig");
+const system_menu = @import("../system_menu.zig");
+const system_menu_actions = @import("../system_menu_actions.zig");
 const title_bar_mod = @import("../title_bar.zig");
 const palette = @import("../../palette.zig");
 const universe = @import("../../map/universe.zig");
@@ -66,6 +67,15 @@ comptime {
     std.debug.assert(config_mod.MapPanel.max_border_jumps == layout.MAX_BORDER_JUMPS);
     std.debug.assert(config_mod.MapPanel.max_peered_systems == layout.MAX_PEERED);
 }
+
+/// What the window reads from outside itself; each is kept, so must outlive it.
+pub const Sources = struct {
+    /// The reports the Intel card lists.
+    intel_history: ?*const history.History,
+    /// The settings every profile shares.
+    global: ?*const config_mod.Global,
+    destinations: *Destinations,
+};
 
 /// What the cards sized to their text show this render.
 const ChromeShown = struct {
@@ -128,6 +138,8 @@ pub const MapPanelWindow = struct {
     intel_history: ?*const history.History,
     /// The settings every profile shares, for Eve Stars; borrowed, outlives the window.
     global: ?*const config_mod.Global,
+    /// Shared with the other panels; borrowed, outlives the window.
+    destinations: *Destinations,
     /// What had the keyboard before the search, to hand it back.
     search_return: ?window_id.WindowId = null,
     /// The panel's pump timer is running.
@@ -143,7 +155,7 @@ pub const MapPanelWindow = struct {
     last_frame_us: u64 = 0,
 
     /// `class_name` must already be registered.
-    pub fn init(context: panel_host.Context, class_name: [*:0]const u8, intel_history: ?*const history.History, global: ?*const config_mod.Global, is_click_through: bool) !MapPanelWindow {
+    pub fn init(context: panel_host.Context, class_name: [*:0]const u8, sources: Sources, is_click_through: bool) !MapPanelWindow {
         const map_settings = &context.store.live.map_panel;
         const panel = try initPanel(context, class_name, is_click_through);
         return .{
@@ -155,8 +167,9 @@ pub const MapPanelWindow = struct {
             .config = &context.store.live,
             .state = .{ .regions = regionsFromSettings(map_settings) },
             .settled_region_ids = savedRegionIds(map_settings),
-            .intel_history = intel_history,
-            .global = global,
+            .intel_history = sources.intel_history,
+            .global = sources.global,
+            .destinations = sources.destinations,
             .frame_interval_us = frameIntervalOf(&panel),
         };
     }
@@ -598,7 +611,7 @@ pub const MapPanelWindow = struct {
 
     pub fn hasEveStars(self: *const MapPanelWindow) bool {
         const settings = self.global orelse return false;
-        return settings.evestars_enabled and settings.evestars_token.len > 0;
+        return settings.hasEveStars();
     }
 
     /// Empty without global settings.
@@ -607,25 +620,13 @@ pub const MapPanelWindow = struct {
         return settings.evestars_token;
     }
 
-    pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, system: SystemIndex) menu_mod.Context {
-        const map_settings = &self.config.map_panel;
-        const avoidance = destinations.avoid.avoidanceOf(system);
-        return .{
-            .colors = &map_settings.colors,
-            .has_eve_stars = self.hasEveStars(),
-            .targets = &destinations.targets,
-            .has_timer = self.state.showsTimerAt(system),
-            .is_loading = destinations.feed.characters.isBusy(),
-            .has_reach = self.state.reach != null,
-            .is_pinned = pinned_list.isPinned(map_settings.pinned_system_ids.items, system),
-            .avoidance = avoidance,
-            .avoided_area = if (avoidance == .in_area) destinations.avoid.areaName(system) orelse "" else "",
-            .preference = map_settings.route_preference,
-            .uses_ansiblex = map_settings.route_ansiblex,
-            .avoids_zone = map_settings.avoidedZones(),
-            .sets_every_waypoint = map_settings.route_every_waypoint,
-            .name_book = self.config.name_book,
-        };
+    pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, system: SystemIndex) system_menu.Context {
+        var context = system_menu_actions.menuContext(self.config, destinations, self.hasEveStars(), system);
+        context.colors = &self.config.map_panel.colors;
+        context.has_timer = self.state.showsTimerAt(system);
+        context.has_reach = self.state.reach != null;
+        context.is_pinned = pinned_list.isPinned(self.config.map_panel.pinned_system_ids.items, system);
+        return context;
     }
 
     fn updateMarks(self: *MapPanelWindow, scene: Scene) void {

@@ -4,8 +4,8 @@ const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const popup_look = @import("../popup_look.zig");
 const popup_menu = @import("../popup_menu.zig");
+const system_menu = @import("../system_menu.zig");
 const look = @import("look.zig");
-const menu_mod = @import("menu.zig");
 const search = @import("search.zig");
 const state_mod = @import("state.zig");
 
@@ -16,8 +16,8 @@ const PopupRow = popup_look.PopupRow;
 /// The menu, while it's open, and what its rows show.
 pub const OpenMenu = struct {
     /// Borrowed for one render.
-    menu: *const menu_mod.Menu,
-    context: menu_mod.Context,
+    menu: *const system_menu.Menu,
+    context: system_menu.Context,
 };
 
 /// What the popup reads, for one render.
@@ -30,9 +30,28 @@ pub const Popups = struct {
     /// Null while the menu's closed.
     menu: ?OpenMenu,
 
-    /// A menu's rows, or the search's results; `buffer` holds what's returned.
-    fn fillMainRows(self: *const Popups, buffer: *[menu_mod.MAX_ROWS]PopupRow) []const PopupRow {
-        if (self.menu) |open| return open.menu.fill(open.context, .main, buffer);
+    pub fn drawPopup(self: *const Popups, bitmap: *const OverlayBitmap, fonts: popup_menu.Fonts, popup: *popup_menu.PopupMenu) void {
+        if (!self.state.isPopupOpen()) return;
+        var buffers: system_menu.RowBuffers = .{};
+        const options = if (self.menu) |open| open.menu.drawOptions(open.context, self.hoveredHit(), self.config.accent_color, &buffers) else self.listOptions(&buffers.main);
+        popup.draw(bitmap, fonts, self.areas.body, self.anchor(), options);
+    }
+
+    /// The region menu, Layers or the search's results; `buffer` holds the rows.
+    fn listOptions(self: *const Popups, buffer: *[system_menu.MAX_ROWS]PopupRow) popup_menu.DrawOptions {
+        const is_searching = self.state.search != null;
+        return .{
+            .rows = self.fillRows(buffer),
+            .check_color = self.config.accent_color,
+            .min_column_width = if (is_searching) look.SEARCH_WIDTH else 0,
+            .lit_row = self.litRow(),
+            .flat_lit_color = if (is_searching) popup_look.MENU_LIT else null,
+            .row_height = if (is_searching) popup_look.rowHeightForBox(self.areas.search_box.height()) else null,
+        };
+    }
+
+    /// `buffer` holds what's returned.
+    fn fillRows(self: *const Popups, buffer: *[system_menu.MAX_ROWS]PopupRow) []const PopupRow {
         if (self.state.region_menu) |*region_menu| return region_menu.fill(buffer);
         if (self.state.layers_menu) |*layers_menu| {
             var shown: [look.LAYER_ORDER.len]bool = undefined;
@@ -43,52 +62,28 @@ pub const Popups = struct {
         return open.fill(&self.config.map_panel.colors, buffer[0..search.MAX_ROWS]);
     }
 
-    fn litPopupRow(self: *const Popups) ?usize {
+    fn litRow(self: *const Popups) ?usize {
         if (self.state.search) |*open| return open.litRow();
-        if (self.state.region_menu) |*region_menu| return region_menu.litRow(self.state.hoveredRow(.popup_row));
-        if (self.state.layers_menu != null) return self.state.hoveredRow(.popup_row);
-        const open = self.menu orelse return null;
-        return open.menu.litRow(open.context, self.state.hoveredRow(.popup_row));
+        const hovered = self.state.hoveredRow(.popup_row);
+        return if (self.state.region_menu) |*region_menu| region_menu.litRow(hovered) else hovered;
     }
 
-    pub fn drawPopup(self: *const Popups, bitmap: *const OverlayBitmap, fonts: popup_menu.Fonts, popup: *popup_menu.PopupMenu) void {
-        if (!self.state.isPopupOpen()) return;
+    fn hoveredHit(self: *const Popups) ?popup_menu.Hit {
+        if (self.state.hoveredRow(.popup_row)) |row_index| return .{ .main = row_index };
+        if (self.state.hoveredRow(.submenu_row)) |row_index| return .{ .submenu = row_index };
+        const row_index = self.state.hoveredRow(.nested_row) orelse return null;
+        return .{ .nested = row_index };
+    }
+
+    fn anchor(self: *const Popups) geometry.Point {
+        if (self.state.menu) |menu| return menu.anchor;
+        if (self.state.region_menu) |region_menu| return region_menu.anchor;
+        if (self.state.layers_menu) |layers_menu| return layers_menu.anchor;
         const search_box = self.areas.search_box;
-        const is_searching = self.state.search != null;
-        var main_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        var options: popup_menu.DrawOptions = .{
-            .rows = self.fillMainRows(&main_rows),
-            .check_color = self.config.accent_color,
-            .min_column_width = if (is_searching) look.SEARCH_WIDTH else 0,
-            .lit_row = self.litPopupRow(),
-            .flat_lit_color = if (is_searching) popup_look.MENU_LIT else null,
-            .row_height = if (is_searching) popup_look.rowHeightForBox(search_box.height()) else null,
-        };
-        var submenu_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        var nested_rows: [menu_mod.MAX_ROWS]PopupRow = undefined;
-        if (self.menu) |open| {
-            const menu = open.menu;
-            const context = open.context;
-            if (menu.branch) |branch| options.submenu = .{
-                .rows = menu.fill(context, .{ .branch = branch }, &submenu_rows),
-                .parent_index = menu_mod.branchRowIndex(context, branch),
-                .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredRow(.submenu_row)),
-            };
-            if (menu.nested) |nested| {
-                // The submenu can lose its last character while the nested menu is open.
-                if (menu.nestedParentRow(context.targets)) |parent_index| options.nested = .{
-                    .rows = menu.fill(context, .{ .nested = nested }, &nested_rows),
-                    .parent_index = parent_index,
-                    .lit_row = self.state.hoveredRow(.nested_row),
-                };
-            }
-        }
-        const area = self.areas.body;
         // Offset by the gaps the grid leaves, so the results open flush with the box's right edge just below it.
-        const anchor: geometry.Point = if (self.state.menu) |menu| menu.anchor else if (self.state.region_menu) |region_menu| region_menu.anchor else if (self.state.layers_menu) |layers_menu| layers_menu.anchor else .{
+        return .{
             .x = search_box.right + 2 * popup_look.TOOLTIP_PADDING,
             .y = search_box.bottom + look.SEARCH_RESULTS_GAP - popup_look.TOOLTIP_PADDING,
         };
-        popup.draw(bitmap, fonts, area, anchor, options);
     }
 };
