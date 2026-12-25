@@ -56,11 +56,12 @@ pub const Tooltips = struct {
     activity: ?*const Activity,
 
     fn tooltipFor(self: *const Tooltips, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
+        const colors = &self.config.map_panel.colors;
         const system: SystemIndex = switch (self.state.hover) {
             .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
             .map_control => |control| return text_mod.mapControlTooltip(control, self.config.map_panel.always_on_top),
             .region => |region| {
-                return text_mod.regionTooltip(.{
+                return text_mod.regionTooltip(colors, .{
                     .region = region,
                     .system_count = self.state.overview.bubbles[region.toInt()].system_count,
                     .client_count = self.state.marks.countIn(region),
@@ -78,8 +79,8 @@ pub const Tooltips = struct {
                 const portal = self.state.layout.portals[portal_index.toInt()];
                 const from = self.state.layout.nodes[portal.from_index.toInt()].system;
                 switch (portal.target) {
-                    .hub => |hub| return text_mod.portalTooltip(scene.shownWormholes(self.config) orelse return null, from, hub),
-                    .system => |to| return text_mod.bridgeTooltip(scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
+                    .hub => |hub| return text_mod.portalTooltip(colors, scene.shownWormholes(self.config) orelse return null, from, hub),
+                    .system => |to| return text_mod.bridgeTooltip(colors, scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
                 }
             },
             .node => |node| self.state.layout.nodes[node.toInt()].system,
@@ -105,7 +106,7 @@ pub const Tooltips = struct {
             facts.intel_age_ms = now_ms -| pin.seen_ms;
             facts.is_intel_clear = pin.is_clear;
         }
-        return text_mod.systemTooltip(facts);
+        return text_mod.systemTooltip(colors, facts);
     }
 
     /// Only a border system just past the regions can be peered through, by Shift+clicking it.

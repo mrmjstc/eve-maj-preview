@@ -150,7 +150,7 @@ pub const Cards = struct {
                 .system = campaign.system,
                 .place = universe.constellationName(universe.systemInfo(campaign.system).constellation),
                 .detail = timer.slice(),
-                .detail_color = look.SOV_TIMER,
+                .detail_color = self.config.map_panel.colors.sov_timer_color,
             });
         }
     }
@@ -181,7 +181,7 @@ pub const Cards = struct {
         if (row.detail.len > 0) writer.draw(row.detail, right - detail_width, top, row.detail_color);
         const system_name = universe.systemName(row.system);
         const is_lit = self.state.focus_system == row.system;
-        writer.draw(system_name, left, top, if (is_lit) list_look.NAME else security.securityTextColor(universe.systemInfo(row.system).security_tenths));
+        writer.draw(system_name, left, top, if (is_lit) list_look.NAME else security.securityTextColor(&self.config.map_panel.colors, universe.systemInfo(row.system).security_tenths));
         const place_left = left + writer.width(system_name) + look.LABEL_SUFFIX_GAP * 2;
         _ = writer.drawFitted(row.place, place_left, top, list_look.MUTED, right - detail_width - look.LEGEND_VALUE_GAP - place_left);
     }
@@ -209,7 +209,7 @@ pub const Cards = struct {
             const age_width = writer.width(age);
             writer.draw(age, right - age_width, second_top, list_look.MUTED);
             const system_name = universe.systemName(kill.system);
-            writer.draw(system_name, left, second_top, security.securityTextColor(universe.systemInfo(kill.system).security_tenths));
+            writer.draw(system_name, left, second_top, security.securityTextColor(&self.config.map_panel.colors, universe.systemInfo(kill.system).security_tenths));
             const victim_left = left + writer.width(system_name) + look.LABEL_SUFFIX_GAP * 2;
             _ = writer.drawFitted(text_mod.killVictimName(scene.kill_names, kill), victim_left, second_top, list_look.MUTED, right - age_width - look.LEGEND_VALUE_GAP - victim_left);
         }

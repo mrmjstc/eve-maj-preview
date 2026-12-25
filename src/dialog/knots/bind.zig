@@ -626,7 +626,7 @@ pub const Bind = struct {
     }
 
     /// Opens the dropdown keyed `key` when its row's label was clicked; call before drawing it.
-    fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
+    pub fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
         if (!self.widgets.takeRowClick()) return;
         // Drawn every frame, so it has a state by the time its label can be clicked; making one here would skip its initial selection.
         const state = context.ui().state.get(.select_input, key.hash()) orelse return;

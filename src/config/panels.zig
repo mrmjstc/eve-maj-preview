@@ -2,8 +2,11 @@
 const std = @import("std");
 const types = @import("types.zig");
 const activity = @import("activity.zig");
+const map_colors = @import("map_colors.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
+
+const MapColors = map_colors.MapColors;
 
 const SCREEN_POSITION = ranges_mod.SCREEN_POSITION;
 const MERGE_WINDOW_SEC = .{ 1, 300 };
@@ -213,6 +216,8 @@ pub const MapPanel = struct {
     pinned_system_ids: std.ArrayList(u32) = .empty,
     /// Systems just past a region, by CCP's ID, each showing max_border_jumps past the region through it while a region it borders shows; earliest first.
     peered_system_ids: std.ArrayList(u32) = .empty,
+    /// What the map is drawn in; its cards and buttons keep the app's own colours.
+    colors: MapColors = .{},
 
     /// The Forge.
     pub const default_region_id = 10000002;

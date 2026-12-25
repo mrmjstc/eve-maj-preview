@@ -382,7 +382,7 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
     if (look.shows_security and first.system.len > 0) {
         const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), first.security_tenths);
-        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(first.security_tenths), text_size, .{}) });
+        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(&security.EVE_COLORS, first.security_tenths), text_size, .{}) });
     }
     if (part) |open| try open.close(context) else try title_group.close(context);
 
@@ -520,7 +520,7 @@ fn systemSlot(window: *Window, context: *ui.Frame, sample: Sample, system_color:
         try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = sample.system, .style = system_style });
     }
     const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), sample.security_tenths);
-    if (look.shows_security) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(sample.security_tenths), look.small_size, .{ .opacity = opacity, .is_bold = true }) });
+    if (look.shows_security) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(&security.EVE_COLORS, sample.security_tenths), look.small_size, .{ .opacity = opacity, .is_bold = true }) });
     try group.close(context);
 }
 

@@ -2,6 +2,7 @@
 const std = @import("std");
 const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
+const map_colors = @import("../../config/map_colors.zig");
 const glyphs = @import("../glyphs.zig");
 const list_look = @import("../list_look.zig");
 const popup_look = @import("../popup_look.zig");
@@ -16,6 +17,7 @@ const security = @import("../../map/security.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 const name_book_mod = @import("../../clients/name_book.zig");
 
+const MapColors = map_colors.MapColors;
 const FixedText = fixed_text.FixedText;
 const NameBook = name_book_mod.NameBook;
 const PopupRow = popup_look.PopupRow;
@@ -57,6 +59,8 @@ pub const Level = union(enum) { main, branch: Branch, nested: Nested };
 
 /// What the rows show and do, besides the menu itself.
 pub const Context = struct {
+    /// Borrowed for one call.
+    colors: *const MapColors,
     has_eve_stars: bool,
     /// Borrowed for one call.
     targets: *const Targets,
@@ -254,7 +258,7 @@ pub const Menu = struct {
 
     fn mainRow(self: *const Menu, context: Context, index: usize) PopupRow {
         return switch (shownRows(context)[index]) {
-            .heading => headingRow(self.system),
+            .heading => headingRow(context.colors, self.system),
             .set_destination => .{ .text = .print("Set Destination", .{}), .glyph = .set_destination, .has_submenu = true },
             .spread_constellation => .{ .text = .print("Spread Over Constellation", .{}), .glyph = .tiles, .has_submenu = true },
             .show_route => .{ .text = .print("Show Route", .{}), .glyph = .route },
@@ -506,14 +510,14 @@ fn shipGlyph(ship: jump_range.Ship) glyphs.Glyph {
 }
 
 /// The system, its security and region, over the rows, as its tooltip's title shows them.
-fn headingRow(system: SystemIndex) PopupRow {
+fn headingRow(colors: *const MapColors, system: SystemIndex) PopupRow {
     const info = universe.systemInfo(system);
     const name = universe.systemName(system);
     var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
     const security_text = security.securityText(&security_buffer, info.security_tenths);
     return .{
         .text = .print("{s}{s}", .{ name, security_text }),
-        .accent = .{ .start = name.len, .end = name.len + security_text.len, .color = security.securityTextColor(info.security_tenths) },
+        .accent = .{ .start = name.len, .end = name.len + security_text.len, .color = security.securityTextColor(colors, info.security_tenths) },
         .value = .print("{s}", .{universe.regionName(info.region)}),
         .role = .title,
         .has_rule_below = true,
@@ -604,8 +608,9 @@ fn avoidLabel(avoidance: evestars.Avoidance, area: []const u8) FixedText {
 }
 
 const testing = std.testing;
-const WITH_EVE_STARS: Context = .{ .has_eve_stars = true, .targets = &.{} };
-const WITHOUT_EVE_STARS: Context = .{ .has_eve_stars = false, .targets = &.{} };
+const DEFAULT_COLORS: MapColors = .{};
+const WITH_EVE_STARS: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &.{} };
+const WITHOUT_EVE_STARS: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = false, .targets = &.{} };
 
 fn testMenu() Menu {
     return .{ .system = universe.findSystem("Jita").?, .anchor = .{ .x = 0, .y = 0 } };
@@ -655,7 +660,7 @@ test "pressing Show Route, Pin, Avoid or Copy Name asks for it, while a row with
 
 test "the destination submenu sends to all, then each group, and Individual opens the characters" {
     const targets = testTargets(2, 2);
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets };
     var menu = testMenu();
     menu.branch = .destination;
     try testing.expectEqual(Action.send_to_all, menu.pressSubmenuRow(context, ALL_ROW));
@@ -671,14 +676,14 @@ test "the destination submenu sends to all, then each group, and Individual open
 
 test "without groups every character is listed straight under All" {
     const targets = testTargets(0, 2);
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets };
     try testing.expectEqual(ALL_ROW + 1, individualRow(&targets));
     try testing.expectEqual(ALL_ROW + 2, rowCount(context, .{ .branch = .destination }));
 }
 
 test "the route's settings change in place, leaving the menu open for the send" {
     const targets = testTargets(1, 1);
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets };
     var menu = testMenu();
     menu.branch = .destination;
     const settings = [_]struct { usize, Action }{
@@ -703,12 +708,12 @@ test "with no one to send to, All is a status line that sends nothing and isn't 
     const targets: Targets = .{};
     var menu = testMenu();
     menu.branch = .destination;
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets };
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(context, ALL_ROW));
     try testing.expectEqual(ALL_ROW + 1, rowCount(context, .{ .branch = .destination }));
     var buffer: [MAX_ROWS]PopupRow = undefined;
     try testing.expectEqualStrings("No characters", menu.fill(context, .{ .branch = .destination }, &buffer)[ALL_ROW].text.slice());
-    const loading: Context = .{ .has_eve_stars = true, .targets = &targets, .is_loading = true };
+    const loading: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets, .is_loading = true };
     try testing.expectEqualStrings("Loading...", menu.fill(loading, .{ .branch = .destination }, &buffer)[ALL_ROW].text.slice());
     try testing.expectEqual(null, menu.litSubmenuRow(&targets, .destination, ALL_ROW));
 }
@@ -716,7 +721,7 @@ test "with no one to send to, All is a status line that sends nothing and isn't 
 test "the jump range submenu offers Off only while a range shows" {
     var menu = testMenu();
     menu.branch = .jump_range;
-    const shown: Context = .{ .has_eve_stars = true, .targets = &.{}, .has_reach = true };
+    const shown: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &.{}, .has_reach = true };
     try testing.expectEqual(jump_range.SHIPS.len, rowCount(WITH_EVE_STARS, .{ .branch = .jump_range }));
     try testing.expectEqual(jump_range.SHIPS.len + 1, rowCount(shown, .{ .branch = .jump_range }));
     try testing.expectEqual(Action.none, menu.pressSubmenuRow(WITH_EVE_STARS, jump_range.SHIPS.len));
@@ -739,7 +744,7 @@ test "an open submenu's row stays lit, and an open Individual stays lit among it
     try testing.expectEqual(3, menu.litRow(WITH_EVE_STARS, null));
     try testing.expectEqual(4, menu.litRow(WITH_EVE_STARS, 4));
     menu.followRow(WITH_EVE_STARS, 1);
-    menu.followSubmenuRow(.{ .has_eve_stars = true, .targets = &targets }, ALL_ROW + 2);
+    menu.followSubmenuRow(.{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets }, ALL_ROW + 2);
     try testing.expectEqual(.characters, menu.nested);
     try testing.expectEqual(individualRow(&targets), menu.litSubmenuRow(&targets, .destination, null));
 }
@@ -748,9 +753,9 @@ test "Avoid Zones opens its zones only while Ansiblex gates are on, and each tog
     const targets: Targets = .{};
     var menu = testMenu();
     menu.branch = .destination;
-    menu.followSubmenuRow(.{ .has_eve_stars = true, .targets = &targets }, ZONES_ROW);
+    menu.followSubmenuRow(.{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets }, ZONES_ROW);
     try testing.expectEqual(null, menu.nested);
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets, .uses_ansiblex = true, .avoids_zone = .{ true, false, false, false, true } };
     menu.followSubmenuRow(context, ZONES_ROW);
     try testing.expectEqual(.zones, menu.nested);
     try testing.expectEqual(ZONES_ROW, menu.litSubmenuRow(&targets, .destination, null));
@@ -801,7 +806,7 @@ test "the pin row offers to unpin a system already on the Pinned card" {
     const menu = testMenu();
     var buffer: [MAX_ROWS]PopupRow = undefined;
     try testing.expectEqualStrings("Pin System", menu.fill(WITHOUT_EVE_STARS, .main, &buffer)[3].text.slice());
-    const pinned: Context = .{ .has_eve_stars = false, .targets = &.{}, .is_pinned = true };
+    const pinned: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = false, .targets = &.{}, .is_pinned = true };
     try testing.expectEqualStrings("Unpin System", menu.fill(pinned, .main, &buffer)[3].text.slice());
 }
 
@@ -818,13 +823,13 @@ test "the region menu's rows past its heading open each site, under a title like
     try testing.expectEqual(null, menu.siteAt(RegionMenu.row_count));
     var buffer: [MAX_ROWS]PopupRow = undefined;
     const rows = menu.fill(&buffer);
-    try testing.expectEqual(headingRow(universe.findSystem("Jita").?).role, rows[0].role);
+    try testing.expectEqual(headingRow(&DEFAULT_COLORS, universe.findSystem("Jita").?).role, rows[0].role);
     try testing.expectEqualStrings("Open in Dotlan", rows[1].text.slice());
     try testing.expectEqual(null, menu.litRow(0));
 }
 
 test "the menu's heading gives the system's security and region" {
-    const row = headingRow(universe.findSystem("Jita").?);
+    const row = headingRow(&DEFAULT_COLORS, universe.findSystem("Jita").?);
     const accent = row.accent.?;
     try testing.expectEqualStrings("Jita", row.text.slice()[0..accent.start]);
     try testing.expectEqualStrings("0.9", row.text.slice()[accent.start..accent.end]);
@@ -832,7 +837,7 @@ test "the menu's heading gives the system's security and region" {
 }
 
 test "Spread Over Constellation shows only on a system with a sov timer, opening its submenu" {
-    const timed: Context = .{ .has_eve_stars = true, .targets = &.{}, .has_timer = true };
+    const timed: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &.{}, .has_timer = true };
     try testing.expectEqual(rowCount(WITH_EVE_STARS, .main) + 1, rowCount(timed, .main));
     try testing.expectEqual(2, branchRowIndex(timed, .spread));
     try testing.expectEqual(4, branchRowIndex(timed, .sites));
@@ -844,7 +849,7 @@ test "Spread Over Constellation shows only on a system with a sov timer, opening
 
 test "the spread submenu spreads all, or a group, and lists no characters of its own" {
     const targets = testTargets(2, 3);
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .has_timer = true };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets, .has_timer = true };
     var menu = testMenu();
     menu.branch = .spread;
     try testing.expectEqual(SPREAD_ALL_ROW + 3, rowCount(context, .{ .branch = .spread }));
@@ -858,7 +863,7 @@ test "the spread submenu spreads all, or a group, and lists no characters of its
 
 test "the spread submenu's heading names the constellation and its size" {
     const targets: Targets = .{};
-    const context: Context = .{ .has_eve_stars = true, .targets = &targets, .has_timer = true };
+    const context: Context = .{ .colors = &DEFAULT_COLORS, .has_eve_stars = true, .targets = &targets, .has_timer = true };
     var menu = testMenu();
     menu.branch = .spread;
     var buffer: [MAX_ROWS]PopupRow = undefined;

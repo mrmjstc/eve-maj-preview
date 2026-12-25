@@ -1,10 +1,11 @@
-//! The configuration window's Map & Intel tab: its size, look, when it shows, its live figures, Eve Stars and the Intel Panel; main thread only.
+//! The configuration window's Map & Intel tab: its size, look, when it shows, its live figures, Eve Stars, the Intel Panel and the map's colours; main thread only.
 const ui = @import("ui");
 const shell = @import("../../../platform/shell.zig");
 const config = @import("../../../config.zig");
 const evestars = @import("../../../map/evestars.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
+const map_colors = @import("map_colors.zig");
 const panel_settings = @import("panel_settings.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
@@ -28,6 +29,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try behavior(window, context, ref, is_shown);
     try eveStars(window, context, ref, is_shown);
     try intelPanel(window, context, window.session.profile().child("intel_panel"));
+    try map_colors.show(window, context, ref, is_shown);
 }
 
 fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
@@ -143,7 +145,7 @@ fn behavior(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try window.bind.number(context, intel_settings, "shrink_sec", "Intel Shrink Time", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "New intel shows as a large circle, which shrinks over this time and then leaves the map.");
     try window.bind.toggle(context, intel_settings, "show_clear", "Mark Cleared Systems");
-    try window.widgets.hintText(context, .src(@src()), "Turns a system's intel circle yellow when someone calls it clear or clr.");
+    try window.widgets.hintText(context, .src(@src()), "Gives a system's intel circle the Cleared Systems color when someone calls it clear or clr.");
     try intel.close(context);
     try options.close(context);
     try section.close(context);

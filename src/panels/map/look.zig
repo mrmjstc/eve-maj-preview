@@ -3,6 +3,7 @@ const std = @import("std");
 const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
 const panels = @import("../../config/panels.zig");
+const map_colors = @import("../../config/map_colors.zig");
 const list_look = @import("../list_look.zig");
 const palette = @import("../../palette.zig");
 const popup_look = @import("../popup_look.zig");
@@ -19,6 +20,7 @@ const markers = @import("../../map/markers.zig");
 const color = @import("../../util/color.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
+const MapColors = map_colors.MapColors;
 const Rect = geometry.Rect;
 const Faction = faction_warfare.Faction;
 const MetricSegment = metric_segments.MetricSegment;
@@ -181,20 +183,7 @@ const PORTAL_RING_RADIUS: f32 = 3;
 /// Half the width of the cross over an avoided system.
 const AVOID_MARK_SIZE: i32 = 5;
 
-// The colours below are 0xAARRGGBB, not premultiplied; the greys come from the palette, so the map stays as warm as the cards over it.
-pub const BACKGROUND: u32 = palette.BACKGROUND;
-const GRID_DOT: u32 = palette.PANEL;
-/// Each region's name beside its part of a map showing several, muted so it reads as a heading rather than a system.
-pub const REGION_NAME: u32 = palette.BORDER_STRONG;
-/// A name with nothing happening at it, a step below the bright NAME those with something do.
-pub const LABEL: u32 = palette.HINT_TEXT;
-pub const EDGE_HOVER: u32 = color.mix(palette.TEXT, palette.TEXT_SECONDARY, 50);
-/// Reads through every marker colour, and is apart from intel's red and yellow.
-const AVOID: u32 = 0xFFFFFFFF;
-pub const PING: u32 = 0xFFFFFFFF;
-/// Fills the selected system's disc.
-const FOCUS_MARK: u32 = color.mix(palette.BORDER, palette.CARD_BORDER, 50);
-pub const FOCUS_NAME: u32 = 0xFFFFFFFF;
+// The colours below are 0xAARRGGBB, not premultiplied, and are for what's over the map; the map's own are the profile's MapColors.
 /// Behind the search's selected text.
 pub const SEARCH_SELECTION: u32 = 0xFF34507A;
 /// Everything over the map, cards included, like the dialog's controls.
@@ -209,26 +198,6 @@ const SEGMENT_HOVER: u32 = segmented.HOVER;
 const SEGMENT_TEXT: u32 = segmented.TEXT;
 /// A toggle that's off, the placeholder, and the cards' icons.
 pub const CARD_MUTED: u32 = palette.MUTED;
-/// Magenta, which no security, heat or intel colour comes near.
-pub const RANGE: u32 = 0xFFFF4FD8;
-/// Dims what a jump range doesn't reach, a step below HEAT_NONE's quiet system.
-pub const OUT_OF_RANGE: u32 = palette.ROW_HOVER;
-const STORM_ELECTRIC: u32 = 0xFF3FE0E0;
-const STORM_EXOTIC: u32 = 0xFFB58CFF;
-const STORM_GAMMA: u32 = 0xFF66E07F;
-const STORM_PLASMA: u32 = 0xFFFF9D45;
-/// Chartreuse, the widest gap left between the storms' and intel's colours.
-pub const INCURSION: u32 = 0xFFB5F23A;
-/// Sky blue, clear of the storms' cyan and intel's red and yellow; its square shape does the rest.
-pub const SOV_TIMER: u32 = 0xFF5CB8FF;
-/// Periwinkle, for Thera's and Turnur's stubs; dashed, so it reads apart from an exit's sand.
-pub const WORMHOLE: u32 = 0xFF9AA4FF;
-/// Deep orange, between intel's red and the plasma storm's orange; its triangle sets it apart from both.
-pub const KILL: u32 = 0xFFFF6E40;
-/// Amber, laid faintly under the gates like a highlighter's stroke.
-pub const ROUTE: u32 = 0xFFFFC857;
-/// Mint, for Ansiblex gates; dashed and arched, so they read apart from the storms' green areas.
-pub const ANSIBLEX: u32 = 0xFF4ED8A8;
 /// An Ansiblex arc's bend against its length.
 const BRIDGE_BEND_SHARE: f32 = 0.2;
 /// In pixels, so a long arc gets as many dashes for its length as a short one.
@@ -236,24 +205,12 @@ const BRIDGE_DASH_LENGTH: f32 = 8;
 const BRIDGE_GAP_LENGTH: f32 = 6;
 /// Finer than the gates' curves, as each dash takes the slope of the piece it's on.
 const BRIDGE_SAMPLES = 64;
-/// Brighter than the gates so a quiet system's dot shows, but below LABEL.
-pub const HEAT_NONE: u32 = color.mix(palette.MUTED, palette.BORDER_STRONG, 50);
-const HEAT_LOW: u32 = palette.CAUTION;
-const HEAT_HIGH: u32 = 0xFFFF3B30;
 /// From -1.0 up to 1.0, in tenths.
-const SECURITY_SCALE_STEPS = 21;
-/// From -1.0 up to 1.0.
-pub const SECURITY_SCALE = securityScale();
-/// Where NPC kills fell on the hour, against HEAT_LOW and HEAT_HIGH where they rose.
-const DROP_LOW: u32 = 0xFF6FA8DC;
-const DROP_HIGH: u32 = 0xFF3D6FF2;
-/// From the steepest fall to the steepest rise.
-pub const DELTA_RAMP = [_]u32{ DROP_HIGH, DROP_LOW, HEAT_NONE, HEAT_LOW, HEAT_HIGH };
-pub const HEAT_RAMP = [_]u32{ HEAT_LOW, color.mix(HEAT_HIGH, HEAT_LOW, 33), color.mix(HEAT_HIGH, HEAT_LOW, 66), HEAT_HIGH };
+const SECURITY_RAMP_STEPS = 21;
+/// The most shades a legend's scale has.
+pub const MAX_RAMP_STEPS = SECURITY_RAMP_STEPS;
 /// How much of its occupier's colour a warzone system keeps with nothing contested; the rest comes in as it's contested.
 const WARFARE_CALM_PERCENT = 35;
-/// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
-pub const WARFARE_RAMP = [_]u32{ color.mix(list_look.NAME, HEAT_NONE, WARFARE_CALM_PERCENT), color.mix(list_look.NAME, HEAT_NONE, 67), list_look.NAME };
 
 const NO_BOX: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
@@ -692,25 +649,25 @@ pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
     };
 }
 
-pub fn stormColor(kind: storms.Kind) u32 {
+pub fn stormColor(colors: *const MapColors, kind: storms.Kind) u32 {
     return switch (kind) {
-        .electric => STORM_ELECTRIC,
-        .exotic => STORM_EXOTIC,
-        .gamma => STORM_GAMMA,
-        .plasma => STORM_PLASMA,
+        .electric => colors.electric_storm_color,
+        .exotic => colors.exotic_storm_color,
+        .gamma => colors.gamma_storm_color,
+        .plasma => colors.plasma_storm_color,
     };
 }
 
-pub fn stormEdgeColor(mark: storms.EdgeMark) u32 {
-    const shade = stormColor(mark.kind);
-    return if (mark.is_core) shade else color.mix(shade, markers.EDGE_LOCAL, STORM_PERIPHERY_PERCENT);
+pub fn stormEdgeColor(colors: *const MapColors, mark: storms.EdgeMark) u32 {
+    const shade = stormColor(colors, mark.kind);
+    return if (mark.is_core) shade else color.mix(shade, colors.local_gate_color, STORM_PERIPHERY_PERCENT);
 }
 
-/// Its occupier's colour, the stronger the further it's contested; HEAT_NONE outside a warzone.
-pub fn warfareColor(system: faction_warfare.System) u32 {
-    const shade = factionColorOf(system.occupier orelse return HEAT_NONE);
+/// Its occupier's colour, the stronger the further it's contested; quiet outside a warzone.
+pub fn warfareColor(colors: *const MapColors, system: faction_warfare.System) u32 {
+    const shade = factionColorOf(system.occupier orelse return colors.quiet_color);
     const percent = WARFARE_CALM_PERCENT + @as(u32, system.contested_percent) * (100 - WARFARE_CALM_PERCENT) / 100;
-    return color.mix(shade, HEAT_NONE, percent);
+    return color.mix(shade, colors.quiet_color, percent);
 }
 
 pub fn factionColorOf(faction: Faction) u32 {
@@ -737,19 +694,19 @@ pub fn showsSecurityLabel(zoom: f32) bool {
 }
 
 /// The dark gap makes crossing gates read as passing behind.
-pub fn drawMarker(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, marker_color: u32) void {
-    pixel_buffer.fillCircle(canvas, x, y, radius + MARKER_RIM, BACKGROUND);
+pub fn drawMarker(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, marker_color: u32, rim_color: u32) void {
+    pixel_buffer.fillCircle(canvas, x, y, radius + MARKER_RIM, rim_color);
     pixel_buffer.fillCircle(canvas, x, y, radius, marker_color);
 }
 
 /// A diamond, as every other mark on the map is round; drawn twice over, one pixel in, as a single line is too thin to find.
-pub fn drawRangeMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32) void {
+pub fn drawRangeMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, mark_color: u32) void {
     const size: i32 = @intFromFloat(RANGE_MARK_SIZE * scale);
     for ([_]i32{ size, size - 1 }) |reach| {
-        pixel_buffer.drawLine(canvas, x - reach, y, x, y - reach, RANGE);
-        pixel_buffer.drawLine(canvas, x, y - reach, x + reach, y, RANGE);
-        pixel_buffer.drawLine(canvas, x + reach, y, x, y + reach, RANGE);
-        pixel_buffer.drawLine(canvas, x, y + reach, x - reach, y, RANGE);
+        pixel_buffer.drawLine(canvas, x - reach, y, x, y - reach, mark_color);
+        pixel_buffer.drawLine(canvas, x, y - reach, x + reach, y, mark_color);
+        pixel_buffer.drawLine(canvas, x + reach, y, x, y + reach, mark_color);
+        pixel_buffer.drawLine(canvas, x, y + reach, x - reach, y, mark_color);
     }
 }
 
@@ -761,18 +718,18 @@ pub fn routeRadius(scale: f32) f32 {
     return ROUTE_RADIUS * scale;
 }
 
-pub fn drawRoute(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, is_lit: bool) void {
-    pixel_buffer.fillMask(canvas, mask, color.withAlpha(ROUTE, if (is_lit) ROUTE_LIT_ALPHA else ROUTE_ALPHA));
+pub fn drawRoute(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, is_lit: bool, route_color: u32) void {
+    pixel_buffer.fillMask(canvas, mask, color.withAlpha(route_color, if (is_lit) ROUTE_LIT_ALPHA else ROUTE_ALPHA));
 }
 
 /// Under the gates' lines, which would fade into a bright view without a background; `mask` holds them LINE_EDGE_RADIUS wide.
-pub fn drawLineEdges(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask) void {
-    pixel_buffer.fillMask(canvas, mask, color.withAlpha(BACKGROUND, LINE_EDGE_ALPHA));
+pub fn drawLineEdges(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, edge_color: u32) void {
+    pixel_buffer.fillMask(canvas, mask, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
 }
 
 /// Under a pin's ring at `radius`, as drawLineEdges is under a line.
-pub fn drawPinEdge(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32) void {
-    pixel_buffer.drawRing(canvas, x, y, radius + PIN_EDGE, markers.RING_THICKNESS + 2 * PIN_EDGE, color.withAlpha(BACKGROUND, LINE_EDGE_ALPHA));
+pub fn drawPinEdge(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, edge_color: u32) void {
+    pixel_buffer.drawRing(canvas, x, y, radius + PIN_EDGE, markers.RING_THICKNESS + 2 * PIN_EDGE, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
 }
 
 /// A flat tint with a hard rim, so a storm or incursion reads as one front rather than as Sov's soft patches.
@@ -790,29 +747,29 @@ pub fn zoneRadius(scale: f32) f32 {
 }
 
 /// Striped inside a solid rim; `origin` is where the map's pan puts its corner, so the stripes move with it.
-pub fn drawZone(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, zone: Zone, origin: geometry.Point) void {
+pub fn drawZone(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, zone: Zone, origin: geometry.Point, zone_color: u32) void {
     const hatch_alpha = if (zone.is_lit) ZONE_LIT_HATCH_ALPHA else if (zone.has_started) ZONE_RUNNING_HATCH_ALPHA else ZONE_HATCH_ALPHA;
     const rim_alpha = if (zone.is_lit) ZONE_LIT_RIM_ALPHA else if (zone.has_started) ZONE_RUNNING_RIM_ALPHA else ZONE_RIM_ALPHA;
-    pixel_buffer.hatchMask(canvas, mask, ZONE_HATCH_SPACING, ZONE_HATCH_WIDTH, origin, color.withAlpha(SOV_TIMER, hatch_alpha));
-    pixel_buffer.outlineMask(canvas, mask, ZONE_RIM_THICKNESS, color.withAlpha(SOV_TIMER, rim_alpha));
+    pixel_buffer.hatchMask(canvas, mask, ZONE_HATCH_SPACING, ZONE_HATCH_WIDTH, origin, color.withAlpha(zone_color, hatch_alpha));
+    pixel_buffer.outlineMask(canvas, mask, ZONE_RIM_THICKNESS, color.withAlpha(zone_color, rim_alpha));
 }
 
 /// Dots that move with the map, so a drag shows even over an empty stretch.
-pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View) void {
+pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View, dot_color: u32) void {
     const start_x = area.left + @mod(@as(i32, @intFromFloat(view.pan_x)), GRID_SPACING);
     const start_y = area.top + @mod(@as(i32, @intFromFloat(view.pan_y)), GRID_SPACING);
     var y = start_y;
     while (y < area.bottom) : (y += GRID_SPACING) {
         var x = start_x;
         while (x < area.right) : (x += GRID_SPACING) {
-            pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = 1, .height = 1 }), GRID_DOT);
+            pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = 1, .height = 1 }), dot_color);
         }
     }
 }
 
 /// Behind the selected system's marker.
-pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32) void {
-    pixel_buffer.fillCircle(canvas, x, y, radius, FOCUS_MARK);
+pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, disc_color: u32) void {
+    pixel_buffer.fillCircle(canvas, x, y, radius, disc_color);
 }
 
 /// A card holding text, the Intel card or a legend, drawn like the bars so the map's controls match.
@@ -939,18 +896,45 @@ pub fn clientTagBox(area: Rect, x: i32, y: i32, offset: i32, width: i32, height:
 }
 
 /// How warm `value` looks beside the busiest system shown, `peak`; a square root, so a quiet system isn't lost next to Jita.
-pub fn heatColor(value: u32, peak: u32) u32 {
-    if (value == 0 or peak == 0) return HEAT_NONE;
+pub fn heatColor(colors: *const MapColors, value: u32, peak: u32) u32 {
+    if (value == 0 or peak == 0) return colors.quiet_color;
     const percent: u32 = @intFromFloat(heatShare(value, peak) * 100);
-    return color.mix(HEAT_HIGH, HEAT_LOW, percent);
+    return color.mix(colors.high_activity_color, colors.low_activity_color, percent);
 }
 
 /// Warm where NPC kills rose on the hour, cool where they fell, by the largest change shown, `peak`.
-pub fn deltaColor(delta: i32, peak: u32) u32 {
-    if (delta == 0 or peak == 0) return HEAT_NONE;
-    if (delta > 0) return heatColor(@intCast(delta), peak);
+pub fn deltaColor(colors: *const MapColors, delta: i32, peak: u32) u32 {
+    if (delta == 0 or peak == 0) return colors.quiet_color;
+    if (delta > 0) return heatColor(colors, @intCast(delta), peak);
     const percent: u32 = @intFromFloat(heatShare(@abs(delta), peak) * 100);
-    return color.mix(DROP_HIGH, DROP_LOW, percent);
+    return color.mix(colors.large_drop_color, colors.small_drop_color, percent);
+}
+
+/// From -1.0 up to 1.0.
+pub fn securityRamp(colors: *const MapColors) [SECURITY_RAMP_STEPS]u32 {
+    var ramp: [SECURITY_RAMP_STEPS]u32 = undefined;
+    for (&ramp, 0..) |*shade, index| {
+        const tenths: i8 = @as(i8, @intCast(index)) - SECURITY_RAMP_STEPS / 2;
+        shade.* = security.securityColor(colors, tenths);
+    }
+    return ramp;
+}
+
+pub fn heatRamp(colors: *const MapColors) [4]u32 {
+    const low = colors.low_activity_color;
+    const high = colors.high_activity_color;
+    return .{ low, color.mix(high, low, 33), color.mix(high, low, 66), high };
+}
+
+/// From the steepest fall to the steepest rise.
+pub fn deltaRamp(colors: *const MapColors) [5]u32 {
+    return .{ colors.large_drop_color, colors.small_drop_color, colors.quiet_color, colors.low_activity_color, colors.high_activity_color };
+}
+
+/// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
+pub fn warfareRamp(colors: *const MapColors) [3]u32 {
+    const quiet = colors.quiet_color;
+    return .{ color.mix(list_look.NAME, quiet, WARFARE_CALM_PERCENT), color.mix(list_look.NAME, quiet, 67), list_look.NAME };
 }
 
 pub fn markerRadius(value: u32, peak: u32) f32 {
@@ -1014,9 +998,9 @@ pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout,
 }
 
 /// A small triangle up and to the right of the system, pointing at it, fading as `freshness_percent` falls.
-pub fn drawKillMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, freshness_percent: u8) void {
+pub fn drawKillMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, freshness_percent: u8, kill_color: u32) void {
     const alpha: u8 = @intCast(KILL_MIN_ALPHA + (255 - KILL_MIN_ALPHA) * @as(u32, @min(freshness_percent, 100)) / 100);
-    const shade = color.withAlpha(KILL, alpha);
+    const shade = color.withAlpha(kill_color, alpha);
     const offset: i32 = @intFromFloat(KILL_MARK_OFFSET * scale);
     const size: i32 = @intFromFloat(@max(2, KILL_MARK_SIZE * scale));
     const middle_x = x + offset;
@@ -1029,13 +1013,13 @@ pub fn drawKillMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, fre
 }
 
 /// A cross, which reads through whatever colour the marker under it has.
-pub fn drawAvoidMark(canvas: pixel_buffer.Canvas, x: i32, y: i32) void {
-    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, AVOID);
-    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, AVOID);
+pub fn drawAvoidMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, cross_color: u32) void {
+    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, cross_color);
+    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, cross_color);
 }
 
 /// Corners only until the timer starts; drawn twice over, one pixel in, as a single line is too thin to find.
-pub fn drawTimerMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, has_started: bool) void {
+pub fn drawTimerMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, has_started: bool, timer_color: u32) void {
     const size: i32 = @intFromFloat(TIMER_MARK_SIZE * scale);
     const corner: i32 = if (has_started) size else @intFromFloat(TIMER_CORNER_LENGTH * scale);
     for ([_]i32{ size, size - 1 }) |reach| {
@@ -1043,15 +1027,15 @@ pub fn drawTimerMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, ha
             for ([_]i32{ -1, 1 }) |side_y| {
                 const corner_x = x + side_x * reach;
                 const corner_y = y + side_y * reach;
-                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x - side_x * corner, corner_y, SOV_TIMER);
-                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x, corner_y - side_y * corner, SOV_TIMER);
+                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x - side_x * corner, corner_y, timer_color);
+                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x, corner_y - side_y * corner, timer_color);
             }
         }
     }
 }
 
-pub fn regionRangeColor(systems_in_range: u16) u32 {
-    return if (systems_in_range > 0) RANGE else OUT_OF_RANGE;
+pub fn regionRangeColor(colors: *const MapColors, systems_in_range: u16) u32 {
+    return if (systems_in_range > 0) colors.jump_range_color else colors.out_of_range_color;
 }
 
 /// The card, a hovered row or header lit, and the divider under the header.
@@ -1128,21 +1112,13 @@ fn drawGlyphAt(canvas: pixel_buffer.Canvas, glyph: glyphs.Glyph, x: i32, y: i32,
     glyphs.draw(canvas, glyph, x - @divTrunc(glyphs.SIZE, 2), y - @divTrunc(glyphs.SIZE, 2), glyph_color);
 }
 
-fn securityScale() [SECURITY_SCALE_STEPS]u32 {
-    var scale: [SECURITY_SCALE_STEPS]u32 = undefined;
-    for (&scale, 0..) |*shade, index| {
-        const tenths: i8 = @as(i8, @intCast(index)) - SECURITY_SCALE_STEPS / 2;
-        shade.* = security.securityColor(tenths);
-    }
-    return scale;
-}
-
 fn heatShare(value: u32, peak: u32) f32 {
     return @sqrt(@as(f32, @floatFromInt(@min(value, peak))) / @as(f32, @floatFromInt(peak)));
 }
 
 const testing = std.testing;
 
+const DEFAULT_COLORS: MapColors = .{};
 const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
 /// A panel with no title bar, its body at the corner.
@@ -1155,17 +1131,17 @@ fn testChromeText(title_width: i32) ChromeText {
 }
 
 test "a warzone system grows stronger in its occupier's colour as it's contested" {
-    try testing.expectEqual(HEAT_NONE, warfareColor(.{}));
-    const calm = warfareColor(.{ .occupier = .caldari_state });
-    const contested = warfareColor(.{ .occupier = .caldari_state, .contested_percent = 100 });
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, warfareColor(&DEFAULT_COLORS, .{}));
+    const calm = warfareColor(&DEFAULT_COLORS, .{ .occupier = .caldari_state });
+    const contested = warfareColor(&DEFAULT_COLORS, .{ .occupier = .caldari_state, .contested_percent = 100 });
     try testing.expectEqual(factionColorOf(.caldari_state), contested);
-    try testing.expect(calm != contested and calm != HEAT_NONE);
+    try testing.expect(calm != contested and calm != DEFAULT_COLORS.quiet_color);
 }
 
 test "a rise in NPC kills is warm, a fall cool, and none quiet" {
-    try testing.expectEqual(HEAT_NONE, deltaColor(0, 10));
-    try testing.expectEqual(HEAT_HIGH, deltaColor(10, 10));
-    try testing.expectEqual(DROP_HIGH, deltaColor(-10, 10));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, deltaColor(&DEFAULT_COLORS, 0, 10));
+    try testing.expectEqual(DEFAULT_COLORS.high_activity_color, deltaColor(&DEFAULT_COLORS, 10, 10));
+    try testing.expectEqual(DEFAULT_COLORS.large_drop_color, deltaColor(&DEFAULT_COLORS, -10, 10));
 }
 
 test "the search box spans the side column top right, and narrows with the map" {
@@ -1366,10 +1342,11 @@ test "the bottom bars keep to the left until centring both clears the legends" {
     try testing.expectEqual(CARD_MARGIN, crowded.toggle_bar.left);
 }
 
-test "the security scale runs from -1.0 to 1.0" {
-    try testing.expectEqual(security.securityColor(-10), SECURITY_SCALE[0]);
-    try testing.expectEqual(security.securityColor(0), SECURITY_SCALE[10]);
-    try testing.expectEqual(security.securityColor(10), SECURITY_SCALE[20]);
+test "the security ramp runs from -1.0 to 1.0" {
+    const ramp = securityRamp(&DEFAULT_COLORS);
+    try testing.expectEqual(DEFAULT_COLORS.deepest_null_color, ramp[0]);
+    try testing.expectEqual(DEFAULT_COLORS.security00_color, ramp[10]);
+    try testing.expectEqual(DEFAULT_COLORS.security10_color, ramp[20]);
 }
 
 test "markers grow slower than the map, and stop" {
@@ -1427,9 +1404,9 @@ test "a client tag steps out past wide rings, and never closer than usual" {
 }
 
 test "heat grows with the value and rests on the quiet colour at zero" {
-    try testing.expectEqual(HEAT_NONE, heatColor(0, 100));
-    try testing.expectEqual(HEAT_NONE, heatColor(0, 0));
-    try testing.expectEqual(HEAT_HIGH | 0xFF000000, heatColor(100, 100));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, heatColor(&DEFAULT_COLORS, 0, 100));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, heatColor(&DEFAULT_COLORS, 0, 0));
+    try testing.expectEqual(DEFAULT_COLORS.high_activity_color, heatColor(&DEFAULT_COLORS, 100, 100));
     try testing.expect(markerRadius(100, 100) > markerRadius(1, 100));
     try testing.expectEqual(markers.NODE_RADIUS, markerRadius(0, 100));
 }
@@ -1455,9 +1432,9 @@ test "a ping under the side cards pans left of them, and one in the clear stays 
 }
 
 test "a storm's periphery gates are fainter than its core's" {
-    const core = stormEdgeColor(.{ .kind = .plasma, .is_core = true });
-    try testing.expectEqual(STORM_PLASMA, core);
-    try testing.expect(stormEdgeColor(.{ .kind = .plasma, .is_core = false }) != core);
+    const core = stormEdgeColor(&DEFAULT_COLORS, .{ .kind = .plasma, .is_core = true });
+    try testing.expectEqual(DEFAULT_COLORS.plasma_storm_color, core);
+    try testing.expect(stormEdgeColor(&DEFAULT_COLORS, .{ .kind = .plasma, .is_core = false }) != core);
 }
 
 test "a centred line with an odd gap left sits a pixel nearer the top" {

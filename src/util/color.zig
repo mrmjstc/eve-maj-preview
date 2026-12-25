@@ -171,6 +171,24 @@ pub fn oklchToRgb(lightness: f32, chroma: f32, hue_degrees: f32) ?u32 {
     return (linearToSrgbByte(red) << 16) | (linearToSrgbByte(green) << 8) | linearToSrgbByte(blue);
 }
 
+pub fn srgbByteToLinear(byte: u32) f32 {
+    const encoded = @as(f32, @floatFromInt(byte & 0xFF)) / 255.0;
+    return if (encoded <= 0.04045) encoded / 12.92 else std.math.pow(f32, (encoded + 0.055) / 1.055, 2.4);
+}
+
+pub fn linearToSrgbByte(linear: f32) u32 {
+    const clamped = std.math.clamp(linear, 0.0, 1.0);
+    const encoded = if (clamped <= 0.0031308) clamped * 12.92 else 1.055 * std.math.pow(f32, clamped, 1.0 / 2.4) - 0.055;
+    return @intFromFloat(@round(encoded * 255.0));
+}
+
+pub fn oklabDistance(first: Oklab, second: Oklab) f32 {
+    const delta_l = first.l - second.l;
+    const delta_a = first.a - second.a;
+    const delta_b = first.b - second.b;
+    return @sqrt(delta_l * delta_l + delta_a * delta_a + delta_b * delta_b);
+}
+
 /// The palette colour (0xRRGGBB) farthest in OKLab from all of `taken`; `seed_string` picks the start and breaks ties, so it's deterministic.
 fn pickDistinctColor(seed_string: []const u8, taken: []const u32) u32 {
     const candidates = DISTINCT_PALETTE.candidates[0..DISTINCT_PALETTE.candidate_count];
@@ -212,24 +230,6 @@ fn buildDistinctPalette() DistinctPalette {
         }
     }
     return palette;
-}
-
-fn srgbByteToLinear(byte: u32) f32 {
-    const encoded = @as(f32, @floatFromInt(byte & 0xFF)) / 255.0;
-    return if (encoded <= 0.04045) encoded / 12.92 else std.math.pow(f32, (encoded + 0.055) / 1.055, 2.4);
-}
-
-fn linearToSrgbByte(linear: f32) u32 {
-    const clamped = std.math.clamp(linear, 0.0, 1.0);
-    const encoded = if (clamped <= 0.0031308) clamped * 12.92 else 1.055 * std.math.pow(f32, clamped, 1.0 / 2.4) - 0.055;
-    return @intFromFloat(@round(encoded * 255.0));
-}
-
-fn oklabDistance(first: Oklab, second: Oklab) f32 {
-    const delta_l = first.l - second.l;
-    const delta_a = first.a - second.a;
-    const delta_b = first.b - second.b;
-    return @sqrt(delta_l * delta_l + delta_a * delta_a + delta_b * delta_b);
 }
 
 const testing = std.testing;

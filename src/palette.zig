@@ -1,4 +1,4 @@
-//! The app's colours, sizes and fonts, shared by the panels, the map's markers and the configuration window, whose dialog/knots/style.zig builds on them.
+//! The app's colours, sizes and fonts, shared by the panels, the map's default colours and the configuration window, whose dialog/knots/style.zig builds on them.
 const std = @import("std");
 const fonts = @import("platform/fonts.zig");
 const types = @import("config/types.zig");

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it
 - Map Only, under the Map's Click Through: draws just the map over the game, without its background, buttons and lists

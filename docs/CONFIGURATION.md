@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [mapPanel.colors](#mappanelcolors) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -489,6 +489,44 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
 | `peeredSystemIds` | int[] | `[]` | up to 32 | Systems just past a region, by CCP's ID, each showing up to 5 jumps past the region through it alone whenever a region it borders shows. Set by Shift+clicking a gate leading out of the map or a system just past it; a 33rd drops the earliest. |
 
+### mapPanel.colors
+
+The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus keep the app's own look. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `listView.activeColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `backgroundColor` | colour | `0xFF111214` | Also the dark edge around names, markers and lines. |
+| `gridDotColor` | colour | `0xFF232428` | |
+| `systemNameColor` | colour | `0xFFBAB8B2` | Systems with nothing happening in them, and region names on the New Eden map. |
+| `highlightedNameColor` | colour | `0xFFE8E6E1` | Systems under the mouse, with a client or intel in them, or in jump range. |
+| `selectedNameColor` | colour | `0xFFFFFFFF` | |
+| `regionNameColor` | colour | `0xFF6B6E75` | The large names behind a region's systems. |
+| `clientColor` | colour | `0xFFE8E6E1` | Clients whose character has no colour of its own. |
+| `selectedSystemColor` | colour | `0xFF404145` | The disc behind the selected system. |
+| `selectionRingColor` | colour | `0xFFE8E6E1` | Around the selected and hovered system or region. |
+| `highlightedGateColor` | colour | `0xFFD6D3CB` | The selected and hovered systems' gates. |
+| `pingColor` | colour | `0xFFFFFFFF` | The ripple on a system picked from the search or a list. |
+| `localGateColor` | colour | `0xFF5C5E64` | Gates within a constellation, and the lines between regions on the New Eden map. |
+| `constellationGateColor` | colour | `0xFF6E5A7A` | Gates between constellations. |
+| `regionGateColor` | colour | `0xFFD3C49C` | Gates between regions, and the names beside them. |
+| `ansiblexColor` | colour | `0xFF4ED8A8` | |
+| `wormholeColor` | colour | `0xFF9AA4FF` | Thera's and Turnur's wormholes, and the ring around Turnur. |
+| `deepestNullColor` | colour | `0xFF8E0A12` | Security -1.0; levels above it blend into `security00Color`. |
+| `security00Color`, `security01Color`, `security02Color`, `security03Color`, `security04Color`, `security05Color`, `security06Color`, `security07Color`, `security08Color`, `security09Color`, `security10Color` | colour | `0xFFF00000`, `0xFFD73000`, `0xFFF04800`, `0xFFF06000`, `0xFFD77700`, `0xFFEFEF00`, `0xFF8FEF2F`, `0xFF00F000`, `0xFF00EF47`, `0xFF48F0C0`, `0xFF2FEFEF` | Security 0.0 to 1.0, in tenths. |
+| `quietColor` | colour | `0xFF808182` | No kills or jumps, no holder, or no figures yet. |
+| `lowActivityColor`, `highActivityColor` | colour | `0xFFE1C747`, `0xFFFF3B30` | The fewest and most kills or jumps on the map; the rest blend. |
+| `smallDropColor`, `largeDropColor` | colour | `0xFF6FA8DC`, `0xFF3D6FF2` | NPC kills fallen since the hour before, least and most; the rest blend. |
+| `alliance1Color`, `alliance2Color`, `alliance3Color`, `alliance4Color`, `alliance5Color`, `alliance6Color`, `alliance7Color`, `alliance8Color`, `alliance9Color`, `alliance10Color` | colour | `0xFF4F9DFF`, `0xFFFF7A59`, `0xFF54D18C`, `0xFFE8C547`, `0xFFC77DFF`, `0xFF3FD0D8`, `0xFFFF6FAE`, `0xFF9CCB3B`, `0xFFB08D6E`, `0xFF8E9BFF` | Alliances without a logo's colour, the largest on the map first. |
+| `otherHolderColor` | colour | `0xFF96948F` | Alliances past those ten. |
+| `electricStormColor`, `exoticStormColor`, `gammaStormColor`, `plasmaStormColor` | colour | `0xFF3FE0E0`, `0xFFB58CFF`, `0xFF66E07F`, `0xFFFF9D45` | |
+| `incursionColor` | colour | `0xFFB5F23A` | |
+| `sovTimerColor` | colour | `0xFF5CB8FF` | |
+| `killColor` | colour | `0xFFFF6E40` | |
+| `intelColor`, `clearIntelColor` | colour | `0xFFFF4B3E`, `0xFFFFD23F` | A system named in intel, and one called clear. |
+| `routeColor` | colour | `0xFFFFC857` | |
+| `avoidedColor` | colour | `0xFFFFFFFF` | The cross on systems your routes avoid. |
+| `jumpRangeColor`, `outOfRangeColor` | colour | `0xFFFF4FD8`, `0xFF2A2B2F` | |
+
 ### intelPanel
 
 The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing an auto-hidden map as the tray toggle does; a map that's turned off stays off. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
@@ -526,7 +564,7 @@ How chat intel marks systems on the map (`mapPanel.showIntel`).
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shrinkSec` | int | `300` | 1–900 | Seconds an intel pin shows, its halo shrinking all the while. |
-| `showClear` | bool | `true` | | Turn a live pin yellow and restart its shrink when intel calls its system `clear` or `clr`, even if the rule excludes those words. Only the first system a message names is cleared. Off, those messages are ignored. |
+| `showClear` | bool | `true` | | Turn a live pin `mapPanel.colors.clearIntelColor` and restart its shrink when intel calls its system `clear` or `clr`, even if the rule excludes those words. Only the first system a message names is cleared. Off, those messages are ignored. |
 
 ### thumbnailSpaces
 

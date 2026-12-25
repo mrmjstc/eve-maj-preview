@@ -40,7 +40,7 @@ pub const Popups = struct {
             return layers_menu.fill(shown, buffer);
         }
         const open = if (self.state.search) |*shown| shown else return buffer[0..0];
-        return open.fill(buffer[0..search.MAX_ROWS]);
+        return open.fill(&self.config.map_panel.colors, buffer[0..search.MAX_ROWS]);
     }
 
     fn litPopupRow(self: *const Popups) ?usize {

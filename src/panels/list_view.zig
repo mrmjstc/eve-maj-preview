@@ -566,7 +566,7 @@ pub const ListWindow = struct {
             const security_tenths = universe.systemInfo(system).security_tenths;
             var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
             x += list_look.SECURITY_GAP;
-            if (x < text_right) x += writer.drawFitted(security.securityText(&security_buffer, security_tenths), x, y, security.securityTextColor(security_tenths), text_right - x);
+            if (x < text_right) x += writer.drawFitted(security.securityText(&security_buffer, security_tenths), x, y, security.securityTextColor(&security.EVE_COLORS, security_tenths), text_right - x);
         }
         const rule_left = x + list_look.GROUP_HEADING_GAP;
         const rule_top = line.top + @divTrunc(line.height(), 2);
@@ -687,7 +687,7 @@ pub const ListWindow = struct {
             const system = client.system orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;
             var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
-            system_slot.right = drawRightAligned(writer, slot, security.securityText(&security_buffer, security_tenths), security.securityTextColor(security_tenths)) - list_look.SECURITY_GAP;
+            system_slot.right = drawRightAligned(writer, slot, security.securityText(&security_buffer, security_tenths), security.securityTextColor(&security.EVE_COLORS, security_tenths)) - list_look.SECURITY_GAP;
         }
         return drawRightAligned(writer, system_slot, client.system_name, look.system_color);
     }

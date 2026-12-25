@@ -44,6 +44,8 @@ test {
     _ = @import("config/import/own.zig");
     _ = @import("config/import/values.zig");
     _ = @import("config/key_list.zig");
+    _ = @import("config/map_colors.zig");
+    _ = @import("config/map_palettes.zig");
     _ = @import("config/migrate.zig");
     _ = @import("config/notifications.zig");
     _ = @import("config/panels.zig");

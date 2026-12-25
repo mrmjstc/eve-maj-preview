@@ -611,6 +611,7 @@ pub const MapPanelWindow = struct {
         const map_settings = &self.config.map_panel;
         const avoidance = destinations.avoid.avoidanceOf(system);
         return .{
+            .colors = &map_settings.colors,
             .has_eve_stars = self.hasEveStars(),
             .targets = &destinations.targets,
             .has_timer = self.state.showsTimerAt(system),
@@ -637,7 +638,7 @@ pub const MapPanelWindow = struct {
                 .source_window = client.window,
                 .character_name = client.character_name,
                 .label = self.config.shownName(client.character_name),
-                .color = client.character_color orelse list_look.NAME,
+                .color = client.character_color orelse self.config.map_panel.colors.client_color,
                 .is_active = client.window == scene.active_source,
             });
             if (!is_added) break;
@@ -986,7 +987,7 @@ pub const MapPanelWindow = struct {
         const panel_width: i32 = @max(1, client_size.width);
         const panel_height: i32 = @max(1, client_size.height);
         const is_map_only = self.isMapOnly();
-        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, look.BACKGROUND);
+        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, self.config.map_panel.colors.background_color);
         var writer: Writer = .init(bitmap);
         const areas = self.currentAreas();
 
@@ -999,6 +1000,7 @@ pub const MapPanelWindow = struct {
         const painter: paint.Painter = .{
             .state = &self.state,
             .config = self.config,
+            .colors = &self.config.map_panel.colors,
             .areas = areas,
             .has_eve_stars = self.hasEveStars(),
             .is_map_only = is_map_only,

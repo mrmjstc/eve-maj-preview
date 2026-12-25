@@ -1,7 +1,6 @@
 //! Who holds the map's systems and regions, and the colour each holder takes; no I/O.
 const std = @import("std");
-const list_look = @import("../list_look.zig");
-const look = @import("look.zig");
+const map_colors = @import("../../config/map_colors.zig");
 const universe = @import("../../map/universe.zig");
 const layout = @import("../../map/layout.zig");
 const stats = @import("../../map/stats.zig");
@@ -11,20 +10,21 @@ const faction_warfare = @import("../../map/faction_warfare.zig");
 const Faction = faction_warfare.Faction;
 const HolderIndex = stats.HolderIndex;
 const LogoColors = holder_colors.LogoColors;
+const MapColors = map_colors.MapColors;
 const Snapshot = stats.Snapshot;
 const SystemIndex = universe.SystemIndex;
 
-/// By a holder's rank on the map, for one with neither a faction's nor a logo's colour.
-const HOLDER_COLORS = [_]u32{ 0xFF4F9DFF, 0xFFFF7A59, 0xFF54D18C, 0xFFE8C547, 0xFFC77DFF, 0xFF3FD0D8, 0xFFFF6FAE, 0xFF9CCB3B, 0xFFB08D6E, 0xFF8E9BFF };
+/// How many holders are ranked, so that each has an alliance colour to take.
+const MAX_RANKED = MapColors.alliance_color_count;
 
 /// A holder and how many systems it has, or regions on the whole-map view.
 pub const RankedHolder = struct { holder: HolderIndex, system_count: u16 };
 
-/// Who holds the systems shown, most first; only these take the palette's colours.
+/// Who holds the systems shown, most first; only these take the alliance colours.
 pub const HolderRanks = struct {
-    holders: [HOLDER_COLORS.len]RankedHolder = undefined,
-    /// By place in `holders`: a faction's own, else its logo's, else the palette's next.
-    colors: [HOLDER_COLORS.len]u32 = undefined,
+    holders: [MAX_RANKED]RankedHolder = undefined,
+    /// By place in `holders`: a faction's own, else its logo's, else the next alliance colour.
+    colors: [MAX_RANKED]u32 = undefined,
     count: usize = 0,
     /// What anyone past the ranked holds, counted as `system_count` is.
     other_count: usize = 0,
@@ -35,14 +35,14 @@ pub const HolderRanks = struct {
     logos: ?*const LogoColors = null,
 
     /// `logos` is null until the first logo colours arrive.
-    pub fn fromNodes(snapshot: *const Snapshot, nodes: []const layout.Node, logos: ?*const LogoColors) HolderRanks {
+    pub fn fromNodes(colors: *const MapColors, snapshot: *const Snapshot, nodes: []const layout.Node, logos: ?*const LogoColors) HolderRanks {
         var held: [layout.MAX_NODES]?HolderIndex = undefined;
         for (nodes, held[0..nodes.len]) |node, *holder| holder.* = snapshot.systems[node.system.toInt()].holder;
-        return .fromHolders(snapshot, held[0..nodes.len], logos);
+        return .fromHolders(colors, snapshot, held[0..nodes.len], logos);
     }
 
     /// One holder per system or region in `held`, at most MAX_NODES; `logos` is null until the first logo colours arrive.
-    pub fn fromHolders(snapshot: *const Snapshot, held: []const ?HolderIndex, logos: ?*const LogoColors) HolderRanks {
+    pub fn fromHolders(colors: *const MapColors, snapshot: *const Snapshot, held: []const ?HolderIndex, logos: ?*const LogoColors) HolderRanks {
         var ranks: HolderRanks = .{ .snapshot = snapshot, .logos = logos };
         var tally: [layout.MAX_NODES]RankedHolder = undefined;
         var tally_count: usize = 0;
@@ -63,24 +63,25 @@ pub const HolderRanks = struct {
         ranks.count = @min(tally_count, ranks.holders.len);
         @memcpy(ranks.holders[0..ranks.count], tally[0..ranks.count]);
         for (tally[ranks.count..tally_count]) |counted| ranks.other_count += counted.system_count;
-        var palette_index: usize = 0;
+        const alliance_colors = colors.allianceColors();
+        var alliance_index: usize = 0;
         for (ranks.holders[0..ranks.count], ranks.colors[0..ranks.count]) |ranked, *shade| {
             shade.* = holderColor(snapshot, ranked.holder, logos) orelse blk: {
-                palette_index += 1;
-                break :blk HOLDER_COLORS[palette_index - 1];
+                alliance_index += 1;
+                break :blk alliance_colors[alliance_index - 1];
             };
         }
         return ranks;
     }
 
-    /// HEAT_NONE for nobody; an unranked holder keeps its faction's or logo's colour, else it's muted.
-    pub fn colorOf(self: *const HolderRanks, maybe_holder: ?HolderIndex) u32 {
-        const holder = maybe_holder orelse return look.HEAT_NONE;
+    /// The quiet colour for nobody; an unranked holder keeps its faction's or logo's colour, else it takes other_holder_color.
+    pub fn colorOf(self: *const HolderRanks, colors: *const MapColors, maybe_holder: ?HolderIndex) u32 {
+        const holder = maybe_holder orelse return colors.quiet_color;
         for (self.holders[0..self.count], self.colors[0..self.count]) |ranked, shade| {
             if (ranked.holder == holder) return shade;
         }
-        const snapshot = self.snapshot orelse return list_look.MUTED;
-        return holderColor(snapshot, holder, self.logos) orelse list_look.MUTED;
+        const snapshot = self.snapshot orelse return colors.other_holder_color;
+        return holderColor(snapshot, holder, self.logos) orelse colors.other_holder_color;
     }
 };
 
@@ -151,10 +152,12 @@ fn holdsMore(_: void, first: RankedHolder, second: RankedHolder) bool {
 
 const testing = std.testing;
 
+const DEFAULT_COLORS: MapColors = .{};
+
 test "holders rank by systems held, past the colours sum up, and the unclaimed count apart" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
-    var nodes: [HOLDER_COLORS.len + 5]layout.Node = undefined;
+    var nodes: [MAX_RANKED + 5]layout.Node = undefined;
     for (&nodes, 0..) |*node, index| {
         const system: SystemIndex = .fromInt(index);
         node.* = .{ .system = system, .x = 0, .y = 0 };
@@ -163,17 +166,17 @@ test "holders rank by systems held, past the colours sum up, and the unclaimed c
     snapshot.systems[0].holder = .fromInt(7);
     snapshot.systems[1].holder = .fromInt(7);
     snapshot.systems[2].holder = null;
-    const ranks: HolderRanks = .fromNodes(&snapshot, &nodes, null);
+    const ranks: HolderRanks = .fromNodes(&DEFAULT_COLORS, &snapshot, &nodes, null);
     try testing.expectEqual(HolderIndex.fromInt(7), ranks.holders[0].holder);
     try testing.expectEqual(3, ranks.holders[0].system_count);
-    try testing.expectEqual(HOLDER_COLORS.len, ranks.count);
+    try testing.expectEqual(MAX_RANKED, ranks.count);
     try testing.expectEqual(1, ranks.unclaimed_count);
     try testing.expect(ranks.other_count > 0);
-    try testing.expectEqual(HOLDER_COLORS[0], ranks.colorOf(.fromInt(7)));
-    try testing.expectEqual(look.HEAT_NONE, ranks.colorOf(null));
+    try testing.expectEqual(DEFAULT_COLORS.alliance1_color, ranks.colorOf(&DEFAULT_COLORS, .fromInt(7)));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, ranks.colorOf(&DEFAULT_COLORS, null));
 }
 
-test "a holder is coloured as its faction, else its logo, else by the palette's next colour" {
+test "a holder is coloured as its faction, else its logo, else by the next alliance colour" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
     // Guristas Pirates, an alliance with a logo colour, one whose logo had none, and one not yet looked at.
@@ -188,28 +191,28 @@ test "a holder is coloured as its faction, else its logo, else by the palette's 
     var logos: LogoColors = .{};
     logos.put(99000001, 0xFF123456);
     logos.put(99000002, holder_colors.NO_COLOR);
-    const ranks: HolderRanks = .fromNodes(&snapshot, &nodes, &logos);
-    try testing.expectEqual(holder_colors.factionColor(500010).?, ranks.colorOf(.fromInt(0)));
-    try testing.expectEqual(0xFF123456, ranks.colorOf(.fromInt(1)));
-    try testing.expectEqual(HOLDER_COLORS[0], ranks.colorOf(.fromInt(2)));
-    try testing.expectEqual(HOLDER_COLORS[1], ranks.colorOf(.fromInt(3)));
+    const ranks: HolderRanks = .fromNodes(&DEFAULT_COLORS, &snapshot, &nodes, &logos);
+    try testing.expectEqual(holder_colors.factionColor(500010).?, ranks.colorOf(&DEFAULT_COLORS, .fromInt(0)));
+    try testing.expectEqual(0xFF123456, ranks.colorOf(&DEFAULT_COLORS, .fromInt(1)));
+    try testing.expectEqual(DEFAULT_COLORS.alliance1_color, ranks.colorOf(&DEFAULT_COLORS, .fromInt(2)));
+    try testing.expectEqual(DEFAULT_COLORS.alliance2_color, ranks.colorOf(&DEFAULT_COLORS, .fromInt(3)));
 }
 
 test "a holder past the ranked keeps its faction's colour" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
     // Each ranked alliance holds two systems; Caldari State, last, holds one.
-    var nodes: [2 * HOLDER_COLORS.len + 1]layout.Node = undefined;
+    var nodes: [2 * MAX_RANKED + 1]layout.Node = undefined;
     for (&nodes, 0..) |*node, index| {
         const system: SystemIndex = .fromInt(index);
         node.* = .{ .system = system, .x = 0, .y = 0 };
         snapshot.systems[system.toInt()].holder = .fromInt(index / 2);
     }
-    for (0..HOLDER_COLORS.len) |index| try snapshot.holder_ids.append(testing.allocator, 99000000 + @as(u32, @intCast(index)));
+    for (0..MAX_RANKED) |index| try snapshot.holder_ids.append(testing.allocator, 99000000 + @as(u32, @intCast(index)));
     try snapshot.holder_ids.append(testing.allocator, 500001);
-    const ranks: HolderRanks = .fromNodes(&snapshot, &nodes, null);
-    try testing.expectEqual(HOLDER_COLORS.len, ranks.count);
-    try testing.expectEqual(holder_colors.factionColor(500001).?, ranks.colorOf(.fromInt(HOLDER_COLORS.len)));
+    const ranks: HolderRanks = .fromNodes(&DEFAULT_COLORS, &snapshot, &nodes, null);
+    try testing.expectEqual(MAX_RANKED, ranks.count);
+    try testing.expectEqual(holder_colors.factionColor(500001).?, ranks.colorOf(&DEFAULT_COLORS, .fromInt(MAX_RANKED)));
 }
 
 test "a region goes to the holder of most of its systems, and one nobody holds stays unclaimed" {
