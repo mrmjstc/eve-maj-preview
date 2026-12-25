@@ -104,9 +104,9 @@ pub fn build(draft: *Draft, root: Value, chosen: []const []const u8, cycle_group
     }
 }
 
-/// "#RRGGBB", "#AARRGGBB" (its alpha dropped, as borders and text here are opaque) or a .NET colour name.
-fn color(text: ?[]const u8) ?u32 {
-    const trimmed = std.mem.trim(u8, text orelse return null, " \t");
+/// "#RRGGBB", "#AARRGGBB", a .NET colour name or its numbers; alpha is dropped, as borders and text here are opaque.
+fn color(text: []const u8) ?u32 {
+    const trimmed = std.mem.trim(u8, text, " \t");
     if (std.mem.startsWith(u8, trimmed, "#")) {
         if (trimmed.len == 9) {
             const argb = std.fmt.parseInt(u32, trimmed[1..], 16) catch return null;
@@ -117,7 +117,21 @@ fn color(text: ?[]const u8) ?u32 {
     for (NAMED_COLORS) |entry| {
         if (std.ascii.eqlIgnoreCase(trimmed, entry[0])) return 0xFF000000 | @as(u32, entry[1]);
     }
-    return null;
+    return numericColor(trimmed);
+}
+
+/// "R, G, B", or "A, R, G, B" when translucent: how .NET writes a colour picked by its value, even one that has a name.
+fn numericColor(text: []const u8) ?u32 {
+    var buffer: [4]u8 = undefined;
+    var channels: std.ArrayList(u8) = .initBuffer(&buffer);
+    var it = std.mem.splitScalar(u8, text, ',');
+    while (it.next()) |part| {
+        const channel = std.fmt.parseInt(u8, std.mem.trim(u8, part, " \t"), 10) catch return null;
+        channels.appendBounded(channel) catch return null;
+    }
+    if (channels.items.len < 3) return null;
+    const rgb = std.mem.readInt(u24, channels.items[channels.items.len - 3 ..][0..3], .big);
+    return 0xFF000000 | @as(u32, rgb);
 }
 
 /// WinForms writes a Size or Point as "W, H" / "X, Y".
@@ -248,7 +262,7 @@ fn appearance(draft: *Draft, root: Value) !void {
     if (values.get(root, "HideThumbnailsOnLostFocus")) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
     if (values.get(root, "HideActiveClientThumbnail")) |v| try draft.setBool("thumbnail.activeThumbnailHidden", values.truthy(v));
 
-    if (values.get(root, "ThumbnailZoomEnabled")) |v| try draft.setBool("interaction.hoverZoomEnabled", values.truthy(v));
+    if (values.get(root, "EnableThumbnailZoom")) |v| try draft.setBool("interaction.hoverZoomEnabled", values.truthy(v));
     // EVE-O stores a multiple, not a percentage.
     if (values.jsonNumber(values.get(root, "ThumbnailZoomFactor"))) |factor| try draft.setNumber("interaction.hoverZoomPercent", factor * 100);
     try draft.setString("interaction.hoverZoomAnchor", values.anchorName(values.jsonNumber(values.get(root, "ThumbnailZoomAnchor"))));
@@ -309,7 +323,12 @@ fn colorsAndHotkeys(draft: *Draft, root: Value) !void {
                 try skipped_names.put(draft.arena, entry.key_ptr.*, {});
                 continue;
             };
-            const border_color = color(if (entry.value_ptr.* == .string) entry.value_ptr.string else null) orelse continue;
+            if (entry.value_ptr.* != .string or !values.hasText(entry.value_ptr.string)) continue;
+            const raw = entry.value_ptr.string;
+            const border_color = color(raw) orelse {
+                try draft.note("Highlight color \"{color}\" for \"{name}\" wasn't recognized and was skipped.", &.{ .{ .name = "color", .value = raw }, .{ .name = "name", .value = name } });
+                continue;
+            };
             try draft.put(try draft.character(name), "borderColors.activeBorderColor", try values.colorValue(draft.arena, border_color));
         }
     }
@@ -365,7 +384,42 @@ test "color reads #RRGGBB, drops #AARRGGBB's alpha and knows .NET names in any c
     try testing.expectEqual(0xFF000000, color("black").?);
     try testing.expect(color("#80GGGGGG") == null);
     try testing.expect(color("NotAColor") == null);
-    try testing.expect(color(null) == null);
+}
+
+test "color reads .NET's comma-separated numbers, dropping a leading alpha" {
+    try testing.expectEqual(0xFFEB1717, color("235, 23, 23").?);
+    try testing.expectEqual(0xFFEB1717, color("128, 235, 23, 23").?);
+    try testing.expectEqual(0xFFFF0000, color(" 255,0,0 ").?);
+    try testing.expect(color("235, 23") == null);
+    try testing.expect(color("1, 2, 3, 4, 5") == null);
+    try testing.expect(color("256, 0, 0") == null);
+    try testing.expect(color("235, , 23") == null);
+    try testing.expect(color("") == null);
+}
+
+test "a character's custom highlight colour is imported, and one that can't be read is noted" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var draft: Draft = .init(arena);
+    try colorsAndHotkeys(&draft, try parseTestObject(arena,
+        \\{"PerClientActiveClientHighlightColor":{"EVE - Pilot A":"18, 171, 52","EVE - Pilot B":"18, 171"}}
+    ));
+    const characters = draft.root.get("characters").?.array.items;
+    try testing.expectEqual(1, characters.len);
+    try testing.expectEqualStrings("Pilot A", characters[0].object.get("name").?.string);
+    try testing.expectEqualStrings("0xFF12AB34", characters[0].object.get("borderColors").?.object.get("activeBorderColor").?.string);
+    try testing.expectEqual(1, draft.notes.items.len);
+    try testing.expectEqualStrings("Pilot B", draft.notes.items[0].parameters[1].value);
+}
+
+test "appearance reads hover zoom from the key EVE-O Preview saves it under" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var draft: Draft = .init(arena);
+    try appearance(&draft, try parseTestObject(arena, "{\"EnableThumbnailZoom\":true}"));
+    try testing.expect(draft.root.get("interaction").?.object.get("hoverZoomEnabled").?.bool);
 }
 
 test "pair reads WinForms' \"W, H\" strings" {

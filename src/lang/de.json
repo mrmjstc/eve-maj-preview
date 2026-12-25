@@ -35,6 +35,7 @@
   "Minimize inactive clients": "Inaktive Clients minimieren",
   "Character Positions & Sizes": "Charakterpositionen & -größen",
   "Overlay label color \"{color}\" wasn't recognized and was skipped.": "Overlay-Beschriftungsfarbe \"{color}\" wurde nicht erkannt und übersprungen.",
+  "Highlight color \"{color}\" for \"{name}\" wasn't recognized and was skipped.": "Hervorhebungsfarbe \"{color}\" für \"{name}\" wurde nicht erkannt und übersprungen.",
   "Skipped {n} placeholder item(s) from EVE-O Preview's default config - not real characters.": "{n} Platzhalterelement(e) aus der Standardkonfiguration von EVE-O Preview übersprungen – keine echten Charaktere.",
   "Border color/thickness, text overlay, opacity, hover zoom": "Rahmenfarbe/-dicke, Text-Overlay, Deckkraft, Hover-Zoom",
   "Toggle-visibility hotkey, hold-to-repeat cycling, lock positions": "Sichtbarkeits-Hotkey, Wechsel beim Halten wiederholen, Positionen sperren",
