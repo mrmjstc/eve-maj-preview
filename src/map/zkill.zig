@@ -157,9 +157,12 @@ pub fn parseKill(arena: std.mem.Allocator, body: []const u8) !?Kill {
 
 /// "1.2B", "120M" or "850K" ISK.
 pub fn valueText(isk: f64) FixedText {
-    if (isk >= 1e9) return .print("{d:.1}B", .{isk / 1e9});
-    if (isk >= 1e6) return .print("{d:.0}M", .{isk / 1e6});
-    return .print("{d:.0}K", .{isk / 1e3});
+    // Rounded before the unit is picked, so 999.6M reads "1.0B" and not "1000M".
+    const thousands = @round(isk / 1e3);
+    if (thousands < 1000) return .print("{d:.0}K", .{thousands});
+    const millions = @round(isk / 1e6);
+    if (millions < 1000) return .print("{d:.0}M", .{millions});
+    return .print("{d:.1}B", .{isk / 1e9});
 }
 
 const testing = std.testing;
@@ -269,4 +272,7 @@ test "valueText shortens ISK" {
     try testing.expectEqualStrings("1.2B", valueText(1.24e9).slice());
     try testing.expectEqualStrings("120M", valueText(120.4e6).slice());
     try testing.expectEqualStrings("14K", valueText(14135.33).slice());
+    try testing.expectEqualStrings("999M", valueText(999.4e6).slice());
+    try testing.expectEqualStrings("1.0B", valueText(999.6e6).slice());
+    try testing.expectEqualStrings("1M", valueText(999_600).slice());
 }
