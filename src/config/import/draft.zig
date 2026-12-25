@@ -11,16 +11,22 @@ const ObjectMap = std.json.ObjectMap;
 const Config = config.Config;
 
 const MERGED_LISTS = [_]MergedList{
-    .{ .name = "characters", .key_field = "name", .keeps_ids = true },
-    .{ .name = "hotkeyGroups", .key_field = "name", .keeps_ids = true },
-    .{ .name = "thumbnailSpaces", .key_field = "name", .keeps_ids = true },
-    .{ .name = "systemColors", .key_field = "systemName", .keeps_ids = false },
-    .{ .name = "windowFilters", .key_field = "name", .keeps_ids = false },
-    .{ .name = "chatAlerts", .key_field = "name", .keeps_ids = false },
+    .{ .name = "characters", .key_field = "name", .keeps_ids = true, .blank_item = blankItemOf(config.Character, .{}) },
+    .{ .name = "hotkeyGroups", .key_field = "name", .keeps_ids = true, .blank_item = blankItemOf(config.HotkeyGroup, .{}) },
+    .{ .name = "thumbnailSpaces", .key_field = "name", .keeps_ids = true, .blank_item = blankItemOf(config.ThumbnailSpace, .{}) },
+    .{ .name = "systemColors", .key_field = "systemName", .keeps_ids = false, .blank_item = blankItemOf(config.SystemColor, .blank) },
+    .{ .name = "windowFilters", .key_field = "name", .keeps_ids = false, .blank_item = blankItemOf(config.WindowFilter, .{}) },
+    .{ .name = "chatAlerts", .key_field = "name", .keeps_ids = false, .blank_item = blankItemOf(config.ChatAlert, .{}) },
 };
 
 /// A list whose items are matched on `key_field`; one that `keeps_ids` is edited item by item, any other is replaced whole.
-const MergedList = struct { name: []const u8, key_field: []const u8, keeps_ids: bool };
+const MergedList = struct {
+    name: []const u8,
+    key_field: []const u8,
+    keeps_ids: bool,
+    /// An unnamed item as the dialog's Add button leaves it, in its saved shape.
+    blank_item: *const fn (arena: std.mem.Allocator) anyerror!Value,
+};
 
 /// English text and its {parameters}, which the config dialog translates and fills in.
 pub const Text = struct {
@@ -149,7 +155,7 @@ pub fn toValue(arena: std.mem.Allocator, comptime T: type, value: *const T, path
     return std.json.parseFromSliceLeaky(Value, arena, out.written(), .{});
 }
 
-/// The ops bringing `draft` into `doc`; list items match by name, ignoring case, and the dialog's untouched placeholder goes once real entries arrive.
+/// List items match by name, ignoring case; rows the dialog added but nobody filled in go once real entries arrive.
 pub fn toOps(arena: std.mem.Allocator, draft: *const Draft, doc: *const Config) ![]const patch.Op {
     var ops: std.ArrayList(patch.Op) = .empty;
     var it = draft.root.iterator();
@@ -160,9 +166,9 @@ pub fn toOps(arena: std.mem.Allocator, draft: *const Draft, doc: *const Config) 
             if (value != .array) continue;
             const existing = try toValue(arena, Config, doc, &.{.{ .string = key }});
             if (merged.keeps_ids) {
-                try keyedListOps(arena, &ops, key, merged.key_field, existing.array.items, value.array.items);
+                try keyedListOps(arena, &ops, merged, existing.array.items, value.array.items);
             } else {
-                try ops.append(arena, try setOp(arena, &.{key}, try mergedList(arena, merged.key_field, existing.array.items, value.array.items)));
+                try ops.append(arena, try setOp(arena, &.{key}, try mergedList(arena, merged, existing.array.items, value.array.items)));
             }
         } else {
             try fieldOps(arena, Config, &ops, &.{key}, value);
@@ -190,6 +196,14 @@ fn setIn(arena: std.mem.Allocator, root: *ObjectMap, path: []const u8, value: Va
     try node.put(arena, key, value);
 }
 
+fn blankItemOf(comptime Item: type, comptime blank: Item) *const fn (std.mem.Allocator) anyerror!Value {
+    return struct {
+        fn blankItem(arena: std.mem.Allocator) anyerror!Value {
+            return toValue(arena, Item, &blank, &.{});
+        }
+    }.blankItem;
+}
+
 fn findMergedList(name: []const u8) ?MergedList {
     for (MERGED_LISTS) |merged| {
         if (std.mem.eql(u8, merged.name, name)) return merged;
@@ -215,11 +229,14 @@ fn setOp(arena: std.mem.Allocator, names: []const []const u8, value: Value) !pat
     return .{ .op = "set", .path = path, .value = value };
 }
 
-fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_name: []const u8, key_field: []const u8, existing: []const Value, incoming: []const Value) !void {
+fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), merged: MergedList, existing: []const Value, incoming: []const Value) !void {
+    const list_name = merged.name;
+    const key_field = merged.key_field;
     var removed: std.ArrayList(i64) = .empty;
     if (namesAny(incoming, key_field)) {
+        const blank = try merged.blank_item(arena);
         for (existing) |entry| {
-            if (!isPlaceholder(entry, key_field)) continue;
+            if (!try isUntouched(arena, entry, blank, key_field)) continue;
             const id = (entry.object.get("id") orelse continue).integer;
             try removed.append(arena, id);
             const path = try arena.dupe(Value, &.{ .{ .string = list_name }, .{ .integer = id } });
@@ -255,11 +272,13 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_na
 }
 
 /// The existing list with each incoming item merged over the one of the same name, or added.
-fn mergedList(arena: std.mem.Allocator, key_field: []const u8, existing: []const Value, incoming: []const Value) !Value {
+fn mergedList(arena: std.mem.Allocator, merged: MergedList, existing: []const Value, incoming: []const Value) !Value {
+    const key_field = merged.key_field;
     var out: std.json.Array = .init(arena);
-    const should_drop_placeholders = namesAny(incoming, key_field);
+    const should_drop_untouched = namesAny(incoming, key_field);
+    const blank = try merged.blank_item(arena);
     for (existing) |entry| {
-        if (should_drop_placeholders and isPlaceholder(entry, key_field)) continue;
+        if (should_drop_untouched and try isUntouched(arena, entry, blank, key_field)) continue;
         try out.append(entry);
     }
     for (incoming) |item| {
@@ -318,22 +337,17 @@ fn findByKey(items: []const Value, key_field: []const u8, key: []const u8, skip_
     return null;
 }
 
-/// Unnamed, with every other field empty: what the dialog seeds so an empty list has a row to edit.
-fn isPlaceholder(item: Value, key_field: []const u8) bool {
+/// Unnamed and otherwise still `blank`, so dropping it loses nothing.
+fn isUntouched(arena: std.mem.Allocator, item: Value, blank: Value, key_field: []const u8) !bool {
     if (item != .object or keyOf(item, key_field) != null) return false;
-    var it = item.object.iterator();
-    while (it.next()) |entry| {
-        const name = entry.key_ptr.*;
-        if (std.mem.eql(u8, name, key_field) or std.mem.eql(u8, name, "id")) continue;
-        switch (entry.value_ptr.*) {
-            .null => {},
-            .bool => |b| if (b) return false,
-            .string => |s| if (s.len > 0) return false,
-            .array => |a| if (a.items.len > 0) return false,
-            else => return false,
-        }
-    }
-    return true;
+    return std.mem.eql(u8, try settingsText(arena, item, key_field), try settingsText(arena, blank, key_field));
+}
+
+/// An item's JSON without its name and id.
+fn settingsText(arena: std.mem.Allocator, item: Value, key_field: []const u8) ![]const u8 {
+    var settings = try withoutId(arena, item);
+    _ = settings.object.orderedRemove(key_field);
+    return std.json.Stringify.valueAlloc(arena, settings, .{});
 }
 
 const testing = std.testing;
@@ -348,29 +362,34 @@ test "mergedList overlays an item of the same name, ignoring case, and appends n
     const arena = arena_state.allocator();
     const existing = try parseTestJson(arena, "[{\"systemName\":\"Jita\",\"color\":\"0xFF000000\"}]");
     const incoming = try parseTestJson(arena, "[{\"systemName\":\"jita\",\"color\":\"0xFFFFFFFF\"},{\"systemName\":\"Amarr\"}]");
-    const merged = try mergedList(arena, "systemName", existing, incoming);
+    const merged = try mergedList(arena, findMergedList("systemColors").?, existing, incoming);
     try testing.expectEqual(2, merged.array.items.len);
     try testing.expectEqualStrings("0xFFFFFFFF", merged.array.items[0].object.get("color").?.string);
     try testing.expectEqualStrings("Amarr", merged.array.items[1].object.get("systemName").?.string);
 }
 
-test "mergedList drops an unnamed placeholder once the import names real entries" {
+test "mergedList drops an untouched row once the import names real entries" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const existing = try parseTestJson(arena, "[{\"name\":\"\",\"executable\":\"\",\"enabled\":false}]");
-    const incoming = try parseTestJson(arena, "[{\"name\":\"Discord\"}]");
-    const merged = try mergedList(arena, "name", existing, incoming);
+    const existing = [_]Value{try toValue(arena, config.SystemColor, &.blank, &.{})};
+    const incoming = try parseTestJson(arena, "[{\"systemName\":\"Jita\"}]");
+    const merged = try mergedList(arena, findMergedList("systemColors").?, &existing, incoming);
     try testing.expectEqual(1, merged.array.items.len);
-    try testing.expectEqualStrings("Discord", merged.array.items[0].object.get("name").?.string);
+    try testing.expectEqualStrings("Jita", merged.array.items[0].object.get("systemName").?.string);
 }
 
-test "isPlaceholder needs an empty name and every other field empty" {
+test "toOps removes an untouched character row, but not an unnamed one with a setting" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const items = try parseTestJson(arena, "[{\"name\":\"\",\"id\":3,\"enabled\":false},{\"name\":\"\",\"enabled\":true},{\"name\":\"Pilot\"}]");
-    try testing.expect(isPlaceholder(items[0], "name"));
-    try testing.expect(!isPlaceholder(items[1], "name"));
-    try testing.expect(!isPlaceholder(items[2], "name"));
+    var rows = [_]config.Character{ .{ .id = 1 }, .{ .id = 2, .opacity = 50 }, .{ .id = 3, .name = "Pilot" } };
+    const doc: Config = .{ .allocator = arena, .profile_name = "", .characters = .fromOwnedSlice(&rows) };
+    var draft: Draft = .init(arena);
+    _ = try draft.character("Newcomer");
+    const ops = try toOps(arena, &draft, &doc);
+    try testing.expectEqual(2, ops.len);
+    try testing.expectEqualStrings("remove", ops[0].op);
+    try testing.expectEqual(1, ops[0].path[1].integer);
+    try testing.expectEqualStrings("insert", ops[1].op);
 }

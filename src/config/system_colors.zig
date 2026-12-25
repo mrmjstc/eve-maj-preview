@@ -8,6 +8,9 @@ pub const SystemColor = struct {
     system_name: []const u8 = "",
     color: u32 = 0,
 
+    /// As the config dialog adds one: opaque white.
+    pub const blank: SystemColor = .{ .color = 0xFFFF_FFFF };
+
     pub const Wire = wire.Wire(SystemColor);
 
     /// `uses_wildcards` selects which kind of token in `system_name` is tried.

@@ -33,6 +33,7 @@
 - Linux: a hotkey such as Ctrl+F1 sometimes not working while F1 alone is bound too
 - Alert History: the names under a merged alert cut off in a wide panel
 - Overview: Place Your Thumbnails ticked with Thumbnail Spaces on but no space drawn
+- Characters tab: a row added but left empty staying after an import
 
 ## [1.0.12] - 2026-12-22
 
