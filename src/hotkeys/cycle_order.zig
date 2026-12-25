@@ -130,9 +130,9 @@ pub const GroupStep = union(enum) {
     empty,
     member: struct { member: ChainMember, window: WindowId, position: usize, total_count: usize },
     not_logged_in: struct { window: WindowId, position: usize, total_count: usize },
-    /// The chain stops at its ends and has nowhere further to go, but focus has moved off the end client, so it comes back.
+    /// The chain stops at its ends and has nowhere further to go, but its last running client isn't focused, so it comes back to that one.
     refocus_end: struct { window: WindowId, position: usize, total_count: usize },
-    /// The chain stops at its ends and the end client already has focus.
+    /// The chain stops at its ends, and focus is on its last running client or an excluded one past it.
     at_end,
     /// No running, non-excluded client in the chain.
     none,
@@ -202,19 +202,27 @@ pub fn planGroupCycle(cycle: GroupCycle, clients: anytype) GroupStep {
         if (position >= member_count) return .{
             .not_logged_in = .{ .window = cycle.not_logged_in_windows[position - member_count], .position = position, .total_count = total_count },
         };
-        const member = chainMember(cycle.groups, cycle.group_indices, chainPosition(cycle.member_order, position));
+        const member = memberAt(cycle, position);
         const window = memberWindow(cycle, member, clients) orelse continue;
         return .{ .member = .{ .member = member, .window = window, .position = position, .total_count = total_count } };
     }
 
     if (!cycle.chain.stops_at_ends) return .none;
-    const current = found_index orelse return .none;
-    const window = if (current >= member_count)
-        cycle.not_logged_in_windows[current - member_count]
-    else
-        memberWindow(cycle, chainMember(cycle.groups, cycle.group_indices, chainPosition(cycle.member_order, current)), clients) orelse return .none;
-    if (window == cycle.foreground) return .at_end;
-    return .{ .refocus_end = .{ .window = window, .position = current, .total_count = total_count } };
+    if (found_index) |position| {
+        // An excluded client keeps focus rather than jumping back the way it came.
+        if (position < member_count and isFocused(cycle, memberAt(cycle, position))) return .at_end;
+    }
+    // Walks back from the end, not from the cursor, whose own client may have closed.
+    var it_back: CycleOrder = .init(null, total_count, .{ .is_forward = !cycle.is_forward });
+    while (it_back.next()) |position| {
+        const window = if (position >= member_count)
+            cycle.not_logged_in_windows[position - member_count]
+        else
+            memberWindow(cycle, memberAt(cycle, position), clients) orelse continue;
+        if (window == cycle.foreground) return .at_end;
+        return .{ .refocus_end = .{ .window = window, .position = position, .total_count = total_count } };
+    }
+    return .none;
 }
 
 /// Takes an optional target since callers pass the foreground window, which may be none.
@@ -280,6 +288,16 @@ fn chainCursor(groups: []const HotkeyGroup, group_indices: []const usize, cursor
         }
     }
     return best;
+}
+
+/// `position` is in cycle order, and must be below the chain's total member count.
+fn memberAt(cycle: GroupCycle, position: usize) ChainMember {
+    return chainMember(cycle.groups, cycle.group_indices, chainPosition(cycle.member_order, position));
+}
+
+fn isFocused(cycle: GroupCycle, member: ChainMember) bool {
+    const focused_name = cycle.focused_name orelse return false;
+    return std.mem.eql(u8, cycle.groups[member.group_index].characters.items[member.index], focused_name);
 }
 
 /// Null for an excluded member or one with no running window.
@@ -530,6 +548,42 @@ test "a stop-at-ends group refocuses its end member once focus has moved away" {
 
     cycle.foreground = fakeWindow(1);
     try testing.expectEqual(GroupStep.at_end, planGroupCycle(cycle, clients));
+}
+
+test "a stop-at-ends group comes back to its last running member once the end one has closed" {
+    var names = [_][]const u8{ "A", "B", "C" };
+    const groups = [_]HotkeyGroup{testGroup(&names, .{ .stops_at_ends = true })};
+
+    var forward = cycleOver(&groups, &.{0}, &.{2});
+    forward.foreground = fakeWindow(9);
+    const last = planGroupCycle(forward, FakeClients{ .running = &.{ "A", "B" } });
+    try testing.expectEqual(fakeWindow(1), last.refocus_end.window);
+    try testing.expectEqual(1, last.refocus_end.position);
+
+    forward.foreground = fakeWindow(1);
+    try testing.expectEqual(GroupStep.at_end, planGroupCycle(forward, FakeClients{ .running = &.{ "A", "B" } }));
+
+    var backward = cycleOver(&groups, &.{0}, &.{0});
+    backward.is_forward = false;
+    const first = planGroupCycle(backward, FakeClients{ .running = &.{ "B", "C" } });
+    try testing.expectEqual(1, first.refocus_end.position);
+
+    try testing.expectEqual(GroupStep.none, planGroupCycle(forward, FakeClients{ .running = &.{} }));
+}
+
+test "a stop-at-ends group stays on a focused excluded client past its last member" {
+    var names = [_][]const u8{ "A", "B" };
+    const groups = [_]HotkeyGroup{testGroup(&names, .{ .stops_at_ends = true })};
+    const clients: FakeClients = .{ .running = &.{ "A", "B" }, .excluded = &.{"B"} };
+
+    var cycle = cycleOver(&groups, &.{0}, &.{1});
+    cycle.foreground = fakeWindow(1);
+    cycle.focused_name = "B";
+    try testing.expectEqual(GroupStep.at_end, planGroupCycle(cycle, clients));
+
+    cycle.foreground = fakeWindow(9);
+    cycle.focused_name = null;
+    try testing.expectEqual(fakeWindow(0), planGroupCycle(cycle, clients).refocus_end.window);
 }
 
 test "groups sharing a key cycle through each other as one chain" {

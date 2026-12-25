@@ -766,7 +766,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `temporaryMembership` | bool | `false` | Members aren't saved; the group starts empty each launch. |
 | `showBadge` | bool | `false` | Show the group on members' [group badge](#thumbnail). |
 | `includeNotLoggedIn` | bool | `false` | Append login-screen clients, oldest logout first. |
-| `stopAtEnds` | bool | `false` | Stop at the first/last member instead of wrapping; pressing again refocuses it. |
+| `stopAtEnds` | bool | `false` | Stop at the first/last running member instead of wrapping; pressing again refocuses it. |
 | `sameSystemFirst` | bool | `false` | Cycle each system's members together, systems in the order of their first member. Needs log monitoring. |
 
 Groups sharing a `forwardKey` (or `backwardKey`) cycle as one list in group order. Login-screen clients are appended if any shares `includeNotLoggedIn`; ends stop only if all set `stopAtEnds`; the whole list is ordered by system if any sets `sameSystemFirst`. One group's forward key can't be another's backward key.
