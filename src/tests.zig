@@ -68,6 +68,7 @@ test {
     _ = @import("dialog/knots/screen_math.zig");
     _ = @import("dialog/knots/selection.zig");
     _ = @import("dialog/knots/session.zig");
+    _ = @import("dialog/knots/status.zig");
     _ = @import("dialog/tools/region_math.zig");
     _ = @import("dialog/tools/settings_lock.zig");
     _ = @import("dialog/tools/settings_profiles.zig");

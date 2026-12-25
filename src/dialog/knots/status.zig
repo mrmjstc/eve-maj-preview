@@ -1,11 +1,13 @@
 //! The configuration window's status line: the outcome of the last action, shown in the footer for a few seconds; main thread only.
 const std = @import("std");
 const lang = @import("../../lang/lang.zig");
+const strings = @import("../../util/strings.zig");
 const log = @import("../../log.zig");
 
 const slog = log.Scoped("dialog_knots");
 
-const MAX_LENGTH = 160;
+/// Room for a refused Save that names several long holders, in Cyrillic too, at two bytes a letter.
+const MAX_LENGTH = 320;
 const SHOW_MS = 5000;
 /// Longer, so an error can be read in full.
 const FAILURE_SHOW_MS = 10000;
@@ -13,8 +15,8 @@ const FAILURE_SHOW_MS = 10000;
 pub const Kind = enum { info, success, failure };
 
 pub const Status = struct {
-    /// Only the first `length` bytes are written.
-    buffer: [MAX_LENGTH]u8 = undefined,
+    /// Only the first `length` bytes are written; the one past MAX_LENGTH shows whether a cut lands inside a character.
+    buffer: [MAX_LENGTH + 1]u8 = undefined,
     length: usize = 0,
     shown_kind: Kind = .info,
     /// Set by show until takeShownMs reports it.
@@ -26,7 +28,8 @@ pub const Status = struct {
         lang.write(&writer, english, args) catch |err| {
             slog.warn("Failed to fit a status message, showing what fit: {}", .{err});
         };
-        self.length = writer.end;
+        // knots fails a frame that draws half a character.
+        self.length = strings.utf8Prefix(writer.buffered(), MAX_LENGTH).len;
         self.shown_kind = message_kind;
         self.is_new = true;
     }
@@ -55,3 +58,20 @@ pub const Status = struct {
         return self.shown_kind;
     }
 };
+
+const testing = std.testing;
+
+test "a message past MAX_LENGTH is cut between characters" {
+    const letters: [MAX_LENGTH][2]u8 = @splat("\u{0436}".*);
+    var status: Status = .{};
+    status.show(.failure, "a{name}", .{ .name = std.mem.sliceAsBytes(letters[0..]) });
+    try testing.expectEqual(MAX_LENGTH - 1, status.text().len);
+    try testing.expect(std.unicode.utf8ValidateSlice(status.text()));
+}
+
+test "a message of exactly MAX_LENGTH is shown whole" {
+    const letters: [MAX_LENGTH]u8 = @splat('a');
+    var status: Status = .{};
+    status.show(.info, "{name}", .{ .name = letters[0..] });
+    try testing.expectEqual(MAX_LENGTH, status.text().len);
+}

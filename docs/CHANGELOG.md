@@ -37,6 +37,7 @@
 - A crash when a character's saved thumbnail position was far past any screen
 - Linux: renaming a profile replacing another whose name differs only in case
 - Simple Mode refusing a Save over a hotkey it hides
+- A refused Save's message pushing Save out of the settings window, or closing the window when very long
 
 ## [1.0.12] - 2026-12-22
 

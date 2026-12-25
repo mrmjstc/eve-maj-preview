@@ -827,9 +827,10 @@ pub const danger_button: Style = plain_button.with(.{
 
 pub const modal_actions: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .justify = .end };
 
-pub const status_info: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
-pub const status_success: Style = .{ .foreground = .{ .color = SUCCESS } };
-pub const status_failure: Style = .{ .foreground = .{ .color = ERROR } };
+/// Wraps in the room the footer's buttons leave, so a long message can't push them out of the window.
+pub const status_info: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT_SECONDARY } };
+pub const status_success: Style = status_info.with(.{ .foreground = .{ .color = SUCCESS } });
+pub const status_failure: Style = status_info.with(.{ .foreground = .{ .color = ERROR } });
 
 /// The footer's unsaved-changes dot and label: unboxed, so it reads as status rather than a button.
 pub const unsaved_chip: Style = .{

@@ -341,7 +341,6 @@ fn footer(window: *Window, context: *ui.Frame) !void {
         .success => &style.status_success,
         .failure => &style.status_failure,
     } });
-    try context.e(Rect{ .key = .src(@src()), .style = &.{ .width = .grow() } });
     if (window.session.isDirty()) try context.e(.{
         Rect{ .key = .src(@src()), .style = &style.unsaved_chip },
         .{
