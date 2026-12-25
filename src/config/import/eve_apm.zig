@@ -466,17 +466,19 @@ fn actionHotkey(draft: *Draft, ini: *const Ini, section_name: []const u8, key: [
     const raw = unquote(ini.get(section_name, key)) orelse return;
     var keys: KeyList = .empty;
     var has_unsupported = false;
+    var has_too_many = false;
     var tuples = std.mem.splitScalar(u8, raw, '|');
     while (tuples.next()) |tuple| {
         if (!isBound(tuple)) continue;
         if (tupleHotkey(tuple)) |combo| {
-            _ = keys.append(combo);
+            if (!keys.append(combo)) has_too_many = true;
         } else {
             has_unsupported = true;
         }
     }
     try draft.setKeys(path, keys);
     if (has_unsupported) try draft.note("{label} hotkey can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "label", .value = label, .should_translate = true }});
+    if (has_too_many) try draft.note("{label} hotkey: only the first {n} keys were imported, as a hotkey can have no more.", &.{ .{ .name = "label", .value = label, .should_translate = true }, .{ .name = "n", .value = try draft.format(key_list.MAX_KEYS) } });
 }
 
 fn globalHotkeys(draft: *Draft, ini: *const Ini) !void {
@@ -627,6 +629,17 @@ test "isBound reports a mouse-button binding that tupleHotkey can't convert" {
     try testing.expect(!isBound("0,112,0,0,0"));
     try testing.expect(!isBound("1,0,0,0,0"));
     try testing.expect(!isBound(null));
+}
+
+test "an action bound to more keys than fit keeps the first ones and says so" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const ini: Ini = try .parse(arena, "[hotkeys]\nsuspendHotkey=\"1,112,0,0,0|1,113,0,0,0|1,114,0,0,0|1,115,0,0,0\"\n");
+    var draft: Draft = .init(arena);
+    try actionHotkey(&draft, &ini, "hotkeys", "suspendHotkey", "hotkeys.hotkeySuspend", "Toggle Suspend Hotkeys");
+    try testing.expectEqual(3, draft.root.get("hotkeys").?.object.get("hotkeySuspend").?.array.items.len);
+    try testing.expectEqual(1, draft.notes.items.len);
 }
 
 test "parseGroup splits members from the forward and backward tuples" {

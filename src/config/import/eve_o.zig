@@ -171,7 +171,7 @@ fn boundKeys(arena: std.mem.Allocator, list: []const Value) ![]const []const u8 
     return out.items;
 }
 
-/// Every key that converts, noting each one that doesn't; EVE-O Preview can bind several.
+/// Every key that converts and fits, noting each one left out; EVE-O Preview can bind any number.
 fn groupKeys(draft: *Draft, bound: []const []const u8, group_name: []const u8, failed_note: []const u8) !KeyList {
     var keys: KeyList = .empty;
     for (bound) |raw| {
@@ -179,7 +179,9 @@ fn groupKeys(draft: *Draft, bound: []const []const u8, group_name: []const u8, f
             try draft.note(failed_note, &.{ .{ .name = "name", .value = group_name }, .{ .name = "key", .value = raw } });
             continue;
         };
-        _ = keys.append(combo);
+        if (!keys.append(combo)) {
+            try draft.note("Hotkey group \"{name}\": key \"{key}\" was skipped, as a hotkey can have {n} keys at most.", &.{ .{ .name = "name", .value = group_name }, .{ .name = "key", .value = raw }, .{ .name = "n", .value = try draft.format(key_list.MAX_KEYS) } });
+        }
     }
     return keys;
 }
@@ -390,6 +392,16 @@ test "hotkey rejects unknown modifiers, a missing key and an empty binding" {
     try testing.expect(hotkey("Control+") == null);
     try testing.expect(hotkey("") == null);
     try testing.expect(hotkey("+") == null);
+}
+
+test "groupKeys notes each key past the most a hotkey can have" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    var draft: Draft = .init(arena_state.allocator());
+    const keys = try groupKeys(&draft, &.{ "F1", "F2", "F3", "F4", "F1" }, "Miners", "");
+    try testing.expectEqualSlices(u32, &.{ vk.VK_F1, vk.VK_F1 + 1, vk.VK_F1 + 2 }, keys.slice());
+    try testing.expectEqual(1, draft.notes.items.len);
+    try testing.expectEqualStrings("F4", draft.notes.items[0].parameters[1].value);
 }
 
 test "cycleGroupMembers sorts by ClientsOrder and drops placeholders" {
