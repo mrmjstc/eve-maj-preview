@@ -199,10 +199,11 @@ pub const Portraits = struct {
         return slot.value_ptr;
     }
 
-    /// Takes ownership of `id` once the load has started; made here, so every load hands back a result for store to count.
+    /// Takes ownership of `id` once the load has started.
     fn startLoad(self: *Portraits, id: []const u8) !void {
         const mailbox = self.mailbox orelse return error.MissingMailbox;
         const allocator = self.context.allocator;
+        // Made before the thread starts, so every load hands back a result for store to count.
         const loaded = try allocator.create(Loaded);
         errdefer allocator.destroy(loaded);
         loaded.* = .{ .allocator = allocator, .id = id, .image = null };

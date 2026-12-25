@@ -343,7 +343,7 @@ fn resolveTextBgColor(state_config: config_mod.StateVisual, base_color: u32, is_
     return if (is_forced_opaque) color_mod.withAlpha(resolved, 255) else resolved;
 }
 
-/// The hover border unless outranked; else, lowest first: Active/Inactive base, state override, newest alert's type, the character's colours.
+/// The hover border unless outranked; else, lowest first: Active/Inactive base, state override, the character's colours, the alert type's own colour.
 fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, state_config: config_mod.StateVisual, hides_all: bool) Border {
     const thumbnail_config = &config.thumbnail;
     const state = subject.state;

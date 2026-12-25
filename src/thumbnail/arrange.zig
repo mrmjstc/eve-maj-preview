@@ -110,7 +110,6 @@ pub fn beginDefer(thumbnail_set: *const ThumbnailSet) ?thumbnail_windows.Batch {
     return .begin(thumbnail_set.thumbnails.items.len);
 }
 
-/// Never writes start_x/start_y, which can be live-dragged in the running app.
 pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     const names = characterNames(thumbnail_set) catch |err| {
         slog.err("Failed to list the thumbnails to reposition: {}", .{err});

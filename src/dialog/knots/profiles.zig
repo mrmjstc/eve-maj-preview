@@ -346,7 +346,7 @@ fn asksAboutUnsavedChanges(action: Action) bool {
     };
 }
 
-/// Whole sentences, since a translation can't put a verb into someone else's.
+/// Whole sentences, since a verb translated on its own may not fit the rest of its sentence.
 fn failureText(action: Action) []const u8 {
     return switch (action) {
         .switch_to => "Failed to switch to profile '{name}': {err}",

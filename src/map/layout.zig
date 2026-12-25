@@ -825,7 +825,7 @@ pub const Layout = struct {
             while (links.next()) |neighbour| {
                 const from = (self.nodeOf(neighbour) orelse continue).toInt();
                 const from_point = vectorOfPoint(self.points[from]);
-                // Outward from the middle of the gate's region, as CCP's way between regions points at their places in New Eden instead.
+                // Outward from the middle of the gate's region, since CCP's own directions between regions follow New Eden's layout, not this map's.
                 const from_group = self.node_groups[from];
                 // A piece reached through another heads away from all the regions, as from that piece's middle it can point back over them.
                 const middle = if (from_group < self.regions.count) self.region_bounds[from_group].center() else shown.center();

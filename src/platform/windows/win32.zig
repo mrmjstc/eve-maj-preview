@@ -734,7 +734,7 @@ pub const APP_ICON_ID = 101;
 pub const IDI_APPLICATION: LPCSTR = @ptrFromInt(32512);
 pub const IMAGE_ICON = 1;
 
-// Only the modifiers isCtrlPressed and its siblings read; virtual_keys.zig holds every key code and aliases these.
+// Only the modifiers isCtrlPressed and its siblings read; virtual_keys.zig has every key code.
 pub const VK_SHIFT = 0x10;
 pub const VK_CONTROL = 0x11;
 /// Alt.

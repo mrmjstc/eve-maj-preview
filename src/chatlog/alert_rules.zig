@@ -168,7 +168,7 @@ pub const RuleSet = struct {
     }
 };
 
-/// Only hits go in, so a small ring lasts.
+/// Only alert hits and intel sightings go in, so a small ring lasts.
 pub const RecentHits = struct {
     entries: [RECENT_HIT_CAPACITY]Entry = @splat(.{}),
     next_index: usize = 0,

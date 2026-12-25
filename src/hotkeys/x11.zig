@@ -139,7 +139,7 @@ const Grabber = struct {
         return id == exempt_id;
     }
 
-    /// Logs its own failure.
+    /// Logs its own failure, except a missing connection.
     fn grab(self: *Grabber, allocator: std.mem.Allocator, combined_vk: u32) !void {
         const connection = connection_mod.current() orelse return error.MissingConnection;
         const any_modifier = !self.requires_exact_modifiers and vk.extractModifiers(combined_vk) == 0;

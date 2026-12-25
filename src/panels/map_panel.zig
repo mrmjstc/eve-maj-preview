@@ -94,7 +94,7 @@ pub const MapPanel = struct {
         panel_lifecycle.sync(self, context);
     }
 
-    /// `allocator` is the one update was given; feeds' threads still going free what they hold.
+    /// `allocator` is the one update was given; a feed's thread that's still running frees what it holds.
     pub fn deinit(self: *MapPanel, allocator: std.mem.Allocator) void {
         self.destroyWindow();
         self.feed.deinit();

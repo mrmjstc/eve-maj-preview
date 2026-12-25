@@ -150,11 +150,11 @@ pub const MapState = struct {
     is_wormholes_collapsed: bool = true,
     /// Where the last render drew the route card; null while no route is shown.
     route_card: ?look.ListCard = null,
-    /// How many routes that card lists; set each render before the areas are measured, as the column shows with it.
+    /// How many routes that card lists; set before each render measures the areas, as any route makes the cards' column show.
     route_count: usize = 0,
     /// Where the last render drew the Pinned card; null while nothing is pinned.
     pinned_card: ?look.ListCard = null,
-    /// What that card lists, in the order pinned; kept current before the areas are measured, as the column shows with it.
+    /// What that card lists, in the order pinned; kept current before the areas are measured, as any pin makes the cards' column show.
     pinned_entries: [pinned_list.MAX_ENTRIES]SystemIndex = undefined,
     pinned_entry_count: usize = 0,
     /// What `pinned_entries` were listed for.
@@ -170,7 +170,7 @@ pub const MapState = struct {
     timer_entry_count: usize = 0,
     /// What `timer_entries` were listed for; null while no timers show.
     timers_signature: ?u64 = null,
-    /// Collapsed until opened, like the other cards.
+    /// Collapsed until opened, so the map starts clear.
     is_timers_collapsed: bool = true,
     /// Where the last render drew the Intel card; null while it isn't shown.
     intel_card: ?look.IntelCard = null,
@@ -212,7 +212,7 @@ pub const MapState = struct {
         self.hover = .none;
     }
 
-    /// Those New Eden rings: the Ctrl-clicked ones while choosing, else those shown.
+    /// The regions New Eden draws a ring around: the Ctrl-clicked ones while choosing, else those shown.
     pub fn ringedRegions(self: *const MapState) *const Regions {
         return if (self.chosen_regions) |*chosen| chosen else &self.regions;
     }

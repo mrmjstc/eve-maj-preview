@@ -2,7 +2,7 @@
 const std = @import("std");
 const url = @import("../protocol/url.zig");
 
-// Bands 1000 IDs apart; a group cycle combo takes two.
+// Bands 1000 IDs apart; a cycle chain takes two, one for each direction.
 pub const HOTKEY_ID_CYCLE_GROUP_BASE: c_int = 0;
 
 /// IDs in the group cycle band, before it runs into the global band.

@@ -299,7 +299,7 @@ pub const XWindowChanges = extern struct {
     stack_mode: c_int = 0,
 };
 
-/// Only the fields the app sets; the rest stay zero.
+/// Only the fields `flags` names are read, so the rest default to zero.
 pub const XSizeHints = extern struct {
     flags: c_long = 0,
     x: c_int = 0,

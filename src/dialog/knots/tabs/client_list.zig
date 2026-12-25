@@ -187,7 +187,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.openDesk(context, &style.bench_desk_flush);
     try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
     try bench.openInspector(context);
-    // The search's index draws every tab with it, and they bind some of the same fields, so the inspector's rows need keys of their own.
+    // Building the search's index draws every tab in one frame, so a field that another tab shows too needs its own key here.
     var inspector_ref = list_view;
     inspector_ref.index = 1;
     try settings(window, context, inspector_ref, window.client_list.picker.selected);
@@ -574,13 +574,13 @@ fn textPart(window: *Window, context: *ui.Frame, part: Part, key: ui.Key, conten
     try open.close(context);
 }
 
-/// A unique colour varies per character or system, so a sample stands in for it.
 fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const panel_preview.Bench) !Look {
     const list_settings = &profile.list_view;
     const sizes = list_look.metrics(list_settings);
     const column_count: usize = @intCast(list_look.effectiveColumns(list_settings.columns, SAMPLES.len));
     const scale = bench.scaleFor(@floatFromInt(sizes.column_width * @as(i32, @intCast(column_count))));
     const shown = profile.shownColors();
+    // A unique border colour varies per character, so a sample stands in for it.
     const active_color = if (shown.uses_unique_border_colors) style.UNIQUE_SAMPLE else shown.active_color;
     const uses_unique_names = list_settings.use_unique_character_name_colors;
     const stat_settings: list_look.StatSettings = .{ .list_settings = list_settings, .mining = &profile.mining, .bounty = &profile.bounty };

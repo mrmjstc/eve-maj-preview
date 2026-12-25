@@ -408,7 +408,7 @@ pub const Global = struct {
         if (is_changed) try self.save(io);
     }
 
-    /// Kept only where it differs from ores.CATALOG's, copying `name`; only while the chatlog worker is stopped.
+    /// Only while the chatlog worker is stopped; copies `name` if it adds an override.
     pub fn setOrePrice(self: *Global, name: []const u8, price: f64) !void {
         for (self.ore_table.items) |*override| {
             if (std.mem.eql(u8, override.name, name)) {

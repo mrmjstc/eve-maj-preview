@@ -88,7 +88,7 @@ pub fn start(allocator: std.mem.Allocator, bus: *const Bus) bool {
     return true;
 }
 
-/// The bus keeps routing calls here until it closes; they go unanswered once this has run.
+/// The bus keeps routing calls here until it closes, but the handlers turn them down once this has run.
 pub fn stop() void {
     const notifier = if (g_notifier) |*notifier| notifier else return;
     notifier.commands.deinit();

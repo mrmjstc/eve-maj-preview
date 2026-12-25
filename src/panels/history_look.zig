@@ -210,7 +210,7 @@ pub fn messageColor(notifications: *const notifications_mod.Notifications, notif
     return notifications.alertFor(notification_type).text_color orelse notifications.color;
 }
 
-/// A merged row's count; UTF-8, so drawn with the wide text calls.
+/// A merged row's count.
 pub fn mergedText(buffer: *[COUNT_TEXT_MAX]u8, count: usize) []const u8 {
     return std.mem.print(buffer, "\u{00D7}{d}", .{count}) catch unreachable;
 }
@@ -298,7 +298,7 @@ fn containsName(names: []const u8, name: []const u8) bool {
 
 const testing = std.testing;
 
-/// Never passed to Win32.
+/// Its window ID is made up.
 fn testEntry(notification_type: notification.Kind, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
     var entry: history.Entry = .{ .source_window = .fromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
     @memcpy(entry.character_name_buffer[0..character_name.len], character_name);

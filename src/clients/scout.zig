@@ -357,7 +357,7 @@ pub const Scout = struct {
         };
     }
 
-    /// Null if `started_at_seconds` (UTC Unix) is outside the client's lifetime.
+    /// `started_at_seconds` is UTC Unix; null if the login time stays as it was.
     pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
         const index = self.indexOf(window) orelse return null;
         const eve_window = &self.windows.items[index];
@@ -398,7 +398,7 @@ pub const Scout = struct {
         return null;
     }
 
-    /// After a reload, before thumbnails rebuild: drops windows no filter matches now, as scans skip tracked ones, and renames those whose filter was.
+    /// Also renames windows whose filter has a new name; run it after a reload and before thumbnails rebuild, as scans skip tracked windows.
     pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilter) void {
         var index: usize = self.windows.items.len;
         while (index > 0) {

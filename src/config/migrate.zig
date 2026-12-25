@@ -518,7 +518,7 @@ fn lowerFirst(arena: std.mem.Allocator, word: []const u8) ![]const u8 {
     return lowered;
 }
 
-/// Moves the old fit region and not-logged-in space into thumbnailSpaces.
+/// Copies the old fit region and not-logged-in space into thumbnailSpaces.
 fn spacesFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
     if (!isBefore(root, SPACES_VERSION) or root.object.get("thumbnailSpaces") != null) return;
     const display = root.object.get("display") orelse return;
@@ -579,7 +579,7 @@ fn placementModeFromSpaces(arena: std.mem.Allocator, root: *Value) !void {
     }
 }
 
-/// Moves the client list's and panels' settings out of display; one already in its section wins.
+/// Copies the client list's and panels' settings out of display; one already in its section wins.
 fn panelsFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
     if (!isBefore(root, PANELS_VERSION)) return;
     const display = root.object.get("display") orelse return;

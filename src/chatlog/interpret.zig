@@ -153,7 +153,7 @@ pub const Interpreter = struct {
         };
     }
 
-    /// Also where chat alerts look for the character; `is_jump` is false for where it already was.
+    /// Also records the system chat alerts measure jumps from; `is_jump` is false for a line that only says where the character is.
     pub fn queueSystemUpdate(self: *Interpreter, character_name: []const u8, system_name: []const u8, event_timestamp: u64, is_jump: bool) void {
         self.client_systems.record(self.allocator, character_name, system_name, event_timestamp) catch |err| {
             slog.warn("Failed to remember where '{s}' is for chat alerts: {}", .{ character_name, err });

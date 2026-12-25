@@ -257,7 +257,7 @@ pub const Lasers = struct {
         return @min(size, MAX_LASERS);
     }
 
-    /// Only once two whole cycles are seen, so a burst's own spread or a second laser's offset isn't taken for one.
+    /// Waits for nearly two whole cycles, so a burst's own spread or a second laser's offset isn't taken for one.
     fn learn(self: *Lasers) void {
         const stamps = self.streak[0..self.streak_count];
         const estimate_ms = estimateCycle(stamps) orelse return;

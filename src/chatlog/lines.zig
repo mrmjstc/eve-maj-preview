@@ -60,7 +60,7 @@ pub const ChannelFile = struct {
 pub const SystemMatch = struct {
     /// Borrows from the scanned text or the static name table.
     system: []const u8,
-    /// See lineTimestamp; 0 if it couldn't be read.
+    /// See leadingTimestamp; 0 if it couldn't be read.
     event_timestamp: u64,
 };
 
@@ -150,7 +150,7 @@ pub fn parseGameLine(line: []const u8) GameLine {
         // EVE tags jumps and undocks "(None)"; untagged ones are accepted too.
         const untagged = untilLineEnd(if (std.mem.startsWith(u8, message, NONE_TAG)) message[NONE_TAG.len..] else message);
         if (jumpDestination(untagged)) |system| return .{ .system = .{ .system = system, .source = .jump } };
-        // Still an event too, since undocks raised a generic notification before they were parsed.
+        // An event too, so an undock also raises a generic notification.
         if (undockDestination(untagged)) |system| return .{ .system = .{ .system = system, .source = .undock }, .activity = .event };
         return if (message[0] == '(') .{ .activity = .event } else .{};
     }
@@ -229,7 +229,7 @@ pub fn channelFile(file_name: []const u8) ?ChannelFile {
     return .{ .channel = file_name[0..channel_end], .timestamp = timestamp };
 }
 
-/// UTC Unix seconds for a logFileTimestamp; null for 0 or an impossible date.
+/// UTC Unix seconds for a logFileTimestamp; null for 0, or a month, day or time that's out of range.
 pub fn logTimestampToUnixSeconds(timestamp: u64) ?i64 {
     const date: i64 = @intCast(timestamp / DATE_SHIFT);
     const time: i64 = @intCast(timestamp % DATE_SHIFT);
@@ -243,7 +243,7 @@ pub fn logTimestampToUnixSeconds(timestamp: u64) ?i64 {
     return time_mod.unixSeconds(.{ .year = year, .month = month, .day = day, .hour = hour, .minute = minute, .second = second });
 }
 
-/// The 8-13 digit character ID before ".txt"; null for any other name.
+/// The 8-13 digit character ID the name ends in, with or without ".txt"; null if there isn't one.
 pub fn characterIdFromFileName(file_name: []const u8) ?[]const u8 {
     const name = withoutTxt(file_name);
     const underscore = std.mem.findScalarLast(u8, name, '_') orelse return null;
@@ -273,7 +273,7 @@ pub fn listenerName(header: []const u8) ?[]const u8 {
     return null;
 }
 
-/// YYYYMMDDHHMMSS, or 0; looks only 64 bytes back, so a chunk cut mid-line can't borrow an earlier line's bracket.
+/// YYYYMMDDHHMMSS from the last "[" in the 64 bytes before `match_index`, or 0.
 fn lineTimestamp(text: []const u8, match_index: usize) u64 {
     const window_start = match_index -| 64;
     const open = window_start + (std.mem.findScalarLast(u8, text[window_start..match_index], '[') orelse return 0);
@@ -310,7 +310,7 @@ fn isSystemSpeaker(speaker: []const u8) bool {
     return false;
 }
 
-/// "Local : Jita" gives "Jita"; Chinese and Japanese text uses a full-width colon.
+/// "Local : Jita" gives "Jita".
 fn afterLastColon(text: []const u8) ?[]const u8 {
     const narrow = if (std.mem.findScalarLast(u8, text, ':')) |index| index + 1 else 0;
     const wide = if (std.mem.findLast(u8, text, WIDE_COLON)) |index| index + WIDE_COLON.len else 0;

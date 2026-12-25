@@ -1,4 +1,4 @@
-//! Where EVE running under Wine or Proton keeps Documents, the folder its logs go in, and local app data, its settings'.
+//! Finds the Documents folder, which holds EVE's logs, and the local app data folder, which holds its settings, under Wine or Proton.
 const std = @import("std");
 const local_app_data = @import("../local_app_data.zig");
 const proc = @import("proc.zig");

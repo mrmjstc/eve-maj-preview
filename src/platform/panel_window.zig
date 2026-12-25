@@ -66,7 +66,7 @@ pub const PanelWindow = struct {
         return self.impl.attachOwner(owner);
     }
 
-    /// What the panel draws with, too.
+    /// The allocator the panel was made with, for its owner to use too.
     pub fn panelAllocator(self: *const PanelWindow) std.mem.Allocator {
         return self.allocator;
     }

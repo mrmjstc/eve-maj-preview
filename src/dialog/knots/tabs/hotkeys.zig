@@ -33,7 +33,7 @@ const SPECIAL_CYCLING_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_previous_notified", .next = "hotkey_cycle_notified", .hint = "Characters with a recent alert. Set how recent on the Alert Options tab." } },
     .{ .binding = .{ .field = "hotkey_toggle_exclusion", .hint = "Acts on the EVE window you're in, not the thumbnail under the mouse." } },
 };
-/// Close All comes first, with its own switches under it, so it's drawn apart from these.
+/// Apart from WINDOW_ACTION_ROWS, as Close All's own switches are drawn between them.
 const CLOSE_ALL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_close_all", .hint = "Closes every EVE client, except those set below." } },
 };
@@ -172,7 +172,7 @@ const DraftUrlHotkey = struct {
     /// Borrows the window whose draft it edits.
     window: *Window,
     index: usize,
-    /// Borrows a comptime preset, or is empty.
+    /// Borrows a comptime preset.
     url: []const u8,
 
     pub fn get(_: DraftUrlHotkey, comptime _: []const u8) KeyList {
@@ -488,7 +488,7 @@ fn picker(window: *Window, context: *ui.Frame, entry: session.Ref(global_mod.App
     window_picker.close(&window.hotkeys.picker);
 }
 
-/// Like app_hotkeys, ending in the presets.
+/// Like appHotkeys, ending in the presets.
 fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     var index: usize = 0;

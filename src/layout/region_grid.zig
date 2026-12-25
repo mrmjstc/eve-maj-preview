@@ -102,7 +102,7 @@ fn regionFitAxisCapacity(dimension: i32, spacing: i32, cell_dimension: i32) u32 
     return @intCast(@max(@divTrunc(dimension + spacing, cell_dimension + spacing), 1));
 }
 
-/// BTT/RTL directions stay within [0, rows/columns) since the region is fixed-size.
+/// A direction that fills backwards starts at the last row or column, so neither goes below zero.
 fn regionFitColumnRow(direction: types.RegionFitDirection, index: usize, columns: u32, rows: u32) struct { column: i32, row: i32 } {
     return switch (direction) {
         .RowFirst_RTL_TTB => .{ .column = @as(i32, @intCast(columns - 1)) - @as(i32, @intCast(index % columns)), .row = @intCast(index / columns) },

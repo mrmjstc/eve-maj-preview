@@ -151,7 +151,7 @@ pub fn rows(contents: *const Contents, out: *[MAX_ROWS]Row) []const Row {
     return out[0..count];
 }
 
-/// `segment_widths` are the order labels', in ORDER_OPTIONS.
+/// `segment_widths` are the order labels' widths, in ORDER_OPTIONS' order.
 pub fn layOut(menu_rows: []const Row, segment_widths: [ORDER_COUNT]i32) Layout {
     var layout: Layout = .{ .row_count = menu_rows.len };
     const left = PADDING;

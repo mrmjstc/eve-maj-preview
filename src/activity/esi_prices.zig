@@ -57,7 +57,7 @@ const PriceFetchContext = struct {
     allocator: std.mem.Allocator,
     /// Shared by every worker.
     io: std.Io,
-    /// Shared by every worker; each request opens its own WinHTTP handles.
+    /// Thread-safe; shared by every worker.
     session: *const http_client.Session,
     /// Read-only while the workers run.
     lookups: []const PriceLookup,

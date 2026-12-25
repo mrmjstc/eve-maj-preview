@@ -46,7 +46,7 @@ pub const PanelWindow = struct {
     /// Whether topmost.zig lifts it back over the thumbnails and other panels as they raise themselves.
     is_above_overlays: bool = false,
     bitmap: ?OverlayBitmap = null,
-    /// The client width; -1 forces an overlay's resize on the first frame, and a normal window's owner keeps it from WM_SIZE.
+    /// The client width; -1 makes an overlay resize on its first frame, and a normal window's owner updates it on each WM_SIZE.
     width: i32 = -1,
     /// The client height; like `width`.
     height: i32 = -1,

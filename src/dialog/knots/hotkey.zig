@@ -338,7 +338,7 @@ pub const Recorder = struct {
         try label.close(context);
     }
 
-    /// Records a hotkey's first combo or another, which `tip_text` names; quiet until `is_lit`.
+    /// Returns whether the + was clicked; it's drawn quiet until `is_lit`.
     fn addKeyButton(self: *Recorder, context: *ui.Frame, key: ui.Key, tip_text: []const u8, is_lit: bool) !bool {
         const shown = lang.text(tip_text);
         const tip = Tooltip{ .key = key, .content = shown, .style = &style.hotkey_add_gap };

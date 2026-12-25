@@ -80,7 +80,7 @@ pub const Icon = struct {
         _ = xlib.XChangeProperty(connection.display, window.window, xembed_info, xembed_info, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&info).ptr, info.len);
         // Trays name and remember icons by it.
         connection.setAppClass(window.window);
-        // The size the tray's socket asks for, as it has no other.
+        // The tray sizes the icon from this hint, as the window gives it no other.
         const hints: xlib.XSizeHints = .{ .flags = xlib.PMinSize, .min_width = START_SIZE, .min_height = START_SIZE };
         xlib.XSetWMNormalHints(connection.display, window.window, &hints);
 

@@ -13,7 +13,7 @@ const LOCALIZED_QUESTIONS = [_]LocalizedEvent{
     .{ .kind = .fleet_invite, .patterns = &log_strings.FLEET_INVITES },
 };
 
-/// The same for notify lines, in order.
+/// The other client languages' wording for notify lines, tried in order: an observatory decloak has to come before a proximity one.
 const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .fleet_follow, .patterns = &log_strings.FLEET_FOLLOWS },
     .{ .kind = .fleet_regroup, .patterns = &log_strings.FLEET_REGROUPS },
@@ -39,7 +39,7 @@ const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .cloaked_cant_warp, .patterns = &log_strings.CLOAKED_WARPS },
 };
 
-/// The same for combat lines.
+/// The other client languages' wording for combat lines.
 const LOCALIZED_COMBAT = [_]LocalizedEvent{
     .{ .kind = .warp_scrambled, .patterns = &log_strings.WARP_SCRAMBLES },
     .{ .kind = .warp_disrupted, .patterns = &log_strings.WARP_DISRUPTIONS },
@@ -54,7 +54,7 @@ const LOCALIZED_SHORTAGES = [_]LocalizedEvent{
     .{ .kind = .fuel_missing, .patterns = &log_strings.FUEL_SHORTAGES },
 };
 
-/// The same for untyped lines.
+/// The other client languages' wording for untyped lines.
 const LOCALIZED_UNTYPED = [_]LocalizedEvent{
     .{ .kind = .conversation_invite, .patterns = &log_strings.CONVERSATION_INVITES },
 };
@@ -65,7 +65,7 @@ const LocalizedEvent = struct {
     state: ?notification.State = null,
 };
 
-/// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text`.
+/// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text` or the static system names.
 pub fn classify(event_text: []const u8) ?Notification {
     // EVE gamelog format: "[ timestamp ] (type) message"
     var text_start_index: usize = 0;

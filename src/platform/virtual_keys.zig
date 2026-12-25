@@ -247,7 +247,7 @@ pub fn writeDisplayKey(writer: anytype, combined: u32) !void {
     try writeCombo(writer, combined, displayKeyName(extractVk(combined), &buffer));
 }
 
-/// A combined value (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, logged here for a lone modifier, else by the caller.
+/// A combined value (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, which the caller logs, except a repeated modifier ("Shift+Shift"), logged here.
 pub fn parseVirtualKey(key_text: []const u8) ?u32 {
     return parseCombo(key_text, parseBaseKey);
 }

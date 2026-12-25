@@ -27,7 +27,7 @@ pub fn setAllocator(allocator: std.mem.Allocator) void {
     impl.setAllocator(allocator);
 }
 
-/// Posts the combo's matches to `mailbox` as hotkey events; logs its own failure.
+/// Posts the combo's matches to `mailbox` as hotkey events; the caller logs any failure.
 pub fn register(mailbox: Mailbox, combined_vk: u32, id: c_int) !void {
     try impl.register(mailbox, combined_vk, id);
 }

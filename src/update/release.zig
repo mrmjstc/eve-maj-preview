@@ -83,7 +83,7 @@ pub const Files = struct {
     }
 };
 
-/// The parts of a release in GitHub's reply that pickNewest reads; its field names.
+/// The parts of a release in GitHub's reply that pickNewest reads, named as GitHub names them.
 const Release = struct {
     tag_name: []const u8,
     draft: bool = false,

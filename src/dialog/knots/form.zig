@@ -162,7 +162,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try unsavedPrompt(window, context);
     // Last, so it opens over the Import dialog that queued its switch.
     try switchPrompt(window, context);
-    // An edit made after what shows it was drawn, e.g. + Add Character under its list, appears on the next frame.
+    // If a setting changed after what shows it was drawn, e.g. by + Add Character under its list, the next frame shows it.
     if (window.session.takeEdited()) context.requestRedraw();
 
     try root.close(context);

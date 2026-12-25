@@ -384,7 +384,6 @@ fn newName(window: *Window) []const u8 {
     return std.mem.trim(u8, window.import_dialog.new_name.items, " ");
 }
 
-/// Reads the file with the app's importer, which replies in JSON.
 fn analyze(window: *Window, source_profile: ?[]const u8) void {
     analyzeFile(window, source_profile) catch |err| {
         slog.err("Failed to read settings file '{s}': {}", .{ window.import_dialog.file_name, err });

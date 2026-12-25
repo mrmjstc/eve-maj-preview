@@ -54,7 +54,7 @@ const SETTINGS_SECTION = "list_view";
 const HEADER_ACTIONS = [_]panel_header.Action{ .pin, .menu };
 /// Fits a system's name, upper-cased for its heading.
 const HEADING_TEXT_MAX = 64;
-/// Fits alert_text's longest result.
+/// Fits alertText's longest result.
 const ALERT_TEXT_MAX = 32;
 
 const Class = header_panel.HeaderPanel(ListWindow, LIST_WINDOW_CLASS);
@@ -106,7 +106,7 @@ const Focus = struct {
         });
     }
 
-    /// Also while alerting, which no longer tints the row.
+    /// Also while alerting, since an alert shows as a border rather than a tint.
     fn isActive(self: Focus, client: *const Client) bool {
         return client.window == self.active and client.window != self.dragged;
     }
@@ -267,7 +267,7 @@ pub const ListWindow = struct {
     }
 
     pub fn menuContents(self: *const ListWindow) panel_menu_look.Contents {
-        // It's shown by the view mode, which belongs to the dialog.
+        // The list can't be hidden from its menu, as the settings window's view mode decides whether it shows.
         var contents = panel_section.menuContents(self.config, SETTINGS_SECTION, "Client List Settings\u{2026}", false);
         if (self.config.allowsGroupBySystem()) contents.groups_by_system = self.config.list_view.group_by_system;
         contents.order = self.config.list_view.order;

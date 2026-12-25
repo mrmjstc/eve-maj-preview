@@ -1,4 +1,4 @@
-//! What the hotkeys do before Win32 is involved: which ones a profile binds, in registration order, and whether a press runs; no Win32.
+//! What the hotkeys do before the OS is involved: which ones a profile binds, in registration order, and whether a press runs.
 const std = @import("std");
 const config = @import("../config.zig");
 const bindings = @import("bindings.zig");

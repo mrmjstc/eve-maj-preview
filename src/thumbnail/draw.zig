@@ -14,8 +14,9 @@ const Corners = pixel_buffer.Corners;
 const TextPosition = types.TextPosition;
 const BorderStyle = types.BorderStyle;
 
-/// Around each text run's background, in real pixels; the config dialog's preview pads the same.
+/// Between a text and its background's left and right edges, in real pixels; the settings window's preview pads the same.
 pub const TEXT_PADDING_X = 5;
+/// Like TEXT_PADDING_X, for the top and bottom edges.
 pub const TEXT_PADDING_Y = 2;
 const HATCH_PATTERN_LENGTH = 6;
 const HATCH_MARK_LENGTH = 3;

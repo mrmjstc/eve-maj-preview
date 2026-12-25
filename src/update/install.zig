@@ -84,7 +84,7 @@ pub const Install = struct {
         return self.stage.load(.acquire) == .restarting;
     }
 
-    /// Main thread only; false, having logged why, if it didn't start. `found` is copied.
+    /// Main thread only; false if it didn't start, logged unless one is already running. `found` is copied.
     /// `notify`: null when the caller watches the Install itself, as the install at startup does.
     pub fn start(self: *Install, allocator: std.mem.Allocator, io: std.Io, found: Found, kind: Kind, notify: ?Notify) bool {
         if (self.isRunning()) return false;

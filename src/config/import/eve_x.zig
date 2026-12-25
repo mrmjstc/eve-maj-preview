@@ -7,7 +7,7 @@ const Value = std.json.Value;
 const Draft = draft_mod.Draft;
 const Section = draft_mod.Section;
 
-/// Older versions split app-wide and profile sections; version 3 put all in the profile, so both are read.
+/// Older versions keep app-wide settings apart, while version 3 puts nearly all of them in the profile, so both places are read.
 const Source = struct {
     profile: ?Value,
     global: ?Value,

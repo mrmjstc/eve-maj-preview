@@ -121,7 +121,7 @@ pub const PanelWindow = struct {
         return panel;
     }
 
-    /// Also where the window manager first places it.
+    /// Also sets where the window manager first places the window, as the same hints carry both.
     pub fn setMinimumSize(self: *const PanelWindow, width: i32, height: i32) void {
         const connection = connection_mod.current() orelse return;
         const hints: xlib.XSizeHints = .{ .flags = xlib.PPosition | xlib.PMinSize, .x = self.placed.x, .y = self.placed.y, .min_width = width, .min_height = height };
@@ -279,7 +279,7 @@ pub const PanelWindow = struct {
         _ = xlib.XUnmapWindow(connection.display, self.window.window);
     }
 
-    /// A managed window's own, inside the window manager's.
+    /// For a managed window, without the window manager's frame.
     pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
         return displays.windowRect(self.window.window) orelse {
             slog.warn("Failed to read the panel's position", .{});
@@ -363,7 +363,7 @@ pub const PanelWindow = struct {
         return OverlayBitmap.ensureSize(&self.bitmap, width, height);
     }
 
-    /// Its slot in the registry, which attachOwner must have filled.
+    /// The event loop's ID for the panel's own timer `id`; attachOwner must have run.
     fn loopTimerId(self: *const PanelWindow, id: usize) !usize {
         if (id >= TIMERS_PER_PANEL) return error.TimerIdTooLarge;
         const slot = slotOf(self.window.window) orelse return error.MissingOwner;

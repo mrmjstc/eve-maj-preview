@@ -112,17 +112,19 @@ pub const Category = enum {
 
 pub const State = enum { on, off, added, removed, suspended, resumed, excluded, included, started, aborted };
 
-/// A notification before it's rendered to text; slices are borrowed from the caller.
+/// A notification before it's rendered to text.
 pub const Notification = struct {
     notification_type: Kind,
     state: ?State = null,
+    /// Borrowed.
     source: ?[]const u8 = null,
+    /// Borrowed.
     target: ?[]const u8 = null,
-    /// Chat alerts only.
+    /// Borrowed; chat alerts only.
     channel: ?[]const u8 = null,
-    /// Chat alerts only.
+    /// Borrowed; chat alerts only.
     message: ?[]const u8 = null,
-    /// Chat alerts only; already text, as the template only fills in text.
+    /// Borrowed; chat alerts only, and already text, as the template only fills in text.
     jumps: ?[]const u8 = null,
     /// Which of the profile's chat alert rules raised it, whose settings then replace the type's.
     chat_rule_index: ?usize = null,

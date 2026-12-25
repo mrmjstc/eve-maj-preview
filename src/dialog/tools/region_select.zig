@@ -453,12 +453,12 @@ pub const Overlay = struct {
                 return true;
             },
             .capture_lost => {
-                // Capture stolen by something else mid-drag (e.g. alt-tab): treat as a cancel so the overlay never gets stuck.
                 if (self.session.is_edit_mode) {
                     // The edited rect stays put; only the active drag or button press ends.
                     self.session.edit_handle = .none;
                     self.session.pressed_button = null;
                 } else if (self.session.is_dragging) {
+                    // Something else took the mouse mid-drag, e.g. Alt+Tab, so cancel rather than leave the overlay stuck.
                     self.finish(true);
                 }
                 return true;
@@ -647,7 +647,7 @@ pub const Overlay = struct {
         return true;
     }
 
-    /// Logs its own failures, after which the overlay shows no text.
+    /// Logs its own failures; without text_font the overlay shows no text, and without strong_font Save uses text_font.
     fn ensureTextFonts(self: *Overlay) void {
         const height_px = self.scaled(TEXT_FONT_PX);
         self.text_font.ensure(self.allocator, "region overlay", fonts.UI_FACE, height_px, .regular) catch return;

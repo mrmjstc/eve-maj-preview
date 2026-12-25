@@ -73,7 +73,7 @@ pub const Search = struct {
         return self.buffer[range.start..range.end];
     }
 
-    /// Whether the query changed: `character` is WM_CHAR's, and names are ASCII, so anything else is ignored, as is what would overrun the box.
+    /// Whether the results were refreshed; `character` is WM_CHAR's, and only Backspace and characters a name can hold count.
     pub fn typeCharacter(self: *Search, character: usize) bool {
         if (character == BACKSPACE) {
             if (!self.deleteSelection() and self.cursor > 0) {

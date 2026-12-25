@@ -27,7 +27,7 @@ pub const Seen = struct {
     /// Fingerprints of its Unreleased lines; borrowed.
     lines: []const u32 = &.{},
 
-    /// Whether what a dev build's Unreleased section adds can be told: by fingerprints, or after a release, which ships without one.
+    /// Whether a dev build's new Unreleased lines can be told apart: from the recorded lines, or because a release was seen last, which has none.
     fn knowsUnreleased(self: Seen) bool {
         const version = self.version orelse return false;
         return self.lines.len > 0 or version.pre == null;
@@ -64,7 +64,7 @@ pub const Sections = struct {
     }
 };
 
-/// With nothing seen, only a release's own section is new; a heading that isn't a version never is.
+/// With nothing seen, only a release's own section is new; a heading that's neither a version nor Unreleased never is.
 pub fn isNew(section: Section, current: std.SemanticVersion, seen: Seen) bool {
     if (seen.version) |version| {
         if (release.orderVersions(version, current) != .lt) return false;
@@ -123,7 +123,7 @@ fn appendLine(arena: std.mem.Allocator, text: *std.ArrayList(u8), line: []const 
     try text.appendSlice(arena, line);
 }
 
-/// Where the first `## [` line at or after `from`, which must start a line, begins.
+/// Where the first `## [` line at or after `from` begins; `from` must be a line's start or end.
 fn headingStart(text: []const u8, from: usize) ?usize {
     var position = from;
     while (position < text.len) {

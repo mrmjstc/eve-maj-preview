@@ -39,7 +39,7 @@ pub fn fileNameFor(allocator: std.mem.Allocator, display_name: []const u8) ![]u8
     return name;
 }
 
-/// A new default profile; fails with ProfileAlreadyExists rather than overwriting one.
+/// The new profile has the default settings; fails with ProfileAlreadyExists rather than overwriting one.
 pub fn create(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
     try validateName(name);
     files.hideProfileName(name);
@@ -197,7 +197,7 @@ pub fn listBackups(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]co
     return names;
 }
 
-/// For startup: like loadExisting, but falls back to DEFAULT_PROFILE when the name is invalid or missing.
+/// For startup: like loadExisting, but falls back to DEFAULT_PROFILE when that profile is missing or unusable.
 pub fn load(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config {
     files.hideProfileName(name);
     return loadExisting(allocator, io, name) catch |err| switch (err) {

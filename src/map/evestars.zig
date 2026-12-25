@@ -476,7 +476,7 @@ pub fn parseSend(arena: std.mem.Allocator, body: []const u8) !SendOutcome {
         if (row.set or std.mem.eql(u8, row.code, ALREADY_THERE_CODE)) {
             set_count += 1;
         } else {
-            // Logged rather than shown, as a few misses are normal and they swamped the map.
+            // Logged rather than shown, as a few misses are normal and would swamp the map.
             slog.info("Eve Stars didn't set '{s}' for '{s}': {s}", .{ answer.to.name, row.character.name, row.said });
         }
     }
@@ -513,7 +513,7 @@ fn errorAnswerOf(arena: std.mem.Allocator, body: []const u8) ErrorAnswer {
     };
 }
 
-/// Eve Stars names constellations, which the map knows only by name; searched linearly, as this runs once per answer.
+/// By name, as Eve Stars gives them; searched linearly, as this runs only when an avoid list arrives.
 fn findConstellation(name: []const u8) ?universe.ConstellationIndex {
     for (0..universe.SYSTEM_COUNT) |index| {
         const constellation = universe.systemInfo(.fromInt(index)).constellation;

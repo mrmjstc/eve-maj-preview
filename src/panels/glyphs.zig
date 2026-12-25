@@ -269,7 +269,7 @@ const WINDOW_CLOSE = [_]Stroke{
     line(&.{ .{ 12.5, 3.5 }, .{ 3.5, 12.5 } }),
 };
 
-/// Ships by their overview bracket, then actions and controls, then what a row is.
+/// Ships come first, by their overview bracket.
 pub const Glyph = enum {
     titan,
     freighter,

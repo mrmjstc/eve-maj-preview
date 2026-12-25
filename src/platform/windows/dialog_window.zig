@@ -73,7 +73,7 @@ pub const DialogWindow = struct {
         self.hwnd = null;
     }
 
-    /// Dark system menu, too.
+    /// Also darkens the system menu.
     pub fn styleFrame(self: *const DialogWindow, border_argb: u32) void {
         const hwnd = self.hwnd orelse return;
         setWindowAttribute(hwnd, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
@@ -86,7 +86,7 @@ pub const DialogWindow = struct {
         return false;
     }
 
-    /// Once this message is done.
+    /// The window closes after the current message is handled.
     pub fn requestClose(self: *const DialogWindow) void {
         const hwnd = self.hwnd orelse return;
         if (!win32.toBool(win32.PostMessageA(hwnd, win32.WM_CLOSE, 0, 0))) {

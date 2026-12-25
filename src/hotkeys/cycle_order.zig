@@ -105,21 +105,23 @@ pub const ChainCheck = union(enum) {
     invalid_group: usize,
 };
 
-/// The inputs to planGroupCycle; borrows every slice.
+/// The inputs to planGroupCycle.
 pub const GroupCycle = struct {
+    /// Borrowed.
     groups: []const HotkeyGroup,
+    /// Borrowed.
     group_indices: []const usize,
     chain: Chain,
-    /// Chain positions in cycle order, from systemOrder; null cycles in chain order.
+    /// Borrowed chain positions in cycle order, from systemOrder; null cycles in chain order.
     member_order: ?[]const usize,
-    /// One cursor per group in `groups`.
+    /// Borrowed; one cursor per group in `groups`.
     cursors: []const ?usize,
     last_cycled_group: ?usize,
-    /// Windows at the login screen, oldest logout first; empty unless the chain includes them.
+    /// Borrowed windows at the login screen, oldest logout first; empty unless the chain includes them.
     not_logged_in_windows: []const WindowId,
     last_not_logged_in: ?WindowId,
     foreground: ?WindowId,
-    /// The focused client's character, if a tracked client has focus.
+    /// Borrowed; the focused client's character, if a tracked client has focus.
     focused_name: ?[]const u8,
     is_forward: bool,
 };

@@ -56,7 +56,7 @@ pub const ActivityStats = struct {
         return if (value > 0) value else null;
     }
 
-    /// Each setter returns whether anything shown changed.
+    /// This and the other setters return true when a value is first reported or changes.
     pub fn setDps(self: *ActivityStats, incoming: ?f32, outgoing: ?f32) bool {
         const changed = !self.has_dps or self.incoming_dps != incoming or self.outgoing_dps != outgoing;
         self.has_dps = true;

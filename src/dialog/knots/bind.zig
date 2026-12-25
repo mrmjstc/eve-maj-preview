@@ -127,7 +127,6 @@ pub const Bind = struct {
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
 
-    /// Forgets every box's text.
     pub fn deinit(self: *Bind) void {
         var it = self.text_states.valueIterator();
         while (it.next()) |state| state.text.deinit(self.allocator);
@@ -367,7 +366,9 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// An override's 0-255 slider and %, in `key`'s row: unset shows `inherited` grayed; × unsets it, with `reset_tip` as its tooltip.
+    /// An override's 0-255 slider and %, in `key`'s row.
+    /// `inherited`: shown grayed while `value` is null.
+    /// `reset_tip`: the tooltip on the ×, which clears the override.
     pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
         const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;
         var typed: Typed = .unchanged;
@@ -382,7 +383,7 @@ pub const Bind = struct {
         return typed;
     }
 
-    /// An enum setting, offered by its tags spelled as words ("TopLeft" reads "Top Left").
+    /// An enum setting, offered by its tags spelled as words (`top_left` reads "Top Left").
     pub fn choice(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);
         try self.dropdown(context, ref, field, true);
@@ -433,7 +434,7 @@ pub const Bind = struct {
         return state.text.items;
     }
 
-    /// Just the box, for a row holding several (e.g. width × height); clearing it unsets an optional setting.
+    /// Just the box, without its row; clearing it unsets an optional setting.
     fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
         try self.styledNumberBox(context, ref, field, options, &style.number_input);
     }

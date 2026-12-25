@@ -38,7 +38,7 @@ pub fn stampPricesFetched(window: *Window, fetched_at_seconds: i64) void {
     window.session.global().set("ore_prices_fetched_at_seconds", fetched_at_seconds);
 }
 
-/// Global settings only hold prices that differ from the catalogue's.
+/// Adds no override when the price is already the catalogue's.
 pub fn setOrePrice(window: *Window, name: []const u8, price: f64) void {
     const global = window.session.global();
     for (global.target.ore_table.items, 0..) |override, index| {

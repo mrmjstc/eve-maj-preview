@@ -195,7 +195,7 @@ pub const ThumbnailSet = struct {
         return self.renderer.hover_zoom.deferRaise(batch);
     }
 
-    /// Once per drag of either of `dragging`'s pair's windows.
+    /// Once, when a drag starts; `dragging` is either window of the dragged thumbnail.
     pub fn showDragOverlays(self: *ThumbnailSet, dragging: OwnWindow) void {
         const dragged_character = if (self.thumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
         self.drag_overlays.show(&self.renderer.tools.font_cache, self.config, dragging, dragged_character);

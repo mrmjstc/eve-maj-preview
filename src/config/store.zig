@@ -44,14 +44,14 @@ pub const ProfileStore = struct {
         self.persist();
     }
 
-    /// update for the Config field `section` names; `patch` mirrors that section, e.g. `.{ .collapsed = true }`.
+    /// Like update, for the Config field that `section` names; `patch` mirrors that section, e.g. `.{ .collapsed = true }`.
     pub fn updateSection(self: *ProfileStore, comptime section: []const u8, patch: anytype) void {
         assign(@FieldType(Config, section), &@field(self.live, section), patch);
         assign(@FieldType(Config, section), &@field(self.saved, section), patch);
         self.persist();
     }
 
-    /// Live only and unsaved, for a drag whose last step is an updateSection; `patch` is as updateSection's.
+    /// Like updateSection, but live only and unsaved, for a drag that ends in an updateSection.
     pub fn previewSection(self: *ProfileStore, comptime section: []const u8, patch: anytype) void {
         assign(@FieldType(Config, section), &@field(self.live, section), patch);
     }

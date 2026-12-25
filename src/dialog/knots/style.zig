@@ -9,7 +9,7 @@ const glyphs = @import("glyphs.zig");
 const Color = ui.Color;
 const Style = ui.Style;
 
-// These and the theme come from palette, so the dialog and the GDI panels can't drift apart.
+// These and the theme come from palette, so the settings window and the panels can't drift apart.
 /// The window's frame (sidebar, header, footer, title bar): the darkest layer.
 pub const CHROME = color_convert.fromArgb(palette.CHROME);
 /// The content area behind the cards.
@@ -97,7 +97,7 @@ const SMALL_RADIUS = 3;
 /// The window's own corners, where it draws its frame.
 pub const WINDOW_RADIUS = 8;
 
-// The GDI panels' palette restates these in its own types, so they're checked rather than shared.
+// palette.zig restates these in the panels' own types, so they're checked rather than shared.
 comptime {
     std.debug.assert(CONTROL_HEIGHT == palette.CONTROL_HEIGHT);
     std.debug.assert(RADIUS == palette.RADIUS);
@@ -1071,7 +1071,7 @@ pub const part_row: Style = .{
 };
 pub const part_row_selected: Style = part_row.with(.{ .background = .{ .color = SURFACE_ALT } });
 pub const part_row_lit: Style = part_row.with(.{ .background = .{ .color = SURFACE } });
-/// After roster_row; part_row_lit lights the whole row instead.
+/// Styled like roster_row, but part_row_lit lights the whole row instead.
 pub const part_row_button: Style = .{
     .width = .grow(),
     .height = .fixed(CONTROL_HEIGHT),
@@ -1110,8 +1110,8 @@ pub const bench_inspector: Style = .{
     .padding = .init(10, SECTION_EDGE - ROW_INSET, 12, SECTION_EDGE - ROW_INSET),
 };
 
-/// A thumbnail space's colour in the roster; the roster sets its colour.
 pub const SPACE_DOT_SIZE = 10;
+/// Marks a thumbnail space in the roster, which sets its colour.
 pub const space_dot: Style = .{ .width = .fixed(SPACE_DOT_SIZE), .height = .fixed(SPACE_DOT_SIZE), .radius = .{ .fixed = SMALL_RADIUS } };
 pub const space_fixed_name_text: Style = .{ .foreground = .{ .color = TEXT } };
 /// Marks a built-in space, or a section shared by every profile; a radius of half its height makes it a pill.

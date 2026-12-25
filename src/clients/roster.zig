@@ -70,7 +70,7 @@ pub const Client = struct {
     stats: ActivityStats = .{},
     /// Catches a minimize or restore with no focus change; refreshMinimized keeps it current.
     was_minimized: bool = false,
-    /// When auto-minimize's delay counts from: the last tick it was active or minimized; only AutoMinimizer.check writes it after joining.
+    /// When auto-minimize's delay counts from: joining, a profile switch, or the last tick it was active or minimized, whichever is latest.
     inactive_since: clock.Ticks,
     /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
     minimize_requested_at: ?clock.Ticks = null,
@@ -202,7 +202,7 @@ pub const Roster = struct {
         }
     }
 
-    /// `setter` is an ActivityStats setter, which says whether anything shown changed.
+    /// `setter` is an ActivityStats setter, which returns whether a value changed.
     pub fn updateStats(self: *Roster, window: WindowId, comptime setter: anytype, args: anytype) void {
         const client = self.mutableByWindow(window) orelse return;
         if (@call(.auto, setter, .{&client.stats} ++ args)) client.revision +%= 1;

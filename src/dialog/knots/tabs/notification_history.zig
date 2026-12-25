@@ -118,7 +118,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try window.notification_history.picker.partList(window, context, &partRows(&profile.history_panel), partSwitch);
     try bench.openInspector(context);
     window.widgets.restartRows();
-    // The search's index draws every tab with it, and they bind some of the same fields, so the inspector's rows need keys of their own.
+    // Building the search's index draws every tab in one frame, so a field that another tab shows too needs its own key here.
     var inspector_ref = ref;
     inspector_ref.index = 1;
     try settings(window, context, inspector_ref, window.notification_history.picker.selected);
@@ -280,7 +280,7 @@ fn panel(window: *Window, context: *ui.Frame, profile: *const config.Config, loo
     try frame.close(context);
 }
 
-/// The category chips, in the lines the panel wraps them onto, as one part; lit while their category shows, and a ghost while they're off.
+/// The category chips as one part, wrapped as the panel wraps them; a chip is lit while its category shows.
 fn chips(window: *Window, context: *ui.Frame, history_settings: *const config.HistoryPanel, chip_layout: *const history_look.ChipLayout, look: Look) !void {
     const arena = context.arena();
     const padding = look.scaled(PART_PADDING);
@@ -408,7 +408,7 @@ fn rows(window: *Window, context: *ui.Frame, profile: *const config.Config, show
     try body.close(context);
 }
 
-/// The first row's timestamp is the part that edits it, since a part has one key; so is a merged row's count.
+/// A part has one key, so only the first row's timestamp can be clicked to edit it.
 fn sampleRow(window: *Window, context: *ui.Frame, profile: *const config.Config, sample: Sample, index: usize, is_first: bool, row_style: *const ui.Style, look: Look) !void {
     const arena = context.arena();
     const history_settings = &profile.history_panel;

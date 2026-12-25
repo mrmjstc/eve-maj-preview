@@ -529,7 +529,7 @@ fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_t
     }
 }
 
-/// Mirrors notifications/template.zig's render with each placeholder's sample value.
+/// The text with sample values, or the default text while the box is empty, cut to the lines a thumbnail shows.
 fn preview(context: *ui.Frame, notification_type: notification.Kind, comptime field: TextField, custom: ?[]const u8, sample: notification.Notification) !void {
     var default_buffer: [DEFAULT_TEXT_SIZE]u8 = undefined;
     var render_buffer: [notification.TEXT_MAX]u8 = undefined;

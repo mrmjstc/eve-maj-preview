@@ -356,7 +356,7 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, comptime chip: Chip) !voi
 
 /// A chip's settings beside the parts list: its notice, then its rows.
 pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, comptime index: usize) !void {
-    // The search's index draws every tab with it, and they bind some of the same fields, so its rows need keys of their own.
+    // Building the search's index draws every tab in one frame, so a field that another tab shows too needs its own key here.
     var ref = refFor(window, chip.section);
     ref.index = 1;
     var style_ref = styleRef(window, chip.section);

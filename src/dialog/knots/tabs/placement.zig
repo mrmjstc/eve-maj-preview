@@ -381,7 +381,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try settings.close(context);
 }
 
-/// Moot while its built-in space places everyone, so then shown only if on, to switch off.
+/// Whether to show `space`'s switch for taking these characters: not while their built-in space holds them, unless it's on.
 fn showsTake(items: []const config.ThumbnailSpace, space: *const config.ThumbnailSpace, kind: Destination) bool {
     if (kind.isTakenBy(space)) return true;
     const winner = kind.spaceIn(items) orelse return true;

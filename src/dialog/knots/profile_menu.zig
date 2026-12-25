@@ -80,7 +80,7 @@ pub const State = struct {
     /// The name being typed; owned, freed in deinit.
     name_text: std.ArrayList(u8) = .empty,
     name_color: Color = color_convert.fromArgb(profiles.DEFAULT_ACCENT),
-    /// The backup a restore prompt is for; owned, freed when another prompt opens or in deinit.
+    /// The backup a restore prompt is for; owned, freed when another restore prompt opens or in deinit.
     restore_backup: ?[]u8 = null,
     /// The restored profile's name in the prompt's heading; owned, freed with restore_backup.
     restore_label: ?[]u8 = null,

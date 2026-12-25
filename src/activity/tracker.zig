@@ -123,7 +123,7 @@ pub const CombatWindow = struct {
         self.player_attacker = .print("{s}", .{attacker});
     }
 
-    /// Fires once per burst of incoming damage and stays silent once combat stops; how often it repeats is its Cooldown on the Game Events tab.
+    /// True whenever a counted hit has landed since the last check; the alert's Cooldown limits how often it repeats.
     pub fn checkDamageAlert(self: *CombatWindow) bool {
         if (self.last_incoming_hit.isZero()) return false;
         if (self.last_incoming_hit.ms <= self.last_damage_alert.ms) return false;

@@ -15,7 +15,7 @@ const SystemIndex = universe.SystemIndex;
 /// By a holder's rank on the map, for one with neither a faction's nor a logo's colour.
 const HOLDER_COLORS = [_]u32{ 0xFF4F9DFF, 0xFFFF7A59, 0xFF54D18C, 0xFFE8C547, 0xFFC77DFF, 0xFF3FD0D8, 0xFFFF6FAE, 0xFF9CCB3B, 0xFFB08D6E, 0xFF8E9BFF };
 
-/// A holder of systems in a region, as an index into Snapshot.holder_ids.
+/// A holder, as an index into Snapshot.holder_ids, and how many systems it has, or regions on the whole-map view.
 pub const RankedHolder = struct { holder: u16, system_count: u16 };
 
 /// Who holds the systems shown, most first; only these take the palette's colours.
@@ -24,7 +24,7 @@ pub const HolderRanks = struct {
     /// By place in `holders`: a faction's own, else its logo's, else the palette's next.
     colors: [HOLDER_COLORS.len]u32 = undefined,
     count: usize = 0,
-    /// Systems held by anyone past the ranked.
+    /// What anyone past the ranked holds, counted as `system_count` is.
     other_count: usize = 0,
     unclaimed_count: usize = 0,
     /// Borrowed for one render, for an unranked holder's own colour.

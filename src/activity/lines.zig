@@ -58,7 +58,7 @@ pub const ParsedMiningEvent = struct {
     }
 };
 
-/// `color` is the line's `amountColor`, read when its words aren't English.
+/// `color` is the line's `amountColor`: it marks lost energy, and which way a hit went when the words aren't English.
 pub fn parseCombatLine(stripped_line: []const u8, color: AmountColor) ?CombatHit {
     if (color == .lost_energy) return null;
     const stripped = payloadAfter(stripped_line, COMBAT_TAG) orelse return null;
