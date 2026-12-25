@@ -19,6 +19,7 @@ pub const Section = draft_mod.Section;
 /// The byte-order mark EVE-X Preview writes.
 const UTF8_BOM = "\xEF\xBB\xBF";
 
+/// The changes an import makes; borrows from build's `arena` and `text`.
 pub const Built = struct {
     /// On the profile.
     ops: []const patch.Op,

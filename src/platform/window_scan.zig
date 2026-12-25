@@ -69,6 +69,7 @@ pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]cons
     return impl.className(window, buffer);
 }
 
+/// 0 if it can't be told.
 pub fn processId(window: WindowId) u32 {
     return impl.processId(window);
 }

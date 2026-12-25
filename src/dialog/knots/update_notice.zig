@@ -24,7 +24,7 @@ const ACTIONS_KEY: ui.Key = .str("knots.update.actions");
 
 const Check = enum { pending, done };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     check: Check = .pending,
     is_open: bool = false,
@@ -42,7 +42,7 @@ pub const State = struct {
     }
 };
 
-/// From About's link to a found release: opens the prompt if there's a release to show; the caller draws a frame.
+/// Opens the prompt if there's a release to show, for About's link or the tray; the caller draws the frame that shows it.
 pub fn openIfAvailable(window: *Window) void {
     _ = openWithRelease(window, window.session.appContext().io);
 }

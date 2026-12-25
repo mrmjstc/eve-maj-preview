@@ -20,7 +20,7 @@ const TrafficSpan = types.TrafficSpan;
 /// What's measured once a frame for colouring the map.
 pub const MapPaint = struct {
     metric: MapMetric,
-    /// By SystemIndex, what `metric` reads; null while none have come.
+    /// By SystemIndex, what `metric` reads, borrowed for one render; null while none have come.
     traffic: ?[]const SystemStats,
     /// What Eve Stars summed `traffic` over; null for ESI's last hour.
     span: ?TrafficSpan,

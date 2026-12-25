@@ -24,7 +24,7 @@ const Scan = struct {
     selected_index: u32 = 0,
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     /// Open clients for Copy to All, scanned when the tab first shows and on ↻.
     sources: ?Scan = null,

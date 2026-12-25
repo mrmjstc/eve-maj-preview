@@ -106,7 +106,7 @@ pub const LivePreview = struct {
         }
     }
 
-    /// handleNativeEvent's, and the destination's Expose, as nothing keeps its contents.
+    /// The X server doesn't keep the destination's contents, so each Expose draws it again too.
     pub fn draw(self: *const LivePreview, connection: *const Connection) void {
         if (self.source_picture == xlib.None) return;
         const width = clampedDimension(self.size.width);

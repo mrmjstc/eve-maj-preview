@@ -1,4 +1,4 @@
-//! Keeps the settings window above the app's own topmost windows while it's open with Always on Top, and a panel set to stay above the thumbnails and other panels above those, as they raise themselves.
+//! Keeps the app's topmost windows in order: the settings window first, then the panel kept in front, then the thumbnails and other panels.
 const win32 = @import("win32.zig");
 
 /// The settings window while it's open and Always on Top; main thread only.

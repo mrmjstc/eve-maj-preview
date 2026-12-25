@@ -60,7 +60,7 @@ pub const Window = struct { start: u64, length: u64 };
 pub const ScanWindows = struct {
     /// Where the next chunk ends.
     end: u64,
-    /// Nothing before this is read.
+    /// The scan stops once a chunk would end at or before this, though the last one can start before it.
     floor: u64,
     chunk_size: u64,
     overlap: u64,

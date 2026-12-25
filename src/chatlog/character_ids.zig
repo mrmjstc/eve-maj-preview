@@ -13,7 +13,7 @@ pub const CharacterIds = struct {
     allocator: std.mem.Allocator,
     /// Set by load and never changed, so both threads read it unlocked.
     io: std.Io,
-    /// Guarded by mutex; the chatlog worker adds to it while the config window reads it for portraits.
+    /// Owns its keys and values; guarded by mutex, as the chatlog worker adds to it while the config window reads it for portraits.
     map: std.StringHashMapUnmanaged([]const u8) = .empty,
     mutex: std.Io.Mutex = .init,
 

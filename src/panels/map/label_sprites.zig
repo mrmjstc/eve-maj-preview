@@ -60,7 +60,6 @@ pub const LabelSprites = struct {
 
     /// Drops every name once the font or `signature`, what it was made from, changes.
     pub fn useFont(self: *LabelSprites, font: Font, signature: u64) void {
-        // Only the signature is compared, as a font is a struct and can't be.
         self.font = font;
         if (self.font_signature == signature) return;
         self.clear();

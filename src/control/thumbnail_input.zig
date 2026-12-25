@@ -186,7 +186,7 @@ fn handle(own: OwnWindow, event: WindowEvent) bool {
         .left_press => handleLeftPress(own),
         .left_release => release(own.windowId()),
         .right_press => |point| if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, own, point),
-        // Capture lost mid-drag, e.g. to UAC or Win+L, ends it where it got to; end ignores the one releasing the capture sends.
+        // Losing the capture mid-drag, e.g. to UAC or Win+L, ends the drag where it got to; releasing the capture sends this too, which `end` ignores.
         .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),
         .pointer_move => handlePointerMove(own),
         .pointer_leave => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_set.checkHover(),

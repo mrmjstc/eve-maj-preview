@@ -71,16 +71,16 @@ pub const TextPosition = enum {
     bottom_right,
 };
 
-/// What the Map Panel's markers show; saved into profiles by name.
+/// What the Map Panel's markers show.
 pub const MapMetric = enum { security, ship_kills, pod_kills, npc_kills, npc_delta, jumps, sovereignty, faction_warfare };
-/// How far from the nearest client the Intel Panel lists reports; saved into profiles by name.
+/// How far from the nearest client the Intel Panel lists reports.
 pub const IntelRange = enum { one_jump, five_jumps, ten_jumps, all };
-/// How routes sent from the Map Panel are planned, as the game's autopilot words it; saved into profiles by name.
+/// How routes sent from the Map Panel are planned, as the game's autopilot words it.
 pub const RoutePreference = enum { shorter, safer, less_secure };
-/// How far back the map's kills and jumps reach, past Hour with an Eve Stars token; saved into profiles by name.
+/// How far back the map's kills and jumps reach, past Hour with an Eve Stars token.
 pub const TrafficSpan = enum { hour, day, week };
 
-/// A character's own choice of live or blank thumbnail; saved into profiles by name.
+/// A character's own choice of live or blank thumbnail.
 pub const PreviewOverride = enum {
     default,
     live,
@@ -96,7 +96,7 @@ pub const PreviewOverride = enum {
     }
 };
 
-/// In the order the Display tab offers them.
+/// In the order the Appearance tab offers them.
 pub const ViewMode = enum {
     thumbnails,
     client_list,
@@ -176,7 +176,7 @@ pub const Language = enum {
     pub const saves_tags_verbatim = true;
 };
 
-/// How old fetched ore prices get before they're fetched again in the background; saved by name.
+/// How old fetched ore prices get before they're fetched again in the background.
 pub const OrePriceRefresh = enum {
     never,
     one_day,

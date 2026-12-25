@@ -1174,7 +1174,7 @@ fn regionIds(regions: *const Regions) [layout.MAX_REGIONS]u32 {
     return ids;
 }
 
-/// One refresh of the screen `panel` is on, or of FALLBACK_REFRESH_HZ where that can't be read.
+/// In microseconds: one refresh of the screen `panel` is on, or of FALLBACK_REFRESH_HZ where that can't be read.
 fn frameIntervalOf(panel: *const PanelWindow) u64 {
     const refresh_hz: u64 = panel.refreshHz() orelse FALLBACK_REFRESH_HZ;
     return std.time.us_per_s / refresh_hz;

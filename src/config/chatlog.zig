@@ -13,6 +13,7 @@ pub const Chatlog = struct {
     chatlog_dir: []const u8 = "",
     gamelog_dir: []const u8 = "",
     poll_interval_ms: u32 = 250,
+    /// Polls without a change before the interval doubles.
     idle_poll_threshold: u32 = 600,
     max_poll_multiplier: u8 = 1,
 

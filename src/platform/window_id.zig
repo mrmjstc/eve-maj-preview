@@ -67,7 +67,7 @@ pub const WindowId = enum(usize) {
         return impl.minimize(self, transition);
     }
 
-    /// Back to its normal size and place from minimized, minimized from maximized, or maximized.
+    /// Always ends at the window's normal size and place, even if it was maximized before it was minimized.
     pub fn restore(self: WindowId, transition: Transition) !void {
         return impl.restore(self, transition);
     }

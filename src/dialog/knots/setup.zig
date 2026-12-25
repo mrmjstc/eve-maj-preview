@@ -94,7 +94,7 @@ const DraftKeys = struct {
     }
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_open: bool = false,
     step: Step = .welcome,

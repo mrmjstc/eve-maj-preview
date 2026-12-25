@@ -41,7 +41,7 @@ pub const CARD_GAP: i32 = 6;
 const CARD_BORDER_WIDTH: i32 = 1;
 const TOGGLE_GAP: i32 = 2;
 pub const TOGGLE_PADDING_X: i32 = 10;
-/// Room for a toggle's dot or icon, and the gap before its name.
+/// Room for a toggle's icon, and the gap before its name.
 pub const TOGGLE_MARK_ROOM: i32 = 13 + 7;
 /// The divider before Follow, with a margin either side.
 const TOGGLE_DIVIDER_ROOM: i32 = 5;
@@ -292,12 +292,12 @@ pub const MapControl = enum { zoom_in, zoom_out, fit, always_on_top };
 pub const Areas = struct {
     /// The client area below the title bar.
     body: Rect,
-    /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the Intel card floats over it.
+    /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the right column's cards float over it.
     map: Rect,
     search_box: Rect,
     /// The height of a bar, the search box and each map control.
     card_height: i32,
-    /// As wide as the search box, which it sits under; 0 while the Intel card isn't shown.
+    /// The right column's cards, as wide as the search box they sit under; 0 while none is shown.
     intel_width: i32,
 
     /// `bounds` is what the panel draws in; an upside-down one is taken as empty.
@@ -457,7 +457,7 @@ pub const ListCard = struct {
     /// The rows showing, from the list's scroll on; only the first row_count are set.
     rows: [MAX_LIST_ROWS]Rect = @splat(NO_BOX),
     row_count: usize = 0,
-    /// How many rows fit, which the list scrolls by.
+    /// How many rows fit, which limits how far the list scrolls.
     visible_count: usize = 0,
     is_collapsed: bool,
     /// Each hub's name in the header, by Hub; unset on the other cards.
@@ -985,7 +985,7 @@ pub fn drawRipple(canvas: pixel_buffer.Canvas, x: i32, y: i32, ripple: Ripple, s
     pixel_buffer.drawRing(canvas, x, y, ripple.radius * scale, RIPPLE_THICKNESS, color.withAlpha(ring_color, ripple.alpha));
 }
 
-/// Dashed, so it doesn't read as a gate, ending in a ring for the wormhole.
+/// Dashed, so it doesn't read as a gate, ending in a ring for the far side, which isn't on the map.
 pub fn drawPortal(canvas: pixel_buffer.Canvas, node: layout.Node, portal: layout.Portal, portal_color: u32) void {
     const delta_x: f32 = @floatFromInt(portal.x - node.x);
     const delta_y: f32 = @floatFromInt(portal.y - node.y);

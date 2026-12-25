@@ -187,7 +187,7 @@ const DraftUrlHotkey = struct {
     }
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     picker: ?window_picker.Picker = null,
     /// The URL hotkey Add URL Hotkey just added, kept while blank until its box has had focus.

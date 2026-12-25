@@ -39,7 +39,7 @@ pub fn minimizeAllClients(eve_windows: []const scout.EveWindow, config: *const c
     }
 }
 
-/// Onto the title bar's monitor when that title bar would be off every screen, or its corner sits on a monitor of another scale.
+/// Moves `position` onto its title bar's monitor when the title bar would be off every screen, or its corner sits on a monitor of another scale.
 pub fn clampOntoScreen(position: config_mod.Position) config_mod.Position {
     // Inside the title bar, since saved corners include the invisible resize border and can sit just off a screen edge.
     const probe: geometry.Point = .{ .x = position.x +| SCREEN_EDGE_MARGIN, .y = position.y +| SCREEN_EDGE_MARGIN };

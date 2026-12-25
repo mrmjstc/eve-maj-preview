@@ -48,7 +48,7 @@ const LockScan = struct {
     state: settings_lock.LockState,
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     potato: PotatoScan = .not_scanned,
     /// Done before the next frame's dropdown, since a rescan frees the names this frame drew.

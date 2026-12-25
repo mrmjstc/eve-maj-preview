@@ -16,7 +16,7 @@ const Roster = roster_mod.Roster;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("notification");
 
-/// App.notifier makes one; a copy is only pointers into App, which outlives it. Main thread only.
+/// Made by App.notifier and safe to copy, as it only points into App, which outlives it; main thread only.
 pub const Notifier = struct {
     allocator: std.mem.Allocator,
     /// Borrowed from App's ProfileStore: the live profile.

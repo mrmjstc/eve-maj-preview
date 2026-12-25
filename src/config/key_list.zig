@@ -54,7 +54,7 @@ pub const KeyList = struct {
     }
 };
 
-/// One "0x0278" string, as profiles saved before alternates, or an array of them; loading also takes hand-edited combos like "Ctrl+F9".
+/// One "0x278" string, as profiles saved before alternates, or an array of them; loading also takes hand-edited combos like "Ctrl+F9".
 pub const Wire = struct {
     value: KeyList,
 

@@ -145,8 +145,9 @@ pub const Config = struct {
     allocator: std.mem.Allocator,
     /// Owned; freed in deinit.
     profile_name: []const u8,
-    /// Reset to the current values after loading; format_version is only read to migrate older profiles.
+    /// Reset to PROFILE_FORMAT_IDENTIFIER after loading.
     app: []const u8 = PROFILE_FORMAT_IDENTIFIER,
+    /// Read only to migrate older profiles, then reset to the current version.
     format_version: u32 = PROFILE_FORMAT_VERSION,
     thumbnail: Thumbnail = .{},
     notifications: Notifications = .{},
@@ -179,7 +180,7 @@ pub const Config = struct {
     thumbnail_spaces: std.ArrayList(ThumbnailSpace) = .empty,
     chat_alerts: std.ArrayList(ChatAlert) = .empty,
     hotkeys: Hotkeys = .{},
-    /// Global.simple_mode, copied in by the app; features read it only through the methods below.
+    /// Global.simple_mode, copied in by the app; features read it through the methods below, except the tray menu, which is laid out for it.
     is_simple_mode: bool = false,
     /// While Global.hide_character_names is on, the roster's stand-ins, set by the app; null shows names.
     name_book: ?*const name_book_mod.NameBook = null,

@@ -20,12 +20,12 @@ pub const Voice = struct {
         self.impl.deinit();
     }
 
-    /// For the phrases after.
+    /// Applies to phrases spoken after this call.
     pub fn setVolume(self: *Voice, volume_percent: u8) void {
         self.impl.setVolume(volume_percent);
     }
 
-    /// For the phrases after, from -10 to 10.
+    /// From -10 to 10; applies to phrases spoken after this call.
     pub fn setRate(self: *Voice, rate: i8) void {
         self.impl.setRate(rate);
     }

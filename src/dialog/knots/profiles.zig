@@ -52,7 +52,7 @@ pub const Action = enum {
 /// What happens to unsaved changes before an action that switches profiles.
 pub const Unsaved = enum { save, discard };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     action: ?Action = null,
     /// The profile file name the pending action is about; owned, freed by runPending or clearPending.

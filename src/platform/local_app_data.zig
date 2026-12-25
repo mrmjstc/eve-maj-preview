@@ -9,8 +9,9 @@ const impl = switch (builtin.target.os.tag) {
 };
 
 pub const Folder = struct {
+    /// In find's `arena`, though Windows' borrows from its `environ_map`.
     path: []const u8,
-    /// The prefix it's in, as the user knows it, e.g. Steam; empty on Windows, which has one folder.
+    /// The prefix it's in, as the user knows it, e.g. Steam, in find's `arena`; empty on Windows, which has one folder.
     prefix_name: []const u8,
 };
 

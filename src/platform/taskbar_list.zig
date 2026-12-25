@@ -1,4 +1,4 @@
-//! How the Windows taskbar treats a window: whether it goes behind it and whether its preview peeks at it; Linux desktops have no counterpart.
+//! Keeps the Windows taskbar behind a marked window, and stops a window's taskbar preview from peeking at it; Linux desktops have no counterpart.
 const builtin = @import("builtin");
 const window_id = @import("window_id.zig");
 

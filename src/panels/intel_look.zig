@@ -48,7 +48,6 @@ const CLEAR_FILL_PERCENT = 14;
 /// How much of an old report's colour is left.
 const OLD_PERCENT = 55;
 
-// The colours below are 0xAARRGGBB, not premultiplied.
 const NEAR_TEXT: u32 = 0xFFFFB4A8;
 const MID_TEXT: u32 = 0xFFF2E088;
 const MID_BASE: u32 = palette.CAUTION;

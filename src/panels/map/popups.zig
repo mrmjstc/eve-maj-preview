@@ -75,7 +75,7 @@ pub const Popups = struct {
                 .lit_row = menu.litSubmenuRow(context.targets, branch, self.state.hoveredRow(.submenu_row)),
             };
             if (menu.nested) |nested| {
-                // The characters can lose their last one while they're open.
+                // The submenu can lose its last character while the nested menu is open.
                 if (menu.nestedParentRow(context.targets)) |parent_index| options.nested = .{
                     .rows = menu.fill(context, .{ .nested = nested }, &nested_rows),
                     .parent_index = parent_index,

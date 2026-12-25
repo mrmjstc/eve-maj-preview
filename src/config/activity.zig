@@ -61,7 +61,6 @@ pub const Mining = struct {
     /// How long a laser may sit idle, while another keeps mining, before Laser Idle fires.
     idle_alert_window_seconds: u32 = 30,
     stopped_alert_window_seconds: u32 = 60,
-    /// The m3 rate's period; isk_rate_unit is the ISK rate's.
     m3_rate_unit: RateUnit = .hour,
     isk_rate_unit: RateUnit = .hour,
 

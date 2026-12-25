@@ -85,7 +85,7 @@ pub const AppEvent = union(enum) {
             .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed => 0,
             .knots_command => |command| command,
             .timer => |timer| @backingInt(timer),
-            // The ID above a repeat bit, through its bits, so even a negative one survives.
+            // The ID is stored as unsigned bits above the repeat bit, so a negative one decodes back to itself.
             .hotkey => |press| (@as(usize, @as(u32, @bitCast(press.id))) << 1) | @intFromBool(press.is_repeat),
             .key_captured => |combo| combo,
         };

@@ -22,7 +22,7 @@ const CHANGELOG = @embedFile("changelog");
 const MODAL_KEY: ui.Key = .str("knots.whats_new");
 const ACTIONS_KEY: ui.Key = .str("knots.whats_new.actions");
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_checked: bool = false,
     is_open: bool = false,

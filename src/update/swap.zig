@@ -22,7 +22,7 @@ pub fn openStaging(io: std.Io, executable_dir: Dir) !Dir {
     return executable_dir.createDirPathOpen(io, STAGING_DIR, .{});
 }
 
-/// Moves the release packed in `archive_name` over `executable_dir`'s files; fails only if its exe couldn't replace the running `executable_path`.
+/// Moves the release packed in `archive_name` over `executable_dir`'s files; once the exe is replaced, a file that can't be is only logged.
 pub fn apply(io: std.Io, arena: std.mem.Allocator, executable_dir: Dir, staging: Dir, archive_name: []const u8, executable_path: []const u8) !void {
     var unpacked = try unpack(io, staging, archive_name);
     defer unpacked.close(io);

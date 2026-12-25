@@ -1,4 +1,4 @@
-//! What the app asks of the X11 window manager through EWMH: which window is active, whether one is minimized or maximized, and activating, minimizing, maximizing, moving, resizing or closing one.
+//! What the app asks of the X11 window manager, through EWMH.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");

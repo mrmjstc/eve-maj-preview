@@ -67,7 +67,7 @@ const Summary = struct {
 /// Which sections, available ones only, a list shows: all, one of MAJ_GROUPS, or those no group lists.
 const Filter = union(enum) { all, ids: []const []const u8, ungrouped };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_open: bool = false,
     /// Holds the file, the analysis and the summary; reset each time the dialog opens.

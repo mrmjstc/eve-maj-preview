@@ -13,10 +13,9 @@ const Button = ui.component.Button;
 const Text = ui.component.Text;
 const Window = window_mod.Window;
 
-/// Ores first, then ice, moon ores and gas.
 const ORE_CATEGORIES = [_][]const u8{ "Ore", "Ice", "Moons", "Gas" };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     /// Not saved: the table starts hidden each time the window opens.
     is_table_shown: bool = false,

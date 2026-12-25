@@ -13,7 +13,7 @@ const DRM_DEVICE_PREFIX = "/dev/dri/";
 /// The key amdgpu, among others, gives VRAM use under; drivers without it, such as NVIDIA's, leave VRAM unknown.
 const VRAM_KEY = "drm-memory-vram";
 const CLIENT_ID_KEY = "drm-client-id";
-/// Distinct DRM clients counted per process; a game opens one or two.
+/// DRM clients remembered per process, so a duplicate isn't counted twice; a game opens one or two.
 const MAX_CLIENTS = 16;
 
 const DrmClient = struct {

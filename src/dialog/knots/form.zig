@@ -55,7 +55,7 @@ const Offered = struct {
     }
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_close_prompt_open: bool = false,
     /// The tab whose sections widgets listed last frame, which the sidebar lists under it.

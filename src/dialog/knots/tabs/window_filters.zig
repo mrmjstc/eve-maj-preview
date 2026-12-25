@@ -19,7 +19,7 @@ const Window = window_mod.Window;
 
 const NEW_FILTER_NAME = "New Filter";
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     selected: selection.Selection = .{},
     /// The Window Filters switch isn't saved; it starts on whenever the profile has filters.

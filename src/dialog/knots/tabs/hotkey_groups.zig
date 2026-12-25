@@ -38,7 +38,7 @@ pub const UNNAMED_GROUP_FORMAT = "Hotkey Group {n}";
 
 const GroupKey = struct { field: []const u8, label: []const u8, hint: []const u8 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     /// The name typed into the add-member box; owned, freed in deinit.
     new_member: std.ArrayList(u8) = .empty,

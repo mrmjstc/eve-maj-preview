@@ -90,7 +90,7 @@ const Part = enum {
 
 const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.notification_history.part"), .selected = .panel };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     picker: panel_preview.Picker(Part) = INITIAL_PICKER,
 };

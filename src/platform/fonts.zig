@@ -8,7 +8,7 @@ pub const UI_SEMIBOLD_FACE = "Geist SemiBold";
 pub const GEIST_REGULAR_DATA = @embedFile("../assets/fonts/Geist-Regular.ttf");
 pub const GEIST_SEMIBOLD_DATA = @embedFile("../assets/fonts/Geist-SemiBold.ttf");
 
-// A bold setting draws its family's SemiBold face where there is one.
+/// A bold setting draws its family's SemiBold face where there is one.
 pub const BUNDLED_FONTS = [_]BundledFont{
     .{ .name = "Cascadia Code", .data = @embedFile("../assets/fonts/CascadiaCode-Regular.ttf") },
     .{ .name = "Cascadia Code SemiBold", .data = @embedFile("../assets/fonts/CascadiaCode-SemiBold.ttf") },

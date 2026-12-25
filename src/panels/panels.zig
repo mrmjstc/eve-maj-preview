@@ -131,7 +131,7 @@ pub const Panels = struct {
         self.followClickThrough(context);
     }
 
-    /// Before any window is made, so each is made the right way.
+    /// Called before any window is made, so each starts with the right click-through; one already open changes at once.
     fn followClickThrough(self: *Panels, context: panel_host.Context) void {
         self.click_through.follow(&context.store.live);
         self.history.followClickThrough(self.click_through.isActive(.history));

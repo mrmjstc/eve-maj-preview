@@ -46,7 +46,7 @@ const Drag = struct {
 
 const Drop = struct { anchor: types.TextPosition, offset: [2]i32 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     drag: ?Drag = null,
 };

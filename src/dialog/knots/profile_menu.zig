@@ -67,7 +67,7 @@ const StartFrom = enum { defaults, copy };
 
 const Confirm = enum { delete, reset };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_menu_open: bool = false,
     name_prompt: ?NamePrompt = null,

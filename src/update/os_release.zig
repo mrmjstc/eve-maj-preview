@@ -9,7 +9,7 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// A copy install.sh put in place lacks the archive's install.sh and icons, so a file in a top-level entry the copy lacks stays out.
+/// Whether an update skips top-level entries the installed copy doesn't have, as on Linux, where install.sh leaves some out.
 pub const LEAVES_OUT_NEW_ENTRIES: bool = impl.LEAVES_OUT_NEW_ENTRIES;
 
 /// Installed when the installer's record points at this exe's folder; any other Windows copy updates as a portable one.

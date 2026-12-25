@@ -1,4 +1,4 @@
-//! Scanning, snapping, click handling, auto-minimize, auto-move, exclusion and check mark settings.
+//! Scanning, snapping, click handling, auto-minimize, auto-move, exclusion, check mark and Close All settings.
 const std = @import("std");
 const types = @import("types.zig");
 const wire = @import("wire.zig");

@@ -59,14 +59,14 @@ pub const Tracker = struct {
     }
 };
 
-/// `window`, a tracked client, took focus; false if focus has already moved on, since focus events can arrive late during rapid cycling.
-pub fn onClientFocused(app: *App, window: WindowId) bool {
+/// `window`, a tracked client, took focus; ignored if focus has already moved on, since focus events can arrive late during rapid cycling.
+pub fn onClientFocused(app: *App, window: WindowId) void {
     app.focus.cancelHideTimer(app.mailbox());
 
     const current_foreground: ?WindowId = .foreground();
     if (current_foreground != window) {
         slog.debug("Ignoring stale focus change (target={x}, current foreground={?x})", .{ window.toInt(), if (current_foreground) |foreground| foreground.toInt() else null });
-        return false;
+        return;
     }
 
     app.persistent.roster.setActive(window);
@@ -78,7 +78,6 @@ pub fn onClientFocused(app: *App, window: WindowId) bool {
         app.focus.client_history.noteFocused(window);
     }
     syncCycles(app, window);
-    return true;
 }
 
 /// For the previous-client hotkey: the open EVE client focused most recently, other than the focused window.
@@ -106,7 +105,7 @@ pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) voi
     }
 
     if (app.focus.synced != active) {
-        _ = onClientFocused(app, active);
+        onClientFocused(app, active);
         return;
     }
     // Cycle cursors are keyed by name and a rename fires no focus event, so the focused window must re-sync under its new one.
@@ -139,7 +138,7 @@ fn noteOtherApp(app: *App, window: WindowId) void {
 /// A client takes focus up; any other window starts the auto-hide, unless it's a client a scan hasn't found yet.
 fn followForeground(app: *App, window: WindowId) void {
     if (app.persistent.roster.contains(window)) {
-        _ = onClientFocused(app, window);
+        onClientFocused(app, window);
         return;
     }
     app.focus.synced = null;

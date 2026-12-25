@@ -31,6 +31,7 @@ const FACT_ROW: ui.Style = .{ .direction = .row, .@"align" = .center, .gap = 6, 
 const Link = struct {
     /// Borrows a literal or lang.text's table.
     label: []const u8,
+    /// A literal.
     url: []const u8,
 };
 

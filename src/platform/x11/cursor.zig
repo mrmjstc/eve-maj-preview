@@ -21,9 +21,9 @@ const Defined = struct {
     shape: ?Shape,
 };
 
-/// Made on first use and freed with the connection; main thread only, as is every global here.
+/// Made on first use and freed with the connection; main thread only.
 var g_font_cursors: std.EnumArray(Shape, xlib.Cursor) = .initFill(xlib.None);
-/// The last definition, so a pointer move doesn't send the same one again.
+/// The last definition, so a pointer move doesn't send the same one again; main thread only.
 var g_defined: ?Defined = null;
 
 pub fn show(window: WindowId, shape: Shape) bool {

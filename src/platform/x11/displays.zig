@@ -113,7 +113,7 @@ pub fn dpi() u32 {
     return resources.xftDpi(std.mem.span(database)) orelse geometry.DEFAULT_DPI;
 }
 
-/// Where `window`, another app's window, sits on screen; null if it's gone.
+/// Where `window`, the app's own or another's, sits on screen; null if it's gone.
 pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     const connection = connection_mod.current() orelse return null;
     var root: xlib.Window = undefined;

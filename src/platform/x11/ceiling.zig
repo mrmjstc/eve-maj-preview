@@ -9,14 +9,14 @@ const log = @import("../../log.zig");
 const Connection = connection_mod.Connection;
 const slog = log.Scoped("ceiling");
 
-/// The settings window while it's open and Always on Top; main thread only, as is every global here.
+/// The settings window while it's open and Always on Top; main thread only.
 var g_window: ?xlib.Window = null;
-/// Set when a window on the root moved, resized, showed or hid, so settle cuts the windows again once per turn.
+/// Set when a window on the root moved, resized, showed or hid, so settle cuts the windows again once per turn; main thread only.
 var g_is_unsettled: bool = false;
-/// Marks the app's windows kept clear of the ceiling; 0 until the first keepClear.
+/// Marks the app's windows kept clear of the ceiling, 0 until the first keepClear; main thread only.
 var g_context: xlib.XContext = 0;
 
-/// One of the app's override-redirect windows, which then shows nothing over the ceiling; the tray menu isn't, as it opens over everything.
+/// Keeps one of the app's override-redirect windows from showing over the ceiling; not for the tray menu, which opens over everything.
 pub fn keepClear(connection: *const Connection, window: xlib.Window) void {
     if (g_context == 0) g_context = xlib.XrmUniqueQuark();
     // The data is only checked for, never read.
@@ -29,7 +29,7 @@ pub fn forget(connection: *const Connection, window: xlib.Window) void {
     _ = xlib.XDeleteContext(connection.display, window, g_context);
 }
 
-/// The bottom one of the windows kept clear that's on screen, but `except`; null without another.
+/// The bottom window on screen of those kept clear, leaving out `except`; null if there's no other.
 pub fn lowestShown(connection: *const Connection, except: xlib.Window) ?xlib.Window {
     const listed = rootChildren(connection) orelse return null;
     defer _ = xlib.XFree(listed.ptr);

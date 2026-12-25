@@ -68,7 +68,7 @@ const GhostOverlay = struct {
     allocator: std.mem.Allocator,
     window: OverlayWindow = .{},
     bitmap: ?OverlayBitmap = null,
-    /// Set by show for the whole drag, so snapping needn't recompute it every mouse move; null while hidden.
+    /// Owned; set by show for the whole drag, so snapping needn't recompute it every mouse move, and null while hidden.
     groups: ?[]GhostGroup = null,
 
     fn init(allocator: std.mem.Allocator) GhostOverlay {

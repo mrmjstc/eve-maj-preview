@@ -26,7 +26,6 @@ pub const TEXT: u32 = palette.TEXT_SECONDARY;
 /// The picked button's label is in this face at palette.FONT_SIZE, as the map draws it; the rest keep the panel's own font.
 pub const PICKED_FACE = palette.SEMIBOLD_FACE;
 
-/// How a button shows: plain, under the cursor, or the one picked.
 pub const State = enum { idle, hovered, picked };
 
 /// A bar round buttons `widths` wide, `gap` apart, with `divider_room` spare for a divider between two of them.
@@ -61,7 +60,7 @@ pub fn fillButton(canvas: pixel_buffer.Canvas, button: Rect, fill: u32) void {
     pixel_buffer.fillRoundedBox(canvas, button, RADIUS, fill);
 }
 
-/// The accent behind the picked button, the hover behind a hovered one, else nothing.
+/// Null for a button with nothing behind it.
 pub fn buttonFill(state: State, accent: u32) ?u32 {
     return switch (state) {
         .picked => accent,
@@ -70,7 +69,6 @@ pub fn buttonFill(state: State, accent: u32) ?u32 {
     };
 }
 
-/// Ink that reads on the accent for the picked button, bright for a hovered one, else TEXT.
 pub fn labelColor(state: State, accent: u32) u32 {
     return switch (state) {
         .picked => color.inkFor(accent),
