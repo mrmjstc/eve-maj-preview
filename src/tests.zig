@@ -213,7 +213,6 @@ test {
     _ = @import("tray/menu.zig");
     _ = @import("tray/menu_layout.zig");
     _ = @import("update/changelog.zig");
-    _ = @import("update/macos.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");
     _ = @import("util/background.zig");
@@ -249,5 +248,9 @@ test {
         _ = @import("platform/linux/process_arguments.zig");
         _ = @import("platform/linux/sound_player.zig");
         _ = @import("platform/linux/speech.zig");
+    }
+    // These call what only macOS has.
+    if (builtin.target.os.tag == .macos) {
+        _ = @import("update/macos.zig");
     }
 }
