@@ -120,7 +120,7 @@ pub const Writer = struct {
         }
         const ellipsis_width = self.width(ELLIPSIS);
         if (ellipsis_width >= max_width) return 0;
-        const prefix = content[0..self.fittedLength(content, max_width - ellipsis_width)];
+        const prefix = content[0..utf8.fittedLength(content, self, max_width - ellipsis_width)];
         const prefix_width = self.width(prefix);
         self.draw(prefix, x, y, color);
         self.draw(ELLIPSIS, x + prefix_width, y, color);
@@ -155,22 +155,6 @@ pub const Writer = struct {
     pub fn lineHeight(self: *const Writer) i32 {
         const font = self.font orelse return 0;
         return font.lineHeight();
-    }
-
-    /// The longest prefix of `content` that fits `max_width`; never cut mid-character.
-    fn fittedLength(self: *const Writer, content: []const u8, max_width: i32) usize {
-        var low: usize = 0;
-        var high: usize = content.len;
-        while (low < high) {
-            const middle = (low + high + 1) / 2;
-            const candidate = utf8.prefixLength(content, middle);
-            if (candidate > low and self.width(content[0..candidate]) <= max_width) {
-                low = candidate;
-            } else {
-                high = middle - 1;
-            }
-        }
-        return low;
     }
 };
 
