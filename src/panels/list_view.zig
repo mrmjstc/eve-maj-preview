@@ -378,8 +378,6 @@ pub const ListWindow = struct {
         // Simple Mode turns grouping off without changing list_settings.
         const groups_by_system = self.config.groupsBySystem();
         hasher.update(std.mem.asBytes(&groups_by_system));
-        hasher.update(std.mem.asBytes(&self.config.bounty.isk_rate_unit));
-        hasher.update(std.mem.asBytes(&self.config.mining.m3_rate_unit));
         const hovered_value: usize = if (self.hovered_source) |hovered| hovered.toInt() else 0;
         hasher.update(std.mem.asBytes(&hovered_value));
         // Rows are hashed before they're sorted, so the configured order has to be hashed itself.
@@ -396,26 +394,17 @@ pub const ListWindow = struct {
             hashString(&hasher, client.system_name);
             hasher.update(std.mem.asBytes(&render_state));
             hasher.update(std.mem.asBytes(&self.isExcluded(client)));
-            hasher.update(std.mem.asBytes(&client.stats.incoming_dps));
-            hasher.update(std.mem.asBytes(&client.stats.outgoing_dps));
-            hasher.update(std.mem.asBytes(&client.stats.mining_rate));
-            hasher.update(std.mem.asBytes(&client.stats.active_laser_count));
-            hasher.update(std.mem.asBytes(&client.stats.fitted_laser_count));
-            hasher.update(std.mem.asBytes(&client.stats.bounty_isk_rate));
-            hasher.update(std.mem.asBytes(&client.stats.has_dps));
-            hasher.update(std.mem.asBytes(&client.stats.has_mining));
-            hasher.update(std.mem.asBytes(&client.stats.has_bounty));
+            var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
+            panel_look.hashSettings(&hasher, list_look.statReadings(self.statSettings(), &client.stats, &readings_buffer));
             if (client.system_name.len > 0) hasher.update(std.mem.asBytes(&look.system_color));
             if (look.name_color) |name_color| hasher.update(std.mem.asBytes(&name_color));
             if (focus.isActive(client)) hasher.update(std.mem.asBytes(&look.active_color));
-            // An optional's padding is undefined, so it isn't hashed itself.
-            const alert_border: u32 = focus.alertBorder(client) orelse 0;
-            hasher.update(std.mem.asBytes(&alert_border));
+            panel_look.hashSettings(&hasher, focus.alertBorder(client));
             for (client.notifications.items()) |notification| {
                 hashString(&hasher, notification.text);
-                hasher.update(std.mem.asBytes(&notification.border_color_override));
-                hasher.update(std.mem.asBytes(&notification.text_color_override));
-                hasher.update(std.mem.asBytes(&notification.chip_color_override));
+                panel_look.hashSettings(&hasher, notification.border_color_override);
+                panel_look.hashSettings(&hasher, notification.text_color_override);
+                panel_look.hashSettings(&hasher, notification.chip_color_override);
                 hasher.update(std.mem.asBytes(&notification.shows_text));
                 if (notification.lead) |lead| hasher.update(std.mem.asBytes(&lead.color));
             }
@@ -427,36 +416,6 @@ pub const ListWindow = struct {
     fn statSettings(self: *const ListWindow) list_look.StatSettings {
         const config = self.config;
         return .{ .list_settings = &config.list_view, .mining = &config.mining, .bounty = &config.bounty };
-    }
-
-    /// In writing order; empty when the list shows none.
-    fn statReadings(self: *const ListWindow, client: *const Client, out: *[list_look.STAT_COUNT]list_look.StatReading) []const list_look.StatReading {
-        const config = self.config;
-        const settings = self.statSettings();
-        const stats = &client.stats;
-        var reading_count: usize = 0;
-        for (std.enums.values(list_look.Stat)) |stat| {
-            if (!list_look.showsStat(settings, stat)) continue;
-            const unit = list_look.rateUnit(settings, stat);
-            const period_seconds: f32 = if (unit) |known| known.seconds() else 1.0;
-            const per_second = switch (stat) {
-                .incoming_dps => stats.shownIncoming(),
-                .outgoing_dps => stats.shownOutgoing(),
-                .mining_rate => stats.shownMining(),
-                .bounty_rate => stats.shownBounty(),
-            } orelse continue;
-            const shows_lasers = stat == .mining_rate and config.list_view.show_mining_lasers;
-            out[reading_count] = .{
-                .stat = stat,
-                .value = per_second * period_seconds,
-                .has_prefix = list_look.hasPrefix(&config.list_view, stat),
-                .unit = unit,
-                .active_laser_count = if (shows_lasers) stats.active_laser_count else 0,
-                .fitted_laser_count = if (shows_lasers) stats.fitted_laser_count else 0,
-            };
-            reading_count += 1;
-        }
-        return out[0..reading_count];
     }
 
     /// Called every tick; redraws only when the render signature changed.
@@ -619,7 +578,7 @@ pub const ListWindow = struct {
         var totals: list_look.Totals = .initFill(.{});
         for (self.rows.items) |client_index| {
             var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-            list_look.addReadings(&totals, self.statReadings(&clients[client_index], &readings_buffer));
+            list_look.addReadings(&totals, list_look.statReadings(self.statSettings(), &clients[client_index].stats, &readings_buffer));
         }
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = top, .right = panel_width, .bottom = top + 1 }, list_look.DIVIDER);
         const y = top + @divTrunc(height - text.small_height, 2);
@@ -682,7 +641,7 @@ pub const ListWindow = struct {
         const text_left = column_left + list_look.textLeft(indicator_style);
         const right_x = column_left + column_width - list_look.PADDING_X;
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-        const readings = self.statReadings(client, &readings_buffer);
+        const readings = list_look.statReadings(self.statSettings(), &client.stats, &readings_buffer);
 
         writer.select(text.slot_font);
         const slot_left = self.drawRightSlot(canvas, writer, client, look, .{
