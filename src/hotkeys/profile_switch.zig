@@ -21,7 +21,7 @@ pub fn cycleTarget(allocator: std.mem.Allocator, io: std.Io, current_profile: []
     }
 
     if (profiles.items.len == 0) {
-        slog.warn("No profiles found to cycle through", .{});
+        slog.warn("Failed to switch profile: the profiles folder has none", .{});
         return null;
     }
 

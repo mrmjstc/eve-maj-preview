@@ -74,7 +74,7 @@ fn liveWindow(session: *Session, character_name: []const u8) !LiveWindow {
     const scout = session.appContext().scout;
     const window = scout.windowByName(character_name) orelse return error.MissingCharacterWindow;
     // A minimized window sits at the off-screen parking spot, not a real position.
-    if (window.isMinimized()) return error.CharacterWindowIsMinimized;
+    if (window.isMinimized()) return error.InvalidMinimizedWindow;
     const rect = window.frameRect() orelse return error.GetWindowRectFailed;
     return .{ .position = rect.topLeft(), .size = rect.size() };
 }
