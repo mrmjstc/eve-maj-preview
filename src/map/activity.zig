@@ -14,7 +14,7 @@ const NPC_HOURS = 2;
 /// Eve Stars' sums over a span, by SystemIndex.
 pub const Activity = struct {
     allocator: std.mem.Allocator,
-    /// By SystemIndex, owned; npc_delta and holder stay unset, as those come from ESI.
+    /// By SystemIndex, owned; npc_delta and holder stay unset, as only a Snapshot has them.
     systems: []SystemStats,
     span: TrafficSpan,
     /// Fewer than the span's hours where Eve Stars hasn't kept that many yet.

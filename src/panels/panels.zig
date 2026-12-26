@@ -43,7 +43,7 @@ pub const Panels = struct {
     /// In its own window, or drawn inside the map.
     intel: intel_panel.IntelPanel = .{},
     map: map_panel.MapPanel,
-    /// Eve Stars, for every panel's menu on a system.
+    /// Eve Stars' state, for every panel's menu on a system and for what the map draws.
     destinations: destinations_mod.Destinations = .{},
     /// Which names in the reports are pilots, for the menus on them.
     pilots: pilots_feed.PilotsFeed = .{},

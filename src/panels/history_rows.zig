@@ -1,4 +1,4 @@
-//! How the History and Intel panels draw their rows, which history_look.build works out.
+//! Draws the History Panel's rows and the map's Intel card's, which history_look.build works out.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");

@@ -15,7 +15,7 @@ const slog = log.Scoped("map");
 /// Eve Stars adds an hour at a time, so this picks each up within ten minutes.
 const TOTALS_INTERVAL_MS: u64 = 10 * std.time.ms_per_min;
 const RETRY_INTERVAL_MS: u64 = std.time.ms_per_min;
-/// Asked only until NPC delta has its hour before, which Eve Stars keeps a few minutes after CCP shows it.
+/// Asked only until NPC delta has its hour before, as Eve Stars stores each hour a few minutes after CCP shows it.
 const NPC_HOURS_INTERVAL_MS: u64 = 2 * std.time.ms_per_min;
 
 const TotalsJob = background.Job(Activity, destroyActivity);

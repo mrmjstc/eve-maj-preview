@@ -11,12 +11,12 @@ const slog = log.Scoped("map");
 const SEQUENCE_URL = "https://r2z2.zkillboard.com/ephemeral/sequence.json";
 const FILE_URL_FORMAT = "https://r2z2.zkillboard.com/ephemeral/{d}.json";
 const NAMES_URL = "https://esi.evetech.net/latest/universe/names/?datasource=tranquility";
-/// At the newest file; zKillboard asks for 11 404s a minute at most per IP, so two copies sharing one stay under it.
+/// At the newest file, where zKillboard asks for at least six seconds between tries.
 const LIVE_EDGE_WAIT_MS: u64 = 10 * std.time.ms_per_s;
 const RETRY_WAIT_MS: u64 = 30 * std.time.ms_per_s;
 /// When zKillboard says it's too busy without saying for how long.
 const RATE_LIMIT_WAIT_MS: u64 = 60 * std.time.ms_per_s;
-/// zKillboard's blocks last an hour, and asking sooner may extend one.
+/// zKillboard's block message says to retry in an hour, and asking sooner may extend the block.
 const BLOCKED_WAIT_MS: u64 = 60 * std.time.ms_per_min;
 /// A run behind the newest file stops here and the next starts at once, so kills reach the map as they're read.
 const MAX_FILES_PER_RUN = 50;

@@ -611,7 +611,7 @@ fn togglePeeredId(window: *MapPanelWindow, id: u32) !void {
     _ = try window.store.toggleMapSystem(.peered_system_ids, id);
 }
 
-/// Takes the keyboard on top of the activation the click gave; the hotkeys are suspended meanwhile.
+/// The hotkeys stay suspended until the search closes.
 fn openSearch(window: *MapPanelWindow, context: Context) void {
     if (window.state.search != null) return;
     window.state.menu = null;

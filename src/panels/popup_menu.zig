@@ -39,7 +39,7 @@ pub const Submenu = struct {
 pub const DrawOptions = struct {
     /// Borrowed for the draw.
     rows: []const PopupRow,
-    /// Every list's ticks, as the panels' menus draw them in the accent.
+    /// The colour of every list's ticks; callers pass the accent.
     check_color: u32,
     /// So a list doesn't resize as its rows come and go.
     min_column_width: i32 = 0,

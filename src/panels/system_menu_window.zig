@@ -38,7 +38,7 @@ pub const Owner = struct {
     /// What it returns is borrowed for one render or press.
     contents: *const fn (context: *anyopaque, menu: *const Menu) Context,
     run: *const fn (context: *anyopaque, action: Action, system: SystemIndex) void,
-    /// The rows' ticks', as the panels' other menus draw them in the accent.
+    /// The colour of the rows' ticks; callers pass the accent.
     check_color: u32,
 };
 

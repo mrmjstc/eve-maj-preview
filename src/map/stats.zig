@@ -1,4 +1,4 @@
-//! A snapshot of ESI's public figures, faction warfare, incursions and sov campaigns and EVE-Scout's storms and Thera and Turnur connections, parsed from their JSON replies; no I/O.
+//! One fetch of ESI's public figures and EVE-Scout's reports, parsed from their JSON replies; no I/O.
 const std = @import("std");
 const universe = @import("universe.zig");
 const campaigns_mod = @import("campaigns.zig");
@@ -28,7 +28,7 @@ pub const SystemStats = struct {
     ship_kills: u32 = 0,
     pod_kills: u32 = 0,
     npc_kills: u32 = 0,
-    /// npc_kills less the hour before's; 0 until Snapshot.has_npc_delta, and always from ESI.
+    /// npc_kills less the hour before's; 0 until Snapshot.has_npc_delta.
     npc_delta: i32 = 0,
     jumps: u32 = 0,
     /// Null while nobody holds it.
@@ -47,7 +47,7 @@ pub const Snapshot = struct {
     systems: []SystemStats,
     /// By SystemIndex; owned.
     warfare: []faction_warfare.System,
-    /// Who holds systems, as ESI names them, then any campaign's defender holding none shown; owned.
+    /// The IDs of everyone who holds a system, then of campaign defenders who hold none; owned.
     holder_ids: std.ArrayList(u32) = .empty,
     /// By place in holder_ids, each owned; empty until applyNames finds it.
     holder_names: std.ArrayList([]const u8) = .empty,

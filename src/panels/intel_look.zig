@@ -39,7 +39,7 @@ pub const LABEL_GAP: i32 = 8;
 /// A report this old is drawn faded.
 pub const OLD_AFTER_MS: u64 = 10 * std.time.ms_per_min;
 const BAR_PADDING_Y: i32 = 8;
-/// So the pill leaves room above and below it.
+/// Leaves room above and below the pill.
 const MIN_ROW_HEIGHT: i32 = PILL_HEIGHT + 8;
 const NEAR_JUMPS = 1;
 const MID_JUMPS = 5;
@@ -83,7 +83,7 @@ pub fn rowHeight(font_size: i32) i32 {
     return @max(MIN_ROW_HEIGHT, list_look.rowHeight(font_size));
 }
 
-/// `label_widths` are each segment's text, in RANGE_ORDER; the control starts at `left`, under a bar of the panel from `top`.
+/// `label_widths` are in RANGE_ORDER; `left` is the control's left edge, and `top` is where the strip it sits in starts.
 pub fn layOutRange(label_widths: [RANGE_COUNT]i32, left: i32, top: i32) RangeLayout {
     var layout: RangeLayout = undefined;
     var widths: [RANGE_COUNT]i32 = undefined;

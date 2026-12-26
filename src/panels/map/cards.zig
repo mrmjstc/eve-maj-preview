@@ -215,7 +215,7 @@ pub const Cards = struct {
         }
     }
 
-    /// The route's systems, its jumps and its kills.
+    /// A line per route: "Fastest" or the system it goes via, then its jumps and kills.
     pub fn drawRouteCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
         const routes = if (scene.destinations.routes) |*shown| shown else return;
         look.drawClosableCard(bitmap.canvas(), card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);

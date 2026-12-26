@@ -273,7 +273,7 @@ const WINDOW_CLOSE = [_]Stroke{
     line(&.{ .{ 12.5, 3.5 }, .{ 3.5, 12.5 } }),
 };
 
-/// Ships come first, by their overview bracket.
+/// Ships come first, each drawn as its overview bracket.
 pub const Glyph = enum {
     titan,
     freighter,

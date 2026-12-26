@@ -1,4 +1,4 @@
-//! The History Panel's look, shared by the panel and the config dialog's preview: its sizes, category chips, row text, and which entries share a row; no I/O.
+//! The History Panel's sizes, category chips and row text, and the row merging it shares with the intel lists; no I/O.
 const std = @import("std");
 const window_id = @import("../platform/window_id.zig");
 const geometry = @import("../util/geometry.zig");

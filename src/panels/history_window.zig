@@ -37,7 +37,7 @@ pub const Scene = struct {
 };
 
 /// `Content` is one panel's part: its rows' own state, and how it builds, hashes and draws them and takes the mouse.
-/// `Content` decls: `section`, naming its Config field and SettingsPage tag, then `name`, `History`, `Links`, its class, title and header.
+/// `Content` decls: `section`, its Config field and SettingsPage tag, then `name`, `History`, `Links`, its class, title, header and settings label.
 /// `Content` functions: `init`, `isListed`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
 /// `Content` menu functions: `onRightClick`, `closeMenu` and `deinit`, for a menu on its rows.
 pub fn HistoryWindow(comptime Content: type) type {

@@ -80,7 +80,7 @@ pub const Popups = struct {
         if (self.state.region_menu) |region_menu| return region_menu.anchor;
         if (self.state.layers_menu) |layers_menu| return layers_menu.anchor;
         const search_box = self.areas.search_box;
-        // Offset by the gaps the grid leaves, so the results open flush with the box's right edge just below it.
+        // Offset by the gaps the grid adds, so the results open just below the box, flush with its right edge.
         return .{
             .x = search_box.right + 2 * popup_look.TOOLTIP_PADDING,
             .y = search_box.bottom + look.SEARCH_RESULTS_GAP - popup_look.TOOLTIP_PADDING,

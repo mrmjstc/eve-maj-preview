@@ -40,7 +40,7 @@ pub const Reaction = struct {
 
 pub const TitleBar = struct {
     font: text.CachedFont = .{},
-    /// Straight 0xAARRGGBB; null if it couldn't be unpacked, which the bar survives without.
+    /// Straight 0xAARRGGBB; null if it couldn't be unpacked, and the bar then shows without it.
     mark: ?app_mark.Mark,
     hovered: ?Button = null,
     /// Held down; the window has the mouse captured until it's let go.

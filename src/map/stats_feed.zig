@@ -1,4 +1,4 @@
-//! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on background threads, and hands each to the main thread.
+//! Fetches what the Map Panel shows from ESI and EVE-Scout, and alliances' logo colours, on background threads.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const image = @import("../platform/image.zig");

@@ -115,7 +115,7 @@ pub const Prepared = struct {
     paint: MapPaint,
     legends: Legends,
 
-    /// What a centred toggle bar keeps clear of; the region view's while picking, so the bars don't move.
+    /// What a centred toggle bar keeps clear of; still the region view's legends in New Eden, so the bars don't move.
     pub fn legendCardWidth(self: *const Prepared, writer: *Writer, text: panel_chrome.Text) i32 {
         return legend_card.cardWidth(writer, self.legends.slice(), text);
     }
@@ -199,7 +199,7 @@ pub const Painter = struct {
         return card;
     }
 
-    /// With the layout's systems settled; panning keeps them.
+    /// Call once the layout's systems are settled; panning doesn't change them.
     pub fn prepare(self: *const Painter, scene: Scene) Prepared {
         const paint = self.mapPaint(scene);
         return .{ .paint = paint, .legends = self.legends(scene, &paint) };
@@ -404,7 +404,6 @@ pub const Painter = struct {
         const is_title_lit = hover == .title or self.state.is_picking_region;
         look.drawTitleCard(canvas, title_box, if (is_title_lit) accent else null);
         const title_x = title_box.left + look.TITLE_PADDING_X;
-        // Centred, as the card grows when the metric bar drops below it.
         const title_y = look.centredTop(title_box, fonts.heading_height);
         const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
         look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region);
@@ -835,7 +834,7 @@ pub const Painter = struct {
         }
     }
 
-    /// Only with a token, as nothing else reads the list; marks those inside an avoided area too.
+    /// Marks those inside an avoided area too; called only with an Eve Stars token, as nothing refreshes the list without one.
     fn drawAvoidMarks(self: *const Painter, canvas: pixel_buffer.Canvas, avoid: *const AvoidList) void {
         const layout = &self.state.layout;
         for (layout.nodes[0..layout.node_count]) |node| {
@@ -909,7 +908,7 @@ fn portalColor(colors: *const MapColors, target: layout_mod.PortalTarget) u32 {
     };
 }
 
-/// A dark outline, so a name stays readable across the gates running behind it; the systems' names come from LabelSprites, which draws them this way.
+/// A dark outline, so a name stays readable across the gates behind it; LabelSprites draws its names the same way.
 fn drawHaloText(writer: *Writer, text: []const u8, x: i32, y: i32, text_color: u32, halo_color: u32) void {
     if (writer.font) |font| {
         for (HALO_OFFSETS) |offset| writer.pen.draw(font, text, x + offset[0], y + offset[1], halo_color);

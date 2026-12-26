@@ -327,7 +327,7 @@ pub fn regionTooltip(colors: *const MapColors, facts: RegionFacts) Tooltip {
     return tooltip;
 }
 
-/// What shows beside a name: the time to its start, then the defender's score once it runs.
+/// A sov timer's text: the time to its start, then the defender's score once it runs.
 pub fn timerText(campaign: *const Campaign, now_seconds: i64) FixedText {
     if (campaign.hasStarted(now_seconds)) return .print("def {d}%", .{campaign.defender_percent});
     return countdownText(campaign.start_seconds - now_seconds);

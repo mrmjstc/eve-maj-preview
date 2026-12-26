@@ -1,4 +1,4 @@
-//! The client list panel's look, shared with its config preview and the History Panel: sizes, palette, colour rules and stat text; no I/O.
+//! The client list panel's sizes, colour rules and stat text, and the palette every panel draws with; no I/O.
 const std = @import("std");
 const types = @import("../config/types.zig");
 const activity = @import("../config/activity.zig");

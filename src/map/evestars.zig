@@ -74,7 +74,7 @@ pub const Route = struct {
     jumps: u32 = 0,
     /// Ships and capsules lost in the last hour in the systems it enters.
     kills_last_hour: u32 = 0,
-    /// The system an alternative is pinned through, which sending it passes on; null for the fastest.
+    /// The system an alternative goes through, sent with it to get the same route; null for the fastest.
     via: ?SystemIndex = null,
 
     pub fn slice(self: *const Route) []const SystemIndex {
@@ -219,7 +219,7 @@ pub const Target = struct {
         location: ?SystemIndex = null,
     };
 
-    /// Null for a group, or a character that can't be sent to; counted one by one for "All", since a group's members can be in other groups too.
+    /// Null for a group, or a character that can't be sent to; "All" counts these, as one character can be in several groups.
     pub fn sendableCharacter(self: *const Target) ?Character {
         return switch (self.kind) {
             .group => null,
@@ -344,7 +344,7 @@ pub const Bridges = struct {
     }
 };
 
-/// Leaves out `from`, so each character starts where it is, and goes to every target in one call; caller frees.
+/// One URL for every target, without `from` so each character's route starts where it is; caller frees.
 pub fn sendUrl(allocator: std.mem.Allocator, system_id: u32, target_ids: []const u64, options: *const RouteOptions) ![]u8 {
     var url: std.Io.Writer.Allocating = .init(allocator);
     defer url.deinit();
@@ -551,7 +551,7 @@ fn systemOf(place: Place) ?SystemIndex {
     return universe.findSystemById(std.math.cast(u32, place.id) orelse return null);
 }
 
-/// What a plan and a send share: the security, the gates, and the account's saved avoid list, which Eve Stars leaves the route's own ends out of.
+/// The options a plan and a send share; Eve Stars ignores the saved avoid list for the route's own ends.
 fn writeRouteOptions(writer: *std.Io.Writer, options: *const RouteOptions) !void {
     try writer.print("&security={s}&bridges={s}", .{
         securityParameter(options.preference),

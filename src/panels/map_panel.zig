@@ -35,14 +35,15 @@ const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("map_panel");
 
 pub const WINDOW_CLASS_NAME = "EVE_MAP_PANEL_CLASS";
-/// While a popup or an Eve Stars call is open, or Ctrl-clicked regions wait for Ctrl's release, as the app's tick can be a second apart.
+/// Runs while a popup is open, an Eve Stars call is under way or Ctrl-clicked regions wait for Ctrl's release, as the app's tick can be a second apart.
 const PUMP_TIMER_ID: usize = 1;
 const PUMP_INTERVAL_MS: u32 = 100;
 /// Re-armed by each frame a moving map skips, so where it stopped is still drawn.
 const FRAME_TIMER_ID: usize = 2;
 const FRAME_CATCH_UP_MS: u32 = 50;
-/// While a pin's, kill's or ping's ripple plays; about the shortest a timer goes.
+/// Runs while a pin's, kill's or ping's ripple plays.
 const RIPPLE_TIMER_ID: usize = 3;
+/// About the shortest a timer goes.
 const RIPPLE_FRAME_MS: u32 = 16;
 /// Shown instead of the real pins while map_panel.show_intel is off.
 const NO_PINS: intel_pins.IntelPins = .{};
@@ -73,12 +74,12 @@ pub const MapPanel = struct {
     /// What Panels last asked of the window, kept for the next one made.
     is_click_through: bool = false,
     visibility: panel_look.Visibility = .{},
-    /// Windows' move loop, which it runs for the title bar.
+    /// The title bar's drag on Windows, which runs the move itself; empty on X11.
     panel_drag: impl.PanelDrag = .{},
     /// X11's drag by the title bar, which the panel runs itself; null while none is held.
     title_drag: ?drag.PointerDrag = null,
     feed: stats_feed.StatsFeed = .{},
-    /// Between the stats' fetches, while a running timer shows.
+    /// Fetches campaigns between the stats' fetches, while a running timer shows.
     campaign_feed: campaigns_feed.CampaignsFeed = .{},
     /// The newest figures; owned, freed in deinit.
     stats: ?*Snapshot = null,

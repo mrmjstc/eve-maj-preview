@@ -47,7 +47,7 @@ pub const ROW_RADIUS: usize = palette.RADIUS;
 /// The text of a notice that something failed; a red of its own, as intel's on the map is the user's to change.
 pub const NOTICE_FAILURE: u32 = 0xFFFF4B3E;
 
-// The colours below are 0xAARRGGBB, not premultiplied, and the dialog's menu's, so every popup looks alike.
+// The colours below are 0xAARRGGBB, not premultiplied, and match the dialog's menus.
 const MENU_FILL: u32 = palette.PANEL;
 const MENU_BORDER: u32 = palette.BORDER_STRONG;
 pub const MENU_LIT: u32 = palette.SURFACE;

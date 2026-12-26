@@ -90,7 +90,7 @@ pub const LabelWidths = struct {
     names: [layout_mod.MAX_NODES]i32 = undefined,
     securities: [layout_mod.MAX_NODES]i32 = undefined,
     exits: [layout_mod.MAX_EXITS]i32 = undefined,
-    /// The most a sov timer's text takes beside a name.
+    /// The widest a sov timer's text gets under a name.
     timer: i32 = 0,
 };
 
@@ -124,12 +124,12 @@ pub const MapState = struct {
     overview: overview_mod.Overview = .{},
     /// What `overview` was built for.
     overview_signature: ?u64 = null,
-    /// The selected system, ringed: one clicked, or arrived at through a gate or the Intel Panel.
+    /// The selected system, ringed; null for none.
     focus_system: ?SystemIndex = null,
     ping: ?Ping = null,
     /// The jump range showing, kept across regions as it reaches past those on screen.
     reach: ?jump_range.Reach = null,
-    /// Rebuilt each render; borrows from the thumbnails.
+    /// Rebuilt each render; borrows from the roster.
     marks: marks_mod.Marks = .{},
     /// The Intel card's rows, from the last render.
     intel_rows: [history.CAPACITY]history_look.Row = undefined,

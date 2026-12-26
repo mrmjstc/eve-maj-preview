@@ -13,7 +13,7 @@ pub const MAX_STORMS = 8;
 const CORE_JUMPS = 1;
 /// A storm's weaker effects reach this far from its centre.
 const PERIPHERY_JUMPS = 3;
-/// In a report; EVE-Scout logs other oddities in the same list.
+/// The category of a storm's report; EVE-Scout lists other oddities beside them.
 const STORM_CATEGORY = "storm";
 
 pub const Kind = enum { electric, exotic, gamma, plasma };

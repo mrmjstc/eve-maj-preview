@@ -8,7 +8,7 @@ const Kind = panel_look.Kind;
 const Kinds = std.EnumSet(Kind);
 
 pub const ClickThrough = struct {
-    /// Set by the hotkey or tray until pressed again or the app restarts.
+    /// Toggled by the user and never saved, so a restart ends it.
     is_paused: bool = false,
     /// Those whose setting was on when last followed.
     configured: Kinds = .empty,
