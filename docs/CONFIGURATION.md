@@ -507,8 +507,8 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 | `highlightedGateColor` | colour | `0xFFD6D3CB` | The selected and hovered systems' gates. |
 | `pingColor` | colour | `0xFFFFFFFF` | The ripple on a system picked from the search or a list. |
 | `localGateColor` | colour | `0xFF5C5E64` | Gates within a constellation, and the lines between regions on the New Eden map. |
-| `constellationGateColor` | colour | `0xFF6E5A7A` | Gates between constellations. |
-| `regionGateColor` | colour | `0xFFD3C49C` | Gates between regions, and the names beside them. |
+| `constellationGateColor` | colour | `0xFF6E5A7A` | Gates between constellations, drawn dashed. |
+| `regionGateColor` | colour | `0xFFD3C49C` | Gates between regions, drawn dashed where both ends show, and the names beside them. |
 | `ansiblexColor` | colour | `0xFF4ED8A8` | |
 | `wormholeColor` | colour | `0xFF9AA4FF` | Thera's and Turnur's wormholes, and the ring around Turnur. |
 | `deepestNullColor` | colour | `0xFF8E0A12` | Security -1.0; levels above it blend into `security00Color`. |

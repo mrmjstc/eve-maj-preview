@@ -44,7 +44,7 @@ fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try window.bind.text(context, global, "evestars_token", "API Token", "evestars_...");
     try window.widgets.hintText(context, .src(@src()), "Make one on the Eve Stars site, under Pilot then API. It's kept on this PC, outside your profiles.");
     try window.bind.toggle(context, ref, "show_ansiblex", "Show Ansiblex Gates");
-    try window.widgets.hintText(context, .src(@src()), "Draws the gates your Eve Stars characters can jump, as dashed arcs. A read-only token is enough.");
+    try window.widgets.hintText(context, .src(@src()), "Draws the gates your Eve Stars characters can jump, as arcs. A read-only token is enough.");
     try window.bind.segmented(context, ref, "route_preference", "Route Preference", &.{ "Shorter", "Safer", "Less Secure" });
     try window.widgets.hintText(context, .src(@src()), "Keep this the same as the game's autopilot setting, or a client may route differently between waypoints.");
     try window.widgets.hintText(context, .src(@src()), "Routes avoid your Eve Stars account's saved list. Right-click a system on the map and pick Avoid System to add or remove it, or edit the list in Eve Stars' Settings.");

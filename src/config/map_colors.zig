@@ -31,7 +31,7 @@ pub const MapColors = struct {
     constellation_gate_color: u32 = 0xFF6E5A7A,
     /// Pale sand, kept off the default accent's amber.
     region_gate_color: u32 = 0xFFD3C49C,
-    /// Mint; dashed and arched, so it reads apart from the storms' green areas.
+    /// Mint; arched, so it reads apart from the storms' green areas.
     ansiblex_color: u32 = 0xFF4ED8A8,
     /// Periwinkle, for Thera's and Turnur's stubs; dashed, so it reads apart from an exit's sand.
     wormhole_color: u32 = 0xFF9AA4FF,

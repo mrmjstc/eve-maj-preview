@@ -404,9 +404,9 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 |---|---|
 | `universe.zig` | Reads the embedded map, `universe.bin`: every system, gate and region. `tools/build_universe.py` rebuilds it from CCP's static data after a game update changes the map. |
 | `system_names.zig` | Systems' Chinese, Japanese, Korean and other translated names mapped to English, from the embedded `system_names.bin`, which `build_universe.py` also writes. |
-| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions side by side, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates between regions curve around systems in the way. Also places exits and portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end), applies zoom and pan, and places labels. |
+| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions side by side, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits and portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end), applies zoom and pan, and places labels. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
-| `markers.zig` | The marks the Map Panel draws: system markers, rings, exits and intel halos. |
+| `markers.zig` | The marks the Map Panel draws: system markers, rings, gates, exits and intel halos. |
 | `security.zig` | A system's security as the game shows it, colour and text, for the map, client list, dialog preview and thumbnails. The map passes the profile's colours; the client list, its preview and the Intel Panel's menu `EVE_COLORS`. |
 | `search.zig` | Names in the embedded map. |
 | `jump_range.zig` | Ship jump ranges and the systems in reach, by the embedded map's true 3D positions. |

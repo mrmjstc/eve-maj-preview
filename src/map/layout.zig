@@ -1,6 +1,7 @@
 //! Where a few regions' systems, gates and name labels go inside a pixel area, on CCP's flattened map; no I/O.
 const std = @import("std");
 const geometry = @import("../util/geometry.zig");
+const evestars = @import("evestars.zig");
 const universe = @import("universe.zig");
 const wormholes = @import("wormholes.zig");
 
@@ -42,8 +43,14 @@ const BORDER_REACH: f32 = 100;
 const BORDER_GAP: f32 = 60;
 /// Packing stops sooner, once no two regions overlap.
 const PACK_ROUNDS = 64;
-/// Kept between a gate between regions and any other system it would run past, in pixels.
+/// Kept between a gate or Ansiblex arc and any system it doesn't join, in pixels at full fit; zooming in only widens it.
 const BEND_CLEARANCE: f32 = 8;
+/// Between one bend tried and the next, as in Edge.bends.
+const BEND_STEP: f32 = 0.02;
+/// How many steps a line may bend from its resting shape, as further would loop far out of its way.
+const MAX_BEND_STEPS = 30;
+/// An Ansiblex arc's bends with nothing in its way, in steps, so it stands off the gates' straight lines.
+const BRIDGE_BEND_STEPS = 10;
 /// A bent gate is drawn as this many straight pieces.
 pub const CURVE_SEGMENTS = 16;
 /// Between a region's systems and its name.
@@ -334,8 +341,20 @@ pub const Edge = struct {
     first_index: NodeIndex,
     second_index: NodeIndex,
     kind: GateKind,
-    /// How far its curve's control point sits off its middle, in pixels to the left going first to second; 0 for straight.
-    bend: f32 = 0,
+    /// How far its first and second ends pull its curve to the left going first to second, as shares of its length; alike for an even bow, 0 for straight.
+    bends: [2]f32 = @splat(0),
+
+    fn isStraight(self: Edge) bool {
+        return self.bends[0] == 0 and self.bends[1] == 0;
+    }
+};
+
+/// An Ansiblex gate between two systems shown, drawn as an arc.
+pub const Bridge = struct {
+    first_index: NodeIndex,
+    second_index: NodeIndex,
+    /// As Edge.bends.
+    bends: [2]f32,
 };
 
 /// A gate to a region not shown, drawn as a short stub pointing at the system it leads to.
@@ -415,6 +434,8 @@ pub const Layout = struct {
     has_gathered: bool = false,
     /// The border they were gathered for.
     gathered_border: Border = .{},
+    /// The pixels to one of CCP's map units at full fit, which the gates and bridges were last bent for; 0 before that.
+    fitted_scale: f32 = 0,
     /// Each node's point on CCP's map, shifted by its group's offset, in `nodes` order.
     points: [MAX_NODES]MapPoint = undefined,
     /// Each node's place in `groups`, in `nodes` order.
@@ -430,6 +451,9 @@ pub const Layout = struct {
     portal_count: usize = 0,
     /// Which way each portal points on CCP's map, as a unit step, by its place in `portals`.
     portal_steps: [MAX_PORTALS]Vector = undefined,
+    /// Set by setBridges, and dropped when the regions change.
+    bridges: [evestars.MAX_BRIDGES]Bridge = undefined,
+    bridge_count: usize = 0,
     /// Those in `regions` before the border systems, each most connected first, for placeLabels.
     label_order: [MAX_NODES]NodeIndex = undefined,
     /// Each system's place in `nodes`, or NO_NODE; a lookup, as the panel asks for it per client and mark each frame.
@@ -445,8 +469,7 @@ pub const Layout = struct {
         fit.view = self.view;
         self.placeNodes(fit);
         for (self.region_bounds[0..self.group_count], self.region_areas[0..self.group_count]) |shown, *region_area| region_area.* = fit.boxOf(shown);
-        // Only the long gates between regions run past other systems; a region's own diagram keeps clear of them.
-        for (self.edges[0..self.edge_count]) |*edge| edge.bend = if (edge.kind == .between_regions) self.bendAround(edge.first_index, edge.second_index) else 0;
+        if (fit.scale != self.fitted_scale) self.bendLines(fit.scale);
         self.placeExits();
         self.placePortals();
     }
@@ -466,6 +489,24 @@ pub const Layout = struct {
             self.portal_count += 1;
         }
         self.placePortals();
+    }
+
+    /// Replaces the bridges with `bridges`, at most evestars.MAX_BRIDGES, leaving out those with an end not shown.
+    pub fn setBridges(self: *Layout, bridges: []const evestars.Bridge) void {
+        var count: usize = 0;
+        for (bridges) |bridge| {
+            const from = self.nodeOf(bridge.from) orelse continue;
+            const to = self.nodeOf(bridge.to) orelse continue;
+            // Always in the same order, so one gate each way makes a single arc.
+            const first: NodeIndex = .fromInt(@min(from.toInt(), to.toInt()));
+            const second: NodeIndex = .fromInt(@max(from.toInt(), to.toInt()));
+            const slot = &self.bridges[count];
+            // Kept, as the panel sets the same ones every frame.
+            const is_held = count < self.bridge_count and slot.first_index == first and slot.second_index == second;
+            if (!is_held) slot.* = .{ .first_index = first, .second_index = second, .bends = self.bridgeBends(first, second) };
+            count += 1;
+        }
+        self.bridge_count = count;
     }
 
     fn hasPortal(self: *const Layout, from: NodeIndex, target: PortalTarget) bool {
@@ -604,8 +645,9 @@ pub const Layout = struct {
             if (count >= limit) return count;
             const first = self.nodes[edge.first_index.toInt()];
             const second = self.nodes[edge.second_index.toInt()];
-            // A curve strays at most half its bend off the line, and a pixel more in rounding.
-            const stray: i32 = @as(i32, @intFromFloat(@ceil(@abs(edge.bend) / 2))) + 1;
+            const along = vectorOf(second) - vectorOf(first);
+            // A curve strays at most half its larger bend off the line, and a pixel more in rounding.
+            const stray: i32 = @as(i32, @intFromFloat(@ceil(@max(@abs(edge.bends[0]), @abs(edge.bends[1])) * lengthOf(along) / 2))) + 1;
             const reach: Rect = .{
                 .left = @min(first.x, second.x) - stray,
                 .top = @min(first.y, second.y) - stray,
@@ -706,6 +748,7 @@ pub const Layout = struct {
         self.regions = regions;
         self.has_gathered = true;
         self.gathered_border = self.border;
+        self.fitted_scale = 0;
         @memcpy(self.groups[0..regions.count], regions.slice());
         self.group_count = regions.count;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
@@ -863,6 +906,7 @@ pub const Layout = struct {
         self.edge_count = 0;
         self.exit_count = 0;
         self.portal_count = 0;
+        self.bridge_count = 0;
     }
 
     /// At its place on CCP's map moved by `group`'s offset, inside `bounds` and the group's.
@@ -941,67 +985,100 @@ pub const Layout = struct {
         self.edge_count += 1;
     }
 
-    /// The least bend, as Edge.bend, that keeps the line between two nodes BEND_CLEARANCE off every other system; one near either end is passed regardless.
-    fn bendAround(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex) f32 {
-        const from = vectorOf(self.nodes[first_index.toInt()]);
-        const along = vectorOf(self.nodes[second_index.toInt()]) - from;
-        const length = @sqrt(@reduce(.Add, along * along));
-        if (length == 0) return 0;
-        const unit = along / @as(Vector, @splat(length));
-        const left: Vector = .{ unit[1], -unit[0] };
+    /// On CCP's map rather than in pixels, so a line keeps its shape at every zoom.
+    fn bendLines(self: *Layout, scale: f32) void {
+        self.fitted_scale = scale;
+        for (self.edges[0..self.edge_count]) |*edge| edge.bends = self.bendsAround(edge.first_index, edge.second_index, BEND_CLEARANCE / scale, 0);
+        for (self.bridges[0..self.bridge_count]) |*bridge| bridge.bends = self.bridgeBends(bridge.first_index, bridge.second_index);
+    }
 
-        // A bend puts the curve 2·bend·progress·(1-progress) off the line, so each system in the way rules out one span of bends.
-        var blocked: [MAX_NODES][2]f32 = undefined;
-        var blocked_count: usize = 0;
-        for (self.nodes[0..self.node_count], 0..) |node, index| {
-            if (index == first_index.toInt() or index == second_index.toInt()) continue;
-            const offset = vectorOf(node) - from;
-            const side = @reduce(.Add, offset * left);
-            if (@abs(side) >= BEND_CLEARANCE) continue;
-            const past = @reduce(.Add, offset * unit);
-            if (past < BEND_CLEARANCE or length - past < BEND_CLEARANCE) continue;
-            const progress = past / length;
-            const spread = 2 * progress * (1 - progress);
-            blocked[blocked_count] = .{ (side - BEND_CLEARANCE) / spread, (side + BEND_CLEARANCE) / spread };
-            blocked_count += 1;
-        }
+    fn bridgeBends(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex) [2]f32 {
+        return self.bendsAround(first_index, second_index, BEND_CLEARANCE / self.fitted_scale, BRIDGE_BEND_STEPS);
+    }
 
-        // The least bend outside every span is straight, or one of their ends.
-        var best: f32 = 0;
-        var best_size = std.math.inf(f32);
-        for (0..blocked_count * 2 + 1) |candidate_index| {
-            const candidate = if (candidate_index == 0) 0 else blocked[(candidate_index - 1) / 2][(candidate_index - 1) % 2];
-            if (@abs(candidate) >= best_size or isBlocked(blocked[0..blocked_count], candidate)) continue;
-            best = candidate;
-            best_size = @abs(candidate);
+    /// The bends nearest an even bow of `resting_steps`, on either side, that stay `clearance` map units off other systems, or come closest to it.
+    fn bendsAround(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, clearance: f32, resting_steps: i32) [2]f32 {
+        var buffer: [MAX_NODES]Obstacle = undefined;
+        const length = lengthOf(vectorOfPoint(self.points[second_index.toInt()]) - vectorOfPoint(self.points[first_index.toInt()]));
+        if (length == 0) return @splat(0);
+        const furthest = BEND_STEP * @as(f32, @floatFromInt(resting_steps + MAX_BEND_STEPS));
+        const obstacles = self.obstaclesBeside(first_index, second_index, clearance, furthest, &buffer);
+        const wanted = clearance / length;
+        // A straight line has no other side to bow to.
+        const sides: []const i32 = if (resting_steps == 0) &.{1} else &.{ 1, -1 };
+        var best = bendsOf(resting_steps, resting_steps);
+        var best_room = roomBeside(obstacles, best, 0);
+        var size: i32 = 0;
+        while (size <= MAX_BEND_STEPS and best_room < wanted) : (size += 1) {
+            var first = -size;
+            while (first <= size) : (first += 1) {
+                var second = -size;
+                while (second <= size) : (second += 1) {
+                    // Ends pulling apart count as bending more, as an S looks more bent than a bow.
+                    if (@max(@abs(first), @abs(second), @abs(first - second)) != size) continue;
+                    for (sides) |side| {
+                        const bends = bendsOf(side * (resting_steps + first), side * (resting_steps + second));
+                        const room = @min(wanted, roomBeside(obstacles, bends, best_room));
+                        if (room <= best_room) continue;
+                        best = bends;
+                        best_room = room;
+                    }
+                }
+            }
         }
         return best;
     }
 
-    /// Along `edge` as straight pieces joining the points, curved by its bend; `buffer` holds what's returned.
+    /// The systems a line bent up to `furthest` could meet, over `clearance` map units from its ends, which must be apart.
+    fn obstaclesBeside(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, clearance: f32, furthest: f32, buffer: *[MAX_NODES]Obstacle) []const Obstacle {
+        const from = vectorOfPoint(self.points[first_index.toInt()]);
+        const to = vectorOfPoint(self.points[second_index.toInt()]);
+        const length = lengthOf(to - from);
+        const unit = (to - from) / @as(Vector, @splat(length));
+        const left: Vector = .{ unit[1], -unit[0] };
+        const reach = furthest / 2 * length + clearance;
+        var count: usize = 0;
+        for (self.points[0..self.node_count], 0..) |map_point, index| {
+            if (index == first_index.toInt() or index == second_index.toInt()) continue;
+            const point = vectorOfPoint(map_point);
+            const progress = @reduce(.Add, (point - from) * unit) / length;
+            const side = @reduce(.Add, (point - from) * left);
+            if (progress <= 0 or progress >= 1 or @abs(side) >= reach) continue;
+            // No bend avoids one this close to an end.
+            if (lengthOf(point - from) < clearance or lengthOf(point - to) < clearance) continue;
+            buffer[count] = .{ .progress = progress, .side = side / length };
+            count += 1;
+        }
+        return buffer[0..count];
+    }
+
+    /// Along `edge` as straight pieces joining the points, curved by its bends; `buffer` holds what's returned.
     pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
         const first = self.nodes[edge.first_index.toInt()];
         const second = self.nodes[edge.second_index.toInt()];
         buffer[0] = .{ .x = first.x, .y = first.y };
-        if (edge.bend == 0) {
+        if (edge.isStraight()) {
             buffer[1] = .{ .x = second.x, .y = second.y };
             return buffer[0..2];
         }
         for (buffer[1..], 1..) |*point, step| {
-            const place = self.edgePlace(edge, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
+            const place = self.curvePlace(edge.first_index, edge.second_index, edge.bends, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
             point.* = .{ .x = @intFromFloat(@round(place[0])), .y = @intFromFloat(@round(place[1])) };
         }
         return buffer;
     }
 
-    /// Where `edge` is `progress` of the way along, from 0 to 1, in sub-pixels; bowed to its left by `bend`.
-    pub fn edgePlace(self: *const Layout, edge: Edge, progress: f32) [2]f32 {
-        const from = vectorOf(self.nodes[edge.first_index.toInt()]);
-        const along = vectorOf(self.nodes[edge.second_index.toInt()]) - from;
-        const length = @sqrt(@reduce(.Add, along * along));
-        if (length == 0) return from;
-        const left: Vector = .{ along[1] / length, -along[0] / length };
-        return from + along * @as(Vector, @splat(progress)) + left * @as(Vector, @splat(2 * edge.bend * progress * (1 - progress)));
+    /// Where `bridge` is `progress` of the way along, from 0 to 1, in sub-pixels.
+    pub fn bridgePlace(self: *const Layout, bridge: Bridge, progress: f32) [2]f32 {
+        return self.curvePlace(bridge.first_index, bridge.second_index, bridge.bends, progress);
+    }
+
+    /// Where a line with `bends`, as in Edge.bends, is `progress` of the way along, from 0 to 1, in sub-pixels.
+    fn curvePlace(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, bends: [2]f32, progress: f32) [2]f32 {
+        const from = vectorOf(self.nodes[first_index.toInt()]);
+        const along = vectorOf(self.nodes[second_index.toInt()]) - from;
+        const left: Vector = .{ along[1], -along[0] };
+        return from + along * @as(Vector, @splat(progress)) + left * @as(Vector, @splat(strayAt(bends, progress)));
     }
 
     /// Placed by placeExits.
@@ -1023,6 +1100,14 @@ pub const Layout = struct {
 
 /// Two coordinates, for packing regions and bending gates.
 const Vector = @Vector(2, f32);
+
+/// A system a gate or bridge could run past, in shares of the length between its ends.
+const Obstacle = struct {
+    /// Along the straight line between them, from 0 to 1.
+    progress: f32,
+    /// To the left of that line.
+    side: f32,
+};
 
 /// The extent of systems on CCP's map.
 const Bounds = struct {
@@ -1246,12 +1331,16 @@ fn segmentCrosses(box: Rect, from: geometry.Point, to: geometry.Point) bool {
     return true;
 }
 
-/// Strictly inside one of `spans`, so a bend at an end still clears its system.
-fn isBlocked(spans: []const [2]f32, bend: f32) bool {
-    for (spans) |span| {
-        if (bend > span[0] and bend < span[1]) return true;
+/// The least distance from a line with `bends` to any of `obstacles`, as a share of its length; stops looking once that's `enough` or less.
+fn roomBeside(obstacles: []const Obstacle, bends: [2]f32, enough: f32) f32 {
+    var room = std.math.inf(f32);
+    for (obstacles) |obstacle| {
+        // Measured square to the straight line, so a sloping stretch of curve passes nearer than that.
+        const slope = slopeAt(bends, obstacle.progress);
+        room = @min(room, @abs(obstacle.side - strayAt(bends, obstacle.progress)) / @sqrt(1 + slope * slope));
+        if (room <= enough) return room;
     }
-    return false;
+    return room;
 }
 
 fn vectorOf(node: Node) Vector {
@@ -1262,9 +1351,27 @@ fn vectorOfPoint(point: MapPoint) Vector {
     return .{ @floatFromInt(point.x), @floatFromInt(point.y) };
 }
 
+fn lengthOf(vector: Vector) f32 {
+    return @sqrt(@reduce(.Add, vector * vector));
+}
+
+fn bendsOf(first_steps: i32, second_steps: i32) [2]f32 {
+    return .{ BEND_STEP * @as(f32, @floatFromInt(first_steps)), BEND_STEP * @as(f32, @floatFromInt(second_steps)) };
+}
+
+/// How far left a line's curve is of the straight one `progress` of the way along, as a share of its length.
+fn strayAt(bends: [2]f32, progress: f32) f32 {
+    return 2 * progress * (1 - progress) * std.math.lerp(bends[0], bends[1], progress);
+}
+
+/// How fast strayAt changes with `progress`.
+fn slopeAt(bends: [2]f32, progress: f32) f32 {
+    return 2 * (1 - 2 * progress) * std.math.lerp(bends[0], bends[1], progress) + 2 * progress * (1 - progress) * (bends[1] - bends[0]);
+}
+
 /// `vector` scaled to one long, or `fallback` when it has no length.
 fn unitOr(vector: Vector, fallback: Vector) Vector {
-    const length = @sqrt(@reduce(.Add, vector * vector));
+    const length = lengthOf(vector);
     return if (length > 0) vector / @as(Vector, @splat(length)) else fallback;
 }
 
@@ -1326,6 +1433,35 @@ fn regionNamed(name: []const u8) !RegionIndex {
         if (std.mem.eql(u8, universe.regionName(region), name)) return region;
     }
     return error.TestExpectedRegion;
+}
+
+/// A gate from 0,0 to `length`,0 on CCP's map with `others` around it, as its first two systems.
+fn layoutWithGate(length: i32, others: []const MapPoint) Layout {
+    var layout: Layout = .{};
+    layout.points[0] = .{ .x = 0, .y = 0 };
+    layout.points[1] = .{ .x = length, .y = 0 };
+    @memcpy(layout.points[2..][0..others.len], others);
+    layout.node_count = 2 + others.len;
+    return layout;
+}
+
+/// In pixels, from the gate as drawn to the nearest system it doesn't join.
+fn distanceToNearest(layout: *const Layout, edge: Edge) f32 {
+    var point_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
+    const points = layout.edgePoints(edge, &point_buffer);
+    var nearest = std.math.inf(f32);
+    for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        if (index == edge.first_index.toInt() or index == edge.second_index.toInt()) continue;
+        for (points[0 .. points.len - 1], points[1..]) |start, end| {
+            const from = vectorOfPoint(.{ .x = start.x, .y = start.y });
+            const along = vectorOfPoint(.{ .x = end.x, .y = end.y }) - from;
+            const offset = vectorOf(node) - from;
+            const squared = @reduce(.Add, along * along);
+            const progress = if (squared == 0) 0 else std.math.clamp(@reduce(.Add, offset * along) / squared, 0, 1);
+            nearest = @min(nearest, lengthOf(offset - along * @as(Vector, @splat(progress))));
+        }
+    }
+    return nearest;
 }
 
 test "every region's systems and gates fit their arrays, and stay inside the area" {
@@ -1607,40 +1743,102 @@ test "a lone region with border systems names every group" {
 }
 
 test "a gate with nothing in its way stays straight" {
-    var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
-    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 40 };
-    layout.node_count = 3;
-    try testing.expectEqual(0, layout.bendAround(.fromInt(0), .fromInt(1)));
+    const layout = layoutWithGate(100, &.{.{ .x = 50, .y = 40 }});
+    try testing.expectEqual([2]f32{ 0, 0 }, layout.bendsAround(.fromInt(0), .fromInt(1), 8, 0));
 }
 
-test "a gate bends around a system in its way, to the nearer side and by no more than it must" {
-    var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
-    // Just below the line, so passing above it bends least.
-    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 2 };
-    layout.node_count = 3;
-    const bend = layout.bendAround(.fromInt(0), .fromInt(1));
-    try testing.expectEqual(12, bend);
-
-    var point_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
-    const points = layout.edgePoints(.{ .first_index = .fromInt(0), .second_index = .fromInt(1), .kind = .between_regions, .bend = bend }, &point_buffer);
-    try testing.expectEqual(geometry.Point{ .x = 0, .y = 0 }, points[0]);
-    try testing.expectEqual(geometry.Point{ .x = 100, .y = 0 }, points[points.len - 1]);
-    try testing.expectEqual(geometry.Point{ .x = 50, .y = -6 }, points[CURVE_SEGMENTS / 2]);
+test "a gate bends around a system in its way, by no more than it must" {
+    const layout = layoutWithGate(100, &.{.{ .x = 50, .y = 0 }});
+    const bends = layout.bendsAround(.fromInt(0), .fromInt(1), 8, 0);
+    // The curve's middle is half its bend off the line, so 0.16 of 100 puts it 8 away.
+    try testing.expect(@abs(strayAt(bends, 0.5)) * 100 >= 7.99);
+    try testing.expect(@max(@abs(bends[0]), @abs(bends[1])) <= 0.16 + 2 * BEND_STEP);
 }
 
-test "a gate goes round the side that bends least when systems crowd the other" {
+test "a gate bent around one system keeps off another that was clear of its straight line" {
+    // The two at the sides are clear of the line, but each is where a bow round the middle one would go.
+    const others = [_]MapPoint{ .{ .x = 100, .y = 0 }, .{ .x = 100, .y = 12 }, .{ .x = 100, .y = -12 } };
+    const layout = layoutWithGate(200, &others);
+    const bends = layout.bendsAround(.fromInt(0), .fromInt(1), 8, 0);
+    for (others) |other| {
+        const side: f32 = @floatFromInt(-other.y);
+        try testing.expect(@abs(strayAt(bends, 0.5) * 200 - side) >= 7.99);
+    }
+}
+
+test "no gate between two neighbouring regions runs through a system it doesn't join" {
+    const area: Rect = .{ .left = 0, .top = 0, .right = 1040, .bottom = 840 };
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
-    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 0 };
-    layout.nodes[3] = .{ .system = .fromInt(3), .x = 50, .y = -6 };
-    layout.node_count = 4;
-    // Up has to clear the one above as well, a bend of 28, so down's 16 wins.
-    try testing.expectEqual(-16, layout.bendAround(.fromInt(0), .fromInt(1)));
+    var is_checked: [universe.REGION_COUNT][universe.REGION_COUNT]bool = @splat(@splat(false));
+    for (0..universe.SYSTEM_COUNT) |system_index| {
+        const system: SystemIndex = .fromInt(system_index);
+        const region = universe.systemInfo(system).region;
+        var links = universe.neighbours(system);
+        while (links.next()) |neighbour| {
+            const other = universe.systemInfo(neighbour).region;
+            if (other.toInt() <= region.toInt() or is_checked[region.toInt()][other.toInt()]) continue;
+            is_checked[region.toInt()][other.toInt()] = true;
+            var regions: Regions = .one(region);
+            try testing.expect(regions.add(other));
+            layout.build(regions, area);
+            for (layout.edges[0..layout.edge_count]) |edge| try testing.expect(distanceToNearest(&layout, edge) > 3.5);
+        }
+    }
+}
+
+test "an Ansiblex arc with nothing in its way keeps its usual bow" {
+    const layout = layoutWithGate(100, &.{.{ .x = 50, .y = 40 }});
+    try testing.expectEqual(bendsOf(BRIDGE_BEND_STEPS, BRIDGE_BEND_STEPS), layout.bendsAround(.fromInt(0), .fromInt(1), 8, BRIDGE_BEND_STEPS));
+}
+
+test "an Ansiblex arc bows the other way when that's the least change that clears a system" {
+    // The usual bow's middle would run through the first, and one bent a little more through the second.
+    const layout = layoutWithGate(100, &.{ .{ .x = 50, .y = -10 }, .{ .x = 50, .y = -20 } });
+    const bends = layout.bendsAround(.fromInt(0), .fromInt(1), 8, BRIDGE_BEND_STEPS);
+    try testing.expectEqual(bendsOf(-BRIDGE_BEND_STEPS, -BRIDGE_BEND_STEPS), bends);
+}
+
+test "one Ansiblex gate each way makes a single arc, and one with an end not shown makes none" {
+    const jita = universe.findSystem("Jita").?;
+    const obe = universe.findSystem("Obe").?;
+    const amarr = universe.findSystem("Amarr").?;
+    var layout: Layout = .{};
+    layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
+    layout.setBridges(&.{ .{ .from = jita, .to = obe }, .{ .from = jita, .to = amarr }, .{ .from = obe, .to = jita } });
+    try testing.expectEqual(2, layout.bridge_count);
+    try testing.expectEqual(layout.bridges[0], layout.bridges[1]);
+    layout.build(.one(try regionNamed("Domain")), TEST_AREA);
+    try testing.expectEqual(0, layout.bridge_count);
+}
+
+test "an Ansiblex arc bends again when the map's fit changes" {
+    var layout: Layout = .{};
+    const regions: Regions = .one(try regionNamed("Insmother"));
+    const bridges = [_]evestars.Bridge{.{ .from = universe.findSystem("RERZ-L").?, .to = universe.findSystem("1TG7-W").? }};
+    layout.build(regions, TEST_AREA);
+    layout.setBridges(&bridges);
+    const small_bends = layout.bridges[0].bends;
+    layout.build(regions, ROOMY_AREA);
+    var fresh: Layout = .{};
+    fresh.build(regions, ROOMY_AREA);
+    fresh.setBridges(&bridges);
+    try testing.expectEqual(fresh.bridges[0], layout.bridges[0]);
+    try testing.expect(!std.meta.eql(small_bends, layout.bridges[0].bends));
+}
+
+test "a gate keeps its bends as the map zooms" {
+    var layout: Layout = .{};
+    layout.build(.one(try regionNamed("Everyshore")), TEST_AREA);
+    var bends: [MAX_EDGES][2]f32 = undefined;
+    var has_bent = false;
+    for (layout.edges[0..layout.edge_count], bends[0..layout.edge_count]) |edge, *before| {
+        before.* = edge.bends;
+        if (!edge.isStraight()) has_bent = true;
+    }
+    try testing.expect(has_bent);
+    layout.view = (View{}).zoomedAt(TEST_AREA, 100, 100, 4);
+    layout.build(layout.regions, TEST_AREA);
+    for (layout.edges[0..layout.edge_count], bends[0..layout.edge_count]) |edge, before| try testing.expectEqual(before, edge.bends);
 }
 
 test "a segment crosses a box it passes through, and not one it misses" {

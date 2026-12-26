@@ -24,7 +24,6 @@ const MapColors = map_colors.MapColors;
 const Rect = geometry.Rect;
 const Faction = faction_warfare.Faction;
 const MetricSegment = metric_segments.MetricSegment;
-const NodeIndex = layout.NodeIndex;
 const TrafficSpan = types.TrafficSpan;
 
 /// The search box, and the cards under it.
@@ -177,7 +176,7 @@ const KILL_MARK_SIZE: f32 = 3.5;
 const KILL_MIN_ALPHA = 70;
 /// Between the tabs' names in the side card's header.
 pub const CARD_TAB_GAP: i32 = 14;
-/// Dashes along a portal's stub, with a gap between each two.
+/// Dashes along a wormhole's stub, with a gap between each two.
 const PORTAL_DASHES = 3;
 const PORTAL_RING_RADIUS: f32 = 3;
 /// Half the width of the cross over an avoided system.
@@ -198,12 +197,7 @@ const SEGMENT_HOVER: u32 = segmented.HOVER;
 const SEGMENT_TEXT: u32 = segmented.TEXT;
 /// The cards' secondary text and icons, and anything turned off.
 pub const CARD_MUTED: u32 = palette.MUTED;
-/// An Ansiblex arc's bend against its length.
-const BRIDGE_BEND_SHARE: f32 = 0.2;
-/// In pixels, so a long arc gets as many dashes for its length as a short one.
-const BRIDGE_DASH_LENGTH: f32 = 8;
-const BRIDGE_GAP_LENGTH: f32 = 6;
-/// Finer than the gates' curves, as each dash takes the slope of the piece it's on.
+/// Finer than the gates' curves, as an arc can cross the whole map.
 const BRIDGE_SAMPLES = 64;
 /// From -1.0 up to 1.0, in tenths.
 const SECURITY_RAMP_STEPS = 21;
@@ -968,33 +962,24 @@ pub fn drawRipple(canvas: pixel_buffer.Canvas, x: i32, y: i32, ripple: Ripple, s
     pixel_buffer.drawRing(canvas, x, y, ripple.radius * scale, RIPPLE_THICKNESS, color.withAlpha(ring_color, ripple.alpha));
 }
 
-/// Dashed, so it doesn't read as a gate, ending in a ring for the far side, which isn't on the map.
+/// Ends in a ring for the far side, which isn't on the map; dashed to a wormhole, so it doesn't read as an exit.
 pub fn drawPortal(canvas: pixel_buffer.Canvas, node: layout.Node, portal: layout.Portal, portal_color: u32) void {
-    const delta_x: f32 = @floatFromInt(portal.x - node.x);
-    const delta_y: f32 = @floatFromInt(portal.y - node.y);
-    for (0..PORTAL_DASHES) |dash| {
-        const start: f32 = @as(f32, @floatFromInt(2 * dash)) / (2 * PORTAL_DASHES - 1);
-        const end: f32 = @as(f32, @floatFromInt(2 * dash + 1)) / (2 * PORTAL_DASHES - 1);
-        pixel_buffer.drawLine(canvas, node.x + @as(i32, @intFromFloat(@round(delta_x * start))), node.y + @as(i32, @intFromFloat(@round(delta_y * start))), node.x + @as(i32, @intFromFloat(@round(delta_x * end))), node.y + @as(i32, @intFromFloat(@round(delta_y * end))), portal_color);
+    switch (portal.target) {
+        .hub => {
+            const delta_x: f32 = @floatFromInt(portal.x - node.x);
+            const delta_y: f32 = @floatFromInt(portal.y - node.y);
+            const dash = @sqrt(delta_x * delta_x + delta_y * delta_y) / (2 * PORTAL_DASHES - 1);
+            pixel_buffer.drawDashedLine(canvas, &.{ .{ .x = node.x, .y = node.y }, .{ .x = portal.x, .y = portal.y } }, .{ .length = dash, .gap = dash }, portal_color);
+        },
+        .system => pixel_buffer.drawLine(canvas, node.x, node.y, portal.x, portal.y, portal_color),
     }
     pixel_buffer.drawRing(canvas, portal.x, portal.y, PORTAL_RING_RADIUS, markers.RING_THICKNESS, portal_color);
 }
 
-/// An Ansiblex gate between two systems shown, arched off the gates' straight lines and dashed; one gate each way draws the same arc.
-pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, first_index: NodeIndex, second_index: NodeIndex, bridge_color: u32) void {
-    const low = @min(first_index.toInt(), second_index.toInt());
-    const high = @max(first_index.toInt(), second_index.toInt());
-    const delta_x: f32 = @floatFromInt(map_layout.nodes[high].x - map_layout.nodes[low].x);
-    const delta_y: f32 = @floatFromInt(map_layout.nodes[high].y - map_layout.nodes[low].y);
-    const edge: layout.Edge = .{
-        .first_index = .fromInt(low),
-        .second_index = .fromInt(high),
-        .kind = .between_regions,
-        .bend = @sqrt(delta_x * delta_x + delta_y * delta_y) * BRIDGE_BEND_SHARE,
-    };
+pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, bridge: layout.Bridge, bridge_color: u32) void {
     var points: [BRIDGE_SAMPLES + 1][2]f32 = undefined;
-    for (&points, 0..) |*point, step| point.* = map_layout.edgePlace(edge, @as(f32, @floatFromInt(step)) / BRIDGE_SAMPLES);
-    drawDashed(canvas, &points, bridge_color);
+    for (&points, 0..) |*point, step| point.* = map_layout.bridgePlace(bridge, @as(f32, @floatFromInt(step)) / BRIDGE_SAMPLES);
+    for (points[0..BRIDGE_SAMPLES], points[1..]) |from, to| pixel_buffer.drawLineExact(canvas, from[0], from[1], to[0], to[1], bridge_color);
 }
 
 /// A small triangle up and to the right of the system, pointing at it, fading as `freshness_percent` falls.
@@ -1059,34 +1044,6 @@ fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, box: Rect, control: MapContr
     };
     const center = box.center();
     drawGlyphAt(canvas, glyph, center.x, center.y, glyph_color);
-}
-
-/// Dashes carry on across the corners between `points`.
-fn drawDashed(canvas: pixel_buffer.Canvas, points: []const [2]f32, line_color: u32) void {
-    if (points.len < 2) return;
-    var is_dash = true;
-    var run_left = BRIDGE_DASH_LENGTH;
-    for (points[0 .. points.len - 1], points[1..]) |from, to| {
-        const delta_x = to[0] - from[0];
-        const delta_y = to[1] - from[1];
-        const length = @sqrt(delta_x * delta_x + delta_y * delta_y);
-        if (length == 0) continue;
-        var travelled: f32 = 0;
-        while (length - travelled > run_left) {
-            const next = travelled + run_left;
-            if (is_dash) drawPart(canvas, from, delta_x / length, delta_y / length, travelled, next, line_color);
-            travelled = next;
-            is_dash = !is_dash;
-            run_left = if (is_dash) BRIDGE_DASH_LENGTH else BRIDGE_GAP_LENGTH;
-        }
-        if (is_dash) drawPart(canvas, from, delta_x / length, delta_y / length, travelled, length, line_color);
-        run_left -= length - travelled;
-    }
-}
-
-/// From `start` to `end` pixels along the direction `unit_x`, `unit_y` out of `from`.
-fn drawPart(canvas: pixel_buffer.Canvas, from: [2]f32, unit_x: f32, unit_y: f32, start: f32, end: f32, line_color: u32) void {
-    pixel_buffer.drawLineExact(canvas, from[0] + unit_x * start, from[1] + unit_y * start, from[0] + unit_x * end, from[1] + unit_y * end, line_color);
 }
 
 /// Top right, narrowing with the map's `body` so the map keeps room.

@@ -814,6 +814,12 @@ pub const MapPanelWindow = struct {
         self.state.labels_signature = null;
     }
 
+    /// Call after `layout` is built, as a build for other regions drops them.
+    fn ensureBridges(self: *MapPanelWindow, scene: Scene) void {
+        const bridges = scene.shownBridges(self.config, self.hasEveStars());
+        self.state.layout.setBridges(if (bridges) |shown| shown.slice() else &.{});
+    }
+
     /// Call after `layout` is built, as a build drops them; sets them only when they change, as setting them drops their names.
     fn ensurePortals(self: *MapPanelWindow, scene: Scene) void {
         const map_layout = &self.state.layout;
@@ -1004,6 +1010,7 @@ pub const MapPanelWindow = struct {
         const fonts = self.mapFonts(&writer);
         if (self.label_font.font()) |font| self.label_sprites.useFont(font, self.labelFontSignature());
         self.ensureLayout(areas);
+        self.ensureBridges(scene);
         self.ensurePortals(scene);
         if (self.state.is_picking_region) self.ensureOverview(&writer, areas, fonts);
         self.updateTitle(scene, now_ms);

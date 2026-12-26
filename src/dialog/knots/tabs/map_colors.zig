@@ -129,7 +129,7 @@ fn gates(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     try color(window, context, ref, "local_gate_color", "Within a Constellation", "Also the lines between regions on the New Eden map.");
     try color(window, context, ref, "constellation_gate_color", "Between Constellations", "Gates to another constellation in the same region.");
     try color(window, context, ref, "region_gate_color", "Between Regions", "Gates leading out of a region, and the names beside them.");
-    try color(window, context, ref, "ansiblex_color", "Ansiblex Gates", "The dashed arcs between your Eve Stars account's gates.");
+    try color(window, context, ref, "ansiblex_color", "Ansiblex Gates", "The arcs between your Eve Stars account's gates.");
     try color(window, context, ref, "wormhole_color", "Thera and Turnur", "The dashed lines marking a wormhole to either, and the ring around Turnur.");
     try section.close(context);
 }

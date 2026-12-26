@@ -32,6 +32,26 @@ pub const Canvas = struct {
     height: usize,
 };
 
+/// In pixels along the line.
+pub const Dashes = struct {
+    length: f32,
+    gap: f32,
+
+    /// How much of the pixel `distance` along from a dash's middle is in a dash, 0 to 1, so dashes needn't be whole pixels long.
+    fn coverageAt(self: Dashes, distance: f32) f32 {
+        const period = self.length + self.gap;
+        const from_middle = @abs(@mod(distance + period / 2, period) - period / 2);
+        return std.math.clamp(self.length / 2 - from_middle + 0.5, 0, 1);
+    }
+};
+
+/// The dashes of one straight piece of a longer line.
+const DashRun = struct {
+    dashes: Dashes,
+    /// From a dash's middle to where the piece starts, in pixels along the line.
+    start: f32,
+};
+
 /// A shape built up from discs and bands and then painted as one, so its overlaps don't darken as separate fills would.
 pub const Mask = struct {
     allocator: std.mem.Allocator,
@@ -422,34 +442,19 @@ pub fn drawLine(canvas: Canvas, from_x: i32, from_y: i32, to_x: i32, to_y: i32, 
     drawLineExact(canvas, @floatFromInt(from_x), @floatFromInt(from_y), @floatFromInt(to_x), @floatFromInt(to_y), argb);
 }
 
+/// Along straight lines joining `points`, as drawLine; a dash sits on the middle, so both ends look alike whichever comes first.
+pub fn drawDashedLine(canvas: Canvas, points: []const geometry.Point, dashes: Dashes, argb: u32) void {
+    var from_middle: f32 = 0;
+    for (points[0 .. points.len - 1], points[1..]) |from, to| from_middle -= lengthBetween(from, to) / 2;
+    for (points[0 .. points.len - 1], points[1..]) |from, to| {
+        strokeLine(canvas, @floatFromInt(from.x), @floatFromInt(from.y), @floatFromInt(to.x), @floatFromInt(to.y), .{ .dashes = dashes, .start = from_middle }, argb);
+        from_middle += lengthBetween(from, to);
+    }
+}
+
 /// drawLine between sub-pixel ends, so short pieces of a curve keep its slope.
 pub fn drawLineExact(canvas: Canvas, from_x: f32, from_y: f32, to_x: f32, to_y: f32, argb: u32) void {
-    const is_steep = @abs(to_y - from_y) > @abs(to_x - from_x);
-    var start_major = if (is_steep) from_y else from_x;
-    var start_minor = if (is_steep) from_x else from_y;
-    var end_major = if (is_steep) to_y else to_x;
-    var end_minor = if (is_steep) to_x else to_y;
-    if (start_major > end_major) {
-        std.mem.swap(f32, &start_major, &end_major);
-        std.mem.swap(f32, &start_minor, &end_minor);
-    }
-    const major_limit: f32 = @floatFromInt(if (is_steep) canvas.height else canvas.width);
-    const minor_limit: f32 = @floatFromInt(if (is_steep) canvas.width else canvas.height);
-    // Each step also touches the pixel after its own, so a line one short of the edge still shows.
-    if (@max(start_minor, end_minor) < -1 or @min(start_minor, end_minor) >= minor_limit) return;
-    if (end_major < 0 or start_major >= major_limit) return;
-
-    const length = end_major - start_major;
-    const gradient: f32 = if (length == 0) 0 else (end_minor - start_minor) / length;
-    var major: i32 = @intFromFloat(@max(@ceil(start_major), 0));
-    const last_major: i32 = @intFromFloat(@min(@floor(end_major), major_limit - 1));
-    while (major <= last_major) : (major += 1) {
-        const minor = start_minor + gradient * (@as(f32, @floatFromInt(major)) - start_major);
-        const whole = floorOf(minor);
-        const fraction = minor - @as(f32, @floatFromInt(whole));
-        blendPixel(canvas, if (is_steep) whole else major, if (is_steep) major else whole, argb, 1 - fraction);
-        blendPixel(canvas, if (is_steep) whole + 1 else major, if (is_steep) major else whole + 1, argb, fraction);
-    }
+    strokeLine(canvas, from_x, from_y, to_x, to_y, null, argb);
 }
 
 /// Anti-aliased, and clipped to the canvas. `argb`'s alpha fades the whole disc.
@@ -536,6 +541,41 @@ pub fn haloCoverage(coverage: []const u8, width: usize, halo: []u8) void {
     }
 }
 
+/// Solid without `dash_run`.
+fn strokeLine(canvas: Canvas, from_x: f32, from_y: f32, to_x: f32, to_y: f32, dash_run: ?DashRun, argb: u32) void {
+    const is_steep = @abs(to_y - from_y) > @abs(to_x - from_x);
+    const from_major = if (is_steep) from_y else from_x;
+    var start_major = if (is_steep) from_y else from_x;
+    var start_minor = if (is_steep) from_x else from_y;
+    var end_major = if (is_steep) to_y else to_x;
+    var end_minor = if (is_steep) to_x else to_y;
+    if (start_major > end_major) {
+        std.mem.swap(f32, &start_major, &end_major);
+        std.mem.swap(f32, &start_minor, &end_minor);
+    }
+    const major_limit: f32 = @floatFromInt(if (is_steep) canvas.height else canvas.width);
+    const minor_limit: f32 = @floatFromInt(if (is_steep) canvas.width else canvas.height);
+    // Each step also touches the pixel after its own, so a line one short of the edge still shows.
+    if (@max(start_minor, end_minor) < -1 or @min(start_minor, end_minor) >= minor_limit) return;
+    if (end_major < 0 or start_major >= major_limit) return;
+
+    const length = end_major - start_major;
+    const gradient: f32 = if (length == 0) 0 else (end_minor - start_minor) / length;
+    // The line's own length for each pixel stepped, so a diagonal's dashes are as long as a level line's.
+    const stretch = @sqrt(1 + gradient * gradient);
+    var major: i32 = @intFromFloat(@max(@ceil(start_major), 0));
+    const last_major: i32 = @intFromFloat(@min(@floor(end_major), major_limit - 1));
+    while (major <= last_major) : (major += 1) {
+        const at: f32 = @floatFromInt(major);
+        const coverage = if (dash_run) |run| run.dashes.coverageAt(run.start + @abs(at - from_major) * stretch) else 1;
+        const minor = start_minor + gradient * (at - start_major);
+        const whole = floorOf(minor);
+        const fraction = minor - @as(f32, @floatFromInt(whole));
+        blendPixel(canvas, if (is_steep) whole else major, if (is_steep) major else whole, argb, coverage * (1 - fraction));
+        blendPixel(canvas, if (is_steep) whole + 1 else major, if (is_steep) major else whole + 1, argb, coverage * fraction);
+    }
+}
+
 /// With `rim_thickness`, it paints only that far in from the shape's edge.
 fn blendMask(canvas: Canvas, mask: *const Mask, argb: u32, rim_thickness: ?f32) void {
     if (mask.isEmpty()) return;
@@ -544,6 +584,10 @@ fn blendMask(canvas: Canvas, mask: *const Mask, argb: u32, rim_thickness: ?f32) 
         const row = mask.row_spans[pixel_y];
         blendDepthRow(canvas.pixels[pixel_y * canvas.width ..][row.start..row.end], argb, mask.depthRow(pixel_y), &alphas);
     }
+}
+
+fn lengthBetween(from: geometry.Point, to: geometry.Point) f32 {
+    return std.math.hypot(@as(f32, @floatFromInt(to.x - from.x)), @as(f32, @floatFromInt(to.y - from.y)));
 }
 
 /// `argb`'s alpha at each of a Mask's depths, worked out once rather than for every pixel; `rim_thickness` as blendMask's.
@@ -926,6 +970,43 @@ test "drawLine splits a diagonal step's coverage between two pixels" {
     try testing.expectEqual(0xFFFFFFFF, buffer[0]);
     try testing.expectEqual(0xFF808080, buffer[1]);
     try testing.expectEqual(0xFF808080, buffer[3 + 1]);
+}
+
+test "drawDashedLine centres a dash, looks the same from either end, and measures a diagonal along itself" {
+    const on = 0xFFFFFFFF;
+    const dashes: Dashes = .{ .length = 3, .gap = 2 };
+    for ([_][2]geometry.Point{ .{ .{ .x = 0, .y = 0 }, .{ .x = 10, .y = 0 } }, .{ .{ .x = 10, .y = 0 }, .{ .x = 0, .y = 0 } } }) |points| {
+        var row: [11]u32 = @splat(0);
+        drawDashedLine(.{ .pixels = &row, .width = 11, .height = 1 }, &points, dashes, on);
+        try testing.expectEqualSlices(u32, &.{ on, on, 0, 0, on, on, on, 0, 0, on, on }, &row);
+    }
+
+    var buffer: [11 * 11]u32 = @splat(0);
+    drawDashedLine(.{ .pixels = &buffer, .width = 11, .height = 11 }, &.{ .{ .x = 0, .y = 0 }, .{ .x = 10, .y = 10 } }, dashes, on);
+    // Two steps off the middle is 2.8 pixels along the line, past the dash's end; one is still in it.
+    try testing.expectEqual(on, buffer[5 * 11 + 5]);
+    try testing.expect(buffer[6 * 11 + 6] >> 24 > 0);
+    try testing.expectEqual(0, buffer[7 * 11 + 7]);
+}
+
+test "drawDashedLine carries its dashes round a corner, and keeps them in place where the canvas cuts the line off" {
+    const on = 0xFFFFFFFF;
+    const dashes: Dashes = .{ .length = 3, .gap = 2 };
+    var whole: [11]u32 = @splat(0);
+    drawDashedLine(.{ .pixels = &whole, .width = 11, .height = 1 }, &.{ .{ .x = 0, .y = 0 }, .{ .x = 3, .y = 0 }, .{ .x = 10, .y = 0 } }, dashes, on);
+    try testing.expectEqualSlices(u32, &.{ on, on, 0, 0, on, on, on, 0, 0, on, on }, &whole);
+    var cut: [4]u32 = @splat(0);
+    drawDashedLine(.{ .pixels = &cut, .width = 4, .height = 1 }, &.{ .{ .x = -4, .y = 0 }, .{ .x = 6, .y = 0 } }, dashes, on);
+    try testing.expectEqualSlices(u32, whole[4..8], &cut);
+}
+
+test "a dash part of a pixel longer covers its end pixels that much more" {
+    const dashes: Dashes = .{ .length = 3.5, .gap = 3.5 };
+    try testing.expectEqual(1, dashes.coverageAt(0));
+    try testing.expectEqual(0.25, dashes.coverageAt(2));
+    try testing.expectEqual(0.25, dashes.coverageAt(-2));
+    try testing.expectEqual(0, dashes.coverageAt(3.5));
+    try testing.expectEqual(1, dashes.coverageAt(7));
 }
 
 test "fillCircle fills its centre, leaves its corners and clips at the edge" {

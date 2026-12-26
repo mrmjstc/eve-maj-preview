@@ -530,7 +530,7 @@ pub const Painter = struct {
         return if (mark.is_active) self.config.listActiveColor() else mark.color;
     }
 
-    /// The colour of the client whose tag names the selected system, else FOCUS.
+    /// The colour of the client whose tag names the selected system, else the selection ring's own.
     fn focusRingColor(self: *const Painter) u32 {
         const system = self.state.focus_system orelse return self.colors.selection_ring_color;
         for (self.state.marks.slice(), 0..) |mark, mark_index| {
@@ -576,21 +576,13 @@ pub const Painter = struct {
             const is_lit = hovered_node == edge.first_index or hovered_node == edge.second_index or focus_node_index == edge.first_index or focus_node_index == edge.second_index;
             const plain_color = markers.edgeColor(self.colors, edge.kind);
             const edge_color = if (is_lit) self.colors.highlighted_gate_color else stormEdgeColor(self.colors, storms, first.system, second.system) orelse incursionEdgeColor(self.colors, incursions, first.system, second.system) orelse paint.holderEdgeColor(first.system, second.system) orelse plain_color;
-            var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]geometry.Point = undefined;
-            const points = layout.edgePoints(edge, &point_buffer);
-            for (points[0 .. points.len - 1], points[1..]) |from, to| pixel_buffer.drawLine(canvas, from.x, from.y, to.x, to.y, edge_color);
+            markers.drawGate(canvas, layout, edge, edge_color);
         }
         for (layout.exits[0..layout.exit_count], 0..) |exit, exit_index| {
             const is_hovered = self.state.isHovered(.exit, .fromInt(exit_index));
             markers.drawExit(canvas, layout.nodes[exit.from_index.toInt()], exit, if (is_hovered) self.colors.highlighted_gate_color else self.colors.region_gate_color);
         }
-        if (scene.shownBridges(self.config, self.has_eve_stars)) |bridges| {
-            for (bridges.slice()) |bridge| {
-                const from_index = layout.nodeOf(bridge.from) orelse continue;
-                const to_index = layout.nodeOf(bridge.to) orelse continue;
-                look.drawBridge(canvas, layout, from_index, to_index, self.colors.ansiblex_color);
-            }
-        }
+        for (layout.bridges[0..layout.bridge_count]) |bridge| look.drawBridge(canvas, layout, bridge, self.colors.ansiblex_color);
         for (layout.portals[0..layout.portal_count], 0..) |portal, portal_index| {
             look.drawPortal(canvas, layout.nodes[portal.from_index.toInt()], portal, if (self.state.isHovered(.portal, .fromInt(portal_index))) self.colors.highlighted_gate_color else portalColor(self.colors, portal.target));
         }

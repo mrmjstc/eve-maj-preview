@@ -13,6 +13,7 @@
 
 ### Changed
 - Settings window: Map & Intel is now three tabs under a Map heading: Map Options, Intel and Map Colors
+- Map: gates leaving a constellation or region are dashed, and Ansiblex gates are solid arcs
 - Lower memory use, and less CPU while dragging the Map
 - Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
@@ -21,6 +22,7 @@
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
 - The Map coming back after a restart once closed or hidden (thanks Z4NR34L)
+- Map: gate lines and Ansiblex arcs running through systems they don't connect
 - The Map flashing up for a moment when an Intel Panel row is clicked while it's hidden; it now stays up
 - A panel's settings link doing nothing until the mouse moved, when the settings window was already open
 - Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel
