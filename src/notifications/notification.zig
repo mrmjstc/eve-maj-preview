@@ -6,7 +6,7 @@ const log = @import("../log.zig");
 const Placeholder = template.Placeholder;
 const slog = log.Scoped("notification");
 
-/// For the dialog's preview; Test uses each thumbnail's own name.
+/// Stands in for a character's name in previews, and in tests that have none to use.
 pub const SAMPLE_CHARACTER = "Your Pilot";
 /// The most a notification's text holds once its placeholders are filled; template.render cuts the rest.
 pub const TEXT_MAX: usize = 128;

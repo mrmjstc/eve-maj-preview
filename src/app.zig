@@ -134,7 +134,7 @@ pub const App = struct {
     store: config.ProfileStore,
     global_settings: config.Global,
     character_ids: CharacterIds,
-    /// Its WinEvent hooks find it once start calls listenForEvents, after which App mustn't move.
+    /// The OS's window events find it once start calls listenForEvents, after which App mustn't move.
     scout: scout_mod.Scout,
     persistent: Persistent,
     rebuilt: Rebuilt = .{},
@@ -407,7 +407,7 @@ pub const App = struct {
         const should_force_scan = schedule.nextTickWouldBeLate(tick_start.elapsedSince(self.last_forced_scan), FORCED_SCAN_INTERVAL_MS, self.tick_interval_ms);
         if (should_force_scan) self.last_forced_scan = tick_start;
         if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
-        // Checked each tick rather than on Save, so an alert still playing then can finish first.
+        // Checked once a second rather than on Save, so an alert still playing then can finish first.
         if (should_force_scan) alert_effects.releaseUnused(&self.store.live);
 
         var scout_result = self.scout.update(should_force_scan, self.store.saved.window_filters.items);

@@ -109,7 +109,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
 
-    // Before the App, whose deinit unregisters the hotkey manager's hooks through this thread.
+    // Started before the App, whose deinit unregisters the hotkey hooks through the hook thread.
     hooks.setAllocator(allocator);
     hook_thread.start();
     defer {
@@ -158,7 +158,7 @@ fn mainImpl(init: std.process.Init) !void {
     }
 }
 
-/// The instance mutex, which the caller closes at exit; null when another instance runs, now asked to open its configuration window.
+/// The instance mutex, which the caller closes at exit; null once another running instance has been asked to open its configuration window.
 /// `is_after_update`: the other instance is the one this copy replaced, so this waits for it to exit instead.
 fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
     const mutex_name = std.unicode.utf8ToUtf16LeStringLiteral("Global\\EVE-Maj-Preview-SingleInstance");

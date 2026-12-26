@@ -513,7 +513,7 @@ pub const Config = struct {
         self.allocator.free(self.profile_name);
     }
 
-    /// For Hide Names in Logs: its characters may not be running, so the scout hasn't hidden them yet.
+    /// For Hide Names in Logs: the profile's characters may not be running, so the scout may not have hidden them yet.
     pub fn hideCharacterNamesInLog(self: *const Config) void {
         for (self.characters.items) |character| log.hideName(.character, character.name);
         for (self.hotkey_groups.items) |group| {

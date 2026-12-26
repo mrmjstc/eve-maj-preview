@@ -72,11 +72,11 @@ pub const Client = struct {
     was_minimized: bool = false,
     /// When auto-minimize's delay counts from: joining, a profile switch, or the last tick it was active or minimized, whichever is latest.
     inactive_since: clock.Ticks,
-    /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
+    /// When auto-minimize last asked it to minimize, which its own thread does later; only AutoMinimizer.check writes it.
     minimize_requested_at: ?clock.Ticks = null,
     /// Owned; the character's stand-in while names are hidden, else the profile's display name, else a copy of character_name.
     display_name: []const u8 = "",
-    /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.
+    /// Null at the login screen, or with no colour of the character's own and unique colours off; callers fall back to their default.
     character_color: ?u32 = null,
     is_excluded_from_minimize: bool = false,
     /// Whether Roster.names has character_name; until it does, each sync tries to number it.

@@ -1,4 +1,4 @@
-//! A thumbnail's text overlay: gathering what look.zig decides from, and drawing its RenderSettings into the layered window over the DWM thumbnail.
+//! A thumbnail's text overlay: gathering what look.zig decides from, and drawing its RenderSettings into the overlay window above the picture.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
@@ -117,7 +117,7 @@ const DrawLine = struct {
     color: u32,
     bg_color: u32,
     bg_corner_radius: i32,
-    /// The ones a stacked block's row may round; draw.fillTextBackground squares those at the overlay's sides.
+    /// The corners this line may round, only the block's outer ones in a stack; draw.fillTextBackground squares any at the overlay's edge.
     bg_corners: Corners,
     /// Drawn as circles in place of `text`, which is then empty.
     lasers: ?LaserLine = null,
@@ -203,7 +203,7 @@ const Layout = struct {
         }
         const line = laser_line orelse return;
         if (texts.len == 0) return;
-        // Its background is only the first row's part past the text.
+        // Never filled, since the row's own background covers it; only the height is read, to centre the circles.
         const text_right = draw.alignedLineX(origin.x, block.width, dimensions[0].width, horizontal_align) + @as(i32, @intCast(first_text_width));
         self.add(.{
             .font = font,

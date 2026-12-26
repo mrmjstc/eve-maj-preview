@@ -11,7 +11,7 @@ const Mailbox = mailbox_mod.Mailbox;
 pub const Timer = enum(u8) {
     /// Drives App.tick.
     tick = 1,
-    /// Hides every thumbnail once no EVE window has had focus for hide_debounce_ms.
+    /// Hides the thumbnails and client list once no EVE window has had focus for hide_debounce_ms.
     hide_debounce = 2,
 
     /// Main thread; restarts the timer if it's running.
@@ -30,7 +30,7 @@ pub const Timer = enum(u8) {
     }
 };
 
-/// A bound hotkey the hook thread matched.
+/// A press of a bound hotkey, matched by Windows' hook thread or by X11's grabs on the main thread.
 pub const HotkeyPress = struct {
     id: c_int,
     /// A held key's auto-repeat rather than its first press.

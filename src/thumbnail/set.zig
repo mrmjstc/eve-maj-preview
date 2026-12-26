@@ -593,7 +593,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// An evicted system's colour is picked again on return, so thumbnails already there would keep the old one.
+    /// A client entering a system whose colour was evicted picks a new one, which the thumbnails already there then take up.
     fn shareSystemColor(self: *ThumbnailSet, source: *const ThumbnailWindow) void {
         for (self.thumbnails.items) |*other| {
             if (other.cached_system_color == source.cached_system_color) continue;

@@ -13,11 +13,11 @@ const MAX_CYCLE_MS: u64 = 400_000;
 const VOTE_BUCKET_MS: u64 = 500;
 /// Before the cycle is known, this long without a yield means mining stopped.
 const BOOTSTRAP_IDLE_MS: u64 = 60_000;
-/// How many new lasers in a row, beside the confirmed ones, make the cycle be learned again.
+/// After this many yields in a row that match no known laser, the cycle is learned again.
 const MISSES_BEFORE_RELEARN = 3;
 /// Ores remembered for telling a cycle cut short from a full one.
 const ORE_CAPACITY = 8;
-/// Fewer lasers cycling than fitted for this long, as after a restart, and the fitted count falls to those cycling.
+/// Once fewer lasers than fitted have cycled for this long, or none has yielded, the fitted count falls to those cycling.
 const FORGET_IDLE_MS: u64 = 5 * std.time.ms_per_min;
 
 /// One mining line's yield; criticals are left out, as they come with a normal one, never alone.
@@ -44,7 +44,7 @@ const Ore = struct { hash: u64, full_amount: u32 };
 /// One gap length in the cycle vote, and how many pairs of yields it separates.
 const Vote = struct { bucket: u32, pair_count: u32 };
 
-/// The votes near one gap, and their gaps summed by vote.
+/// The votes near one gap: the pairs they count, and those pairs' gaps added up.
 const Nearby = struct { pair_count: u32, weighted_ms: u64 };
 
 pub const Lasers = struct {

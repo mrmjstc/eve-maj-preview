@@ -1,4 +1,4 @@
-//! The notifications currently shown on a thumbnail.
+//! The notifications a client is showing, which its thumbnail and client list row draw from.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const notification = @import("notification.zig");
@@ -58,7 +58,7 @@ pub const ActiveNotification = struct {
     }
 };
 
-/// One thumbnail's on-screen notifications, newest first; owns each entry's text.
+/// One client's on-screen notifications, newest first; owns each entry's text.
 pub const NotificationStack = struct {
     entries: [CAPACITY]ActiveNotification = undefined,
     entry_count: usize = 0,
@@ -170,7 +170,7 @@ pub const NotificationStack = struct {
         return self.removeIf(allocator, Context{ .now = now });
     }
 
-    /// Frees every entry's text without resetting the stack; for teardown, where the owning thumbnail is discarded.
+    /// Frees every entry's text without resetting the stack, which the caller must then discard or reset.
     pub fn deinit(self: *NotificationStack, allocator: std.mem.Allocator) void {
         for (self.items()) |entry| allocator.free(entry.text);
     }

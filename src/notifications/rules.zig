@@ -1,4 +1,4 @@
-//! Whether a notification shows on a thumbnail, whether History lists it, and whether any can be heard; no I/O.
+//! Whether a notification shows on a client, whether History lists it, and whether any can be heard; no I/O.
 const std = @import("std");
 const notifications = @import("../config/notifications.zig");
 const chat_alerts = @import("../config/chat_alerts.zig");
@@ -14,7 +14,7 @@ pub const AudioEffect = enum { speech, sound };
 pub const Situation = struct {
     is_muted: bool,
     is_focused: bool,
-    /// Since the thumbnail was last clicked; large when it never was.
+    /// Since control/activation.zig last brought the client forward, by click or hotkey; large when it never has.
     since_click_ms: u64,
     /// Shown too recently for the type's throttle.
     is_throttled: bool,

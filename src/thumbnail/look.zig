@@ -42,7 +42,7 @@ pub const TextStyle = struct {
     bg_corner_radius: i32 = 0,
 };
 
-/// All an overlay depends on except the stat config, which every config edit's cache clear covers.
+/// All an overlay depends on except the stats' settings; any config edit clears the render cache, so a change to those still redraws.
 pub const RenderSettings = struct {
     /// Every overlay text; the per-element flags below are already false without it.
     shows_text: bool = true,
@@ -123,7 +123,7 @@ pub const Subject = struct {
     system_name: []const u8,
     /// Borrows from the thumbnail.
     group_badge_label: []const u8,
-    /// Null when unique character colours are off or no character is logged in.
+    /// Null when the character has no colour of its own and unique colours are off, or no character is logged in.
     character_color: ?u32,
     system_color: u32,
     border_colors: ?config_mod.CharacterBorderColors,
@@ -207,7 +207,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
 /// Also for labels drawn outside a thumbnail, such as the drag's ghost outlines.
 pub fn characterNameStyle(thumbnail_config: *const config_mod.Thumbnail, state: config_mod.ThumbnailState, character_color: ?u32, opacity: u8, dpi_scale: f32) TextStyle {
     const state_config = thumbnail_config.stateVisual(state);
-    // Unique character colours win over the state's text colour.
+    // The character's own or unique colour wins over the state's text colour.
     const text_color = character_color orelse state_config.text_color orelse thumbnail_config.character_name_text.color;
     return resolveStyle(&thumbnail_config.character_name_text.style, text_color, state_config, forcesOpaqueBackgrounds(thumbnail_config, opacity), dpi_scale);
 }

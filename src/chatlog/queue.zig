@@ -18,7 +18,7 @@ pub const Command = union(enum) {
     }
 };
 
-/// Worker to main thread, which finds the character's window since only it may touch Scout and ThumbnailSet.
+/// Worker to main thread, which finds the character's client, since only it may touch the roster.
 pub const SystemUpdate = struct {
     /// Owned; freed in deinit.
     character_name: []const u8,

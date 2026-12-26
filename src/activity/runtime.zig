@@ -19,7 +19,7 @@ const Config = config_mod.Config;
 const Notifier = notifier_mod.Notifier;
 const slog = log.Scoped("activity");
 
-/// Independent of the overlay refresh, and also the cap when an alert's throttle is 0.
+/// Independent of the overlays' refresh; even an alert with no throttle repeats no faster than this.
 const ALERT_CHECK_INTERVAL_MS: u64 = 1000;
 
 /// What each throttled push in one tick shares.

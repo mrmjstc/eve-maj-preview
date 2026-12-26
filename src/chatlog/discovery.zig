@@ -38,7 +38,7 @@ pub const LogFinder = struct {
     character_ids: ?*CharacterIds,
     chatlog_watcher: ?FolderWatch,
     gamelog_watcher: ?FolderWatch,
-    /// A watch started late; rearm skips it once, so a log made during its catch-up rescan stays signalled.
+    /// Set when the watch starts late; rearm then skips it once, so a log made during its catch-up rescan stays signalled.
     is_chatlog_watch_new: bool = false,
     /// See is_chatlog_watch_new.
     is_gamelog_watch_new: bool = false,

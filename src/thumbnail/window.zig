@@ -76,7 +76,7 @@ pub const ThumbnailWindow = struct {
         allocator.free(self.cached_group_badge_label);
     }
 
-    /// Sole writer of the config-derived cached_* fields, all but the group badge label.
+    /// Covers every config-derived cached_* field but the group badge label.
     pub fn refreshConfigCache(self: *ThumbnailWindow, config: *const config_mod.Config, auto_colors: *auto_colors_mod.Store) void {
         self.cached_system_color = systemColor(config, auto_colors, self.system_name);
         const is_logged_in = !scout.isGenericCharacterName(self.character_name);
