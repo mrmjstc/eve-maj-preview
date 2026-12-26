@@ -42,7 +42,7 @@ pub const Character = struct {
     name: []const u8 = "",
     position: ?Position = null,
     window_position: ?Position = null,
-    /// Saved with window_position, for the config dialog's preview; null on positions saved before sizes were.
+    /// Saved with window_position, for moves that restore the size and the config dialog's map; null on positions saved before sizes were.
     window_size: ?WindowSize = null,
     border_colors: ?CharacterBorderColors = null,
     name_color: ?u32 = null,

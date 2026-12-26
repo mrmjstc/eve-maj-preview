@@ -28,7 +28,7 @@ const EVENT_TYPES = [_]EventType{
     .{ .name = "miningBayIsFull", .alerts = &.{"CargoFull"} },
 };
 
-/// MultiPreview's text colour for a character given only border colours; it draws none of these.
+/// The text colours MultiPreview saves for a character given only border colours, though it never draws them.
 const UNCHOSEN_TEXT_COLORS = [_][]const u8{ "FFFFFF", "0xfac57a" };
 
 const EventType = struct {
@@ -39,7 +39,7 @@ const EventType = struct {
 
 /// A part of EVE-X's settings that a profile can take from Default instead of its own.
 const Part = struct {
-    /// In SettingsInheritance from its version 1.
+    /// Its key in SettingsInheritance from SettingsSectionsVersion 1 on.
     id: []const u8,
     /// The larger group it was in before that.
     group: []const u8,

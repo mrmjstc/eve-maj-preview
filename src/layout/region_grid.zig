@@ -80,7 +80,7 @@ pub fn regionFitPositionForGrid(region: geometry.Rect, grid: Grid, index: usize,
     };
 }
 
-/// Never under 1px, the least Win32 takes for a window.
+/// Never under 1px, the smallest a window can be.
 fn fitAspect(box_width: i32, box_height: i32, aspect_ratio: f32) geometry.Size {
     if (box_width <= 0 or box_height <= 0) return .{ .width = 1, .height = 1 };
 

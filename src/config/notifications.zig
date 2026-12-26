@@ -134,7 +134,7 @@ pub const Alerts = struct {
                 if (wire_value.soundPath) |sound_path| wire_value.soundPath = try allocator.dupe(u8, sound_path);
                 if (wire_value.customText) |custom_text| wire_value.customText = try allocator.dupe(u8, custom_text);
                 if (wire_value.customTextAlt) |custom_text_alt| wire_value.customTextAlt = try allocator.dupe(u8, custom_text_alt);
-                // A field left out takes this type's default, not Alert's: they differ for throttle_ms and duration_ms.
+                // A field left out takes this type's default rather than Alert's, as the two can differ.
                 const type_defaults = default_wire_map.get(notification_type);
                 inline for (@typeInfo(Alert.Wire).@"struct".field_names) |name| {
                     if (!entry.value_ptr.object.contains(name)) @field(wire_value, name) = @field(type_defaults, name);

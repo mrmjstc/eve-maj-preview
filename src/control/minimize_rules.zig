@@ -25,7 +25,7 @@ pub const Client = struct {
 pub const Placement = struct {
     /// On another monitor than the focused EVE client; false while no EVE client has focus.
     is_on_other_monitor: bool,
-    /// The last client focused on its monitor, or one with no live client recorded there.
+    /// The last client focused on its monitor; also true when no live client is recorded there.
     is_last_active_on_its_monitor: bool,
 };
 

@@ -58,11 +58,12 @@ const Group = struct {
     members: []const []const u8,
     forward: BoundKeys,
     backward: BoundKeys,
-    /// Null, like the next, in a file from before EVE-APM had the setting.
+    /// Null in a file from before EVE-APM had the setting.
     includes_login_clients: ?bool,
+    /// Null in a file from before EVE-APM had the setting.
     stops_at_ends: ?bool,
 
-    /// As the one EVE-APM starts with is.
+    /// True of the one group EVE-APM starts with.
     fn isEmpty(self: Group) bool {
         return self.members.len == 0 and self.forward.isEmpty() and self.backward.isEmpty();
     }

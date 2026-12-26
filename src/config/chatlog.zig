@@ -27,7 +27,7 @@ pub const Chatlog = struct {
         ranges_mod.clamp(Chatlog, self);
     }
 
-    /// From Global.finishLoading.
+    /// Called by Global.finishLoading, once the log level is set.
     pub fn warnUnreachableDirs(self: *const Chatlog, io: std.Io) void {
         if (!self.enabled) return;
         if (self.chatlog_dir.len == 0) {

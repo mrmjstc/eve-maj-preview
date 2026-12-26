@@ -100,7 +100,7 @@ pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
         delta_y = snapped.y - rect.top;
     }
 
-    // Batched so the whole group moves in one DWM update instead of drifting apart across separate moves.
+    // Batched so Windows moves the whole group in one update, rather than letting it drift apart across separate moves.
     var batch = arrange.beginDefer(thumbnail_set) orelse return;
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
         if (!thumbnail.windows.exists()) continue;

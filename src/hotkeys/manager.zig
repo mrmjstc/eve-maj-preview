@@ -1,4 +1,4 @@
-//! Registering hotkeys and gating each press, which then runs through App's Commands; suspending hotkeys is its own.
+//! Registers the hotkeys, checks each press before App's Commands run it, and suspends hotkeys.
 const std = @import("std");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");

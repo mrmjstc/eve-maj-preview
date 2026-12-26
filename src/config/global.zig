@@ -23,13 +23,13 @@ const BACKUP_PATH_SIZE = files.GLOBAL_SETTINGS_FILE.len + 32;
 /// Ties the token's encryption to this app, so a tool unprotecting blobs without entropy can't read it.
 const TOKEN_ENTROPY = "EVE-Maj Preview evestarsToken";
 
-/// Only the price is saved; the rest comes from ores.CATALOG.
+/// Overrides one ore's price; everything else about it comes from ores.CATALOG.
 pub const OrePrice = struct {
     name: []const u8 = "",
     price: f64 = 0,
 
     pub const ranges = .{
-        // Far above any real price, but finite so the dialog's JSON can carry it.
+        // Far above any real price, but finite, as JSON has no infinity.
         .price = .{ 0, 1e12 },
     };
 

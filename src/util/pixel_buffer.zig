@@ -35,7 +35,7 @@ pub const Canvas = struct {
 /// A shape built up from discs and bands and then painted as one, so its overlaps don't darken as separate fills would.
 pub const Mask = struct {
     allocator: std.mem.Allocator,
-    /// How far in each pixel is from half a pixel outside the edge, in MASK_DEPTH_STEPS, or 0 outside; owned, freed in deinit.
+    /// How far each pixel is inside the edge plus half a pixel, in MASK_DEPTH_STEPS, or 0 outside; owned, freed in deinit.
     depth: []u8,
     width: usize,
     height: usize,

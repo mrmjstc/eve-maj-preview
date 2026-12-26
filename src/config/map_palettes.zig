@@ -4,7 +4,7 @@ const map_colors = @import("map_colors.zig");
 
 const MapColors = map_colors.MapColors;
 
-/// Split by blue against yellow, and by lightness, which deuteranopia and protanopia leave.
+/// Told apart by blue against yellow and by lightness, which deuteranopia and protanopia leave intact.
 const RED_GREEN: MapColors = .{
     .constellation_gate_color = 0xFF787936,
     .region_gate_color = 0xFFF0E3A7,
@@ -49,7 +49,7 @@ const RED_GREEN: MapColors = .{
     .jump_range_color = 0xFFF6A1FB,
 };
 
-/// Split by red against teal, and by lightness, which tritanopia leaves.
+/// Told apart by red against teal and by lightness, which tritanopia leaves intact.
 const BLUE_YELLOW: MapColors = .{
     .constellation_gate_color = 0xFFAD6E52,
     .region_gate_color = 0xFFE9B688,

@@ -66,7 +66,7 @@ pub const Command = union(enum) {
         }
     }
 
-    /// What it closes, which any web page could otherwise do with a link; null for a command that closes nothing.
+    /// What it closes, which a link may do only if General > Protocol Links allows it; null when it closes nothing.
     pub fn closeAction(self: Command) ?CloseAction {
         return switch (self) {
             .switch_character, .profile, .open_config => null,

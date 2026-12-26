@@ -1,4 +1,4 @@
-//! The only writer of the running profile: `live` is what the app shows, including unsaved dialog edits, and `saved` is what's on disk.
+//! Holds the running profile twice and saves it: `live` is what the app shows, including unsaved dialog edits, and `saved` is what's on disk.
 const std = @import("std");
 const config_mod = @import("../config.zig");
 const profiles = @import("profiles.zig");

@@ -107,7 +107,7 @@ pub fn build(draft: *Draft, text: []const u8, root: Value, chosen: []const []con
     }
 }
 
-/// Read as loading reads it, expanding its folders, since the global settings take it as it comes; adds what it can't read to `skipped`.
+/// Expands its folders as loading does, since the global settings store it unchanged; adds what it can't read to `skipped`.
 fn importChatlog(draft: *Draft, root: Value, skipped: *std.ArrayList([]const u8)) !void {
     const section = config_mod.migrateProfileChatlog(root) orelse return;
     // Checked under its own name, so the skipped paths read as the profile's others do.

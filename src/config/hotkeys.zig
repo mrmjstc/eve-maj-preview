@@ -35,7 +35,7 @@ pub const Hotkeys = struct {
     pub const Wire = wire.Wire(Hotkeys);
 };
 
-/// Only what the profile saves; cycle state lives in hotkeys/membership.zig and hotkeys/cycling.zig.
+/// Only what the profile saves; where its cycle has got to is in hotkeys/cycling.zig's CycleState.
 pub const HotkeyGroup = struct {
     name: []const u8 = "",
     characters: std.ArrayList([]const u8) = .empty,
@@ -50,7 +50,7 @@ pub const HotkeyGroup = struct {
     temporary_membership: bool = false,
     /// Draws the group's name on its members' thumbnails.
     show_badge: bool = false,
-    /// Appends queued not-logged-in clients to the end of this group's cycle.
+    /// Adds clients at the login screen to the end of this group's cycle.
     include_not_logged_in: bool = false,
     /// Cycling stops at the first/last member instead of wrapping, refocusing it if focus has moved away.
     stop_at_ends: bool = false,

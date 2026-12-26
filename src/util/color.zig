@@ -96,7 +96,7 @@ pub fn withAlpha(rgb: u32, alpha: u8) u32 {
     return (@as(u32, alpha) << 24) | (rgb & 0x00FF_FFFF);
 }
 
-/// For layered windows, which are presented premultiplied; valid only when drawing onto an already-transparent buffer.
+/// For transparent overlays, which are presented premultiplied; the result replaces the pixel under it rather than blending with it.
 pub fn premultiplyAlpha(color: u32) u32 {
     const alpha = (color >> 24) & 0xFF;
     if (alpha == 255) return color;

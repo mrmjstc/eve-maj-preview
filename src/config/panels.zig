@@ -172,7 +172,7 @@ pub const MapPanel = struct {
     border_jumps: i32 = 0,
     /// Opens the active client's region whenever it leaves those shown.
     follow_active: bool = true,
-    /// Scrolling out past the fit opens New Eden; its title and the zoom-out button do either way.
+    /// Scrolling out past the fit opens New Eden; the map's title and zoom-out button open it even with this off.
     wheel_opens_new_eden: bool = true,
     metric: types.MapMetric = .security,
     /// Eve Stars sums the longer spans; without a token the map shows ESI's last hour whatever this holds.
@@ -214,7 +214,7 @@ pub const MapPanel = struct {
     route_avoid_zone5: bool = false,
     /// The Pinned card's systems, by CCP's ID, in the order pinned.
     pinned_system_ids: std.ArrayList(u32) = .empty,
-    /// Systems just past a region, by CCP's ID, each showing max_border_jumps past the region through it while a region it borders shows; earliest first.
+    /// Systems opened to show what lies past them, up to max_border_jumps from the region they border, while it shows; by CCP's ID, oldest first.
     peered_system_ids: std.ArrayList(u32) = .empty,
     /// What the map is drawn in; its cards and buttons keep the app's own colours.
     colors: MapColors = .{},
@@ -223,13 +223,13 @@ pub const MapPanel = struct {
     pub const default_region_id = 10000002;
     /// The most the Pinned card lists.
     pub const max_pinned_systems = 32;
-    /// As far as the map lays out border systems; a comptime check in its window holds the two together.
+    /// Equals map/layout.zig's MAX_BORDER_JUMPS, which a comptime check in the map's window enforces.
     pub const max_border_jumps = 5;
-    /// The most peered_system_ids the map lays out; a comptime check in its window holds the two together.
+    /// Equals map/layout.zig's MAX_PEERED, which a comptime check in the map's window enforces.
     pub const max_peered_systems = 32;
-    /// Also the smallest the map's window can be dragged to; the bars along the bottom keep clear of the zoom controls.
+    /// Also the narrowest the map's window can be dragged; wide enough for the bars along its bottom to clear the zoom controls.
     pub const min_width = 520;
-    /// Also the smallest the map's window can be dragged to; the Intel card's minimum rows, under the title bar, keep clear of the map controls.
+    /// Also the shortest the map's window can be dragged; tall enough for the Intel card's minimum rows to clear the map controls.
     pub const min_height = 374;
 
     pub const ranges = .{

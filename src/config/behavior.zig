@@ -60,7 +60,7 @@ pub const PanelSnapping = struct {
 pub const Interaction = struct {
     enable_dragging: bool = true,
     animation_style: types.AnimationStyle = .no_animation,
-    /// Behind the active client only, even one smaller than its monitor.
+    /// Keeps the taskbar behind whichever client is active, even one that doesn't fill its monitor.
     hide_taskbar_over_clients: bool = true,
     /// Windows shows a peeked client over every window, the topmost thumbnails included.
     block_taskbar_peek: bool = true,

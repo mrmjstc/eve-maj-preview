@@ -14,7 +14,7 @@ const scalePixels = geometry.scalePixels;
 const dpiToScale = geometry.dpiToScale;
 const slog = log.Scoped("layout");
 
-/// A saved place showing less of the thumbnail than this, each way, on every monitor is pulled back onto one, as it couldn't be grabbed.
+/// How much of a thumbnail, across and down, some monitor must show at its saved place, else it's moved so it can be grabbed.
 const GRAB_PIXELS = 50;
 
 /// One active space's grid for a layout pass; sizes are physical pixels.
@@ -74,7 +74,7 @@ pub const Layout = struct {
     names: []const []const u8,
     /// The spawn row's bounds when no monitor is configured: every monitor together, in physical pixels.
     desktop: geometry.Rect,
-    /// What a saved place must show a thumbnail on; none pulls nothing back.
+    /// The monitors a saved place is checked against; with none, it's used as it is.
     screens: Screens = .{},
 
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.

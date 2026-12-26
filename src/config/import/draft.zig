@@ -1,4 +1,4 @@
-//! What an import brings in: settings in their saved shape, and notes for the user; `toOperations` turns them into edit operations (see config/patch.zig) against the profile being edited, `sectionOperations` against another document.
+//! What an import brings in: settings in their saved shape and notes for the user, turned into edit operations (see config/patch.zig).
 const std = @import("std");
 const config = @import("../../config.zig");
 const legacy_dpi = @import("../legacy_dpi.zig");

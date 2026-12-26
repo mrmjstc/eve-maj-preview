@@ -191,7 +191,7 @@ pub const Thumbnail = struct {
     width: i32 = 282,
     height: i32 = 158,
 
-    /// Off skips the DWM preview, leaving a blankFill under the overlay.
+    /// Off skips the live picture, leaving a blankFill under the overlay.
     show_live_preview: bool = true,
     blank_thumbnail_color: u32 = 0xFF000000,
     /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blank_thumbnail_color.
@@ -206,7 +206,7 @@ pub const Thumbnail = struct {
     inactive_border_width: u8 = 2,
     inactive_border_color: u32 = 0xFF606060,
     inactive_border_style: types.BorderStyle = .solid,
-    /// Replaces the inactive border under the cursor, and the focused one while that's off; never a drag's, or an alert's own colour or flash.
+    /// Draws a hover border on a thumbnail with no focused border showing; a drag's border, or an alert's own colour or flash, still wins.
     show_border_when_hovered: bool = false,
     hover_border_width: u8 = 2,
     hover_border_color: u32 = 0xFFFFFFFF,
@@ -277,7 +277,7 @@ pub const Thumbnail = struct {
     pub const Wire = wire.Wire(Thumbnail);
 };
 
-/// What Same for All Texts copies and dragging moves; generated per placement, as a section saved in part takes its type's defaults, not its container's.
+/// One text's font, background and place; a type per placement, so a field missing from a saved style takes that text's own default.
 pub fn TextStyle(comptime placement: TextPlacement) type {
     const default_placement = inset(placement);
     return struct {
