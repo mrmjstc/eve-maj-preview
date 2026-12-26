@@ -94,8 +94,14 @@ pub const DISPLAY_CHARACTER_SIZE = 2;
 
 const VK_MASK: u32 = 0xFF;
 const MOD_MASK: u32 = 0x0F;
-/// End of the Cyrillic blocks; the dialog's font has gaps before it, most of Greek among them.
+/// End of the Cyrillic blocks; the dialog's font has gaps before it.
 const LAST_DRAWABLE_CHARACTER: u32 = 0x052F;
+/// The font's gaps that a key on some Windows layout types: Hawaiian, Gothic and Azeri Cyrillic.
+const UNDRAWABLE_CHARACTERS = [_]u32{ 0x02BB, 0x0305, 0x049D, 0x04B9 };
+/// What the accent key types on Greek layouts; the font lacks it too, so it's shown as ACUTE_ACCENT.
+const GREEK_TONOS: u32 = 0x0384;
+/// No layout that types the tonos types this, so a typed one there means the accent key.
+const ACUTE_ACCENT: u32 = 0xB4;
 const NO_BREAK_SPACE: u32 = 0xA0;
 const SOFT_HYPHEN: u32 = 0xAD;
 
@@ -361,6 +367,9 @@ fn parseModifierToken(token: []const u8) ?u32 {
 fn parseTypedBaseKey(key_text: []const u8) ?u32 {
     if (loneCharacter(key_text)) |character| {
         if (keyboard_layout.keyTyping(character)) |vk_code| return vk_code;
+        if (character == ACUTE_ACCENT) {
+            if (keyboard_layout.keyTyping(GREEK_TONOS)) |vk_code| return vk_code;
+        }
     }
     return parseBaseKey(key_text);
 }
@@ -382,6 +391,8 @@ fn isLayoutKey(vk_code: u32) bool {
 
 /// `character` as UTF-8, or null when it's blank or the dialog's font can't draw it.
 fn characterLabel(character: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
+    if (character == GREEK_TONOS) return characterLabel(ACUTE_ACCENT, buffer);
+    if (std.mem.findScalar(u32, &UNDRAWABLE_CHARACTERS, character) != null) return null;
     const is_ascii = character > ' ' and character < 0x7F;
     const is_extended = character > NO_BREAK_SPACE and character <= LAST_DRAWABLE_CHARACTER and character != SOFT_HYPHEN;
     if (!is_ascii and !is_extended) return null;
@@ -474,9 +485,14 @@ test "characterLabel encodes printable characters and refuses the rest" {
     try testing.expectEqualStrings("<", characterLabel('<', &buffer).?);
     try testing.expectEqualStrings("Ü", characterLabel(0xDC, &buffer).?);
     try testing.expectEqualStrings("Ж", characterLabel(0x416, &buffer).?);
-    for ([_]u32{ 0, ' ', 0x7F, NO_BREAK_SPACE, SOFT_HYPHEN, 0x3042 }) |character| {
+    for ([_]u32{ 0, ' ', 0x7F, NO_BREAK_SPACE, SOFT_HYPHEN, 0x3042 } ++ UNDRAWABLE_CHARACTERS) |character| {
         try testing.expect(characterLabel(character, &buffer) == null);
     }
+}
+
+test "characterLabel shows a Greek tonos as an acute accent" {
+    var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
+    try testing.expectEqualStrings("´", characterLabel(GREEK_TONOS, &buffer).?);
 }
 
 test "loneCharacter reads exactly one UTF-8 character" {
