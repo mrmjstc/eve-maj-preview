@@ -19,7 +19,7 @@ const READ_BUFFER_SIZE = 4096;
 
 pub const FolderWatch = struct {
     fd: std.c.fd_t,
-    /// Every other event comes from the parent's watch, if it could be made.
+    /// The folder's own watch; any other event comes from its parent's, if that one could be made.
     folder_watch: c_int,
     name_buffer: [MAX_NAME_LENGTH]u8 = undefined,
     name_length: usize = 0,

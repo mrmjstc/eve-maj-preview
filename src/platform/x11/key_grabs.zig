@@ -72,7 +72,7 @@ pub const KeyGrabs = struct {
                 return if (error_code == xlib.BadAccess) error.AlreadyGrabbed else error.GrabFailed;
             }
             if (!options.takes_any_modifier) continue;
-            // Not one grab under any modifier, which fails when another app holds any combo with the key, as window managers do.
+            // Not one grab for every modifier at once, which fails if another app holds the key under any of them, as window managers often do.
             for (0..MODIFIER_COMBINATION_COUNT) |combination| {
                 if (combination == modifiers) continue;
                 _ = grabUnder(connection, input, @intCast(combination));

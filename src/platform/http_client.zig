@@ -7,7 +7,7 @@ const log = @import("../log.zig");
 const slog = log.Scoped("http_client");
 
 pub const USER_AGENT = "EVE-Maj-Preview";
-/// Applies to each phase (resolve, connect, send, receive) separately.
+/// For each phase on its own: resolving, connecting, sending and receiving on Windows; connecting, then any stall, on Linux.
 pub const TIMEOUT_MS = 10_000;
 /// Far above any feed's real reply; stops a misbehaving proxy streaming without end.
 pub const MAX_BODY_BYTES = 16 * 1024 * 1024;

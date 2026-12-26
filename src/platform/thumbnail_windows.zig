@@ -218,7 +218,7 @@ pub fn unregisterHandler() void {
     impl.unregisterHandler();
 }
 
-/// X11's: a pair's input and exposure, given every X event.
+/// X11 only: hands a pair's input and exposure to the handler; give it every X event.
 pub fn handleNativeEvent(event: NativeEvent) void {
     impl.handleNativeEvent(event);
 }

@@ -42,7 +42,7 @@ pub fn write(allocator: std.mem.Allocator, io: std.Io, path: []const u8, content
     };
 }
 
-/// The file a temp file named exactly as `write` names one was for, borrowed from `name`; null for any other name.
+/// The file that temp file `name` was written for, borrowed from `name`; null unless it's named as `write` names one.
 pub fn tempTarget(name: []const u8) ?[]const u8 {
     if (!std.mem.endsWith(u8, name, TEMP_FILE_EXTENSION)) return null;
     const stem = name[0 .. name.len - TEMP_FILE_EXTENSION.len];

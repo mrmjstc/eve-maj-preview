@@ -1,4 +1,4 @@
-//! A panel redrawn into a bitmap, shared by the client list, the History, Map and Intel panels and their menus: its window, font, bitmap and redraw skipping; on Windows a layered popup or a framed window, on X11 an ARGB window.
+//! A window redrawn into a bitmap, as every panel and menu the app draws is; a layered popup or framed window on Windows, an ARGB window on X11.
 const std = @import("std");
 const builtin = @import("builtin");
 const fonts = @import("fonts.zig");
@@ -143,7 +143,7 @@ pub const PanelWindow = struct {
         return true;
     }
 
-    /// Moves the panel without changing its home, while that's off every monitor, or back home.
+    /// Shows the panel at `place` without changing its home, for while that's off every monitor; its home as `place` puts it back.
     pub fn showAt(self: *PanelWindow, place: Point) void {
         self.impl.moveTo(place.x, place.y);
         self.shown_at = if (place.x == self.home.x and place.y == self.home.y) null else place;

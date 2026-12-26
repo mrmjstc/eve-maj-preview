@@ -103,7 +103,7 @@ pub const WindowId = enum(usize) {
         return .fromInt(self.toInt());
     }
 
-    /// Topmost and not the shell's, which Windows stacks above the thumbnails' topmost band; never on X11.
+    /// Topmost, leaving out the shell's windows, as Windows stacks those above the thumbnails anyway; never on X11.
     pub fn isTopmostApp(self: WindowId) bool {
         return impl.isTopmostApp(self);
     }

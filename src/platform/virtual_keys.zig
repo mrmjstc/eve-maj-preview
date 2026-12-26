@@ -94,7 +94,7 @@ pub const DISPLAY_CHARACTER_SIZE = 2;
 
 const VK_MASK: u32 = 0xFF;
 const MOD_MASK: u32 = 0x0F;
-/// End of the Cyrillic block, the last the dialog's font covers without gaps.
+/// End of the Cyrillic blocks; the dialog's font has gaps before it, most of Greek among them.
 const LAST_DRAWABLE_CHARACTER: u32 = 0x052F;
 const NO_BREAK_SPACE: u32 = 0xA0;
 const SOFT_HYPHEN: u32 = 0xAD;
@@ -196,7 +196,7 @@ pub fn combineKey(vk_code: u32, modifiers: u32) u32 {
     return (vk_code & VK_MASK) | ((modifiers & MOD_MASK) << MODIFIER_BIT_OFFSET);
 }
 
-/// Bound via mouse_hook.zig rather than keyboard_hook.zig.
+/// On Windows, bound through mouse_hook.zig rather than keyboard_hook.zig.
 pub fn isMouseHookVk(vk_code: u32) bool {
     return vk_code == VK_MBUTTON or vk_code == VK_XBUTTON1 or vk_code == VK_XBUTTON2 or vk_code == VK_WHEELUP or vk_code == VK_WHEELDOWN;
 }

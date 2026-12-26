@@ -229,6 +229,6 @@ fn setIcon(hwnd: win32.HWND) void {
 /// Every attribute set here is a DWORD-sized BOOL or COLORREF.
 fn setWindowAttribute(hwnd: win32.HWND, attribute: win32.DWORD, value: win32.DWORD) void {
     const result = win32.DwmSetWindowAttribute(hwnd, attribute, &value, @sizeOf(win32.DWORD));
-    // Debug only: Windows 10 rejects the colour attributes and just keeps its own title bar.
+    // Debug only: Windows 10 rejects the border colour and keeps its own frame.
     if (result < 0) slog.debug("Failed to set window attribute {d}: HRESULT 0x{x}", .{ attribute, @as(u32, @bitCast(result)) });
 }

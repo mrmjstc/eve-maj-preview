@@ -67,7 +67,7 @@ pub fn forceSetForegroundWindow(target_hwnd: win32.HWND, options: Options) void 
     const has_switched = switchTo(target_hwnd, options);
     _ = win32.SetFocus(target_hwnd);
 
-    // A second request once the first worked is one more a busy client can act on late, after the user has moved on, taking focus back.
+    // Once the direct call has worked, a busy client could act on a second request late, taking focus back after the user has moved on.
     g_focus_grant_target = if (has_switched) null else target_hwnd;
     slog.debug("Switch to {*}: direct call {s}, foreground now {?*}, locked {}", .{ target_hwnd, if (has_switched) "worked" else "failed", win32.GetForegroundWindow(), g_is_locked });
     g_focus_grant_options = options;

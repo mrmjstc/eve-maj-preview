@@ -30,9 +30,10 @@ pub const Input = union(enum) {
     capture: key_capture.CaptureInput,
 };
 
-/// Whether the host took `input`, which knots then doesn't see.
+/// Where the window's input goes before knots sees it.
 pub const Route = struct {
     context: *anyopaque,
+    /// Returns whether the host took `input`, which knots then doesn't see.
     handle: *const fn (context: *anyopaque, input: Input) bool,
 };
 
@@ -73,7 +74,7 @@ pub const DialogWindow = struct {
         return self.impl.drawsOwnFrame();
     }
 
-    /// Arrives as close_requested, as the title bar's close button does.
+    /// Arrives as close_requested, as the OS's own close does.
     pub fn requestClose(self: *const DialogWindow) void {
         self.impl.requestClose();
     }

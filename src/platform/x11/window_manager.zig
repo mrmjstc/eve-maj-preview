@@ -31,7 +31,7 @@ const Active = struct { window: ?xlib.Window };
 /// How far the window manager's frame reaches past the client on each side.
 const Extents = struct { left: i32 = 0, right: i32 = 0, top: i32 = 0, bottom: i32 = 0 };
 
-/// A minimized window activate restored, to focus once the window manager shows it; main thread only.
+/// The minimized window `activate` is restoring, to focus once the window manager shows it; main thread only.
 var g_restoring: ?xlib.Window = null;
 /// Kept until the root window reports _NET_ACTIVE_WINDOW changed, as several callers ask each tick; main thread only.
 var g_active: ?Active = null;
@@ -103,7 +103,7 @@ pub fn setAbove(connection: *const Connection, window: xlib.Window, is_above: bo
 
 /// Hands the window manager a resize from `edge`, under the pointer held at `x`, `y` on the screen.
 pub fn startResize(connection: *const Connection, window: xlib.Window, edge: ResizeEdge, x: i32, y: i32) !void {
-    // The window manager grabs the pointer itself, which the press's implicit grab would refuse it.
+    // The window manager grabs the pointer itself, which the grab X makes for the press would block.
     _ = xlib.XUngrabPointer(connection.display, xlib.CurrentTime);
     try sendToWindowManager(connection, window, connection.atoms.net_wm_moveresize, .{ x, y, @backingInt(edge), RESIZE_BUTTON, SOURCE_PAGER });
 }
@@ -136,7 +136,7 @@ pub fn activate(connection: *const Connection, window: xlib.Window) !void {
     try requestActive(connection, window);
 }
 
-/// Forgets the active window when it changes; focuses a window activate restored once it shows, with its events selected by ProcessWatch.
+/// Forgets the active window when it changes, and focuses the one `activate` restored once it shows; ProcessWatch selects that window's events.
 pub fn handleEvent(event: *const xlib.XEvent) void {
     const connection = connection_mod.current() orelse return;
     if (event.type == xlib.PropertyNotify and event.xproperty.window == connection.root and event.xproperty.atom == connection.atoms.net_active_window) g_active = null;
