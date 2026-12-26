@@ -314,7 +314,7 @@ pub const ColorChange = union(enum) {
 /// A slider's ends, and the step it moves by.
 pub const SliderRange = struct { min: f32, max: f32, step: f32 = 1 };
 
-/// A finished drag: item `from` now goes before what was item `before`.
+/// A finished drag: the item at `from_index` now goes before the one that was at `before_index`.
 pub const Move = struct { from_index: usize, before_index: usize };
 
 /// A settings row is inset for its hover highlight; a modal's sits flush with the text and buttons around it.
@@ -330,7 +330,7 @@ const Lifted = struct {
     row_height: f32,
 };
 
-/// A reorderable list's drawing order: call next for each row, then end, then draw the row end returns last, with liftedStyle.
+/// Draws a reorderable list: call next for each row, then end; draw the row it returns last, with liftedStyle.
 pub const ReorderList = struct {
     /// Borrows the Widgets that began it.
     widgets: *Widgets,
@@ -420,7 +420,7 @@ const Open = struct {
     section: ?u64 = null,
     /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
     section_row_count: usize = 0,
-    /// For a hintText straight after; null after anything else a hint could be about.
+    /// The row just drawn, if it has a label, for a hintText after it to explain; else null.
     last_labelled_row: ?ui.Key = null,
     /// Settings rows opened and not yet closed; never above 1, since the fields below hold one row's state.
     row_depth: usize = 0,
@@ -464,7 +464,7 @@ const Reorder = struct {
     grab_y: f32,
     row_height: f32,
     insert_index: usize,
-    /// The gap's slot in this frame's layout, starting at `from`, where the row sits before it lifts.
+    /// The gap's slot in this frame's layout, starting at `from_index`, where the row sits before it lifts.
     drawn_slot_index: usize,
     /// The gap's slot in the layout the measured boxes come from, a frame behind.
     measured_slot_index: usize,
@@ -630,7 +630,7 @@ pub const Widgets = struct {
         self.modes.label_style = previous.label_style;
     }
 
-    /// From the next frame, so `name` stays on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none), up to style.ROSTER_MAX_WIDTH.
+    /// Widens every master list, from the next frame, so `name` fits on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none).
     pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: []const u8) !void {
         const frame_padding = comptime style.roster.padding.?;
         const row_padding = comptime style.roster_row.padding.?;
@@ -712,7 +712,7 @@ pub const Widgets = struct {
         return header;
     }
 
-    /// A card under its own heading inside an open section, found by that section's search; an empty `title` leaves it bare.
+    /// A card with its own heading inside an open section, which settings search counts it under; an empty `title` shows no heading.
     pub fn openSubsection(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, hint: []const u8) !Subsection {
         const block = Rect{ .key = key, .style = &style.section_block };
         _ = try block.open(context);

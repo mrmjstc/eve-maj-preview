@@ -222,7 +222,7 @@ pub const tab_section: Style = .{
 pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = MUTED } };
 pub const tab_section_label_lit: Style = .{ .font_size = .sm, .foreground = .{ .color = TEXT } };
 
-/// Pads the column's top and bottom, not the pane's, so the pane's height compares straight against it.
+/// The top and bottom padding is on the column, not the pane, so their heights can be compared directly.
 pub const content_scroll: ScrollPane = .{
     .pane = &content_scroll_pane,
     .scrolling = &content_scroll_pane,
@@ -237,7 +237,7 @@ const content_scroll_pane: Style = .{
 };
 /// The tab's content when the tab fills it itself; with no right margin, card_columns' detail pane can put its scrollbar where content_scroll's is.
 pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(CONTENT_MARGIN, 0, CONTENT_MARGIN, CONTENT_MARGIN) };
-/// What content_fill's other sections and notices keep in from its right edge, as card_columns' detail pane does itself.
+/// The right margin of content_fill's other sections and notices; card_columns' detail pane keeps its own.
 pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(0, CONTENT_MARGIN, 0, 0) };
 /// card_columns' heading in content_fill, kept in like fill_tab_inset.
 pub const section_intro_inset: Style = section_intro.with(.{ .padding = fill_tab_inset.padding });
@@ -404,7 +404,7 @@ pub const text_input_aligned: Style = text_input.with(.{ .width = .fixed(ALIGNED
 pub const text_input_with_button: Style = .{ .width = .fixed(ALIGNED_CONTROL_WIDTH), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Wider than text_input_aligned, since a folder path is the longest value a row holds.
 pub const path_input: Style = text_input.with(.{ .width = .fixed(320) });
-/// A row label's tooltip: wider than knots' 260, and on PANEL like every menu and tooltip, set here since `.elevated` darkens inside a popover.
+/// A row label's tooltip, wider than knots' 260; on PANEL, as `.elevated` darkens inside a popover.
 pub const row_tooltip: Style = .{
     .width = .{ .kind = .fit, .max = 360 },
     // Otherwise a disabled group's veil in a modal covers it.
@@ -1208,7 +1208,7 @@ pub const event_dot_off: Style = event_dot_on.with(.{
     .border_color = .{ .color = BORDER_STRONG },
 });
 pub const EVENT_DOT_SIZE = 6;
-/// A roster row's glyph after its name, e.g. an event's speech marker: the size of its square.
+/// The square a roster row's trailing glyph is drawn in, e.g. an event's speech marker.
 pub const ROSTER_MARKER_SIZE = 10;
 pub const roster_marker: Style = .{ .width = .fixed(ROSTER_MARKER_SIZE), .height = .fixed(ROSTER_MARKER_SIZE) };
 pub const inline_label: Style = .{ .foreground = .{ .color = TEXT } };

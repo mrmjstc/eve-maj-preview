@@ -106,7 +106,7 @@ const PIN_EDGE: f32 = 1;
 const MAX_MARKER_SCALE: f32 = 1.8;
 /// From a system in jump range to its diamond's points, before the marker scale; clear of a hover's ring.
 const RANGE_MARK_SIZE: f32 = 9;
-/// From a system with a sov timer to its square's sides, before the marker scale; the jump range diamond's size, as a square looks larger.
+/// From a system with a sov timer to its square's sides, before the marker scale; smaller than the jump range diamond, as a square looks larger.
 const TIMER_MARK_SIZE: f32 = 7;
 /// Between a sov timer's square and its system's name.
 const TIMER_LABEL_GAP = 3;
@@ -177,7 +177,7 @@ const KILL_MARK_SIZE: f32 = 3.5;
 const KILL_MIN_ALPHA = 70;
 /// Between the tabs' names in the side card's header.
 pub const CARD_TAB_GAP: i32 = 14;
-/// Along a portal's stub, with as many gaps between them.
+/// Dashes along a portal's stub, with a gap between each two.
 const PORTAL_DASHES = 3;
 const PORTAL_RING_RADIUS: f32 = 3;
 /// Half the width of the cross over an avoided system.
@@ -190,13 +190,13 @@ pub const SEARCH_SELECTION: u32 = 0xFF34507A;
 const CONTROL_FILL: u32 = segmented.BAR_FILL;
 const CONTROL_BORDER: u32 = segmented.BAR_BORDER;
 const CONTROL_HOVER: u32 = palette.SURFACE_ALT;
-/// Between the zoom controls and the intel card's rows, before Follow, and under a tooltip's title.
+/// The lines inside cards, tooltips and the map's controls.
 const CONTROL_DIVIDER: u32 = palette.BORDER;
-/// Behind a hovered intel report, as behind a hovered segment.
+/// Behind a hovered card row, card header or zoom control, as behind a hovered segment.
 const SEGMENT_HOVER: u32 = segmented.HOVER;
 /// The map controls' glyphs, as a segment's label.
 const SEGMENT_TEXT: u32 = segmented.TEXT;
-/// A toggle that's off, the placeholder, and the cards' icons.
+/// The cards' secondary text and icons, and anything turned off.
 pub const CARD_MUTED: u32 = palette.MUTED;
 /// An Ansiblex arc's bend against its length.
 const BRIDGE_BEND_SHARE: f32 = 0.2;
@@ -421,7 +421,7 @@ pub const ListCard = struct {
     /// Each hub's name in the header, by Hub; unset on the other cards.
     tabs: [std.enums.values(wormholes.Hub).len]Rect = @splat(NO_BOX),
 
-    /// Down to `bottom`, as many rows as fit, at least one to say there are none.
+    /// Shows as many rows as fit above `bottom`, keeping one row's room when the list is empty.
     pub fn init(areas: Areas, shape: CardShape, bottom: i32) ListCard {
         var card: ListCard = .{ .box = undefined, .header = undefined, .is_collapsed = shape.is_collapsed };
         const rows_top = shape.top + shape.header_height;
@@ -521,7 +521,7 @@ pub const Chrome = struct {
         const metric_centred = body.left + @divTrunc(body.width() - metric_width, 2);
         const toggle_centred = body.left + @divTrunc(body.width() - toggle_width, 2);
         const legend_right = if (text.legend_width > 0) left + text.legend_width + CARD_GAP else left;
-        // Kept left rather than pushing the legends up a row; a control's width to spare before the zoom controls, as crowding them reads as misplaced.
+        // Moved left rather than pushing the legends up a row; a control's width stays free before the zoom controls, as bars close to them look misplaced.
         const right_limit = areas.zoomStack().left - CARD_GAP - areas.card_height;
         const is_centred = @min(metric_centred, toggle_centred) >= legend_right and @max(metric_centred + metric_width + span_room, toggle_centred + toggle_width) <= right_limit;
         const metric_left = if (is_centred) metric_centred else left;
@@ -699,7 +699,7 @@ pub fn drawMarker(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, mark
     pixel_buffer.fillCircle(canvas, x, y, radius, marker_color);
 }
 
-/// A diamond, as every other mark on the map is round; drawn twice over, one pixel in, as a single line is too thin to find.
+/// A diamond, to tell it from the map's round marks; drawn twice over, one pixel in, as a single line is too thin to find.
 pub fn drawRangeMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, mark_color: u32) void {
     const size: i32 = @intFromFloat(RANGE_MARK_SIZE * scale);
     for ([_]i32{ size, size - 1 }) |reach| {
@@ -722,7 +722,7 @@ pub fn drawRoute(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, is
     pixel_buffer.fillMask(canvas, mask, color.withAlpha(route_color, if (is_lit) ROUTE_LIT_ALPHA else ROUTE_ALPHA));
 }
 
-/// Under the gates' lines, which would fade into a bright view without a background; `mask` holds them LINE_EDGE_RADIUS wide.
+/// Drawn under the gates' lines when the map has no background, so they show over a bright view; `mask` holds them LINE_EDGE_RADIUS wide.
 pub fn drawLineEdges(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, edge_color: u32) void {
     pixel_buffer.fillMask(canvas, mask, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
 }
@@ -772,7 +772,7 @@ pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, d
     pixel_buffer.fillCircle(canvas, x, y, radius, disc_color);
 }
 
-/// A card holding text, the Intel card or a legend, drawn like the bars so the map's controls match.
+/// Every card's background, drawn like the bars so the map's controls match.
 pub fn drawCard(canvas: pixel_buffer.Canvas, box: Rect) void {
     drawControl(canvas, box, CONTROL_FILL, null);
 }
@@ -810,7 +810,7 @@ pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Rect, toggle: Toggle, is
     }
 }
 
-/// Between Follow and the toggles before it.
+/// Between Follow and the toggle before it.
 pub fn drawToggleDivider(canvas: pixel_buffer.Canvas, bar: Rect, x: i32) void {
     const inset = segmented.BAR_INSET + TOGGLE_DIVIDER_INSET;
     pixel_buffer.fillBox(canvas, .{ .left = x, .top = bar.top + inset, .right = x + 1, .bottom = bar.bottom - inset }, CONTROL_DIVIDER);
@@ -953,7 +953,7 @@ pub fn rippleAt(age_ms: u64) ?Ripple {
     };
 }
 
-/// Pans a ping whose ring would reach under `covered` or off the panel to the map's middle left of the cards; null when it shows whole.
+/// The view panned to bring a ping to the middle of the map left of the cards; null if its whole ring already shows.
 pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i32, y: i32) ?layout.View {
     const reach: i32 = @intFromFloat(@ceil(RIPPLE_END_RADIUS * markerScale(view.zoom)));
     const ring: Rect = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };

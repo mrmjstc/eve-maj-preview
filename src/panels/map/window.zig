@@ -135,7 +135,7 @@ pub const MapPanelWindow = struct {
     state: MapState,
     /// The region IDs last read from the settings, so only a change to them moves the map; following a client doesn't touch them.
     settled_region_ids: [layout.MAX_REGIONS]u32,
-    /// A leave is armed, to clear the hover.
+    /// The window is waiting for the mouse to leave, to clear the hover.
     is_tracking_mouse: bool = false,
     /// The reports the Intel card lists; borrowed from App's intel, outlives the window.
     intel_history: ?*const history.History,
@@ -300,7 +300,7 @@ pub const MapPanelWindow = struct {
         const client_size = self.panel.clientSize();
         self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
         const top_left = self.panel.topLeft() orelse return;
-        // Only resized where it stands in for its saved place, which stays saved.
+        // False when it was only resized while shown away from its saved place, which is kept.
         if (!self.panel.noteMoved(top_left)) return;
         if (!map_settings.remember_position) return;
         self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
@@ -464,7 +464,7 @@ pub const MapPanelWindow = struct {
         return self.config.map_panel.show_wormholes and self.config.map_panel.live_stats;
     }
 
-    /// A running sov timer is listed, so its scores are worth fetching live; from the last render's list.
+    /// Whether the last render listed a running sov timer, whose scores are worth fetching live.
     pub fn listsRunningTimer(self: *const MapPanelWindow, campaigns: *const Campaigns, now_seconds: i64) bool {
         for (self.state.timer_entries[0..self.state.timer_entry_count]) |entry| {
             if (entry.index < campaigns.count and campaigns.campaigns[entry.index].hasStarted(now_seconds)) return true;
@@ -477,7 +477,7 @@ pub const MapPanelWindow = struct {
         return self.state.timer_entry_count > 0;
     }
 
-    /// The shown regions' sov timers into timer_entries, none over New Eden; before the areas are measured, as the card shows only with one.
+    /// Fills timer_entries with the shown regions' sov timers, none over New Eden; call before the areas are measured.
     fn ensureTimers(self: *MapPanelWindow, scene: Scene) void {
         const campaigns = if (self.state.is_picking_region) null else scene.shownCampaigns(self.config);
         const shown = campaigns orelse {
@@ -496,7 +496,7 @@ pub const MapPanelWindow = struct {
         self.state.timer_entry_count = timer_list.build(shown, self.state.regions, &self.state.timer_entries).len;
     }
 
-    /// Where the cards above the sov timer card end, leaving it its rows, up to half the column.
+    /// The lowest the cards above the sov timer card may reach; its rows get up to half the column.
     fn timerColumnBottom(self: *const MapPanelWindow, areas: look.Areas, fonts: MapFonts) i32 {
         if (!self.showsTimerCard()) return areas.sideBottom();
         const header_height = look.intelHeaderHeight(areas.card_height);
@@ -541,7 +541,7 @@ pub const MapPanelWindow = struct {
         return self.state.pinned_entry_count > 0;
     }
 
-    /// The pinned systems into pinned_entries; before the areas are measured, as the card shows only with one.
+    /// Fills pinned_entries with the pinned systems; call before the areas are measured.
     fn ensurePinned(self: *MapPanelWindow) void {
         const ids = self.config.map_panel.pinned_system_ids.items;
         const signature = std.hash.Wyhash.hash(9, std.mem.sliceAsBytes(ids));
@@ -964,7 +964,7 @@ pub const MapPanelWindow = struct {
         };
     }
 
-    /// Called every tick, and on hover; redraws only when the render signature changed.
+    /// Called every tick, and on the window's input and timers; redraws only when the render signature changed.
     pub fn render(self: *MapPanelWindow, scene: Scene) !void {
         const map_settings = &self.config.map_panel;
         self.followSize();

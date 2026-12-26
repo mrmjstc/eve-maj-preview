@@ -70,7 +70,7 @@ const HIT_RADIUS = 9;
 /// The most boxes floating over the map that names keep clear of: its cards, bars and controls.
 pub const MAX_COVERED = 13;
 const TAKEN_CAPACITY = MAX_COVERED + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
-/// What covering a system, a name or a card costs a region's name, against one for each gate it crosses, so it crosses any number of gates first.
+/// The cost of a region's name covering a system, name or card; crossing a gate costs 1, so it crosses gates first.
 const COVERING_COST = 1000;
 pub const MAX_ZOOM: f32 = 8;
 /// In Layout.node_index, for a system with no node.
@@ -1125,7 +1125,7 @@ pub fn chipBox(label: Rect) Rect {
     };
 }
 
-/// Each region's move, by place in `regions`, to sit REGION_GAP apart the ways they lie in New Eden; CCP's own places are far apart.
+/// How far to move each region, by place in `regions`, so they sit REGION_GAP apart in the directions they lie in New Eden.
 fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
     var bounds: [MAX_REGIONS]Bounds = @splat(.{});
     for (0..universe.SYSTEM_COUNT) |index| {
