@@ -67,6 +67,7 @@ pub const ConstellationIndex = enum(u16) {
         return @backingInt(self);
     }
 };
+
 /// Jumps from one system to each other, by SystemIndex.
 pub const Distances = [SYSTEM_COUNT]u8;
 /// By SystemIndex.
@@ -86,6 +87,9 @@ pub const SystemInfo = struct {
     station_count: u8,
     planet_count: u8,
 };
+
+/// A place on CCP's flattened map, in its units.
+pub const MapPoint = struct { x: i32, y: i32 };
 
 /// Where a system really is, in light years, unlike SystemInfo's flattened x and y.
 pub const Position = struct { x: f32, y: f32, z: f32 };

@@ -6,6 +6,7 @@
 - Intel Panel: right-click a report to set its system as a destination, show it on the map, open it on a site or copy it, in place of the row's buttons
 - Intel Panel: Look Up Pilots, off by default, adds the pilots linked in a report to that menu, to open on zKillboard
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
+- Map: Compact Maps, on by default, fits regions shown together into each other's empty space, with shorter lines between them
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Settings window: Ctrl+F searches the settings of every tab

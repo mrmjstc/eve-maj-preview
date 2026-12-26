@@ -1187,6 +1187,8 @@
   "Names that don't fit show when you hover their system.": "Names that don't fit show when you hover their system.",
   "System Name Font": "System Name Font",
   "The buttons, cards and tooltips use this window's font and colors.": "The buttons, cards and tooltips use this window's font and colors.",
+  "Compact Maps": "Compact Maps",
+  "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.": "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.",
   "Keeps the panel above other windows, game clients included.": "Keeps the panel above other windows, game clients included.",
   "Above Thumbnails and Panels": "Above Thumbnails and Panels",
   "Keeps the panel over the thumbnails and other panels where they overlap.": "Keeps the panel over the thumbnails and other panels where they overlap.",

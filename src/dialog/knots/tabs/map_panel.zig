@@ -72,6 +72,8 @@ fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !voi
     try font.close(context);
     try window.widgets.hintText(context, .src(@src()), "Names that don't fit show when you hover their system.");
     try window.widgets.hintText(context, .src(@src()), "The buttons, cards and tooltips use this window's font and colors.");
+    try window.bind.toggle(context, ref, "compact_maps", "Compact Maps");
+    try window.widgets.hintText(context, .src(@src()), "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.");
     try options.close(context);
     try section.close(context);
 }

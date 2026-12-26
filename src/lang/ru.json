@@ -1187,6 +1187,8 @@
   "Names that don't fit show when you hover their system.": "Названия, которые не поместились, появляются при наведении на систему.",
   "System Name Font": "Шрифт названий систем",
   "The buttons, cards and tooltips use this window's font and colors.": "Кнопки, карточки и подсказки используют шрифт и цвета этого окна.",
+  "Compact Maps": "Компактные карты",
+  "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.": "Вписывает показанные вместе регионы в пустые места друг друга, чтобы они были крупнее, а линии между ними короче. Если выключено, они остаются далеко друг от друга.",
   "Keeps the panel above other windows, game clients included.": "Держит панель поверх других окон, включая клиенты игры.",
   "Above Thumbnails and Panels": "Поверх миниатюр и панелей",
   "Keeps the panel over the thumbnails and other panels where they overlap.": "Держит панель поверх миниатюр и других панелей там, где они перекрываются.",

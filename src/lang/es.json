@@ -1187,6 +1187,8 @@
   "Names that don't fit show when you hover their system.": "Los nombres que no caben aparecen al pasar el ratón sobre su sistema.",
   "System Name Font": "Fuente de nombres de sistema",
   "The buttons, cards and tooltips use this window's font and colors.": "Los botones, las tarjetas y las descripciones usan la fuente y los colores de esta ventana.",
+  "Compact Maps": "Mapas compactos",
+  "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.": "Encaja las regiones mostradas juntas en los huecos de las demás, para dibujarlas más grandes y con líneas más cortas entre ellas. Desactivado, quedan bien separadas.",
   "Keeps the panel above other windows, game clients included.": "Mantiene el panel sobre las demás ventanas, incluidos los clientes del juego.",
   "Above Thumbnails and Panels": "Sobre miniaturas y paneles",
   "Keeps the panel over the thumbnails and other panels where they overlap.": "Mantiene el panel sobre las miniaturas y los demás paneles donde se superponen.",

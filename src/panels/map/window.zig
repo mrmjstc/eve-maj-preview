@@ -729,6 +729,7 @@ pub const MapPanelWindow = struct {
         var hasher: std.hash.Wyhash = .init(1);
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
         self.hashBorder(&hasher);
+        hasher.update(std.mem.asBytes(&self.config.map_panel.compact_maps));
         hasher.update(std.mem.asBytes(&self.state.layout.view));
         self.hashAreaAndFonts(&hasher);
         return hasher.final();
@@ -810,17 +811,18 @@ pub const MapPanelWindow = struct {
         if (self.state.layout_signature == signature) return;
         self.state.layout_signature = signature;
         self.state.layout.border = borderFromSettings(&self.config.map_panel);
+        self.state.layout.is_compact = self.config.map_panel.compact_maps;
         self.state.layout.build(self.state.regions, areas.map);
         self.state.labels_signature = null;
     }
 
-    /// Call after `layout` is built, as a build for other regions drops them.
+    /// Call after `layout` is built, as a build can drop them.
     fn ensureBridges(self: *MapPanelWindow, scene: Scene) void {
         const bridges = scene.shownBridges(self.config, self.hasEveStars());
         self.state.layout.setBridges(if (bridges) |shown| shown.slice() else &.{});
     }
 
-    /// Call after `layout` is built, as a build drops them; sets them only when they change, as setting them drops their names.
+    /// Call after `layout` is built, as a build can drop them; sets them only when they change, as setting them drops their names.
     fn ensurePortals(self: *MapPanelWindow, scene: Scene) void {
         const map_layout = &self.state.layout;
         var ends: [layout.MAX_PORTALS]layout.PortalEnd = undefined;
@@ -1148,7 +1150,7 @@ fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer:
     for (std.enums.values(Tab), boxes) |each, *box| {
         writer.select(if (each == selected) fonts.semibold_font else fonts.chrome.name_font);
         const width = writer.width(name_of(each));
-        box.* = .{ .left = left, .top = header.top, .right = left + width, .bottom = header.bottom };
+        box.* = .fromSized(.{ .left = left, .top = header.top, .width = width, .height = header.height() });
         left += width + look.CARD_TAB_GAP;
     }
     writer.select(fonts.chrome.name_font);
