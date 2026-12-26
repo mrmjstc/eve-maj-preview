@@ -1,4 +1,4 @@
-//! Guided setup the Overview offers new users: import, Log Monitoring, a first hotkey group, then trying its key; main thread only.
+//! Guided setup for new users: import, Log Monitoring, a first hotkey group, placing thumbnails, then trying the group's key; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../config.zig");

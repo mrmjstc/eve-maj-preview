@@ -26,7 +26,7 @@ pub const PART_PADDING: i32 = 3;
 /// A part's outline, in real pixels.
 pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
-/// An inspector's settings take this index, as building the search draws every tab in one frame and some show the same field.
+/// Keys an inspector's settings apart from the same fields on other tabs, as the search draws every tab in one frame.
 pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;

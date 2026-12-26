@@ -322,7 +322,7 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// Reset restores the default; aligned, it's a bare swatch saving RGB only, so alpha comes out opaque.
+    /// In aligned rows it's a bare swatch that always saves an opaque colour; Reset restores the default as it is.
     pub fn colorBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         const opaque_mask: u32 = if (self.widgets.isAligned()) 0xFF000000 else 0;
         const pick = try self.pickColor(context, ref, field, ref.get(field) | opaque_mask, !self.widgets.isAligned()) orelse return;

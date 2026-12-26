@@ -41,11 +41,11 @@ const PART_COUNT = std.enums.values(Part).len;
 /// One line of sample rows, one per column.
 const SAMPLE_LINE: ui.Style = .{ .width = .grow(), .direction = .row };
 
-/// Each rate's sample: mining in m3 per minute, scaled to its unit, and bounty in ISK per its unit.
+/// Each rate's sample: mining in m3 per minute, converted to its unit when drawn; bounty in ISK per whichever unit is set.
 const SAMPLE_VALUES: std.EnumArray(list_look.Stat, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_rate = 21.4, .bounty_rate = 38_200_000 });
 /// Drawn in Fleet Invite's own colour, or the list's notification colour when it has none.
 const SAMPLE_NOTIFICATION = "Fleet Invite";
-/// As few as show every part, two to a system so grouping by system adds only two headings; two rates to a stats row, so each fits a column.
+/// As few as show every part; two share each system, so grouping by system adds only two headings.
 const SAMPLES = [_]Sample{
     .{ .name = "Pilot Alpha", .state = .active, .system = "Jita", .security_tenths = 9 },
     .{ .name = "Pilot Bravo", .state = .inactive, .system = "Jita", .security_tenths = 9, .is_name_part = true, .is_system_part = true, .stats = &.{ .incoming_dps, .outgoing_dps } },
@@ -105,7 +105,7 @@ const Sample = struct {
     right: enum { system, notification } = .system,
     system: []const u8 = "",
     security_tenths: i8 = 0,
-    /// Rates on a line under its name.
+    /// Rates on a line under its name, at most two so each fits a column.
     stats: []const list_look.Stat = &.{},
     /// Only one row's name opens Character Names, since a part has one key.
     is_name_part: bool = false,
@@ -682,7 +682,7 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
-        // The list's own setting in every view mode, unlike its other colors.
+        // The list's own setting in every view mode, unlike the active and system colors.
         .names => {
             try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");

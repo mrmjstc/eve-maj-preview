@@ -26,7 +26,7 @@ const MAX_FILE_BYTES = 256 * 1024;
 /// Fills a roster quickly without opening a connection per character at once.
 const MAX_LOADS = 4;
 
-/// Waits in `takeAll` until the main thread takes it.
+/// Queued until the main thread takes it with `takeAll`.
 pub const Loaded = struct {
     /// The Portraits' allocator, which the Loaded and what it owns came from.
     allocator: std.mem.Allocator,

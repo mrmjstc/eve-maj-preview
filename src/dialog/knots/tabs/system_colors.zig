@@ -41,7 +41,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 }
 
-/// The new colour's details are the tab's last section, so scrolling to the end shows them.
+/// System Colors is the tab's last section, so scrolling to the end shows the new colour's details.
 fn addEntry(window: *Window, context: *ui.Frame, profile: ProfileRef) void {
     const added = profile.append("system_colors", .blank) orelse return;
     window.kept.system_colors.selected.index = added.index;

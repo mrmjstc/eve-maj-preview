@@ -31,7 +31,7 @@ const CHIP_LINE_KEY: ui.Key = .str("knots.notification_history.chip_line");
 const UNMEASURED_CHIP_WIDTH: i32 = 60;
 const PART_COUNT = std.enums.values(Part).len;
 
-/// Newest first, one per category and a merged one; the first two not yet looked at.
+/// Newest first, at least one per category and one of them merged; the first two not yet looked at.
 const SAMPLES = [_]Sample{
     .{ .name = "Pilot Alpha", .notification_type = .fleet_invite, .text = "Fleet invite", .age_ms = 20_000, .is_new = true },
     .{ .name = "Pilot Echo", .notification_type = .taking_damage, .text = "Taking damage", .age_ms = 95_000, .is_new = true },

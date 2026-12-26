@@ -47,7 +47,7 @@ fn captionButtons(window: *Window, context: *ui.Frame) !void {
     } else if (try captionButton(context, .maximize, .window_maximize, "Maximize")) {
         context.setDisplayMode(.maximized);
     }
-    // Through WM_CLOSE, so unsaved changes are asked about.
+    // Goes through the OS like any other close, so unsaved changes are asked about.
     if (try captionButton(context, .close, .window_close, "Close")) window.host.requestClose();
 }
 

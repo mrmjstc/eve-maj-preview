@@ -1,4 +1,4 @@
-//! The Appearance tab's thumbnail preview, pinned above its sections, its texts dragged into place and clicked to edit; and the Text Overlays parts list and settings; main thread only.
+//! The pinned thumbnail preview, whose texts are dragged and clicked to edit, and the Text Overlays parts list and settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
@@ -140,7 +140,7 @@ fn partSwitch(window: *Window, context: *ui.Frame, part: chips.Part) !void {
     }
 }
 
-/// With its sample text and a tooltip saying how to use it; skipped while hidden, a dashed ghost while otherwise off.
+/// With its sample text and a tooltip saying how to use it; one that's off is skipped, or a ghost while it's selected or Show Off is on.
 fn showChip(window: *Window, context: *ui.Frame, comptime part: chips.Part, stage_box: Box, stage_size: [2]f32, scale: f32) !void {
     const ui_state = context.ui();
     const chip = comptime chips.CHIPS.get(part);

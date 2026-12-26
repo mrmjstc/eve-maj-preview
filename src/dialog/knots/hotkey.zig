@@ -229,7 +229,7 @@ pub const Recorder = struct {
         if (recording.captured == null) self.capture(vk.extractVk(combo), vk.extractModifiers(combo));
     }
 
-    /// Cancels a recording, since it suspends every hotkey and the hook swallows keys system-wide; a combo already captured is still applied.
+    /// Cancels a recording, which suspends every hotkey and, on Windows, takes Win and Alt+Tab from every app; a combo already captured is still applied.
     pub fn onFocusLost(self: *Recorder) void {
         const recording = self.recording orelse return;
         if (recording.captured != null) return;
@@ -415,7 +415,7 @@ pub const Recorder = struct {
         self.stopRecording();
         self.endManual();
         self.recording = .{ .id = id, .slot = slot };
-        // The low-level hooks swallow matched keys system-wide, so the window would never see a bound key otherwise.
+        // A bound key is taken system-wide before any window sees it, so recording would never get one otherwise.
         self.session.run(.suspend_hotkeys_for_recording);
         context.requestRedraw();
     }

@@ -251,7 +251,7 @@ pub const Chip = struct {
     /// A master switch, e.g. combat_text's `shown`, which has to be on too.
     enabled_field: ?[]const u8 = null,
     unique_field: ?[]const u8 = null,
-    /// A toggle whose later rows, up to STYLE_ROWS, wait on it.
+    /// A toggle that dims the rows after it, up to STYLE_ROWS, while it's off.
     sub_gate_field: ?[]const u8 = null,
     /// A toggle that adds sample lasers after the sample.
     lasers_field: ?[]const u8 = null,

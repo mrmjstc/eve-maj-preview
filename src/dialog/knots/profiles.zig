@@ -1,4 +1,4 @@
-//! Profile actions, run between frames since each can replace the documents, reload the app or change the profile folder, and the profile list, names and colours they keep current; main thread only.
+//! Profile actions, run between frames since they can replace the documents or reload the app, and the profile list they refresh; main thread only.
 const std = @import("std");
 const config = @import("../../config.zig");
 const config_profiles = @import("../../config/profiles.zig");

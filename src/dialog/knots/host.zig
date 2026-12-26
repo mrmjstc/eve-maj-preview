@@ -77,13 +77,13 @@ pub const Host = struct {
     window: ?*Window = null,
     /// The OS's side of the open window; its route points back at this Host, which stays put in g_host.
     native: DialogWindow,
-    /// knots' loop swallows WM_QUIT, so an exit while the window is open is posted once it has closed.
+    /// On Windows, knots' loop swallows WM_QUIT, so an exit while the window is open is posted once it has closed.
     should_quit_after_close: bool = false,
     /// Closes without asking about unsaved changes.
     should_force_close: bool = false,
     is_present_mode_chosen: bool = false,
     requested_page: ?SettingsPage = null,
-    /// The running window, for retitling it; null while it's closed.
+    /// The running window, for redrawing and retitling it; null while it's closed.
     app: ?*knots.App = null,
     /// Trails a newly picked language until fit_language runs.
     window_language: Language = .en,
@@ -120,7 +120,7 @@ pub const Host = struct {
         return self.session.appContext().update_install.start(self.allocator, self.io, found, kind, mailbox);
     }
 
-    /// The footer's Close: asks about unsaved changes like the title bar's close button.
+    /// For the window's own Close buttons; asks about unsaved changes first, as closing it from the OS does.
     pub fn requestClose(self: *const Host) void {
         self.native.requestClose();
     }
@@ -229,7 +229,7 @@ pub const Host = struct {
         };
     }
 
-    /// Redraws the open window once clients start, log in, out or close, or thumbnails move, which the Characters and Placement tabs show.
+    /// Redraws the open window once clients start, log in, out or close, or thumbnails move, since several tabs show them.
     pub fn followTick(self: *Host, scout_result: *const scout.UpdateResult) void {
         if (self.window == null) return;
         const has_client_changes = scout_result.hasClientChanges(self.client_count);
@@ -347,7 +347,7 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        // Windows' keyboard hook reports what reaches no window.
+        // Combos Windows acts on itself never reach the window, so its keyboard hook reports them.
         hooks.setKeyCapturedHandler(onKeyCaptured);
         defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
@@ -425,7 +425,7 @@ pub const Host = struct {
         };
     }
 
-    /// On a thread of its own, so About can show a release found since the app started.
+    /// Finds a release that came out since the app started; runs on its own thread.
     fn startUpdateCheck(self: *Host) void {
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to check for updates: the main loop isn't ready", .{});
@@ -528,7 +528,7 @@ pub const Host = struct {
         self.should_force_close = false;
     }
 
-    /// Between frames, since resizing and retitling send knots' window messages it can't take mid-frame.
+    /// Between frames, since knots can't take the window messages that resizing and retitling send during one.
     fn fitLanguage(self: *Host) void {
         self.is_fit_posted = false;
         if (self.window == null) return;
@@ -594,7 +594,7 @@ const Running = struct {
     window: *Window,
 };
 
-/// Set by init; Win32 procedures, the tray, the protocol handler and App's hooks reach the window through it.
+/// Set by init; callbacks that carry no context, such as the tray's and the keyboard hook's, reach the window through it.
 var g_host: ?Host = null;
 
 /// At startup; returns what App asks of the window.

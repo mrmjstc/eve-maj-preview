@@ -35,7 +35,7 @@ const MIN_DRAG_PX: i32 = 10;
 const DIM_COLOR: u32 = 0x60000000;
 const CLEAR_COLOR: u32 = 0x00000000;
 const DEFAULT_BORDER_COLOR: u32 = 0xFF3399FF;
-/// Alpha 0 would make the interior click-through, so a click inside a cut-out region would hit the window below.
+/// On Windows, alpha 0 is click-through, so a click inside a cut-out region would hit the window below.
 const HIT_TESTABLE_CLEAR_COLOR: u32 = 0x01000000;
 /// Other regions show through the dim a little, outlined in dashes, so a new one can be drawn beside them.
 const OTHER_REGION_FILL: u32 = 0x38000000;
@@ -585,7 +585,7 @@ pub const Overlay = struct {
         } orelse return;
         const is_hovered = self.session.hovered_button == button or self.session.pressed_button == button;
         const accent = self.session.border_color;
-        // Transparent in the dialog, over its footer.
+        // The dialog's own buttons have no fill and sit on its footer, so this is the footer's colour.
         const fill = if (is_hovered) palette.SURFACE else palette.CHROME;
 
         const face = switch (button) {

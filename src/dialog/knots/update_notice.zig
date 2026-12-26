@@ -32,7 +32,7 @@ pub const State = struct {
     arena: ?std.heap.ArenaAllocator = null,
     /// Borrows from arena.
     found: ?release.Found = null,
-    /// Read as the prompt opens, rather than from the registry each frame.
+    /// Worked out as the prompt opens rather than each frame, since Windows reads the registry for it.
     kind: release.Kind = .portable,
 
     pub fn deinit(self: *State) void {
@@ -72,7 +72,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try dialog.close(context);
 }
 
-/// One Text per line, its Markdown drawn as headings and bullets, since knots shows text as typed; keyed `base_key`, its lines indexed from it.
+/// Draws Markdown headings and bullets, which knots would show as typed; each line is keyed by its index under `base_key`.
 pub fn notesColumn(context: *ui.Frame, base_key: ui.Key, notes: []const u8) !void {
     const column = Rect{ .key = base_key, .style = &style.release_notes };
     _ = try column.open(context);

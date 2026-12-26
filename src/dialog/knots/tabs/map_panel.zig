@@ -1,4 +1,4 @@
-//! The configuration window's Map Options tab: the map's size, look, when it shows, its live data and Eve Stars; main thread only.
+//! The configuration window's Map Options tab: the map's size, font and visibility, what it follows, its live data and Eve Stars; main thread only.
 const ui = @import("ui");
 const shell = @import("../../../platform/shell.zig");
 const config = @import("../../../config.zig");

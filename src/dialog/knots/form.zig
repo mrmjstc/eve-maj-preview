@@ -50,7 +50,7 @@ const MODE_KEY: ui.Key = .str("knots.simple_mode");
 /// Which tabs the sidebar offers this frame.
 const Offered = struct {
     is_simple: bool,
-    /// Only outside Simple Mode, which has none of its tabs.
+    /// Advanced Mode; ignored in Simple Mode, which offers none of the advanced tabs.
     is_advanced: bool,
 
     fn has(self: Offered, tab: Tab) bool {
@@ -130,7 +130,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     // The footer spans only the open tab, so the sidebar runs down to the window's bottom edge.
     const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
     _ = try main.open(context);
-    // Outside the scroll pane, so the preview stays in sight while the sections it shows scroll by; Simple Mode has none of them.
+    // Outside the scroll pane, so the previews stay in sight while their settings scroll by; Simple Mode has no previews.
     if (window.kept.form.tab == .appearance and !offered.is_simple and !window.search.needsIndex()) try display.showPinnedPreviews(window, context);
     var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;

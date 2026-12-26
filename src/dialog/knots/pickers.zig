@@ -26,7 +26,7 @@ pub const Target = union(enum) {
     import_file,
 };
 
-/// Waits in `takeAll` until the main thread takes it.
+/// Queued until the main thread takes it with `takeAll`.
 pub const Picked = struct {
     /// The Pickers' allocator, which `path` and the Picked itself came from.
     allocator: std.mem.Allocator,

@@ -30,7 +30,7 @@ const DEFAULT_TEXT_SIZE = 128;
 /// A chip's left and right borders together.
 const CHIP_BORDERS = 2;
 
-/// Every type, by category, then as declared; chat rules have settings of their own instead, on the Chat Events tab.
+/// Every type by category, then as declared, except the chat ones, which the Chat Events tab's rules set.
 const TYPES_IN_ORDER = blk: {
     var ordered: [std.enums.values(notification.Kind).len]notification.Kind = undefined;
     var listed_count: usize = 0;
