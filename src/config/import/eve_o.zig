@@ -55,6 +55,23 @@ const NAMED_COLORS = [_]struct { []const u8, u24 }{
     .{ "white", 0xFFFFFF },           .{ "whitesmoke", 0xF5F5F5 },        .{ "yellow", 0xFFFF00 },               .{ "yellowgreen", 0x9ACD32 },
 };
 
+/// Key names of WinForms that virtual_keys spells otherwise; a few keys have two.
+const WINFORMS_KEYS = [_]struct { []const u8, u32 }{
+    .{ "Add", vk.VK_ADD },            .{ "Subtract", vk.VK_SUBTRACT },               .{ "Multiply", vk.VK_MULTIPLY },
+    .{ "Divide", vk.VK_DIVIDE },      .{ "Decimal", vk.VK_DECIMAL },                 .{ "Oemplus", vk.VK_OEM_PLUS },
+    .{ "OemMinus", vk.VK_OEM_MINUS }, .{ "Oemcomma", vk.VK_OEM_COMMA },              .{ "OemPeriod", vk.VK_OEM_PERIOD },
+    .{ "Oem1", vk.VK_OEM_1 },         .{ "OemSemicolon", vk.VK_OEM_1 },              .{ "Oem2", vk.VK_OEM_2 },
+    .{ "OemQuestion", vk.VK_OEM_2 },  .{ "Oem3", vk.VK_OEM_3 },                      .{ "Oemtilde", vk.VK_OEM_3 },
+    .{ "Oem4", vk.VK_OEM_4 },         .{ "OemOpenBrackets", vk.VK_OEM_4 },           .{ "Oem5", vk.VK_OEM_5 },
+    .{ "OemPipe", vk.VK_OEM_5 },      .{ "Oem6", vk.VK_OEM_6 },                      .{ "OemCloseBrackets", vk.VK_OEM_6 },
+    .{ "Oem7", vk.VK_OEM_7 },         .{ "OemQuotes", vk.VK_OEM_7 },                 .{ "Oem8", vk.VK_OEM_8 },
+    .{ "Oem102", vk.VK_OEM_102 },     .{ "OemBackslash", vk.VK_OEM_102 },            .{ "Prior", vk.VK_PRIOR },
+    .{ "Next", vk.VK_NEXT },          .{ "Return", vk.VK_RETURN },                   .{ "Back", vk.VK_BACK },
+    .{ "Capital", vk.VK_CAPITAL },    .{ "Scroll", vk.VK_SCROLL },                   .{ "Snapshot", vk.VK_SNAPSHOT },
+    .{ "Apps", vk.VK_APPS },          .{ "Menu", vk.VK_MENU },                       .{ "ControlKey", vk.VK_CONTROL },
+    .{ "ShiftKey", vk.VK_SHIFT },     .{ "MediaNextTrack", vk.VK_MEDIA_NEXT_TRACK }, .{ "MediaPreviousTrack", vk.VK_MEDIA_PREV_TRACK },
+};
+
 /// It has no wrapper key, so it's recognised by a few fields it always writes.
 pub fn isFile(root: Value) bool {
     if (values.get(root, "CycleGroup1ForwardHotkeys")) |v| {
@@ -144,37 +161,23 @@ fn pair(value: ?Value) ?[2]f64 {
     return .{ @floatFromInt(first), @floatFromInt(second) };
 }
 
-/// WinForms' Keys names the digit row "D0".."D9" and has LWin/RWin keys of its own, both bound here as VK_LWIN, as the hooks match either Win key.
+/// WinForms names the digit row "D0".."D9" in older files.
 fn baseKey(token: []const u8) ?u32 {
     const trimmed = std.mem.trim(u8, token, " \t");
-    if (trimmed.len == 2 and (trimmed[0] == 'D' or trimmed[0] == 'd') and std.ascii.isDigit(trimmed[1])) return trimmed[1];
-    if (std.ascii.eqlIgnoreCase(trimmed, "lwin") or std.ascii.eqlIgnoreCase(trimmed, "rwin")) return vk.VK_LWIN;
+    if (trimmed.len == 2 and std.ascii.toUpper(trimmed[0]) == 'D' and std.ascii.isDigit(trimmed[1])) return trimmed[1];
+    for (WINFORMS_KEYS) |key| {
+        if (std.ascii.eqlIgnoreCase(trimmed, key[0])) return key[1];
+    }
     return values.legacyBaseKey(trimmed);
 }
 
-/// "Control+Alt+F14"; WinForms' key flags have no Windows-key modifier.
+/// "Ctrl+Alt+F14", or "Control+Alt+F14" in older files.
 fn hotkey(raw: []const u8) ?u32 {
-    var buffer: [8][]const u8 = undefined;
-    var tokens: std.ArrayList([]const u8) = .initBuffer(&buffer);
-    var it = std.mem.tokenizeScalar(u8, raw, '+');
-    while (it.next()) |token| {
-        const trimmed = std.mem.trim(u8, token, " \t");
-        if (trimmed.len == 0) continue;
-        tokens.appendBounded(trimmed) catch return null;
-    }
-    if (tokens.items.len == 0) return null;
+    const key_start = if (std.mem.findScalarLast(u8, raw, '+')) |plus_index| plus_index + 1 else 0;
     var modifiers: u32 = 0;
-    for (tokens.items[0 .. tokens.items.len - 1]) |word| {
-        if (std.ascii.eqlIgnoreCase(word, "control")) {
-            modifiers |= vk.MOD_CONTROL;
-        } else if (std.ascii.eqlIgnoreCase(word, "alt")) {
-            modifiers |= vk.MOD_ALT;
-        } else if (std.ascii.eqlIgnoreCase(word, "shift")) {
-            modifiers |= vk.MOD_SHIFT;
-        } else return null;
-    }
-    const code = baseKey(tokens.items[tokens.items.len - 1]) orelse return null;
-    return vk.combineKey(code, modifiers);
+    var words = std.mem.tokenizeScalar(u8, raw[0..key_start], '+');
+    while (words.next()) |word| modifiers |= values.modifierWord(std.mem.trim(u8, word, " \t")) orelse return null;
+    return vk.combineKey(baseKey(raw[key_start..]) orelse return null, modifiers);
 }
 
 fn boundKeys(arena: std.mem.Allocator, list: []const Value) ![]const []const u8 {
@@ -432,6 +435,16 @@ test "pair reads WinForms' \"W, H\" strings" {
     try testing.expect(pair(.{ .string = "384" }) == null);
     try testing.expect(pair(.{ .integer = 384 }) == null);
     try testing.expect(pair(null) == null);
+}
+
+test "hotkey reads the Ctrl and key names WinForms writes" {
+    try testing.expectEqual(vk.combineKey(vk.VK_F1 + 4, vk.MOD_CONTROL), hotkey("Ctrl+F5").?);
+    try testing.expectEqual(vk.combineKey(vk.VK_ADD, vk.MOD_ALT), hotkey("Alt+Add").?);
+    try testing.expectEqual(vk.combineKey(vk.VK_NEXT, vk.MOD_CONTROL | vk.MOD_SHIFT), hotkey("Ctrl+Shift+PgDn").?);
+    try testing.expectEqual(vk.combineKey('5', vk.MOD_SHIFT), hotkey("Shift+5").?);
+    try testing.expectEqual(vk.VK_OEM_3, hotkey("Oemtilde").?);
+    try testing.expectEqual(vk.VK_XBUTTON1, hotkey("XButton1").?);
+    try testing.expectEqual(vk.VK_BACK, hotkey("Back").?);
 }
 
 test "hotkey reads WinForms' modifier names, digit row and Win keys" {

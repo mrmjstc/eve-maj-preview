@@ -44,6 +44,9 @@
 - Simple Mode refusing a Save over a hotkey it hides
 - A refused Save's message pushing Save out of the settings window, or closing the window when very long
 - EVE-O Preview import skipping custom colors, and not turning Hover Zoom on or off
+- Import Settings skipping many hotkeys, such as every Ctrl key from EVE-O Preview
+- EVE-X Preview import ignoring what a profile shares with Default
+- EVE-APM Preview import giving alerts the wrong color and duration
 
 ## [1.0.12] - 2026-12-22
 

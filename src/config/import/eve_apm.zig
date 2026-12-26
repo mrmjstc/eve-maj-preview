@@ -13,26 +13,41 @@ const Section = draft_mod.Section;
 const BORDER_STYLES = [_][]const u8{ "Solid", "Dashed", "Dotted", "DashDot", "FadedEdges", "CornerAccents", "RoundedCorners", "Neon", "Shimmer", "ThickThin", "ElectricArc", "Rainbow", "BreathingGlow", "DoubleGlow", "Zigzag" };
 
 /// "mining_started" has no notification type here and is reported as unsupported.
-const EVENT_TYPES = [_]struct { []const u8, []const u8 }{
-    .{ "fleet_invite", "FleetInvite" },
-    .{ "follow_warp", "FleetFollow" },
-    .{ "regroup", "FleetRegroup" },
-    .{ "compression", "MiningCompression" },
-    .{ "decloak", "Decloak" },
-    .{ "mining_stopped", "MiningStopped" },
-    .{ "crystal_broke", "CrystalBroke" },
-    .{ "convo_request", "ConversationInvite" },
+const EVENT_TYPES = [_]EventType{
+    .{ .name = "fleet_invite", .alert = "FleetInvite", .default_color = 0xFF4A9EFF },
+    .{ .name = "follow_warp", .alert = "FleetFollow", .default_color = 0xFFFFD700 },
+    .{ .name = "regroup", .alert = "FleetRegroup", .default_color = 0xFFFF8C42 },
+    .{ .name = "compression", .alert = "MiningCompression", .default_color = 0xFF7FFF00 },
+    .{ .name = "decloak", .alert = "Decloak", .default_color = 0xFFFFFFFF },
+    .{ .name = "mining_stopped", .alert = "MiningStopped", .default_color = 0xFFFF6B6B },
+    .{ .name = "crystal_broke", .alert = "CrystalBroke", .default_color = 0xFF008080 },
+    .{ .name = "convo_request", .alert = "ConversationInvite", .default_color = 0xFFFFAAFF },
 };
+const DEFAULT_EVENT_DURATION_MS = 5000;
 
 const SKIPPED_NON_EVE_NOTE = "Skipped {n} non-EVE window item(s) (tracked via EVE-APM's non-EVE window overlay - not real characters).";
 const SUPPORTED_BORDER_STYLE_COUNT = 4;
 const ENCODED_UNIT_LENGTH = "%UXXXX".len;
+/// How Qt's data stream starts an RGB colour: its type, then its colour model.
+const COLOR_VARIANT_START = "\x00\x00\x00\x43\x01";
+/// After the start come alpha, red, green, blue and padding, two bytes each.
+const COLOR_VARIANT_SIZE = COLOR_VARIANT_START.len + 10;
 
 const Keys = std.array_hash_map.String([]const u8);
 
 const Font = struct { family: ?[]const u8, size: ?f64 };
 
 const Tuple = struct { is_enabled: bool, vk_code: ?i64, has_ctrl: bool, has_alt: bool, has_shift: bool };
+
+const EventType = struct {
+    name: []const u8,
+    /// Its key in notifications.typeConfigs.
+    alert: []const u8,
+    /// Used for an event whose colour was never changed, which EVE-APM doesn't save.
+    default_color: u32,
+};
+
+const Escape = struct { character: u16, length: usize };
 
 const Group = struct {
     members: []const []const u8,
@@ -170,6 +185,65 @@ fn appendCodepoint(arena: std.mem.Allocator, out: *std.ArrayList(u8), codepoint:
     try out.appendSlice(arena, buffer[0..encoded_length]);
 }
 
+/// QSettings' backslash escape at `index`: "\xHHHH", an octal number or one of C's; null when there's none.
+fn escapeAt(text: []const u8, index: usize) ?Escape {
+    const rest = text[index..];
+    if (rest.len < 2 or rest[0] != '\\') return null;
+    const base: u8 = if (rest[1] == 'x') 16 else 8;
+    const digits_start: usize = if (rest[1] == 'x') 2 else 1;
+    var digits_end = digits_start;
+    while (digits_end < rest.len and std.ascii.isHex(rest[digits_end])) : (digits_end += 1) {
+        _ = std.fmt.charToDigit(rest[digits_end], base) catch break;
+    }
+    if (std.fmt.parseInt(u16, rest[digits_start..digits_end], base)) |character| return .{ .character = character, .length = digits_end } else |_| {}
+    const character: u16 = switch (rest[1]) {
+        'a' => 0x07,
+        'b' => 0x08,
+        't' => '\t',
+        'n' => '\n',
+        'v' => 0x0B,
+        'f' => 0x0C,
+        'r' => '\r',
+        '\\', '"', '\'', '?' => rest[1],
+        else => return null,
+    };
+    return .{ .character = character, .length = 2 };
+}
+
+fn unescape(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < text.len) {
+        if (escapeAt(text, i)) |escape| {
+            try appendCodepoint(arena, &out, escape.character);
+            i += escape.length;
+        } else {
+            try out.append(arena, text[i]);
+            i += 1;
+        }
+    }
+    return out.items;
+}
+
+/// "#RRGGBB", or the "@Variant(...)" Qt writes for a colour saved as one rather than as its name.
+fn qtColor(raw: ?[]const u8) ?u32 {
+    const text = unquote(raw) orelse return null;
+    const unwrapped = std.mem.cutPrefix(u8, text, "@Variant(") orelse return values.rgbColor(text);
+    const fields = std.mem.cutSuffix(u8, unwrapped, ")") orelse return null;
+    var buffer: [COLOR_VARIANT_SIZE]u8 = undefined;
+    var bytes: std.ArrayList(u8) = .initBuffer(&buffer);
+    var i: usize = 0;
+    while (i < fields.len) {
+        const escape: Escape = escapeAt(fields, i) orelse .{ .character = fields[i], .length = 1 };
+        bytes.appendBounded(std.math.cast(u8, escape.character) orelse return null) catch return null;
+        i += escape.length;
+    }
+    if (bytes.items.len != COLOR_VARIANT_SIZE or !std.mem.startsWith(u8, bytes.items, COLOR_VARIANT_START)) return null;
+    // Each channel's two bytes are the same.
+    const channels = bytes.items[COLOR_VARIANT_START.len..];
+    return std.mem.readInt(u32, &.{ 0xFF, channels[2], channels[4], channels[6] }, .big);
+}
+
 fn unquote(raw: ?[]const u8) ?[]const u8 {
     return unquoteText(raw orelse return null);
 }
@@ -267,9 +341,9 @@ fn tupleHotkey(raw: ?[]const u8) ?u32 {
     return vk.combineKey(@intCast(virtual_key), modifiers);
 }
 
-fn eventType(event: []const u8) ?[]const u8 {
+fn eventType(event: []const u8) ?EventType {
     for (EVENT_TYPES) |entry| {
-        if (std.mem.eql(u8, entry[0], event)) return entry[1];
+        if (std.mem.eql(u8, entry.name, event)) return entry;
     }
     return null;
 }
@@ -529,18 +603,17 @@ fn chatlog(draft: *Draft, ini: *const Ini) !void {
     const is_chatlog_enabled = qtBool(ini.get("chatlog", "enableMonitoring"));
     const is_gamelog_enabled = qtBool(ini.get("gamelog", "enableMonitoring"));
     if (is_chatlog_enabled != null or is_gamelog_enabled != null) try draft.setBool("chatlog.enabled", (is_chatlog_enabled orelse false) or (is_gamelog_enabled orelse false));
-    if (unquote(ini.get("chatlog", "directory"))) |directory| {
-        if (directory.len > 0) try draft.setString("chatlog.chatlogDir", directory);
-    }
-    if (unquote(ini.get("gamelog", "directory"))) |directory| {
-        if (directory.len > 0) try draft.setString("chatlog.gamelogDir", directory);
-    }
+    try setDirectory(draft, "chatlog.chatlogDir", ini.get("chatlog", "directory"));
+    try setDirectory(draft, "chatlog.gamelogDir", ini.get("gamelog", "directory"));
+}
+
+fn setDirectory(draft: *Draft, path: []const u8, raw: ?[]const u8) !void {
+    const directory = unquote(raw) orelse return;
+    if (directory.len > 0) try draft.setString(path, try unescape(draft.arena, directory));
 }
 
 fn notifications(draft: *Draft, ini: *const Ini) !void {
     try draft.setBool("notifications.enabled", qtBool(ini.get("combatMessages", "enabled")));
-    const default_duration = intValue(ini.get("combatMessages", "duration"));
-    const color = values.rgbColor(ini.get("combatMessages", "color"));
     const suppresses_all = qtBool(ini.get("combatMessages", "suppressWhenFocused"));
 
     var events = std.mem.splitScalar(u8, ini.get("combatMessages", "enabledEventTypes") orelse "", ',');
@@ -551,14 +624,20 @@ fn notifications(draft: *Draft, ini: *const Ini) !void {
             try draft.note("Event type \"{event}\" has no equivalent notification in EVE-Maj Preview and was not imported.", &.{.{ .name = "event", .value = event }});
             continue;
         };
-        const base = try draft.arena.print("notifications.typeConfigs.{s}.", .{target});
+        const base = try draft.arena.print("notifications.typeConfigs.{s}.", .{target.alert});
         try draft.setBool(try concat(draft, base, "enabled"), true);
-        const duration_key = try draft.arena.print("eventDurations\\{s}", .{event});
-        try draft.setNumber(try concat(draft, base, "durationMs"), intValue(ini.get("combatMessages", duration_key)) orelse default_duration);
+        // The file's plain "duration" and "color" are left alone, as no EVE-APM version reads them.
+        try draft.setNumber(try concat(draft, base, "durationMs"), intValue(try eventSetting(draft, ini, "eventDurations", event)) orelse DEFAULT_EVENT_DURATION_MS);
+        const color = qtColor(try eventSetting(draft, ini, "eventColors", event)) orelse target.default_color;
+        try draft.setColor(try concat(draft, base, "textColor"), color);
         try draft.setColor(try concat(draft, base, "borderColor"), color);
-        const suppress_key = try draft.arena.print("suppressFocused\\{s}", .{event});
-        try draft.setBool(try concat(draft, base, "suppressWhenFocused"), qtBool(ini.get("combatMessages", suppress_key)) orelse suppresses_all);
+        try draft.setBool(try concat(draft, base, "showBorder"), qtBool(try eventSetting(draft, ini, "borderHighlights", event)) orelse false);
+        try draft.setBool(try concat(draft, base, "suppressWhenFocused"), qtBool(try eventSetting(draft, ini, "suppressFocused", event)) orelse suppresses_all);
     }
+}
+
+fn eventSetting(draft: *Draft, ini: *const Ini, setting: []const u8, event: []const u8) !?[]const u8 {
+    return ini.get("combatMessages", try draft.arena.print("{s}\\{s}", .{ setting, event }));
 }
 
 fn concat(draft: *Draft, prefix: []const u8, suffix: []const u8) ![]const u8 {
@@ -610,6 +689,50 @@ test "decodeKey replaces a lone surrogate half" {
     try testing.expectEqualStrings("a\u{fffd}b", try decodeKey(arena, "a%UD800b"));
     try testing.expectEqualStrings("\u{fffd}\u{4e2d}", try decodeKey(arena, "%UD83D%U4E2D"));
     try testing.expectEqualStrings("\u{fffd}\u{fffd}", try decodeKey(arena, "%UDE00%UD83D"));
+}
+
+test "unescape undoes QSettings' backslash escapes and leaves an unknown one alone" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expectEqualStrings("C:\\EVE\\logs", try unescape(arena, "C:\\\\EVE\\\\logs"));
+    try testing.expectEqualStrings("Ren\u{e9}\"", try unescape(arena, "Ren\\xe9\\\""));
+    try testing.expectEqualStrings("C:\\EVE\\", try unescape(arena, "C:\\EVE\\"));
+}
+
+test "qtColor reads a name and the binary form of a saved QColor" {
+    try testing.expectEqual(0xFF654321, qtColor("#654321").?);
+    try testing.expectEqual(0xFF654321, qtColor("@Variant(\\0\\0\\0\\x43\\x1\\xff\\xff\\x65\\x65\\x43\\x43!!\\0\\0)").?);
+    try testing.expectEqual(0xFF00FF22, qtColor("\"@Variant(\\0\\0\\0\\x43\\x1\\xff\\xff\\0\\0\\xff\\xff\\\"\\\"\\0\\0)\"").?);
+    try testing.expect(qtColor("@Variant(\\0\\0\\0\\x43\\x2\\xff\\xff\\0\\0\\0\\0\\0\\0\\0\\0)") == null);
+    try testing.expect(qtColor("@Variant(\\0\\0)") == null);
+    try testing.expect(qtColor("@Invalid()") == null);
+}
+
+test "an alert takes its own colour, duration and border, or EVE-APM's defaults, never the file's unused general ones" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const ini: Ini = try .parse(arena,
+        \\[combatMessages]
+        \\duration=4000
+        \\color=#123456
+        \\enabledEventTypes=fleet_invite, decloak
+        \\eventDurations\decloak=3000
+        \\eventColors\decloak=#654321
+        \\borderHighlights\decloak=true
+    );
+    var draft: Draft = .init(arena);
+    try notifications(&draft, &ini);
+    const alerts = draft.root.get("notifications").?.object.get("typeConfigs").?.object;
+    const decloak = alerts.get("Decloak").?.object;
+    try testing.expectEqual(3000, decloak.get("durationMs").?.integer);
+    try testing.expectEqualStrings("0xFF654321", decloak.get("borderColor").?.string);
+    try testing.expect(decloak.get("showBorder").?.bool);
+    const invite = alerts.get("FleetInvite").?.object;
+    try testing.expectEqual(5000, invite.get("durationMs").?.integer);
+    try testing.expectEqualStrings("0xFF4A9EFF", invite.get("textColor").?.string);
+    try testing.expect(!invite.get("showBorder").?.bool);
 }
 
 test "qtPoint reads @Point(x y), including negative coordinates" {

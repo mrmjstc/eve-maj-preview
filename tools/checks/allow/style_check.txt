@@ -80,7 +80,6 @@ catch-fallback * std.unicode.calcUtf16LeLen(  # text that isn't UTF-8 can't be c
 catch-fallback * std.unicode.utf16LeToUtf8(  # text that isn't UTF-16 can't be converted; the caller is told
 catch-fallback activity/lines.zig std.math.mul(T, amount, 10) catch return null;  # overflow means the digits aren't an amount
 catch-fallback config/import/eve_apm.zig } else |_| {}  # a '%' not followed by hex digits is a plain character
-catch-fallback config/import/eve_o.zig tokens.appendBounded(trimmed) catch return null;  # more keys than any hotkey has
 catch-fallback config/import/eve_o.zig channels.appendBounded(channel) catch return null;  # more numbers than any colour has
 catch-fallback config/readable.zig std.json.parseFromValueLeaky(W  # asks whether the value parses; the caller logs what it drops
 catch-fallback config/wire.zig } else |_| {}  # the test expects the parse to fail

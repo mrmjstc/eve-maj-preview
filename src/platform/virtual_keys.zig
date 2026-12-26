@@ -257,6 +257,39 @@ pub fn parseTypedKey(key_text: []const u8) ?u32 {
     return parseCombo(key_text, parseTypedBaseKey);
 }
 
+/// A KEY_NAMES name, writeVirtualKey's "VK<hex>", or an alias hand-edited profiles use: a shifted OEM character, "Control", "LWin", "RWin".
+pub fn parseBaseKey(key_text: []const u8) ?u32 {
+    for (KEY_NAMES) |key| {
+        if (std.ascii.eqlIgnoreCase(key.name, key_text)) return key.vk_code;
+    }
+
+    if (key_text.len > 2 and std.ascii.startsWithIgnoreCase(key_text, "VK")) {
+        const vk_code = std.fmt.parseInt(u8, key_text[2..], 16) catch return null;
+        return if (vk_code >= 0x01 and vk_code <= 0xFE) vk_code else null;
+    }
+
+    if (key_text.len == 1) {
+        const shifted_vk: ?u32 = switch (key_text[0]) {
+            ':' => VK_OEM_1,
+            '+' => VK_OEM_PLUS,
+            '_' => VK_OEM_MINUS,
+            '>' => VK_OEM_PERIOD,
+            '?' => VK_OEM_2,
+            '~' => VK_OEM_3,
+            '{' => VK_OEM_4,
+            '|' => VK_OEM_5,
+            '}' => VK_OEM_6,
+            '"' => VK_OEM_7,
+            else => null,
+        };
+        if (shifted_vk) |vk_code| return vk_code;
+    }
+    if (std.ascii.eqlIgnoreCase(key_text, "control")) return VK_CONTROL;
+    if (std.ascii.eqlIgnoreCase(key_text, "lwin") or std.ascii.eqlIgnoreCase(key_text, "rwin")) return VK_LWIN;
+
+    return null;
+}
+
 fn writeCombo(writer: anytype, combo: u32, name: ?[]const u8) !void {
     const modifiers = extractModifiers(combo);
     for (MODIFIER_NAMES) |modifier| {
@@ -321,39 +354,6 @@ fn parseModifierToken(token: []const u8) ?u32 {
     if (std.ascii.eqlIgnoreCase(token, "alt")) return MOD_ALT;
     if (std.ascii.eqlIgnoreCase(token, "shift")) return MOD_SHIFT;
     if (std.ascii.eqlIgnoreCase(token, "win") or std.ascii.eqlIgnoreCase(token, "lwin") or std.ascii.eqlIgnoreCase(token, "rwin")) return MOD_WIN;
-    return null;
-}
-
-/// A KEY_NAMES name, writeVirtualKey's "VK<hex>", or an alias hand-edited profiles use: a shifted OEM character, "Control", "LWin", "RWin".
-fn parseBaseKey(key_text: []const u8) ?u32 {
-    for (KEY_NAMES) |key| {
-        if (std.ascii.eqlIgnoreCase(key.name, key_text)) return key.vk_code;
-    }
-
-    if (key_text.len > 2 and std.ascii.startsWithIgnoreCase(key_text, "VK")) {
-        const vk_code = std.fmt.parseInt(u8, key_text[2..], 16) catch return null;
-        return if (vk_code >= 0x01 and vk_code <= 0xFE) vk_code else null;
-    }
-
-    if (key_text.len == 1) {
-        const shifted_vk: ?u32 = switch (key_text[0]) {
-            ':' => VK_OEM_1,
-            '+' => VK_OEM_PLUS,
-            '_' => VK_OEM_MINUS,
-            '>' => VK_OEM_PERIOD,
-            '?' => VK_OEM_2,
-            '~' => VK_OEM_3,
-            '{' => VK_OEM_4,
-            '|' => VK_OEM_5,
-            '}' => VK_OEM_6,
-            '"' => VK_OEM_7,
-            else => null,
-        };
-        if (shifted_vk) |vk_code| return vk_code;
-    }
-    if (std.ascii.eqlIgnoreCase(key_text, "control")) return VK_CONTROL;
-    if (std.ascii.eqlIgnoreCase(key_text, "lwin") or std.ascii.eqlIgnoreCase(key_text, "rwin")) return VK_LWIN;
-
     return null;
 }
 
