@@ -21,7 +21,7 @@ const DISCORD_URL = "https://discord.com/users/159459744170508288";
 const BUG_REPORT_URL = REPOSITORY_URL ++ "/issues/new?template=bug_report.yml&labels=bug&version=" ++ build_options.version;
 const FEATURE_REQUEST_URL = REPOSITORY_URL ++ "/issues/new?template=feature_request.yml&labels=enhancement";
 
-const THANKS = [_][]const u8{ "Aulis", "Cy", "Amaliana", "Technoprobe", "Yabu Kusanagi", "Sevey", "GlassBlunt", "The Llama", "khivus", "Z4NR34L", "GrayM3rc" };
+const THANKS = [_][]const u8{ "Aulis", "Cy", "Amaliana", "Technoprobe", "Yabu Kusanagi", "Sevey", "GlassBlunt", "The Llama", "khivus", "Z4NR34L", "GrayM3rc", "Rhazien Shardani" };
 const THANKS_COLUMNS = 3;
 /// Holds a release's tag, e.g. "v1.0.9".
 const VERSION_TEXT_MAX = 64;

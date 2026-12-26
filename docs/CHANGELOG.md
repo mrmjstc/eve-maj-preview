@@ -3,52 +3,36 @@
 ## [Unreleased]
 
 ### Added
-- Intel Panel: right-click a report to set its system as a destination, show it on the map, open it on a site or copy it
-- Intel Panel: Look Up Pilots, off by default, adds the pilots linked in a report to its menu, to open on zKillboard
+- Intel Panel: right-click a report to set its system as a destination, show it on the map, open it on a site or copy it, in place of the row's buttons
+- Intel Panel: Look Up Pilots, off by default, adds the pilots linked in a report to that menu, to open on zKillboard
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
+- Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
-- Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it
-- Map Only, under the Map's Click Through: draws just the map over the game, without its background, buttons and lists
 - Settings window: Ctrl+F searches the settings of every tab
-- Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts and more hotkeys from EVE-O, EVE-X, EVE-MultiPreview and EVE-APM Preview
-- Import Settings: cycle groups from EVE-O Preview Plus and the newest EVE-O Preview
+- Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 
 ### Changed
-- Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
 - Lower memory use, and less CPU while dragging the Map
 - Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
-- Intel Panel: a row's map and copy buttons moved to its right-click menu, leaving more room for the message
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
 - The Map coming back after a restart once closed or hidden (thanks Z4NR34L)
-- Alert History not marking alerts as new if they arrived while it was hidden from the tray or a hotkey
-- Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
-- Linux: hotkeys, clicks and newly opened clients occasionally taking up to a second to respond
-- Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
-- A crash when a very large number was typed as a character's Thumbnail Size
-- A crash when a thumbnail's border is wider than the thumbnail has room for
-- Hotkey groups that stop at their ends: cycling doing nothing once the last client has closed
-- Linux: the Map using more CPU after a profile switched it off mid-animation and another brought it back
 - The Map flashing up for a moment when an Intel Panel row is clicked while it's hidden; it now stays up
-- Quitting while an alert sound plays no longer waits for the sound to end
+- Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel
+- Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
+- Crashes from a very large Thumbnail Size, a border too wide for its thumbnail or a saved position far past any screen
+- Suspend Hotkeys: hotkeys turning back on after a Save or profile switch, and keys not working in other programs after recording one
+- Hotkey groups that stop at their ends: cycling doing nothing once the last client has closed
+- Simple Mode refusing a Save over a hotkey it hides, and a long refusal message hiding Save or closing the settings window
 - Ultra Potato Mode acting on another EVE profile or backup than the one shown, after a refresh or after deleting a backup
-- Suspend Hotkeys: keys not working in other programs once a hotkey was recorded in the settings window
-- Suspend Hotkeys: hotkeys turning back on after a Save or profile switch
-- Linux: a hotkey such as Ctrl+F1 sometimes not working while F1 alone is bound too
-- Alert History: the names under a merged alert cut off in a wide panel
-- Overview: Place Your Thumbnails ticked with Thumbnail Spaces on but no space drawn
-- Characters tab: a row added but left empty staying after an import
-- A crash when a character's saved thumbnail position was far past any screen
+- Import Settings skipping many hotkeys, EVE-O Preview's custom colors and Hover Zoom, and what an EVE-X profile shares with Default, and getting EVE-APM alert colors and durations wrong
+- Quitting while an alert sound plays no longer waits for the sound to end
+- Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
+- Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
 - Linux: renaming a profile replacing another whose name differs only in case
-- Simple Mode refusing a Save over a hotkey it hides
-- A refused Save's message pushing Save out of the settings window, or closing the window when very long
-- EVE-O Preview import skipping custom colors, and not turning Hover Zoom on or off
-- Import Settings skipping many hotkeys, such as every Ctrl key from EVE-O Preview
-- EVE-X Preview import ignoring what a profile shares with Default
-- EVE-APM Preview import giving alerts the wrong color and duration
 
 ## [1.0.12] - 2026-12-22
 
