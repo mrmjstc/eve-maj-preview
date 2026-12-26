@@ -802,6 +802,15 @@ pub extern "kernel32" fn GetModuleFileNameA(hModule: ?HMODULE, lpFilename: LPSTR
 /// Unlike std.Io.Dir.rename, renames a running exe.
 pub extern "kernel32" fn MoveFileExA(lpExistingFileName: LPCSTR, lpNewFileName: LPCSTR, dwFlags: DWORD) callconv(.c) BOOL;
 
+/// HeapSetInformation's class for giving back what heaps cache.
+pub const HeapOptimizeResources: c_int = 3;
+pub const HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION: DWORD = 1;
+pub const HEAP_OPTIMIZE_RESOURCES_INFORMATION = extern struct {
+    Version: DWORD = HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+    Flags: DWORD = 0,
+};
+pub extern "kernel32" fn HeapSetInformation(HeapHandle: ?HANDLE, HeapInformationClass: c_int, HeapInformation: ?*const anyopaque, HeapInformationLength: usize) callconv(.c) BOOL;
+
 pub const ALL_PROCESSOR_GROUPS: WORD = 0xFFFF;
 pub extern "kernel32" fn GetActiveProcessorCount(GroupNumber: WORD) callconv(.c) DWORD;
 

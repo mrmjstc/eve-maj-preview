@@ -6,6 +6,7 @@ const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
 const dialog_window = @import("../../platform/dialog_window.zig");
 const file_picker = @import("../../platform/file_picker.zig");
+const heap = @import("../../platform/heap.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
@@ -313,6 +314,8 @@ pub const Host = struct {
             };
             break;
         }
+        // The graphics driver frees megabytes as the window closes, which the heap would keep.
+        heap.releaseUnused();
         if (self.should_quit_after_close) {
             self.should_quit_after_close = false;
             self.session.run(.quit);

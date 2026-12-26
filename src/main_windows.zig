@@ -27,6 +27,7 @@ const startup = @import("update/startup.zig");
 const host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
+const threads = @import("util/threads.zig");
 const events = @import("events.zig");
 const user_folders = @import("log/user_folders.zig");
 const log = @import("log.zig");
@@ -39,6 +40,8 @@ const INSTANCE_WAIT_INTERVAL_MS = 100;
 /// Far past the replaced version's exit, which waits at most App's DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
 const PUMP_INTERVAL_MS = 15;
+/// Windows commits this much of each stack up front, and grows it as it's used; the least std.Thread takes.
+const THREAD_STACK_SIZE = 64 * 1024;
 
 /// Every level is compiled in, so log.setLevel decides what's written.
 pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
@@ -66,8 +69,9 @@ pub fn main(init: std.process.Init) void {
 }
 
 fn mainImpl(init: std.process.Init) !void {
-    // Release builds swap the leak-checking default for one that reuses freed memory, so a long session doesn't creep up.
-    const allocator = if (builtin.mode == .debug) init.gpa else std.heap.smp_allocator;
+    threads.setStackSize(THREAD_STACK_SIZE);
+    // Release builds swap the leak-checking default for malloc, as smp_allocator commits memory for each CPU thread it moves through.
+    const allocator = if (builtin.mode == .debug) init.gpa else std.heap.c_allocator;
     tts.setup(init.io, allocator);
     sound.setup(init.io, allocator);
     config.setEnvironMap(init.environ_map);

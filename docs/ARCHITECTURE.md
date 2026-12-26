@@ -689,7 +689,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 ### Shared helpers (`util/`)
 
-- **Threads:** spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`), runs that share only a counted cell with their owner (`background.zig`) and lock-free hand-off to main (`handoff.zig`).
+- **Threads:** spawning with a 1 MB stack, or on Windows 64 KB that grows as it's used (`threads.zig`), one-shot background threads (`detached.zig`), runs that share only a counted cell with their owner (`background.zig`) and lock-free hand-off to main (`handoff.zig`).
 - **Drawing:** pixel buffers (`pixel_buffer.zig`, `rgba.zig`), changed-row hashes (`dirty_rows.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), and colour math and OKLab picks (`color.zig`).
 - **Text:** strings (`strings.zig`), number format (`format.zig`), UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`).
 - **Time:** tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`).
@@ -734,6 +734,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/splash.zig` | A click-through image centred on the primary screen, which `update/progress_splash.zig` shows a startup update's progress in: a layered popup on Windows (`windows/splash.zig`), an ARGB override-redirect window on X11 (`x11/splash.zig`). |
 | `platform/live_preview.zig` | `LivePreview`: a live, scaled copy of a client drawn into one of the app's windows, for thumbnails and the hover zoom. A DWM thumbnail on Windows, which a DWM restart drops: `isLost` says so, and the thumbnails start it again; on X11 the client's Composite pixmap scaled by XRender, redrawn on Damage events and named again when the client is mapped or resized, since that replaces its pixmap. |
 | `platform/process_usage.zig` | A process's CPU time and memory, and each client's video memory: `GetProcessTimes`, `GetProcessMemoryInfo` and PDH's GPU Process Memory counters on Windows; `/proc/<pid>/stat` and `statm` on Linux, with VRAM from the `drm-memory-vram` fdinfo of each DRM device the process holds open (counted once per `drm-client-id`), unknown where the driver doesn't report it, as NVIDIA's doesn't. |
+| `platform/heap.zig` | Giving the C heap's unused memory back to the OS, which the settings window does as it closes: `HeapOptimizeResources` on Windows; nothing on Linux, where glibc trims by itself. |
 | `platform/tcp_connections.zig` | The server a process is connected to on a port: `GetExtendedTcpTable` on Windows; on Linux `/proc/net/tcp`'s established connections matched to the socket inodes in `/proc/<pid>/fd`. Wine opens a socket in wineserver and hands the client its own fd once it first sends or receives, so a connected client's socket is in its fd table. |
 | `platform/icmp_echo.zig` | Unprivileged ICMP echoes, one in flight per host: `IcmpSendEcho2` with an event on Windows; on Linux a non-blocking ping socket connected to each host, which `net.ipv4.ping_group_range` must allow the user's groups to open. |
 | `platform/windows/crash.zig` | Vectored and unhandled exception handlers, panic handler, minidump. |
