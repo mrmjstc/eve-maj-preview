@@ -23,6 +23,7 @@
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
 - The Map coming back after a restart once closed or hidden (thanks Z4NR34L)
 - Map: gate lines and Ansiblex arcs running through systems they don't connect
+- Map: planned routes cutting straight across instead of following an Ansiblex arc
 - The Map flashing up for a moment when an Intel Panel row is clicked while it's hidden; it now stays up
 - A panel's settings link doing nothing until the mouse moved, when the settings window was already open
 - Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel

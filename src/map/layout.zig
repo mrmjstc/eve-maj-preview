@@ -343,10 +343,6 @@ pub const Edge = struct {
     kind: GateKind,
     /// How far its first and second ends pull its curve to the left going first to second, as shares of its length; alike for an even bow, 0 for straight.
     bends: [2]f32 = @splat(0),
-
-    fn isStraight(self: Edge) bool {
-        return self.bends[0] == 0 and self.bends[1] == 0;
-    }
 };
 
 /// An Ansiblex gate between two systems shown, drawn as an arc.
@@ -731,9 +727,17 @@ pub const Layout = struct {
     }
 
     /// The gate between two nodes, either way round; searched linearly, as a route asks this once a jump.
-    pub fn edgeBetween(self: *const Layout, first: NodeIndex, second: NodeIndex) ?Edge {
+    fn edgeBetween(self: *const Layout, first: NodeIndex, second: NodeIndex) ?Edge {
         for (self.edges[0..self.edge_count]) |edge| {
             if ((edge.first_index == first and edge.second_index == second) or (edge.first_index == second and edge.second_index == first)) return edge;
+        }
+        return null;
+    }
+
+    /// Either way round; searched linearly, as edgeBetween is.
+    fn bridgeBetween(self: *const Layout, first: NodeIndex, second: NodeIndex) ?Bridge {
+        for (self.bridges[0..self.bridge_count]) |bridge| {
+            if ((bridge.first_index == first and bridge.second_index == second) or (bridge.first_index == second and bridge.second_index == first)) return bridge;
         }
         return null;
     }
@@ -1054,15 +1058,27 @@ pub const Layout = struct {
 
     /// Along `edge` as straight pieces joining the points, curved by its bends; `buffer` holds what's returned.
     pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
-        const first = self.nodes[edge.first_index.toInt()];
-        const second = self.nodes[edge.second_index.toInt()];
+        return self.curvePoints(edge.first_index, edge.second_index, edge.bends, buffer);
+    }
+
+    /// As edgePoints, along a route's jump between two nodes: by the gate joining them, else the bridge, else straight.
+    pub fn jumpPoints(self: *const Layout, from: NodeIndex, to: NodeIndex, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        if (self.edgeBetween(from, to)) |edge| return self.edgePoints(edge, buffer);
+        const bridge = self.bridgeBetween(from, to) orelse return self.curvePoints(from, to, @splat(0), buffer);
+        return self.curvePoints(bridge.first_index, bridge.second_index, bridge.bends, buffer);
+    }
+
+    /// As edgePoints, along a line with `bends`.
+    fn curvePoints(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, bends: [2]f32, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        const first = self.nodes[first_index.toInt()];
+        const second = self.nodes[second_index.toInt()];
         buffer[0] = .{ .x = first.x, .y = first.y };
-        if (edge.isStraight()) {
+        if (bends[0] == 0 and bends[1] == 0) {
             buffer[1] = .{ .x = second.x, .y = second.y };
             return buffer[0..2];
         }
         for (buffer[1..], 1..) |*point, step| {
-            const place = self.curvePlace(edge.first_index, edge.second_index, edge.bends, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
+            const place = self.curvePlace(first_index, second_index, bends, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
             point.* = .{ .x = @intFromFloat(@round(place[0])), .y = @intFromFloat(@round(place[1])) };
         }
         return buffer;
@@ -1811,6 +1827,26 @@ test "one Ansiblex gate each way makes a single arc, and one with an end not sho
     try testing.expectEqual(0, layout.bridge_count);
 }
 
+test "a route's jump follows an Ansiblex arc either way round, and runs straight with none" {
+    var layout: Layout = .{};
+    layout.build(.one(try regionNamed("Insmother")), TEST_AREA);
+    const from = universe.findSystem("RERZ-L").?;
+    const to = universe.findSystem("1TG7-W").?;
+    const from_index = layout.nodeOf(from).?;
+    const to_index = layout.nodeOf(to).?;
+    var there_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
+    var back_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
+    try testing.expectEqual(2, layout.jumpPoints(from_index, to_index, &there_buffer).len);
+
+    layout.setBridges(&.{.{ .from = from, .to = to }});
+    const there = layout.jumpPoints(from_index, to_index, &there_buffer);
+    try testing.expectEqualSlices(geometry.Point, there, layout.jumpPoints(to_index, from_index, &back_buffer));
+    try testing.expectEqual(CURVE_SEGMENTS + 1, there.len);
+    const middle = layout.bridgePlace(layout.bridges[0], 0.5);
+    try testing.expectApproxEqAbs(middle[0], @as(f32, @floatFromInt(there[CURVE_SEGMENTS / 2].x)), 0.5);
+    try testing.expectApproxEqAbs(middle[1], @as(f32, @floatFromInt(there[CURVE_SEGMENTS / 2].y)), 0.5);
+}
+
 test "an Ansiblex arc bends again when the map's fit changes" {
     var layout: Layout = .{};
     const regions: Regions = .one(try regionNamed("Insmother"));
@@ -1833,7 +1869,7 @@ test "a gate keeps its bends as the map zooms" {
     var has_bent = false;
     for (layout.edges[0..layout.edge_count], bends[0..layout.edge_count]) |edge, *before| {
         before.* = edge.bends;
-        if (!edge.isStraight()) has_bent = true;
+        if (edge.bends[0] != 0 or edge.bends[1] != 0) has_bent = true;
     }
     try testing.expect(has_bent);
     layout.view = (View{}).zoomedAt(TEST_AREA, 100, 100, 4);

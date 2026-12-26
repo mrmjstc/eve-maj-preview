@@ -783,11 +783,10 @@ pub const Painter = struct {
     /// Follows the gate's curve where it has one.
     fn addEdgeBand(self: *const Painter, mask: *pixel_buffer.Mask, edge: layout_mod.Edge, radius: f32) void {
         var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]geometry.Point = undefined;
-        const points = self.state.layout.edgePoints(edge, &point_buffer);
-        for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
+        addBands(mask, self.state.layout.edgePoints(edge, &point_buffer), radius);
     }
 
-    /// Replaces what `mask` held with the route's jumps between systems here, along a gate's curve where there's one, else straight.
+    /// Replaces what `mask` held with the route's jumps between systems here.
     fn fillRouteMask(self: *const Painter, mask: *pixel_buffer.Mask, route: *const evestars.Route, radius: f32) void {
         const layout = &self.state.layout;
         mask.clear();
@@ -796,13 +795,8 @@ pub const Painter = struct {
         for (systems[0 .. systems.len - 1], systems[1..]) |from, to| {
             const first = layout.nodeOf(from) orelse continue;
             const second = layout.nodeOf(to) orelse continue;
-            if (layout.edgeBetween(first, second)) |edge| {
-                self.addEdgeBand(mask, edge, radius);
-            } else {
-                const start = layout.nodes[first.toInt()];
-                const end = layout.nodes[second.toInt()];
-                mask.addBand(start.x, start.y, end.x, end.y, radius);
-            }
+            var point_buffer: [layout_mod.CURVE_SEGMENTS + 1]geometry.Point = undefined;
+            addBands(mask, layout.jumpPoints(first, second, &point_buffer), radius);
         }
     }
 
@@ -891,6 +885,11 @@ pub fn titleText(state: *const MapState) FixedText {
 /// `scale` is the zoom's marker scale.
 pub fn intelHaloRadius(intel_settings: *const config_mod.Intel, pin: *const intel_pins.Pin, scale: f32, now_ms: u64) f32 {
     return markers.intelHaloRadius(now_ms -| pin.seen_ms, intel_settings.shrinkMs()) * scale;
+}
+
+/// Along straight lines joining `points`.
+fn addBands(mask: *pixel_buffer.Mask, points: []const geometry.Point, radius: f32) void {
+    for (points[0 .. points.len - 1], points[1..]) |from, to| mask.addBand(from.x, from.y, to.x, to.y, radius);
 }
 
 fn portalColor(colors: *const MapColors, target: layout_mod.PortalTarget) u32 {
