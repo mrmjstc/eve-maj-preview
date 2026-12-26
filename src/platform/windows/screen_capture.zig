@@ -38,7 +38,7 @@ fn apply(hwnd: win32.HWND) void {
     slog.warn("Failed to hide a window from screen capture, which needs Windows 10 version 2004 or later: error {d}", .{error_code});
 }
 
-/// For a window drawn by UpdateLayeredWindow, which Windows 10 refuses until its layered style drops for a moment.
+/// For a window drawn by UpdateLayeredWindowIndirect, which Windows 10 refuses until its layered style drops for a moment.
 fn applyUnlayered(hwnd: win32.HWND, affinity: win32.DWORD) bool {
     const ex_style = win32.GetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE);
     if (ex_style & win32.WS_EX_LAYERED == 0) return false;

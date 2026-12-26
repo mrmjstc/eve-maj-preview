@@ -503,18 +503,7 @@ pub const BLENDFUNCTION = extern struct {
     SourceConstantAlpha: BYTE,
     AlphaFormat: BYTE,
 };
-pub extern "user32" fn UpdateLayeredWindow(
-    hWnd: HWND,
-    hdcDst: ?HDC,
-    pptDst: ?*POINT,
-    psize: ?*SIZE,
-    hdcSrc: ?HDC,
-    pptSrc: ?*POINT,
-    crKey: DWORD,
-    pblend: ?*const BLENDFUNCTION,
-    dwFlags: DWORD,
-) callconv(.c) BOOL;
-/// UpdateLayeredWindow, with `prcDirty` limiting what's copied and recomposited.
+/// `prcDirty` limits what's copied and recomposited.
 pub extern "user32" fn UpdateLayeredWindowIndirect(hWnd: HWND, pULWInfo: *const UPDATELAYEREDWINDOWINFO) callconv(.c) BOOL;
 pub const UPDATELAYEREDWINDOWINFO = extern struct {
     cbSize: DWORD,

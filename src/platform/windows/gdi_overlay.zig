@@ -72,13 +72,18 @@ pub fn toColorRef(color: u32) u32 {
 
 /// Pushes the bitmap to a layered window at its origin using per-pixel alpha, scaled by `opacity`.
 pub fn presentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) void {
-    updateLayered(hwnd, bitmap, opacity, null);
+    _ = updateLayered(hwnd, bitmap, opacity, null);
+}
+
+/// As presentLayered, but reports a failure, since a window stays invisible until its first present.
+pub fn tryPresentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) !void {
+    if (!updateLayered(hwnd, bitmap, opacity, null)) return error.UpdateLayeredWindowFailed;
 }
 
 /// As presentLayered, but has Windows copy and recomposite only the rows in `rows`; the rest must already show.
 pub fn presentLayeredRows(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
     const dirty: geometry.Rect = .{ .left = 0, .top = @intCast(rows.top), .right = @intCast(bitmap.width), .bottom = @intCast(rows.bottom) };
-    updateLayered(hwnd, bitmap, opacity, &dirty);
+    _ = updateLayered(hwnd, bitmap, opacity, &dirty);
 }
 
 /// `background` may be null for a layered/owner-drawn window that paints its own background.
@@ -123,7 +128,7 @@ pub fn WindowClass(comptime class_name: [*:0]const u8, comptime window_proc: win
 }
 
 /// A null `dirty` updates the whole window.
-fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, dirty: ?*const geometry.Rect) void {
+fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, dirty: ?*const geometry.Rect) bool {
     const window_size: geometry.Size = .{ .width = @intCast(bitmap.width), .height = @intCast(bitmap.height) };
     const source_point: geometry.Point = .{ .x = 0, .y = 0 };
     const blend: win32.BLENDFUNCTION = .{
@@ -145,5 +150,5 @@ fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, di
         .dwFlags = win32.ULW_ALPHA,
         .prcDirty = dirty,
     };
-    _ = win32.UpdateLayeredWindowIndirect(hwnd, &info);
+    return win32.toBool(win32.UpdateLayeredWindowIndirect(hwnd, &info));
 }
