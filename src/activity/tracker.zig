@@ -111,10 +111,9 @@ pub const CombatWindow = struct {
         if (!hit.is_incoming) {
             if (self.shooting_since.isZero()) self.shooting_since = hit.timestamp;
             self.last_shot = hit.timestamp;
-            // In the ring, a miss would start or prolong the streak the DPS is averaged over.
-            if (hit.amount == 0) return;
         }
-        self.ring.push(.{ .timestamp = hit.timestamp, .amount = hit.amount, .is_incoming = hit.is_incoming });
+        // In the ring, a miss would start or prolong the streak the DPS is averaged over.
+        if (hit.amount > 0) self.ring.push(.{ .timestamp = hit.timestamp, .amount = hit.amount, .is_incoming = hit.is_incoming });
         if (!hit.is_incoming or !hit.counts_for_alert) return;
         if (hit.timestamp.ms > self.last_incoming_hit.ms) self.last_incoming_hit = hit.timestamp;
         const attacker = hit.player_attacker orelse return;
@@ -591,6 +590,27 @@ test "CombatWindow counts a miss as a shot, without it touching the DPS" {
     try testing.expectEqual(16_000, window.ring.last_hit.ms);
     try testing.expect(!window.checkStoppedAlert(ticksAt(61_000), STOPPED_MS));
     try testing.expect(window.checkStoppedAlert(ticksAt(101_000), STOPPED_MS));
+}
+
+test "CombatWindow keeps showing a lone volley's DPS while only misses follow" {
+    var window: CombatWindow = .init(10);
+    window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
+    for ([_]u64{ 3_000, 5_000, 7_000 }) |miss_ms| window.addEntry(.{ .amount = 0, .timestamp = ticksAt(miss_ms), .is_incoming = true });
+    try testing.expectEqual(10.0, window.computeDps(ticksAt(8_000)).incoming.?);
+    try testing.expectEqual(0.0, window.computeDps(ticksAt(11_000)).incoming.?);
+}
+
+test "CombatWindow rates your damage from your first hit when enemies only missed before it" {
+    var window: CombatWindow = .init(10);
+    for ([_]u64{ 1_000, 3_000, 5_000 }) |miss_ms| window.addEntry(.{ .amount = 0, .timestamp = ticksAt(miss_ms), .is_incoming = true });
+    for ([_]u64{ 6_000, 8_000, 10_000 }) |hit_ms| window.addEntry(.{ .amount = 100, .timestamp = ticksAt(hit_ms), .is_incoming = false });
+    try testing.expectEqual(50.0, window.computeDps(ticksAt(10_000)).outgoing.?);
+}
+
+test "CombatWindow damage alert fires for a miss" {
+    var window: CombatWindow = .init(10);
+    window.addEntry(.{ .amount = 0, .timestamp = ticksAt(1_000), .is_incoming = true });
+    try testing.expect(window.checkDamageAlert());
 }
 
 test "CombatWindow stopped alert neither starts nor waits on incoming damage" {

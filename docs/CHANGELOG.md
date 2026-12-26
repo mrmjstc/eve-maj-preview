@@ -31,6 +31,7 @@
 - Simple Mode refusing a Save over a hotkey it hides, and a long refusal message hiding Save or closing the settings window
 - Ultra Potato Mode acting on another EVE profile or backup than the one shown, after a refresh or after deleting a backup
 - Import Settings skipping many hotkeys, EVE-O Preview's custom colors and Hover Zoom, and what an EVE-X profile shares with Default, and getting EVE-APM alert colors and durations wrong
+- DPS reading too low, or not showing, early in a fight when enemies miss you
 - Quitting while an alert sound plays no longer waits for the sound to end
 - Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)

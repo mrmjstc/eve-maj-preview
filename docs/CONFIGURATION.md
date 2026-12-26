@@ -694,7 +694,7 @@ Per-character opt-out: `characters[].excludeFromCloseAll`.
 
 ### combat
 
-Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. `misses you completely` counts as a 0-damage incoming hit. Your own misses count only as shots for `StoppedShooting`, not toward DPS. Repairs, boosts and transfers are ignored.
+Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. Misses don't affect DPS: an enemy's (`misses you completely`) counts only as a hit for `TakingDamage`, and your own only as a shot for `StoppedShooting`. Repairs, boosts and transfers are ignored.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
