@@ -11,7 +11,7 @@ const impl = switch (builtin.target.os.tag) {
 /// Whether findForProcess can find a client's own folder; false on Windows, where find is already the client's.
 pub const FINDS_CLIENT_FOLDERS: bool = impl.FINDS_CLIENT_FOLDERS;
 
-/// Null, logged, when it can't be found, as on Linux without HOME; caller owns it.
+/// Null, logged, when it can't be found, as without HOME on Linux; caller owns it.
 pub fn find(allocator: std.mem.Allocator, environ_map: *const std.process.Environ.Map) !?[]u8 {
     return impl.find(allocator, environ_map);
 }
