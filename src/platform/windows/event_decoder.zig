@@ -28,7 +28,7 @@ pub fn fromMessage(msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) 
         win32.WM_TIMER => .{ .timer = wParam },
         win32.WM_SETCURSOR => if (setCursorHitTest(lParam) == win32.HTCLIENT) .set_cursor else null,
         win32.WM_EXITSIZEMOVE => .move_ended,
-        win32.WM_NCLBUTTONDBLCLK => if (wParam == @as(win32.WPARAM, @intCast(win32.HTCAPTION))) .caption_double_click else null,
+        win32.WM_NCLBUTTONDBLCLK => if (win32.hitTestResult(wParam) == win32.HTCAPTION) .caption_double_click else null,
         else => null,
     };
 }

@@ -1775,6 +1775,11 @@ pub fn isWinPressed() bool {
     return isKeyDown(VK_LWIN) or isKeyDown(VK_RWIN);
 }
 
+/// The WM_NCHITTEST result a non-client mouse message's wParam carries.
+pub fn hitTestResult(wParam: WPARAM) LRESULT {
+    return @bitCast(wParam);
+}
+
 pub fn xButton(mouse_data: DWORD) WORD {
     return @truncate(mouse_data >> 16);
 }

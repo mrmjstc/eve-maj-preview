@@ -21,7 +21,7 @@ pub fn handleMessage(bar: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: 
         win32.WM_NCHITTEST => return .{ .result = hitTest(hwnd, wParam, lParam) },
         win32.WM_NCMOUSEMOVE => {
             // Windows' own button, as hitTest reports it, so Snap Layouts opens over it.
-            const is_over_maximize = wParam == @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON));
+            const is_over_maximize = win32.hitTestResult(wParam) == win32.HTMAXBUTTON;
             // Asked for again on each move, as asking twice changes nothing and each leave ends it.
             if (is_over_maximize) _ = win32.trackFrameMouseLeave(hwnd);
             const needs_redraw = bar.setHovered(if (is_over_maximize) .maximize else null);
@@ -30,7 +30,7 @@ pub fn handleMessage(bar: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: 
         win32.WM_NCMOUSELEAVE => return .{ .needs_redraw = title_bar.isButton(bar.hovered, .maximize) and bar.setHovered(null) },
         win32.WM_NCLBUTTONDOWN, win32.WM_NCLBUTTONDBLCLK => {
             // Left to Windows, its press would draw its own button.
-            if (wParam != @as(win32.WPARAM, @intCast(win32.HTMAXBUTTON))) return .{};
+            if (win32.hitTestResult(wParam) != win32.HTMAXBUTTON) return .{};
             _ = win32.SetCapture(hwnd);
             bar.pressed = .maximize;
             return .{ .result = 0, .needs_redraw = true };

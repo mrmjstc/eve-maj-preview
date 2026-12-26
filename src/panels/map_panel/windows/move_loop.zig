@@ -82,7 +82,7 @@ pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSe
         win32.WM_NCLBUTTONDOWN => {
             const dragging = panel_drag orelse return null;
             // Not handled: Windows still runs its move loop from it.
-            if (wParam == @as(win32.WPARAM, @intCast(win32.HTCAPTION))) dragging.press_cursor = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
+            if (win32.hitTestResult(wParam) == win32.HTCAPTION) dragging.press_cursor = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
             return null;
         },
         win32.WM_ENTERSIZEMOVE => {
