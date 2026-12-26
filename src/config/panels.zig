@@ -170,6 +170,8 @@ pub const MapPanel = struct {
     extra_region_id3: u32 = 0,
     /// Fits regions shown together into each other's empty space; off keeps them well apart.
     compact_maps: bool = true,
+    /// Draws a line between the regions shown together, clear of their systems.
+    show_region_dividers: bool = true,
     /// Also shows the systems up to this many jumps past the regions shown, beside the gates leading to them; 0 for none.
     border_jumps: i32 = 0,
     /// Opens the active client's region whenever it leaves those shown.

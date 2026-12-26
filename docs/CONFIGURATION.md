@@ -468,6 +468,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `regionId` | int | `10000002` | | The first region shown, by CCP's ID; The Forge by default. Set by picking a region. |
 | `extraRegionId1` … `3` | int | `0` | | Further regions shown beside it, by CCP's ID; `0` for none. Set by Ctrl+clicking a region or an exit. |
 | `compactMaps` | bool | `true` | | Fit regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, each keeps a box of its own, well apart from the others. |
+| `showRegionDividers` | bool | `true` | | Draw a smooth line between regions shown together, as far from the systems either side as it can be. Systems shown past the regions' borders count as part of the region they sit beside. With `mapOnly`, each line fades out just past the regions. |
 | `borderJumps` | int | `0` | 0–5 | Also show the systems this many jumps into neighboring regions, beside the gates leading there and named for their region. `0` for none. |
 | `followActive` | bool | `true` | | Open the active client's region when it leaves those shown. Needs log monitoring. |
 | `wheelOpensNewEden` | bool | `true` | | Scrolling out past the fit, after a pause in the wheel, opens New Eden. Off, only the map's title and zoom-out button open it. |
@@ -510,6 +511,7 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 | `localGateColor` | colour | `0xFF5C5E64` | Gates within a constellation, and the lines between regions on the New Eden map. |
 | `constellationGateColor` | colour | `0xFF6E5A7A` | Gates between constellations, drawn dashed. |
 | `regionGateColor` | colour | `0xFFD3C49C` | Gates between regions, drawn dashed where both ends show, and the names beside them. |
+| `regionDividerColor` | colour | `0xFF2A2B2F` | Lines between regions shown together, with `showRegionDividers` on. |
 | `ansiblexColor` | colour | `0xFF4ED8A8` | |
 | `wormholeColor` | colour | `0xFF9AA4FF` | Thera's and Turnur's wormholes, and the ring around Turnur. |
 | `deepestNullColor` | colour | `0xFF8E0A12` | Security -1.0; levels above it blend into `security00Color`. |

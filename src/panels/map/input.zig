@@ -503,6 +503,7 @@ fn toggleLayer(window: *MapPanelWindow, layer: look.Layer) void {
         .kills => window.store.update(.{ .map_panel = .{ .show_kills = is_shown } }),
         .intel => window.store.update(.{ .map_panel = .{ .show_intel = is_shown } }),
         .names => window.store.update(.{ .map_panel = .{ .show_character_names = is_shown } }),
+        .region_dividers => window.store.update(.{ .map_panel = .{ .show_region_dividers = is_shown } }),
     }
 }
 

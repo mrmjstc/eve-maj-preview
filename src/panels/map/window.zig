@@ -115,7 +115,7 @@ pub const MapPanelWindow = struct {
     label_font: text.CachedFont = .{},
     /// The systems' names in label_font, each drawn once and blended into every frame after.
     label_sprites: LabelSprites,
-    /// The Painter's mask, made the first frame that has a storm, incursion, sov timer or route, or no background; freed by hide.
+    /// The Painter's mask, made the first frame that has a region divider, storm, incursion, sov timer or route, or no background; freed by hide.
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
     title_font: text.CachedFont = .{},
@@ -730,6 +730,7 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
         self.hashBorder(&hasher);
         hasher.update(std.mem.asBytes(&self.config.map_panel.compact_maps));
+        hasher.update(std.mem.asBytes(&self.config.map_panel.show_region_dividers));
         hasher.update(std.mem.asBytes(&self.state.layout.view));
         self.hashAreaAndFonts(&hasher);
         return hasher.final();
@@ -812,6 +813,7 @@ pub const MapPanelWindow = struct {
         self.state.layout_signature = signature;
         self.state.layout.border = borderFromSettings(&self.config.map_panel);
         self.state.layout.is_compact = self.config.map_panel.compact_maps;
+        self.state.layout.has_dividers = self.config.map_panel.show_region_dividers;
         self.state.layout.build(self.state.regions, areas.map);
         self.state.labels_signature = null;
     }

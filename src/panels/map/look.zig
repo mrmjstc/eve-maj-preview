@@ -99,6 +99,10 @@ const MARKER_RIM: f32 = 1.5;
 /// How far the dark edge under a gate's line reaches either side of its middle.
 pub const LINE_EDGE_RADIUS: f32 = 1.5;
 const LINE_EDGE_ALPHA: u8 = 200;
+/// Half the width of a line between regions; wider than a gate's, as it's fainter.
+const REGION_DIVIDER_RADIUS: f32 = 0.75;
+/// How far from the canvas's edge a line between regions starts to fade, in pixels.
+const REGION_DIVIDER_EDGE_FADE: f32 = 80;
 /// The dark edge's width either side of a pin's ring.
 const PIN_EDGE: f32 = 1;
 /// Markers grow more slowly than the map, and stop at this.
@@ -218,7 +222,7 @@ pub const SPAN_ORDER = std.enums.values(TrafficSpan);
 /// In the bar along the map's bottom, left to right; Follow sits past a divider, as it moves the map rather than showing more on it.
 pub const Toggle = enum { layers, follow };
 /// What the Layers menu turns on and off, top to bottom.
-pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, kills, intel, names };
+pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, kills, intel, names, region_dividers };
 
 /// What the side card lists: the Intel Panel's reports, or zKillboard's kills.
 pub const CardTab = enum { intel, kills };
@@ -640,6 +644,7 @@ pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
         .kills => map_settings.show_kills,
         .intel => map_settings.show_intel,
         .names => map_settings.show_character_names,
+        .region_dividers => map_settings.show_region_dividers,
     };
 }
 
@@ -976,6 +981,18 @@ pub fn drawPortal(canvas: pixel_buffer.Canvas, node: layout.Node, portal: layout
     pixel_buffer.drawRing(canvas, portal.x, portal.y, PORTAL_RING_RADIUS, markers.RING_THICKNESS, portal_color);
 }
 
+/// The lines between regions; `mask` is empty and the canvas's size, and is left holding them.
+/// `fades_out`: they end just past the regions, or at the canvas's edge if that's nearer, rather than running off it.
+pub fn drawRegionDividers(canvas: pixel_buffer.Canvas, mask: *pixel_buffer.Mask, map_layout: *const layout.Layout, divider_color: u32, fades_out: bool) void {
+    var pieces = map_layout.dividerPieces();
+    while (pieces.next()) |piece| {
+        const presence = if (fades_out) @min(piece.presence, edgePresence(canvas, piece.from)) else 1;
+        if (presence == 0) continue;
+        mask.addBandExact(piece.from[0], piece.from[1], piece.to[0], piece.to[1], REGION_DIVIDER_RADIUS, presence);
+    }
+    pixel_buffer.fillMask(canvas, mask, divider_color);
+}
+
 pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, bridge: layout.Bridge, bridge_color: u32) void {
     var points: [BRIDGE_SAMPLES + 1][2]f32 = undefined;
     for (&points, 0..) |*point, step| point.* = map_layout.bridgePlace(bridge, @as(f32, @floatFromInt(step)) / BRIDGE_SAMPLES);
@@ -1067,6 +1084,14 @@ fn drawControl(canvas: pixel_buffer.Canvas, box: Rect, fill: u32, accent: ?u32) 
 /// Centred on `x`,`y`.
 fn drawGlyphAt(canvas: pixel_buffer.Canvas, glyph: glyphs.Glyph, x: i32, y: i32, glyph_color: u32) void {
     glyphs.draw(canvas, glyph, x - @divTrunc(glyphs.SIZE, 2), y - @divTrunc(glyphs.SIZE, 2), glyph_color);
+}
+
+/// 0 at the canvas's edge, rising to 1 REGION_DIVIDER_EDGE_FADE in from it.
+fn edgePresence(canvas: pixel_buffer.Canvas, place: [2]f32) f32 {
+    const from_right = @as(f32, @floatFromInt(canvas.width)) - place[0];
+    const from_bottom = @as(f32, @floatFromInt(canvas.height)) - place[1];
+    const from_edge = @min(@min(place[0], place[1]), @min(from_right, from_bottom));
+    return std.math.clamp(from_edge / REGION_DIVIDER_EDGE_FADE, 0, 1);
 }
 
 fn heatShare(value: u32, peak: u32) f32 {
@@ -1392,6 +1417,13 @@ test "a storm's periphery gates are fainter than its core's" {
     const core = stormEdgeColor(&DEFAULT_COLORS, .{ .kind = .plasma, .is_core = true });
     try testing.expectEqual(DEFAULT_COLORS.plasma_storm_color, core);
     try testing.expect(stormEdgeColor(&DEFAULT_COLORS, .{ .kind = .plasma, .is_core = false }) != core);
+}
+
+test "a fading line is gone at each of the canvas's edges, and all there well inside" {
+    const canvas: pixel_buffer.Canvas = .{ .pixels = &.{}, .width = 600, .height = 400 };
+    for ([_][2]f32{ .{ 0, 200 }, .{ 600, 200 }, .{ 300, 0 }, .{ 300, 400 }, .{ 300, 900 } }) |place| try testing.expectEqual(0, edgePresence(canvas, place));
+    try testing.expectEqual(0.5, edgePresence(canvas, .{ 300, 400 - REGION_DIVIDER_EDGE_FADE / 2 }));
+    try testing.expectEqual(1, edgePresence(canvas, .{ 300, 200 }));
 }
 
 test "a centred line with an odd gap left sits a pixel nearer the top" {

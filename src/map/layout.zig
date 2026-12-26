@@ -1,11 +1,13 @@
-//! Where a few regions' systems, gates and name labels go inside a pixel area, on CCP's flattened map; no I/O.
+//! Where a few regions' systems, gates, name labels and the lines between them go inside a pixel area, on CCP's flattened map; no I/O.
 const std = @import("std");
 const geometry = @import("../util/geometry.zig");
+const dividers_mod = @import("dividers.zig");
 const evestars = @import("evestars.zig");
 const packing = @import("packing.zig");
 const universe = @import("universe.zig");
 const wormholes = @import("wormholes.zig");
 
+const Dividers = dividers_mod.Dividers;
 const MapPoint = universe.MapPoint;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
@@ -59,6 +61,16 @@ const BRIDGE_BEND_STEPS = 10;
 pub const CURVE_SEGMENTS = 16;
 /// Between a region's systems and its name.
 const REGION_LABEL_GAP = 4;
+/// Dividers keep clear of points along each gate, at most this far apart in CCP's map units; well under the gap between regions.
+const DIVIDER_SITE_SPACING: f32 = 50;
+/// About how long each straight piece of a divider is drawn, in pixels; short enough to look curved.
+const DIVIDER_PIECE_LENGTH: f32 = 8;
+/// Names keep clear of a divider by boxes about this long, in pixels; short enough to follow a slope.
+const DIVIDER_BOX_LENGTH: f32 = 24;
+/// Between a divider's middle and the names beside it.
+const DIVIDER_LABEL_GAP = 3;
+/// More than the dividers across the widest screens need; names can lie over any stretch past these.
+const MAX_DIVIDER_BOXES = 512;
 /// How many lines out from a region's side its name is tried, to clear the names of the systems along it.
 const REGION_LABEL_STEPS = 3;
 /// Four sides at every step out and two places inside, each at every alignment.
@@ -82,8 +94,8 @@ const CHIP_PADDING_Y = 2;
 const HIT_RADIUS = 9;
 /// The most boxes floating over the map that names keep clear of: its cards, bars and controls.
 pub const MAX_COVERED = 13;
-const TAKEN_CAPACITY = MAX_COVERED + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
-/// The cost of a region's name covering a system, name or card; crossing a gate costs 1, so it crosses gates first.
+const TAKEN_CAPACITY = MAX_COVERED + MAX_DIVIDER_BOXES + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
+/// The cost of a region's name covering a system, name or card, or leaving its side of the dividers; crossing a gate costs 1, so it crosses gates first.
 const COVERING_COST = 1000;
 pub const MAX_ZOOM: f32 = 8;
 /// In Layout.node_index, for a system with no node.
@@ -414,13 +426,62 @@ pub const PortalEnd = struct {
     target: PortalTarget,
 };
 
-/// A few regions shown together; gathered again when they, `border` or `is_compact` change, placed again when the area or view does.
+/// The straight pieces the dividers are drawn as, one after another, in sub-pixels.
+pub const DividerPieces = struct {
+    /// Borrowed; outlives the pieces.
+    layout: *const Layout,
+    pieces_per_span: usize,
+    line_index: usize = 0,
+    /// Within the line.
+    piece_index: usize = 0,
+
+    pub const Piece = struct {
+        from: [2]f32,
+        to: [2]f32,
+        /// Straight on from its line's end, far past the panel's edge.
+        is_run_off: bool = false,
+        /// 1 between the regions, falling to 0 past them, for lines that fade out there.
+        presence: f32,
+    };
+
+    pub fn next(self: *DividerPieces) ?Piece {
+        const dividers = &self.layout.dividers;
+        while (self.line_index < dividers.line_count) {
+            const line = dividers.lines[self.line_index];
+            const curve_count = line.spanCount() * self.pieces_per_span;
+            const index = self.piece_index;
+            self.piece_index += 1;
+            const fit = self.layout.fit;
+            if (index < curve_count) {
+                const start = self.progressAt(index);
+                const end = self.progressAt(index + 1);
+                return .{ .from = fit.placeOf(dividers.placeAt(line, start)), .to = fit.placeOf(dividers.placeAt(line, end)), .presence = line.presenceAt((start + end) / 2) };
+            }
+            // After its curve, each end that runs off the map.
+            if (index < curve_count + 2) {
+                const run = dividers.runOff(line, index - curve_count) orelse continue;
+                return .{ .from = fit.placeOf(run[0]), .to = fit.placeOf(run[1]), .is_run_off = true, .presence = 0 };
+            }
+            self.line_index += 1;
+            self.piece_index = 0;
+        }
+        return null;
+    }
+
+    fn progressAt(self: *const DividerPieces, piece_index: usize) f32 {
+        return @as(f32, @floatFromInt(piece_index)) / @as(f32, @floatFromInt(self.pieces_per_span));
+    }
+};
+
+/// A few regions shown together; gathered again when they, `border` or `is_compact` change, placed again when the area, view or `has_dividers` does.
 pub const Layout = struct {
     regions: Regions = .{},
     /// The systems past `regions` it names show too, beside the gates leading in.
     border: Border = .{},
     /// Whether the regions fit into each other's empty space, rather than each keeping its box REGION_GAP from the others'.
     is_compact: bool = true,
+    /// Whether lines divide the regions; `dividers` is out of date while they don't.
+    has_dividers: bool = false,
     /// The region of each of `regions`, then of each piece of border systems joined by their own gates, nearest first; a region can have several pieces.
     groups: [MAX_GROUPS]RegionIndex = undefined,
     group_count: usize = 0,
@@ -457,6 +518,14 @@ pub const Layout = struct {
     bounds: Bounds = .{},
     /// Around each group's points, by its place in `groups`.
     region_bounds: [MAX_GROUPS]Bounds = @splat(.{}),
+    /// From CCP's map, with each group's offset, to pixels; set by build.
+    fit: Fit = undefined,
+    /// Between `regions`, on CCP's map with each group's offset.
+    dividers: Dividers = .{},
+    /// Whether `dividers` are those of the systems gathered.
+    has_traced_dividers: bool = false,
+    /// Which of `regions` each group shares a side of the dividers with, by its place in `groups`; set with `dividers`.
+    group_slots: [MAX_GROUPS]u8 = undefined,
     /// Which way each exit points on CCP's map, as a unit step, by its place in `exits`.
     exit_steps: [MAX_EXITS]Vector = undefined,
     /// Set by setPortals, and dropped when the systems are gathered again.
@@ -478,11 +547,12 @@ pub const Layout = struct {
         self.region_labels = @splat(null);
         self.area = area;
 
-        var fit = self.bounds.fitTo(area);
-        fit.view = self.view;
-        self.placeNodes(fit);
-        for (self.region_bounds[0..self.group_count], self.region_areas[0..self.group_count]) |shown, *region_area| region_area.* = fit.boxOf(shown);
-        if (fit.scale != self.fitted_scale) self.bendLines(fit.scale);
+        self.fit = self.bounds.fitTo(area);
+        self.fit.view = self.view;
+        self.placeNodes();
+        for (self.region_bounds[0..self.group_count], self.region_areas[0..self.group_count]) |shown, *region_area| region_area.* = self.fit.boxOf(shown);
+        if (self.fit.scale != self.fitted_scale) self.bendLines(self.fit.scale);
+        if (self.has_dividers and !self.has_traced_dividers) self.traceDividers();
         self.placeExits();
         self.placePortals();
     }
@@ -595,6 +665,7 @@ pub const Layout = struct {
         var taken: [TAKEN_CAPACITY]Rect = undefined;
         var claims: Claims = .{ .area = label_area, .boxes = &taken };
         takeCovered(&claims, covered);
+        self.takeDividers(&claims);
         self.takeMarkers(&claims);
         self.labelNodes(&claims, sizes, line_height, clearance);
         self.labelExits(&claims, sizes.exits, line_height);
@@ -621,26 +692,38 @@ pub const Layout = struct {
         for (self.portals[0..self.portal_count]) |portal| {
             claims.add(chipBox(portal.label orelse continue));
         }
-        for (self.region_areas[0..self.group_count], widths[0..self.group_count], self.region_labels[0..self.group_count]) |around, width, *region_label| {
-            region_label.* = self.leastCrowdedSpot(label_area, around, width, line_height, claims.taken());
+        for (widths[0..self.group_count], self.region_labels[0..self.group_count], 0..) |width, *region_label, group| {
+            region_label.* = self.leastCrowdedSpot(label_area, group, width, line_height, claims.taken());
             claims.add(region_label.* orelse continue);
         }
     }
 
     /// Null when no spot lies inside `label_area`.
-    fn leastCrowdedSpot(self: *const Layout, label_area: Rect, around: Rect, width: i32, line_height: i32, taken: []const Rect) ?Rect {
+    fn leastCrowdedSpot(self: *const Layout, label_area: Rect, group: usize, width: i32, line_height: i32, taken: []const Rect) ?Rect {
         var best: ?Rect = null;
         var best_crowding: usize = std.math.maxInt(usize);
         for (REGION_LABEL_SPOTS) |spot| {
-            const box = spot.place(around, width, line_height);
+            const box = spot.place(self.region_areas[group], width, line_height);
             if (!label_area.contains(box)) continue;
-            const crowding = self.crowdingAt(box, taken, best_crowding);
+            var crowding = self.crowdingAt(box, taken, best_crowding);
+            if (crowding < best_crowding and self.has_dividers and !self.isOnOwnSide(box, group)) crowding += COVERING_COST;
             if (crowding >= best_crowding) continue;
             best = box;
             best_crowding = crowding;
             if (crowding == 0) break;
         }
         return best;
+    }
+
+    /// Whether `box` lies wholly on `group`'s side of the dividers.
+    fn isOnOwnSide(self: *const Layout, box: Rect, group: usize) bool {
+        const nearest = self.nearestNode(box.center()) orelse return true;
+        if (self.group_slots[self.node_groups[nearest.toInt()]] != self.group_slots[group]) return false;
+        var pieces = self.dividerPieces();
+        while (pieces.next()) |piece| {
+            if (segmentCrosses(box, pixelAt(piece.from), pixelAt(piece.to))) return false;
+        }
+        return true;
     }
 
     /// What `box` touches, each of `taken` at COVERING_COST and each gate at one, counted up to `limit`, past which it can't win.
@@ -719,14 +802,19 @@ pub const Layout = struct {
             const label = region_label orelse continue;
             if (label.containsPoint(.{ .x = x, .y = y })) return region;
         }
-        var nearest: ?RegionIndex = null;
+        const nearest = self.nearestNode(.{ .x = x, .y = y }) orelse return null;
+        return universe.systemInfo(self.nodes[nearest.toInt()].system).region;
+    }
+
+    /// However far off; null with no systems.
+    fn nearestNode(self: *const Layout, point: geometry.Point) ?NodeIndex {
+        var nearest: ?NodeIndex = null;
         var nearest_distance: i64 = std.math.maxInt(i64);
-        for (self.nodes[0..self.node_count]) |node| {
-            const distance = distanceSquared(x, y, node.x, node.y);
-            if (distance < nearest_distance) {
-                nearest_distance = distance;
-                nearest = universe.systemInfo(node.system).region;
-            }
+        for (self.nodes[0..self.node_count], 0..) |node, index| {
+            const distance = distanceSquared(point.x, point.y, node.x, node.y);
+            if (distance >= nearest_distance) continue;
+            nearest_distance = distance;
+            nearest = .fromInt(index);
         }
         return nearest;
     }
@@ -771,6 +859,7 @@ pub const Layout = struct {
         self.gathered_border = self.border;
         self.was_compact = self.is_compact;
         self.fitted_scale = 0;
+        self.has_traced_dividers = false;
         @memcpy(self.groups[0..regions.count], regions.slice());
         self.group_count = regions.count;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
@@ -968,12 +1057,67 @@ pub const Layout = struct {
     }
 
     /// Clears their labels, which no longer fit where they moved to.
-    fn placeNodes(self: *Layout, fit: Fit) void {
+    fn placeNodes(self: *Layout) void {
         for (self.nodes[0..self.node_count], self.points[0..self.node_count]) |*node, point| {
-            node.x = fit.pixelX(point.x);
-            node.y = fit.pixelY(point.y);
+            const pixel = self.fit.pixelOf(point);
+            node.x = pixel.x;
+            node.y = pixel.y;
             node.label = null;
         }
+    }
+
+    /// Between `regions`, keeping clear of their systems and gates, and of the border systems beside each.
+    fn traceDividers(self: *Layout) void {
+        self.has_traced_dividers = true;
+        self.placeGroupsInSlots();
+        var sites: [dividers_mod.MAX_SITES]dividers_mod.Site = undefined;
+        comptime std.debug.assert(MAX_NODES <= dividers_mod.MAX_SITES);
+        var count: usize = 0;
+        for (self.points[0..self.node_count], self.node_groups[0..self.node_count]) |point, group| {
+            sites[count] = .{ .place = vectorOfPoint(point), .slot = self.group_slots[group] };
+            count += 1;
+        }
+        for (self.edges[0..self.edge_count]) |edge| {
+            if (edge.kind == .between_regions) continue;
+            const first = sites[edge.first_index.toInt()];
+            const along = sites[edge.second_index.toInt()].place - first.place;
+            const part_count = @ceil(lengthOf(along) / DIVIDER_SITE_SPACING);
+            var part: f32 = 1;
+            while (part < part_count and count < sites.len) : (part += 1) {
+                sites[count] = .{ .place = first.place + along * @as(Vector, @splat(part / part_count)), .slot = first.slot };
+                count += 1;
+            }
+        }
+        self.dividers.trace(sites[0..count]);
+    }
+
+    /// Puts each of `regions` on its own side of the dividers, and each border piece on the side of the region nearest it.
+    fn placeGroupsInSlots(self: *Layout) void {
+        for (self.group_slots[0..self.regions.count], 0..) |*slot, region_slot| slot.* = @intCast(region_slot);
+        var nearest: [MAX_GROUPS]i64 = @splat(std.math.maxInt(i64));
+        for (self.points[self.border_start..self.node_count], self.node_groups[self.border_start..self.node_count]) |point, group| {
+            for (self.points[0..self.border_start], self.node_groups[0..self.border_start]) |other, region_slot| {
+                const distance = distanceSquared(point.x, point.y, other.x, other.y);
+                if (distance >= nearest[group]) continue;
+                nearest[group] = distance;
+                self.group_slots[group] = region_slot;
+            }
+        }
+    }
+
+    /// Empty without dividers.
+    pub fn dividerPieces(self: *const Layout) DividerPieces {
+        return self.dividerPiecesOf(DIVIDER_PIECE_LENGTH);
+    }
+
+    /// `length`: about how long to make each, in pixels.
+    fn dividerPiecesOf(self: *const Layout, length: f32) DividerPieces {
+        const span_length = dividers_mod.POINT_SPACING * self.fit.scale * self.view.zoom;
+        return .{
+            .layout = self,
+            .pieces_per_span = @intFromFloat(@max(1, @ceil(span_length / length))),
+            .line_index = if (self.has_dividers) 0 else self.dividers.line_count,
+        };
     }
 
     /// Each a short step from its system, aimed on CCP's map rather than in pixels.
@@ -990,6 +1134,27 @@ pub const Layout = struct {
         for (self.nodes[0..self.node_count]) |node| claims.add(markerBox(node.x, node.y));
         for (self.exits[0..self.exit_count]) |exit| claims.add(markerBox(exit.x, exit.y));
         for (self.portals[0..self.portal_count]) |portal| claims.add(markerBox(portal.x, portal.y));
+    }
+
+    /// Leaves out where they run off, far from any system.
+    fn takeDividers(self: *const Layout, claims: *Claims) void {
+        var count: usize = 0;
+        var pieces = self.dividerPiecesOf(DIVIDER_BOX_LENGTH);
+        while (pieces.next()) |piece| {
+            if (piece.is_run_off) continue;
+            const from = pixelAt(piece.from);
+            const to = pixelAt(piece.to);
+            const box: Rect = .{
+                .left = @min(from.x, to.x) - DIVIDER_LABEL_GAP,
+                .top = @min(from.y, to.y) - DIVIDER_LABEL_GAP,
+                .right = @max(from.x, to.x) + DIVIDER_LABEL_GAP,
+                .bottom = @max(from.y, to.y) + DIVIDER_LABEL_GAP,
+            };
+            if (!claims.area.overlaps(box)) continue;
+            if (count == MAX_DIVIDER_BOXES) return;
+            claims.add(box);
+            count += 1;
+        }
     }
 
     fn labelNodes(self: *Layout, claims: *Claims, sizes: LabelSizes, line_height: i32, clearance: i32) void {
@@ -1113,7 +1278,7 @@ pub const Layout = struct {
         }
         for (buffer[1..], 1..) |*point, step| {
             const place = self.curvePlace(first_index, second_index, bends, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
-            point.* = .{ .x = @intFromFloat(@round(place[0])), .y = @intFromFloat(@round(place[1])) };
+            point.* = pixelAt(place);
         }
         return buffer;
     }
@@ -1230,23 +1395,23 @@ const Fit = struct {
     center_y: f32,
     view: View = .{},
 
-    fn pixelX(self: Fit, x: i32) i32 {
-        const fitted = self.left + @as(f32, @floatFromInt(x - self.origin_x)) * self.scale;
-        return @intFromFloat(@round(self.center_x + (fitted - self.center_x) * self.view.zoom + self.view.pan_x));
+    /// In sub-pixels.
+    fn placeOf(self: Fit, place: Vector) Vector {
+        const center: Vector = .{ self.center_x, self.center_y };
+        const from_origin = place - vectorOfPoint(.{ .x = self.origin_x, .y = self.origin_y });
+        const corner: Vector = .{ self.left, self.top };
+        const fitted = corner + from_origin * @as(Vector, @splat(self.scale));
+        return center + (fitted - center) * @as(Vector, @splat(self.view.zoom)) + Vector{ self.view.pan_x, self.view.pan_y };
     }
 
-    fn pixelY(self: Fit, y: i32) i32 {
-        const fitted = self.top + @as(f32, @floatFromInt(y - self.origin_y)) * self.scale;
-        return @intFromFloat(@round(self.center_y + (fitted - self.center_y) * self.view.zoom + self.view.pan_y));
+    fn pixelOf(self: Fit, point: MapPoint) geometry.Point {
+        return pixelAt(self.placeOf(vectorOfPoint(point)));
     }
 
     fn boxOf(self: Fit, bounds: Bounds) Rect {
-        return .{
-            .left = self.pixelX(bounds.min_x),
-            .top = self.pixelY(bounds.min_y),
-            .right = self.pixelX(bounds.max_x),
-            .bottom = self.pixelY(bounds.max_y),
-        };
+        const top_left = self.pixelOf(.{ .x = bounds.min_x, .y = bounds.min_y });
+        const bottom_right = self.pixelOf(.{ .x = bounds.max_x, .y = bounds.max_y });
+        return .{ .left = top_left.x, .top = top_left.y, .right = bottom_right.x, .bottom = bottom_right.y };
     }
 };
 
@@ -1405,6 +1570,11 @@ fn vectorOfPoint(point: MapPoint) Vector {
     return .{ @floatFromInt(point.x), @floatFromInt(point.y) };
 }
 
+/// The nearest whole pixel to a place in sub-pixels.
+fn pixelAt(place: [2]f32) geometry.Point {
+    return .{ .x = @intFromFloat(@round(place[0])), .y = @intFromFloat(@round(place[1])) };
+}
+
 fn lengthOf(vector: Vector) f32 {
     return @sqrt(@reduce(.Add, vector * vector));
 }
@@ -1494,6 +1664,18 @@ fn layoutWithGate(length: i32, others: []const MapPoint) Layout {
     @memcpy(layout.points[2..][0..others.len], others);
     layout.node_count = 2 + others.len;
     return layout;
+}
+
+/// Whether two segments cross, each passing between the other's ends.
+fn segmentsCross(first_start: Vector, first_end: Vector, second_start: Vector, second_end: Vector) bool {
+    return isLeftOf(first_start, first_end, second_start) != isLeftOf(first_start, first_end, second_end) and
+        isLeftOf(second_start, second_end, first_start) != isLeftOf(second_start, second_end, first_end);
+}
+
+fn isLeftOf(start: Vector, end: Vector, point: Vector) bool {
+    const along = end - start;
+    const apart = point - start;
+    return along[0] * apart[1] < along[1] * apart[0];
 }
 
 /// In pixels, from the gate as drawn to the nearest system it doesn't join.
@@ -1640,6 +1822,94 @@ test "changing whether regions are compact gathers again, and compact ones are d
     layout.is_compact = false;
     layout.build(regions, TEST_AREA);
     try testing.expectEqual(spaced_scale, layout.fitted_scale);
+}
+
+test "dividers keep clear of the regions either side, crossing none of their own gates, whether or not they're compact" {
+    const sets = [_][]const []const u8{
+        &.{ "Scalding Pass", "Insmother", "Immensea", "Detorid" },
+        &.{ "The Forge", "Lonetrek", "The Citadel", "Domain" },
+        &.{ "Delve", "Querious" },
+    };
+    for (sets) |names| {
+        var regions: Regions = .one(try regionNamed(names[0]));
+        for (names[1..]) |name| _ = regions.add(try regionNamed(name));
+        for ([_]bool{ true, false }) |is_compact| {
+            var layout: Layout = .{ .is_compact = is_compact, .has_dividers = true };
+            layout.build(regions, ROOMY_AREA);
+            try testing.expect(layout.dividers.line_count > 0);
+            var pieces = layout.dividerPieces();
+            while (pieces.next()) |piece| {
+                for (layout.nodes[0..layout.node_count]) |node| {
+                    try testing.expect(geometry.distanceToSegment(vectorOf(node), piece.from, piece.to) > 40 * layout.fitted_scale);
+                }
+                for (layout.edges[0..layout.edge_count]) |edge| {
+                    if (edge.kind == .between_regions) continue;
+                    const first = vectorOf(layout.nodes[edge.first_index.toInt()]);
+                    const second = vectorOf(layout.nodes[edge.second_index.toInt()]);
+                    try testing.expect(!segmentsCross(first, second, piece.from, piece.to));
+                }
+            }
+        }
+    }
+}
+
+test "a border piece is on the side of the region it sits beside, and dividers keep clear of it" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    _ = regions.add(try regionNamed("Fountain"));
+    _ = regions.add(try regionNamed("Querious"));
+    var layout: Layout = .{ .has_dividers = true, .border = .{ .jumps = 2 } };
+    layout.build(regions, ROOMY_AREA);
+    try testing.expect(layout.group_count > regions.count);
+    for (layout.group_slots[0..layout.group_count]) |slot| try testing.expect(slot < regions.count);
+    var pieces = layout.dividerPieces();
+    while (pieces.next()) |piece| {
+        for (layout.nodes[0..layout.node_count]) |node| {
+            try testing.expect(geometry.distanceToSegment(vectorOf(node), piece.from, piece.to) > 10 * layout.fitted_scale);
+        }
+    }
+}
+
+test "dividers keep their shape as the map zooms, and one region or the setting off has none" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    var lone_pieces = layout.dividerPieces();
+    try testing.expectEqual(null, lone_pieces.next());
+
+    _ = regions.add(try regionNamed("Querious"));
+    layout.build(regions, TEST_AREA);
+    const traced = layout.dividers;
+    layout.view = .{ .zoom = 4, .pan_x = 50 };
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqualSlices(Vector, traced.points[0..traced.point_count], layout.dividers.points[0..layout.dividers.point_count]);
+    layout.has_dividers = false;
+    var hidden_pieces = layout.dividerPieces();
+    try testing.expectEqual(null, hidden_pieces.next());
+}
+
+test "with dividers, no system's name lies over one" {
+    var regions: Regions = .one(try regionNamed("Scalding Pass"));
+    for ([_][]const u8{ "Insmother", "Immensea", "Detorid" }) |name| _ = regions.add(try regionNamed(name));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    var label_count: usize = 0;
+    for (layout.nodes[0..layout.node_count]) |node| {
+        const label = node.label orelse continue;
+        label_count += 1;
+        var pieces = layout.dividerPieces();
+        while (pieces.next()) |piece| try testing.expect(!segmentCrosses(label, pixelAt(piece.from), pixelAt(piece.to)));
+    }
+    try testing.expect(label_count > 0);
+}
+
+test "with dividers, each region's name lies on its own side of them" {
+    var regions: Regions = .one(try regionNamed("Scalding Pass"));
+    for ([_][]const u8{ "Insmother", "Immensea", "Detorid" }) |name| _ = regions.add(try regionNamed(name));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    layout.placeRegionLabels(TEST_AREA, &.{}, &@as([MAX_GROUPS]i32, @splat(90)), 20);
+    for (layout.region_labels[0..layout.group_count], 0..) |label, group| try testing.expect(layout.isOnOwnSide(label.?, group));
 }
 
 test "a gate between two regions shown is an edge rather than an exit" {

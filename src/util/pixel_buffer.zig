@@ -119,15 +119,16 @@ pub const Mask = struct {
 
     /// Everything within `radius` of the line, measured to it so a straight side stays straight.
     pub fn addBand(self: *Mask, from_x: i32, from_y: i32, to_x: i32, to_y: i32, radius: f32) void {
-        const line: BandLine = .{
-            .start_x = @floatFromInt(from_x),
-            .start_y = @floatFromInt(from_y),
-            .delta_x = @floatFromInt(to_x - from_x),
-            .delta_y = @floatFromInt(to_y - from_y),
-        };
+        self.addBandExact(@floatFromInt(from_x), @floatFromInt(from_y), @floatFromInt(to_x), @floatFromInt(to_y), radius, 1);
+    }
+
+    /// addBand between sub-pixel ends, so short pieces of a curve keep its slope.
+    /// `strength`: how much of the band shows, from 1 down to 0 for none, at the same width.
+    pub fn addBandExact(self: *Mask, from_x: f32, from_y: f32, to_x: f32, to_y: f32, radius: f32, strength: f32) void {
+        const line: BandLine = .{ .start_x = from_x, .start_y = from_y, .delta_x = to_x - from_x, .delta_y = to_y - from_y };
         const reach: i32 = @intFromFloat(@ceil(radius + 1));
 
-        for (clampedTo(@min(from_y, to_y) - reach, self.height)..clampedTo(@max(from_y, to_y) + reach + 1, self.height)) |pixel_y| {
+        for (clampedTo(floorOf(@min(from_y, to_y)) - reach, self.height)..clampedTo(floorOf(@max(from_y, to_y)) + reach + 1, self.height)) |pixel_y| {
             const y: f32 = @floatFromInt(pixel_y);
             const span = self.rowSpan(line, y, reach);
             if (span.end <= span.start) continue;
@@ -137,10 +138,10 @@ pub const Mask = struct {
             while (index < whole_length) : (index += RUN_LENGTH) {
                 const run: Run = depths[index..][0..RUN_LENGTH].*;
                 if (@reduce(.Min, run) == 255) continue;
-                depths[index..][0..RUN_LENGTH].* = @max(run, line.depthRun(@floatFromInt(span.start + index), y, radius));
+                depths[index..][0..RUN_LENGTH].* = @max(run, line.depthRun(@floatFromInt(span.start + index), y, radius, strength));
             }
             const rest = depths[whole_length..];
-            const rest_depths: [RUN_LENGTH]u8 = line.depthRun(@floatFromInt(span.start + whole_length), y, radius);
+            const rest_depths: [RUN_LENGTH]u8 = line.depthRun(@floatFromInt(span.start + whole_length), y, radius, strength);
             for (rest, rest_depths[0..rest.len]) |*depth, measured| depth.* = @max(depth.*, measured);
             self.includeRow(pixel_y, span);
         }
@@ -229,8 +230,8 @@ const BandLine = struct {
     delta_x: f32,
     delta_y: f32,
 
-    /// The Mask depths a band of `radius` gives the run of pixels from `x` on in the row at `y`.
-    fn depthRun(self: BandLine, x: f32, y: f32, radius: f32) Run {
+    /// The Mask depths a band of `radius` gives the run of pixels from `x` on in the row at `y`; `strength` as addBandExact's.
+    fn depthRun(self: BandLine, x: f32, y: f32, radius: f32, strength: f32) Run {
         const Floats = @Vector(RUN_LENGTH, f32);
         const zeros: Floats = @splat(0);
         const start_x: Floats = @splat(self.start_x);
@@ -244,7 +245,8 @@ const BandLine = struct {
         const offset_x = from_x + start_x - (start_x + along * delta_x);
         const offset_y = @as(Floats, @splat(y)) - (start_y + along * delta_y);
         const inside = @as(Floats, @splat(radius + 0.5)) - @sqrt(offset_x * offset_x + offset_y * offset_y);
-        const steps = @min(@max(inside * @as(Floats, @splat(MASK_DEPTH_STEPS)), zeros), @as(Floats, @splat(255)));
+        const shown = if (strength < 1) @min(inside, @as(Floats, @splat(1))) * @as(Floats, @splat(strength)) else inside;
+        const steps = @min(@max(shown * @as(Floats, @splat(MASK_DEPTH_STEPS)), zeros), @as(Floats, @splat(255)));
         return @intCast(@as(@Vector(RUN_LENGTH, u32), @intFromFloat(steps)));
     }
 };
@@ -1093,6 +1095,28 @@ test "a diagonal band measures the same to either side and reaches its far end" 
     try testing.expectEqual(mask.depth[20 * 50 + 28], mask.depth[28 * 50 + 20]);
     try testing.expect(mask.depth[44 * 50 + 44] > 0);
     try testing.expectEqual(0, mask.depth[5 * 50 + 44]);
+}
+
+test "a band between sub-pixel ends lies between the whole pixels either side" {
+    var mask: Mask = try .init(testing.allocator, 20, 12);
+    defer mask.deinit();
+    mask.addBandExact(4, 5.5, 15, 5.5, 2, 1);
+    try testing.expectEqual(mask.depth[5 * 20 + 10], mask.depth[6 * 20 + 10]);
+    try testing.expectEqual(mask.depth[3 * 20 + 10], mask.depth[8 * 20 + 10]);
+    try testing.expect(mask.depth[4 * 20 + 10] < mask.depth[5 * 20 + 10]);
+}
+
+test "a band at half strength covers the same pixels, each half as much" {
+    var solid: Mask = try .init(testing.allocator, 60, 30);
+    defer solid.deinit();
+    var faded: Mask = try .init(testing.allocator, 60, 30);
+    defer faded.deinit();
+    solid.addBandExact(5, 5.5, 55, 22, 0.75, 1);
+    faded.addBandExact(5, 5.5, 55, 22, 0.75, 0.5);
+    for (solid.depth, faded.depth) |whole, half| {
+        const covered = @min(@as(f32, @floatFromInt(whole)), MASK_DEPTH_STEPS);
+        try testing.expectApproxEqAbs(covered / 2, @as(f32, @floatFromInt(half)), 1);
+    }
 }
 
 test "a band measures each pixel by its distance from the line, whatever width its rows are" {

@@ -144,7 +144,7 @@ pub const Painter = struct {
     menu: ?popups.OpenMenu,
     /// The window's; draws the names on the map.
     label_sprites: *LabelSprites,
-    /// The window's; shapes the storms, incursions, sov timer zones, routes and lines' dark edges, kept between frames.
+    /// The window's; shapes the region dividers, storms, incursions, sov timer zones, routes and lines' dark edges, kept between frames.
     mask: *?pixel_buffer.Mask,
 
     /// With `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
@@ -548,7 +548,8 @@ pub const Painter = struct {
         const scale = look.markerScale(layout.view.zoom);
         const hovered_node: ?NodeIndex = if (self.state.hover == .node) self.state.hover.node else null;
         const lifetime_ms = self.config.intel.shrinkMs();
-        // Under everything else, so a new halo doesn't hide the systems around it.
+        self.drawRegionDividers(allocator, canvas);
+        // Under all but the dividers, so a new halo doesn't hide the systems around it.
         for (layout.nodes[0..layout.node_count]) |node| {
             const pin = scene.pins.find(node.system, lifetime_ms, now_ms) orelse continue;
             const halo_radius = self.haloRadius(pin, now_ms);
@@ -633,6 +634,17 @@ pub const Painter = struct {
         }
         if (scene.kills) |kills| self.drawKills(canvas, kills, scene.now_seconds, now_ms, scale);
         if (self.has_eve_stars) self.drawAvoidMarks(canvas, &scene.destinations.avoid);
+    }
+
+    fn drawRegionDividers(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas) void {
+        const layout = &self.state.layout;
+        if (!layout.has_dividers or layout.dividers.line_count == 0) return;
+        const mask = pixel_buffer.Mask.ensureSize(self.mask, allocator, canvas.width, canvas.height) catch |err| {
+            slog.warn("Failed to draw the lines between regions: {}", .{err});
+            return;
+        };
+        // With no panel around the map, a line stopping at its edge would look cut off.
+        look.drawRegionDividers(canvas, mask, layout, self.colors.region_divider_color, self.is_map_only);
     }
 
     /// A ripple for each new kill, and one mark per system for its newest, fading over the kills' lifetime.

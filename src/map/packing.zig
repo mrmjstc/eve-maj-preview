@@ -12,7 +12,7 @@ const MAX_GATES = 64;
 /// A grid square's side in CCP's map units, about the step its systems sit on.
 const CELL_SIZE = 20;
 /// Squares kept between regions; a gate inside a region is about three long.
-const CLEARANCE = 5;
+const CLEARANCE = 7;
 /// The most rows and columns of a region's grid, with CLEARANCE around it; a test holds every region to it.
 const MAX_GRID_CELLS = 96;
 /// Width to height of the map the regions are packed for: the Map Panel's default, so resizing the panel never moves regions about.
@@ -430,10 +430,10 @@ test "neighbouring regions keep clear of each other, on roughly the sides they l
     }
 }
 
-test "regions fit into each other's empty space, their systems still further apart than a gate inside one is long" {
+test "regions fit into each other's empty space, their systems still well over a gate's length apart" {
     const regions = [_]RegionIndex{ try regionNamed("Delve"), try regionNamed("Fountain"), try regionNamed("Querious"), try regionNamed("Period Basis") };
     const offsets = regionOffsets(&regions);
-    try testing.expect(nearestApart(&regions, &offsets) > 65);
+    try testing.expect(nearestApart(&regions, &offsets) > 100);
     var overlap_count: usize = 0;
     for (regions, offsets, 0..) |region, offset, slot| {
         const extent = movedExtent(region, offset);

@@ -92,6 +92,7 @@ test {
     _ = @import("map/activity.zig");
     _ = @import("map/campaigns.zig");
     _ = @import("map/constellation_split.zig");
+    _ = @import("map/dividers.zig");
     _ = @import("map/evestars.zig");
     _ = @import("map/faction_warfare.zig");
     _ = @import("map/holder_colors.zig");

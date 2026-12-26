@@ -256,6 +256,7 @@ pub fn layerLabel(layer: look.Layer) []const u8 {
         .kills => "zKillboard Kills",
         .intel => "Intel",
         .names => "Character Names",
+        .region_dividers => "Region Dividers",
     };
 }
 
