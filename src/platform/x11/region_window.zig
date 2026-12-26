@@ -60,9 +60,7 @@ pub const RegionWindow = struct {
     pub fn reveal(self: *const RegionWindow) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XMapRaised(connection.display, window.window);
-        // The grab needs the window viewable, which the map makes it once the server has it.
-        _ = xlib.XSync(connection.display, 0);
+        window.mapAndWait(connection);
         if (xlib.XGrabKeyboard(connection.display, window.window, 0, xlib.GrabModeAsync, xlib.GrabModeAsync, xlib.CurrentTime) != xlib.GrabSuccess) {
             slog.warn("Failed to take the keyboard for the region overlay, so only the mouse can save or cancel it", .{});
         }

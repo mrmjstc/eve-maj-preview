@@ -27,9 +27,7 @@ pub const OverlayWindow = struct {
     pub fn show(self: *OverlayWindow, rect: geometry.Rect, bitmap: *const OverlayBitmap) void {
         const connection = connection_mod.current() orelse return;
         const window = self.placed(connection, rect) orelse return;
-        _ = xlib.XMapRaised(connection.display, window.window);
-        // An override-redirect window is mapped once the server has the request, and pixels put before then are lost.
-        _ = xlib.XSync(connection.display, 0);
+        window.mapAndWait(connection);
         window.present(connection, bitmap.canvas()) catch |err| {
             slog.warn("Failed to draw an overlay window: {}", .{err});
             return;

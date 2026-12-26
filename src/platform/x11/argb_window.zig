@@ -58,6 +58,12 @@ pub const ArgbWindow = struct {
         _ = xlib.XFreeColormap(connection.display, self.colormap);
     }
 
+    /// Raises and maps a popup, then waits for the server, since pixels put or keyboard grabs made before it's mapped are lost.
+    pub fn mapAndWait(self: *const ArgbWindow, connection: *const Connection) void {
+        _ = xlib.XMapRaised(connection.display, self.window);
+        _ = xlib.XSync(connection.display, 0);
+    }
+
     /// Replaces the window's pixels with `canvas`, premultiplied as pixel_buffer draws it, from the top-left corner.
     pub fn present(self: *const ArgbWindow, connection: *const Connection, canvas: Canvas) !void {
         try self.presentRows(connection, canvas, .{ .top = 0, .bottom = canvas.height });
