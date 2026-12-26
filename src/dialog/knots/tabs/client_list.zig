@@ -115,6 +115,7 @@ const Sample = struct {
 
 /// One rate as the panel draws it; faded while the list doesn't show it.
 const StatLabel = struct {
+    /// Borrows from the frame's arena.
     text: []const u8,
     color: u32,
     is_shown: bool,
@@ -194,7 +195,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 
     // Beside thumbnails, the list hides with them.
-    try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails() });
+    try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails(), .link_title = "Client List Visibility" });
 }
 
 /// Simple Mode's few list settings, in place of show's parts and inspector.

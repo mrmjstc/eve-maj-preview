@@ -504,6 +504,7 @@ pub const Host = struct {
     }
 
     /// On the open window's status line; dropped while it's closed, since the next one opens with a clear line.
+    /// `args`: fills `english`'s {placeholders}, as in Status.show.
     fn showStatus(self: *const Host, kind: status.Kind, english: []const u8, args: anytype) void {
         const window = self.window orelse return;
         window.status.show(kind, english, args);
@@ -661,6 +662,8 @@ fn openAt(page: SettingsPage) void {
     const host = currentHost() orelse return;
     host.requested_page = page;
     host.open();
+    // Focusing a window that already has the focus doesn't redraw it.
+    host.redraw();
 }
 
 /// Ignored while the window is closed: a button's fetch is moot once the window has gone, and a stale refresh was already saved.

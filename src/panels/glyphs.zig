@@ -3,14 +3,15 @@ const std = @import("std");
 const geometry = @import("../util/geometry.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-/// The panels' and menus' size, and the grid every glyph is drawn on.
+/// The size panels and menus draw glyphs at.
 pub const SIZE: i32 = 16;
+/// Units along each side of the square every glyph's points are placed on.
 const GRID: f32 = 16;
 /// Half every glyph's 1.5px line, at every size, so all of them weigh the same.
 const LINE: f32 = 0.75;
 /// A dot never shrinks below this radius, so a small glyph's dots still show.
 const MIN_DOT_RADIUS: f32 = 0.9;
-/// A circle's sides, enough that none shows as a corner at this size.
+/// A circle's sides, enough that none shows as a corner at any size glyphs are drawn.
 const ARC_STEPS = 24;
 const CENTER: Point = .{ 8, 8 };
 /// A keyboard glyph's keys.
@@ -225,6 +226,9 @@ const IMPORT = [_]Stroke{
     line(&.{ .{ 4.5, 6.5 }, .{ 8, 10 }, .{ 11.5, 6.5 } }),
     line(&.{ .{ 2.5, 10.5 }, .{ 2.5, 13.5 }, .{ 13.5, 13.5 }, .{ 13.5, 10.5 } }),
 };
+const DROPLET = [_]Stroke{
+    line(&([_]Point{.{ 8, 1.8 }} ++ arc(.{ 8, 9.8 }, 4.2, -32, 212) ++ [_]Point{.{ 8, 1.8 }})),
+};
 const PENCIL = [_]Stroke{
     line(&.{ .{ 11, 2.5 }, .{ 13.5, 5 }, .{ 5, 13.5 }, .{ 2.5, 13.5 }, .{ 2.5, 11 }, .{ 11, 2.5 } }),
     line(&.{ .{ 9.5, 4 }, .{ 12, 6.5 } }),
@@ -318,6 +322,7 @@ pub const Glyph = enum {
     reset,
     refresh,
     import,
+    droplet,
     pencil,
     grip,
     check,
@@ -417,6 +422,7 @@ fn strokesOf(glyph: Glyph) []const Stroke {
         .reset => &RESET,
         .refresh => &REFRESH,
         .import => &IMPORT,
+        .droplet => &DROPLET,
         .pencil => &PENCIL,
         .grip => &GRIP,
         .check => &CHECK,

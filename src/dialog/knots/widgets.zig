@@ -288,9 +288,9 @@ pub const RosterAction = enum { none, add, add_open_clients };
 /// What useDetailRows replaced.
 pub const RowSettings = struct { is_aligned: bool, label_style: *const ui.Style };
 
-/// Shown faded rather than hidden, so a preview's text that's turned off can still be clicked to turn it back on.
 pub const TextOptions = struct {
     is_grown: bool = false,
+    /// False fades the text rather than hiding it, so a preview's text that's turned off can still be clicked to turn it back on.
     is_shown: bool = true,
     is_bold: bool = false,
     /// Overrides is_shown's, e.g. for a preview part's text, which the part's own opacity doesn't reach.
@@ -393,7 +393,7 @@ const Modes = struct {
     is_undivided: bool = false,
 };
 
-/// A section heading in the open tab, which the sidebar lists to jump to.
+/// A section of the open tab, which the sidebar lists to jump to.
 pub const SectionLink = struct {
     /// The section's key hash, whose measured box says where it sits.
     id: u64,
@@ -538,22 +538,22 @@ pub const Widgets = struct {
 
     /// A card under its heading and intro hint; the caller closes it.
     pub fn openSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .profile, null);
+        return self.openScopedSection(context, title, title, title, hint, section_style, .profile, null);
     }
 
-    /// openSection keyed by `name` rather than its title, for a title two sections on one tab share.
-    pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
+    /// openSection for a title another section shares: keyed by `name`, and listed in the sidebar as `link_title`.
+    pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, link_title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
+        return self.openScopedSection(context, name, title, link_title, hint, section_style, .profile, null);
     }
 
     /// openSection for settings every profile shares, tagged so beside its heading.
     pub fn openSharedSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .all_profiles, null);
+        return self.openScopedSection(context, title, title, title, hint, section_style, .all_profiles, null);
     }
 
     /// openSection or openSharedSection, by `scope`, with `picker` beside its heading when it has one.
     pub fn openPickerSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, scope, picker);
+        return self.openScopedSection(context, title, title, title, hint, section_style, scope, picker);
     }
 
     /// A label-then-controls row; the caller adds the controls and closes it.
@@ -1175,7 +1175,7 @@ pub const Widgets = struct {
         return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
     }
 
-    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
+    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, link_title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
         const key = sectionKey(name);
         const id = key.hash();
         const ui_state = context.ui();
@@ -1183,10 +1183,11 @@ pub const Widgets = struct {
         const shown_title = lang.text(title);
         self.search.captureSection(id);
         self.search.captureText(shown_title);
+        self.search.captureText(lang.text(link_title));
         self.search.captureText(lang.text(hint));
         // A section the search doesn't match is laid out of sight rather than skipped, so its caller needn't know.
         const is_hidden = !self.search.sectionMatches(id);
-        if (self.open.is_listing_sections and !is_hidden) self.carried.sections.add(.{ .id = id, .title = title });
+        if (self.open.is_listing_sections and !is_hidden) self.carried.sections.add(.{ .id = id, .title = link_title });
         // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
         const is_edge_columns = self.open.is_in_filling_tab and section_style == &style.card_columns;
         const is_inset = self.open.is_in_filling_tab and !is_edge_columns;

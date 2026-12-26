@@ -14,12 +14,14 @@ pub const VisibilityOptions = struct {
     is_shown: bool = true,
     /// False leaves out the hiding rows, e.g. for the list beside thumbnails, which hides with them.
     has_auto_hide: bool = true,
+    /// The section's name in the sidebar, for a tab with another Visibility section.
+    link_title: []const u8 = "Visibility",
 };
 
 /// `ref` is a session.Ref to one panel's settings section, e.g. `profile().child("map_panel")`.
 pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, options: VisibilityOptions) !void {
     // Named by panel, as the Appearance tab shows the list's beside the thumbnails' own Visibility.
-    const section = try window.widgets.openNamedSection(context, "Visibility:" ++ @tagName(panel), "Visibility", "Where the panel opens, how see-through it is, and when it hides.", &style.section);
+    const section = try window.widgets.openNamedSection(context, "Visibility:" ++ @tagName(panel), "Visibility", options.link_title, "Where the panel opens, how see-through it is, and when it hides.", &style.section);
     const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.visibility").indexed(@backingInt(panel)), options.is_shown);
     try visibilityRows(window, context, ref, panel, options.has_auto_hide);
     try group.close(context);
@@ -27,6 +29,7 @@ pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
 }
 
 /// The visibility rows every panel shares, in one order, skipping any `ref`'s section lacks; for a panel sharing a section with others.
+/// `ref`: as for visibility.
 pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, has_auto_hide: bool) !void {
     const index = @backingInt(panel);
     try window.bind.toggle(context, ref, "remember_position", "Remember Position");

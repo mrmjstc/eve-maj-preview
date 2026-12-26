@@ -74,7 +74,8 @@ const Feature = enum {
         return switch (self) {
             .thumbnails, .client_list => .appearance,
             .log_monitoring => .general,
-            .map, .intel => .map_panel,
+            .map => .map_panel,
+            .intel => .intel,
             .alerts => .notifications,
             .auto_minimize => .client_windows,
             .cpu_priority => .performance,
@@ -135,8 +136,8 @@ fn needsAttention(window: *Window, context: *ui.Frame, is_simple_mode: bool) !vo
     const global = window.session.global().target;
     const profile = window.session.profile().target;
     const conflicts = try hotkey.findConflicts(window.session, arena);
-    const is_alerts_without_logs = !is_simple_mode and profile.notifications.enabled and !global.chatlog.enabled;
-    if (conflicts.len == 0 and !is_alerts_without_logs) return;
+    const has_alerts_without_logs = !is_simple_mode and profile.notifications.enabled and !global.chatlog.enabled;
+    if (conflicts.len == 0 and !has_alerts_without_logs) return;
 
     const section = try window.widgets.openSection(context, "Needs Attention", "", &style.section);
     if (conflicts.len > 0) {
@@ -147,7 +148,7 @@ fn needsAttention(window: *Window, context: *ui.Frame, is_simple_mode: bool) !vo
         const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
         try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .hotkeys);
     }
-    if (is_alerts_without_logs) {
+    if (has_alerts_without_logs) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", .general);
     }
     try section.close(context);
@@ -189,8 +190,8 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = name, .style = &style.overview_group_name });
     var logged_in_count: usize = 0;
     for (group.characters.items) |member| logged_in_count += @intFromBool(positions.isListed(logged_in_names, member));
-    const count = try lang.format(arena, "{online} of {total} logged in", .{ .online = logged_in_count, .total = group.characters.items.len });
-    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count, .style = &style.overview_step_detail });
+    const count_text = try lang.format(arena, "{online} of {total} logged in", .{ .online = logged_in_count, .total = group.characters.items.len });
+    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count_text, .style = &style.overview_step_detail });
     try names.close(context);
 
     const faces = Rect{ .key = key.indexed(4), .style = &style.overview_faces };

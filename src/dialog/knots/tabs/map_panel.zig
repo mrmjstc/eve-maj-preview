@@ -1,16 +1,14 @@
-//! The configuration window's Map & Intel tab: its size, look, when it shows, its live figures, Eve Stars, the Intel Panel and the map's colours; main thread only.
+//! The configuration window's Map Options tab: the map's size, look, when it shows, its live data and Eve Stars; main thread only.
 const ui = @import("ui");
 const shell = @import("../../../platform/shell.zig");
 const config = @import("../../../config.zig");
 const evestars = @import("../../../map/evestars.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
-const map_colors = @import("map_colors.zig");
 const panel_settings = @import("panel_settings.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
-const IntelRef = session.Ref(config.IntelPanel);
 const MapRef = session.Ref(config.MapPanel);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
@@ -27,9 +25,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try layout(window, context, ref, is_shown);
     try panel_settings.visibility(window, context, ref, .map, .{ .is_shown = is_shown });
     try behavior(window, context, ref, is_shown);
+    try liveData(window, context, ref, is_shown);
     try eveStars(window, context, ref, is_shown);
-    try intelPanel(window, context, window.session.profile().child("intel_panel"));
-    try map_colors.show(window, context, ref, is_shown);
 }
 
 fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
@@ -64,39 +61,8 @@ fn eveStars(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try section.close(context);
 }
 
-fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
-    const section = try window.widgets.openSection(context, "Intel Panel", "Lists every report from your intel channels, beside the map or on its own.", &style.section);
-    try window.bind.toggle(context, ref, "show", "Enable Intel Panel");
-    try window.widgets.hintText(context, .src(@src()), "Lists reports at any distance.");
-    const options = try window.widgets.openGroup(context, .src(@src()), ref.get("show"));
-    try window.bind.toggle(context, ref, "attached", "Inside Map");
-    try window.widgets.hintText(context, .src(@src()), "Shows as a card over the map, below its search, with as many reports as fit. Off gives it a window of its own.");
-    try window.bind.toggle(context, ref, "color_system_names", "Color System Names");
-    try window.widgets.hintText(context, .src(@src()), "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.");
-    try window.bind.toggle(context, ref, "look_up_pilots", "Look Up Pilots");
-    try window.widgets.hintText(context, .src(@src()), "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.");
-    try window.bind.toggle(context, ref, "show_timestamp", "Show Timestamps");
-    try window.widgets.hintText(context, .src(@src()), "Shows how long ago each row came in, like \"5m ago\".");
-    try window.bind.toggle(context, ref, "merge_enabled", "Merge Repeats");
-    const merge = try window.widgets.openGroup(context, .src(@src()), ref.get("merge_enabled"));
-    try window.bind.number(context, ref, "merge_window_sec", "Merge Window", .{ .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "Repeats this close together share a row with a count.");
-    try merge.close(context);
-    const detached = try window.widgets.openGroup(context, .src(@src()), !ref.get("attached"));
-    const size = try window.widgets.openBinding(context, .src(@src()), "Size");
-    try window.bind.sizeBoxes(context, ref, "width", "height");
-    try size.close(context);
-    const font = try window.widgets.openBinding(context, .src(@src()), "Font");
-    try window.bind.fontBoxes(context, ref, "font_name", "font_size", "font_weight");
-    try font.close(context);
-    try panel_settings.visibilityRows(window, context, ref, .intel, true);
-    try detached.close(context);
-    try options.close(context);
-    try section.close(context);
-}
-
 fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
-    const section = try window.widgets.openNamedSection(context, "Layout:map", "Layout", "The panel's size and font. A bigger panel fits more system names.", &style.section);
+    const section = try window.widgets.openNamedSection(context, "Layout:map", "Layout", "Layout", "The panel's size and font. A bigger panel fits more system names.", &style.section);
     const options = try window.widgets.openGroup(context, .src(@src()), is_shown);
     const size = try window.widgets.openBinding(context, .src(@src()), "Size");
     try window.bind.sizeBoxes(context, ref, "width", "height");
@@ -111,7 +77,7 @@ fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !voi
 }
 
 fn behavior(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
-    const section = try window.widgets.openSection(context, "Behavior", "What the map follows, where its figures come from, and how intel shows.", &style.section);
+    const section = try window.widgets.openSection(context, "Behavior", "What the map follows, and what it shows besides its region's systems.", &style.section);
     const options = try window.widgets.openGroup(context, .src(@src()), is_shown);
     try window.bind.toggle(context, ref, "follow_active", "Follow Active Client");
     try window.widgets.hintText(context, .src(@src()), "Opens a client's region when you switch to it, or when it jumps into another.");
@@ -122,6 +88,13 @@ fn behavior(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try window.widgets.hintText(context, .src(@src()), "Shift+click a gate leading out of the map to show 5 jumps past that border alone, whatever this is set to. The map remembers it; Shift+click again to hide them.");
     try window.bind.toggle(context, ref, "show_character_names", "Show Character Names");
     try window.widgets.hintText(context, .src(@src()), "Tags each system with a client in it. More than one in a system shows as a count.");
+    try options.close(context);
+    try section.close(context);
+}
+
+fn liveData(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
+    const section = try window.widgets.openSection(context, "Live Data", "What the map fetches while it shows: figures, events and kills.", &style.section);
+    const options = try window.widgets.openGroup(context, .src(@src()), is_shown);
     try window.bind.toggle(context, ref, "live_stats", "Live Stats");
     try window.widgets.hintText(context, .src(@src()), "Fetches kills, jumps and sovereignty from CCP while the panel shows. They cover the last hour; with an Eve Stars token, the span bar beside the metrics sums the last 24 hours or 7 days instead.");
     const live_stats = try window.widgets.openGroup(context, .src(@src()), ref.get("live_stats"));
@@ -140,15 +113,6 @@ fn behavior(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !v
     try window.bind.number(context, ref, "kill_lifetime_min", "Kill Lifetime", .{ .unit = "min" });
     try window.widgets.hintText(context, .src(@src()), "How long a kill stays on the map and in the list.");
     try kills.close(context);
-    try window.bind.toggle(context, ref, "show_intel", "Mark Systems With Intel");
-    try window.widgets.hintText(context, .src(@src()), "Highlights systems named in intel channels. Needs log monitoring and an intel rule.");
-    const intel = try window.widgets.openGroup(context, .src(@src()), ref.get("show_intel"));
-    const intel_settings = window.session.profile().child("intel");
-    try window.bind.number(context, intel_settings, "shrink_sec", "Intel Shrink Time", .{ .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "New intel shows as a large circle, which shrinks over this time and then leaves the map.");
-    try window.bind.toggle(context, intel_settings, "show_clear", "Mark Cleared Systems");
-    try window.widgets.hintText(context, .src(@src()), "Gives a system's intel circle the Cleared Systems color when someone calls it clear or clr.");
-    try intel.close(context);
     try options.close(context);
     try section.close(context);
 }

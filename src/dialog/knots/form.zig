@@ -31,6 +31,8 @@ const event_alerts = @import("tabs/event_alerts.zig");
 const chat_alerts = @import("tabs/chat_alerts.zig");
 const notification_history = @import("tabs/notification_history.zig");
 const map_panel = @import("tabs/map_panel.zig");
+const intel = @import("tabs/intel.zig");
+const map_colors = @import("tabs/map_colors.zig");
 const mining = @import("tabs/mining.zig");
 const placement = @import("tabs/placement.zig");
 const window_mod = @import("window.zig");
@@ -87,7 +89,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     var offered: Offered = .{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
     if (window.host.takeRequestedPage()) |page| {
         find_box.close(window);
-        // No panel's settings are in Simple Mode.
+        // Simple Mode leaves out most of the panels' settings.
         if (offered.is_simple) {
             window.session.global().set("simple_mode", false);
             offered.is_simple = false;
@@ -95,7 +97,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         selectTab(window, context, switch (page) {
             .client_list => .appearance,
             .history_panel => .notification_history,
-            .intel_panel => .map_panel,
+            .intel_panel => .intel,
         });
     }
     // Changing Simple or Advanced Mode can hide the open tab.
@@ -191,6 +193,8 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
         .appearance => try display.show(window, context),
         .placement => try placement.show(window, context),
         .map_panel => try map_panel.show(window, context),
+        .intel => try intel.show(window, context),
+        .map_colors => try map_colors.show(window, context),
         .characters => try characters.show(window, context),
         .client_windows => try client_windows.show(window, context),
         .mouse => try mouse.show(window, context),
@@ -435,6 +439,7 @@ fn applyAccent(window: *Window, context: *ui.Frame) void {
     theme.primary = .rgba(r, g, b, 255);
     theme.accented = .rgba(towardWhite(r), towardWhite(g), towardWhite(b), 255);
     const luminance = (0.299 * @as(f32, @floatFromInt(r)) + 0.587 * @as(f32, @floatFromInt(g)) + 0.114 * @as(f32, @floatFromInt(b))) / 255.0;
+    // Past this brightness, dark text reads better on the accent than light text does.
     theme.on_primary = if (luminance > 0.55) style.INK_DARK else style.INK_LIGHT;
 }
 
