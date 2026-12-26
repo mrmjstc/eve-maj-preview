@@ -24,9 +24,7 @@ pub fn apply(_: std.mem.Allocator, _: std.Io, is_enabled: bool) void {
     }
 
     slog.info("Protocol handler missing or registered to another path, registering", .{});
-    register(command) catch |err| {
-        slog.warn("Failed to register protocol handler: {}", .{err});
-    };
+    register(command);
 }
 
 /// `"<this exe>" --protocol "%1"`, borrowed from `buffer`.
@@ -59,20 +57,21 @@ fn removeIfRegisteredAs(command: []const u8) void {
     slog.info("Removed the protocol handler", .{});
 }
 
-fn register(command: [:0]const u8) !void {
-    try setValue(CLASS_KEY, null, "URL:EVE-Maj Preview Protocol");
-    try setValue(CLASS_KEY, "URL Protocol", "");
-    try setValue(COMMAND_KEY, null, command);
+/// Stops at the first value that can't be written, which setValue logs.
+fn register(command: [:0]const u8) void {
+    if (!setValue(CLASS_KEY, null, "URL:EVE-Maj Preview Protocol")) return;
+    if (!setValue(CLASS_KEY, "URL Protocol", "")) return;
+    if (!setValue(COMMAND_KEY, null, command)) return;
     slog.info("Protocol handler registered: {s}", .{command});
 }
 
-/// Creates `key_path` under HKCU if needed; logs its failures.
-fn setValue(comptime key_path: [:0]const u8, value_name: ?win32.LPCSTR, value: [:0]const u8) !void {
+/// Creates `key_path` under HKCU if needed; false, logged, if it can't be written.
+fn setValue(comptime key_path: [:0]const u8, value_name: ?win32.LPCSTR, value: [:0]const u8) bool {
     var key: win32.HKEY = undefined;
     var result = win32.RegCreateKeyExA(win32.HKEY_CURRENT_USER, key_path, 0, null, win32.REG_OPTION_NON_VOLATILE, win32.KEY_WRITE, null, &key, null);
     if (result != win32.ERROR_SUCCESS) {
         slog.err("Failed to create registry key 'HKCU\\{s}': error {}", .{ key_path, result });
-        return error.RegistryWriteFailed;
+        return false;
     }
     defer _ = win32.RegCloseKey(key);
 
@@ -80,6 +79,7 @@ fn setValue(comptime key_path: [:0]const u8, value_name: ?win32.LPCSTR, value: [
     result = win32.RegSetValueExA(key, value_name, 0, win32.REG_SZ, value.ptr, @intCast(value.len + 1));
     if (result != win32.ERROR_SUCCESS) {
         slog.err("Failed to set a value under 'HKCU\\{s}': error {}", .{ key_path, result });
-        return error.RegistryWriteFailed;
+        return false;
     }
+    return true;
 }

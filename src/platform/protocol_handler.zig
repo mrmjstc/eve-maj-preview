@@ -8,7 +8,7 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Registers this executable, again whenever the handler points elsewhere, or removes a handler pointing at it; logs its own failures.
+/// Points the handler at this executable or, when disabled, removes a handler that points at it; logs its own failures.
 pub fn apply(allocator: std.mem.Allocator, io: std.Io, is_enabled: bool) void {
     impl.apply(allocator, io, is_enabled);
 }
