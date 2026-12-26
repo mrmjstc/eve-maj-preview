@@ -10,6 +10,7 @@
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Settings window: Ctrl+F searches the settings of every tab
+- A one-time notification on a new install that the app is still running in the system tray, once the settings window closes
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 
 ### Changed

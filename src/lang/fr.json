@@ -1518,5 +1518,7 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Pas encore de miniatures : lancez vos clients EVE, puis faites-en glisser une",
   "Waiting for a thumbnail to be dragged…": "En attente du déplacement d'une miniature…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Ou faites-les ranger en grille avec les espaces de miniatures, dans l'onglet Placement.",
-  "The Overview tab shows anything left to set up.": "L'onglet Aperçu montre ce qu'il reste à configurer."
+  "The Overview tab shows anything left to set up.": "L'onglet Aperçu montre ce qu'il reste à configurer.",
+  "EVE-Maj Preview is still running": "EVE-Maj Preview est toujours en cours d'exécution",
+  "Find it in the system tray by the clock. Double-click the icon to open settings. This is the only time the app will send a notification like this.": "Il est dans la zone de notification. Double-cliquez sur l'icône pour ouvrir les paramètres. Ce type de notification n'apparaît qu'une fois."
 }

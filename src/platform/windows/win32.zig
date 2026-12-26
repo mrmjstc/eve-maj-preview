@@ -707,9 +707,9 @@ pub extern "user32" fn LoadImageA(
     cy: c_int,
     fuLoad: UINT,
 ) callconv(.c) ?HANDLE;
-pub extern "shell32" fn Shell_NotifyIconA(
+pub extern "shell32" fn Shell_NotifyIconW(
     dwMessage: DWORD,
-    lpData: *NOTIFYICONDATAA,
+    lpData: *NOTIFYICONDATAW,
 ) callconv(.c) BOOL;
 pub extern "shell32" fn ShellExecuteA(
     hwnd: ?HWND,
@@ -733,6 +733,11 @@ pub const NIM_DELETE = 0x00000002;
 pub const NIF_MESSAGE = 0x00000001;
 pub const NIF_ICON = 0x00000002;
 pub const NIF_TIP = 0x00000004;
+pub const NIF_INFO = 0x00000010;
+pub const NIIF_USER = 0x00000004;
+pub const NIIF_LARGE_ICON = 0x00000020;
+/// In a tray message's lParam: the icon's notification was clicked.
+pub const NIN_BALLOONUSERCLICK = WM_USER + 5;
 
 pub const TPM_RIGHTBUTTON = 0x0002;
 pub const TPM_BOTTOMALIGN = 0x0020;
@@ -746,6 +751,8 @@ pub const APP_ICON_ID = 101;
 
 pub const IDI_APPLICATION: LPCSTR = @ptrFromInt(32512);
 pub const IMAGE_ICON = 1;
+pub const LR_DEFAULTSIZE = 0x0040;
+pub const LR_SHARED = 0x8000;
 
 // Only the modifiers isCtrlPressed and its siblings read; virtual_keys.zig has every key code.
 pub const VK_SHIFT = 0x10;
@@ -1162,22 +1169,22 @@ pub const BITMAPINFO = extern struct {
     bmiColors: [1]RGBQUAD,
 };
 
-pub const NOTIFYICONDATAA = extern struct {
+pub const NOTIFYICONDATAW = extern struct {
     cbSize: DWORD,
     hWnd: HWND,
     uID: UINT,
     uFlags: UINT,
     uCallbackMessage: UINT,
     hIcon: HICON,
-    szTip: [128]u8,
+    szTip: [128]u16,
     dwState: DWORD,
     dwStateMask: DWORD,
-    szInfo: [256]u8,
+    szInfo: [256]u16,
     uTimeout: UINT,
-    szInfoTitle: [64]u8,
+    szInfoTitle: [64]u16,
     dwInfoFlags: DWORD,
     guidItem: [16]u8,
-    hBalloonIcon: HICON,
+    hBalloonIcon: ?HICON,
 };
 
 pub const HMONITOR = *opaque {};
@@ -1412,6 +1419,15 @@ pub extern "kernel32" fn GlobalUnlock(hMem: HGLOBAL) callconv(.c) BOOL;
 /// UTF-16, since CF_TEXT is in the system code page and garbles anything past ASCII.
 pub const CF_UNICODETEXT: UINT = 13;
 pub const GMEM_MOVEABLE: UINT = 0x0002;
+
+/// Copies UTF-8 `text` into `buffer`, null-terminated; false, leaving `buffer` as it was, if `text` is invalid or too long.
+pub fn copyWideText(buffer: []u16, text: []const u8) bool {
+    const unit_count = std.unicode.calcUtf16LeLen(text) catch return false;
+    if (unit_count >= buffer.len) return false;
+    _ = std.unicode.utf8ToUtf16Le(buffer, text) catch return false;
+    buffer[unit_count] = 0;
+    return true;
+}
 
 /// The longest menu item text appendMenuText takes, in UTF-16 units.
 pub const MENU_TEXT_MAX_UNITS = 256;

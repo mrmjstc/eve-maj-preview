@@ -238,7 +238,8 @@ var g_loop_wait: ?LoopWait = null;
 /// A desktop notification, as an X11 desktop has no message box the app can rely on; logged too.
 pub fn showError(message: [*:0]const u8) void {
     slog.err("Failed to run the configuration window: {s}", .{message});
-    desktop_notification.show(APP_NAME, message);
+    // Kept until it's closed, since it says why something the user asked for didn't happen.
+    desktop_notification.show(APP_NAME, message, .never);
 }
 
 pub fn showStartError(err: anyerror) void {

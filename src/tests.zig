@@ -170,7 +170,6 @@ test {
     _ = @import("platform/windows/process_usage.zig");
     _ = @import("platform/windows/tcp_connections.zig");
     _ = @import("platform/windows/waking_messages.zig");
-    _ = @import("platform/windows/win32.zig");
     _ = @import("platform/x11/client_process.zig");
     _ = @import("platform/x11/cut_out.zig");
     _ = @import("platform/x11/event_decoder.zig");
@@ -184,6 +183,7 @@ test {
     _ = @import("travel/stragglers.zig");
     _ = @import("tray/menu.zig");
     _ = @import("tray/menu_layout.zig");
+    _ = @import("tray/notice.zig");
     _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");

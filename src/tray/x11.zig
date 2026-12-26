@@ -4,6 +4,7 @@ const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
 const handles = @import("../platform/x11/handles.zig");
 const session_bus = @import("../platform/linux/session_bus.zig");
+const desktop_notification = @import("../platform/linux/desktop_notification.zig");
 const argb_window = @import("../platform/x11/argb_window.zig");
 const clock = @import("../platform/clock.zig");
 const panel_window = @import("../platform/panel_window.zig");
@@ -124,6 +125,22 @@ pub const Icon = struct {
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         if (tray == self.docked_tray) return;
         self.dock(connection);
+    }
+
+    pub fn isShown(self: *const Icon) bool {
+        return self.is_status_notifier or self.docked_tray != .none;
+    }
+
+    pub fn notify(self: *const Icon, title: []const u8, body: []const u8) void {
+        self.sendNotification(title, body) catch |err| slog.warn("Failed to show the notification '{s}': {}", .{ title, err });
+    }
+
+    fn sendNotification(self: *const Icon, title: []const u8, body: []const u8) !void {
+        const terminated_title = try self.allocator.dupeSentinel(u8, title, 0);
+        defer self.allocator.free(terminated_title);
+        const terminated_body = try self.allocator.dupeSentinel(u8, body, 0);
+        defer self.allocator.free(terminated_body);
+        desktop_notification.show(terminated_title, terminated_body, .desktop_default);
     }
 
     /// The icon window's own events; the menu's reach it through panel_window.

@@ -46,6 +46,7 @@ const ore_prices_mod = @import("activity/ore_prices.zig");
 const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
+const notice = @import("tray/notice.zig");
 const install = @import("update/install.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const schedule = @import("util/schedule.zig");
@@ -852,6 +853,7 @@ fn runDialogRequest(request: dialog_host.Request) void {
         .live_profile_edited => |layout| app.onLiveProfileEdited(layout),
         .suspend_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogSuspendHotkeys(),
         .resume_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys(),
+        .window_closed => if (app.tray_icon) |*icon| notice.showOnce(icon, &app.global_settings, app.io),
         .quit => app.mailbox().requestQuit(),
     }
 }

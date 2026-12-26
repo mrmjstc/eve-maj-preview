@@ -1518,5 +1518,7 @@
   "No thumbnails yet: start your EVE clients, then drag one": "Миниатюр пока нет: запустите клиенты EVE, затем перетащите одну",
   "Waiting for a thumbnail to be dragged…": "Ждём, пока вы перетащите миниатюру…",
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "Или расставьте их сеткой с помощью пространств миниатюр на вкладке «Размещение».",
-  "The Overview tab shows anything left to set up.": "Вкладка «Обзор» показывает, что ещё осталось настроить."
+  "The Overview tab shows anything left to set up.": "Вкладка «Обзор» показывает, что ещё осталось настроить.",
+  "EVE-Maj Preview is still running": "EVE-Maj Preview продолжает работать",
+  "Find it in the system tray by the clock. Double-click the icon to open settings. This is the only time the app will send a notification like this.": "Значок находится в трее у часов. Двойной щелчок открывает настройки. Такое уведомление показывается один раз."
 }

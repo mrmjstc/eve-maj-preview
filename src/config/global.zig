@@ -227,9 +227,17 @@ pub const Global = struct {
         return self.chatlog.enabled and !self.simple_mode;
     }
 
-    /// No global settings file was found, so this is the app's first start here.
+    /// No global settings file was found, so this is the app's first start here; false once endFirstRun has run.
     pub fn isFirstRun(self: *const Global) bool {
         return self.load_report.outcome == .missing;
+    }
+
+    /// True once per install: saves the settings file, so neither this run nor a later start counts as the first again.
+    pub fn endFirstRun(self: *Global, io: std.Io) !bool {
+        if (!self.isFirstRun()) return false;
+        try self.save(io);
+        self.load_report.outcome = .loaded;
+        return true;
     }
 
     /// Call once the log level is set: saves what loading changed, and adopts a profile's Log Monitoring if the file has none of its own.
@@ -569,6 +577,17 @@ test "updateLastUsed keeps the new name when the save fails" {
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "first"));
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "second"));
     try testing.expectEqualStrings("second", settings.last_used_profile);
+}
+
+test "only a first run can be ended, and one whose save fails goes on" {
+    var later: Global = try .defaults(testing.allocator, .{ .outcome = .loaded });
+    defer later.deinit();
+    try testing.expect(!try later.endFirstRun(testing.io));
+
+    var first: Global = try .defaults(testing.allocator, .{ .outcome = .missing, .is_unreadable_file_in_place = true });
+    defer first.deinit();
+    try testing.expectError(error.UnreadableSettingsKept, first.endFirstRun(testing.io));
+    try testing.expect(first.isFirstRun());
 }
 
 test "saved global settings keep their lowercase log level and language" {

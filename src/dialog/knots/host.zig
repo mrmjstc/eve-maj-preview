@@ -307,18 +307,20 @@ pub const Host = struct {
         self.kept.form.tab = .overview;
 
         var reopen_count: u32 = 0;
-        while (true) : (reopen_count += 1) {
-            self.runWindow(reopen_count > 0) catch |err| {
+        const opened = while (true) : (reopen_count += 1) {
+            break self.runWindow(reopen_count > 0) catch |err| {
                 slog.err("Failed to run the knots configuration window: {}", .{err});
                 if (self.shouldReopen(reopen_count)) continue;
+                break false;
             };
-            break;
-        }
+        };
         // The graphics driver frees megabytes as the window closes, which the heap would keep.
         heap.releaseUnused();
         if (self.should_quit_after_close) {
             self.should_quit_after_close = false;
             self.session.run(.quit);
+        } else if (opened) {
+            self.session.run(.window_closed);
         }
     }
 
@@ -337,8 +339,8 @@ pub const Host = struct {
         return false;
     }
 
-    /// One window over the open session, until it closes or a frame fails.
-    fn runWindow(self: *Host, is_reopened: bool) !void {
+    /// One window over the open session, until it closes or a frame fails; false, having told the user why, if it couldn't open.
+    fn runWindow(self: *Host, is_reopened: bool) !bool {
         const settings = self.session.appContext().global_settings;
         const position = savedPosition(settings);
         self.window_language = settings.language;
@@ -385,7 +387,7 @@ pub const Host = struct {
                 self.native.endPlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
                 dialog_window.showStartError(err);
-                return;
+                return false;
             },
         };
         defer running.app.deinit();
@@ -402,6 +404,7 @@ pub const Host = struct {
 
         slog.info("Knots configuration window opened", .{});
         try running.app.start(frame);
+        return true;
     }
 
     /// Restarted by each new message, so it times the latest one.

@@ -681,7 +681,8 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 ### Tray (`tray.zig`, `tray/`)
 
 - `tray/menu.zig` lists the menu's entries from App's state as it opens, and runs the one picked (`Commands`). Its toggles run as hotkey actions through `App.commands().runGlobal`.
-- **Windows** (`tray/windows.zig`): the icon through `Shell_NotifyIconA`, the entries as a Win32 popup menu.
+- `tray/notice.zig`: the one desktop notification saying that the app is still running in the tray, sent through `tray.Icon.notify` when a first run's settings window closes. `Global.endFirstRun` saves the settings file first, so it can't show again.
+- **Windows** (`tray/windows.zig`): the icon through `Shell_NotifyIconW`, the entries as a Win32 popup menu.
 - **Linux** (`tray/x11.zig`): where a StatusNotifierWatcher runs (Plasma, GNOME's AppIndicator extension, waybar), it registers a StatusNotifierItem (`tray/linux/status_notifier.zig`).
   - Its menu is served as a dbusmenu, numbered by `tray/menu_layout.zig` *(pure)*.
   - The mark is sent at each size a tray may draw it unscaled.
@@ -795,7 +796,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
-- `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed.
+- `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed or for as long as the desktop chooses.
 - `vulkan_packages.zig` *(pure, tested)*: the distribution's family from `os-release`'s `ID` and `ID_LIKE`, and its package manager's command and Vulkan packages, the same ones `install.sh` names.
 
 ### FreeType (`platform/freetype/`)
