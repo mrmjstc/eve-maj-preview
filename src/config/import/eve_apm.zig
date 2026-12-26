@@ -3,10 +3,9 @@ const std = @import("std");
 const vk = @import("../../platform/virtual_keys.zig");
 const values = @import("values.zig");
 const draft_mod = @import("draft.zig");
-const key_list = @import("../key_list.zig");
 
+const BoundKeys = draft_mod.BoundKeys;
 const Draft = draft_mod.Draft;
-const KeyList = key_list.KeyList;
 const Section = draft_mod.Section;
 
 /// Only the first SUPPORTED_BORDER_STYLE_COUNT of EVE-APM's border styles look alike here; the rest are glow and animated effects.
@@ -35,6 +34,12 @@ const COLOR_VARIANT_SIZE = COLOR_VARIANT_START.len + 10;
 
 const Keys = std.array_hash_map.String([]const u8);
 
+/// The value borrows from the file; the name may too.
+const CharacterEntry = struct { name: []const u8, value: []const u8 };
+
+/// Windows other than EVE's that the file has settings for, each once however many sections have it.
+const SkippedWindows = std.array_hash_map.String(void);
+
 const Font = struct { family: ?[]const u8, size: ?f64 };
 
 const Tuple = struct { is_enabled: bool, vk_code: ?i64, has_ctrl: bool, has_alt: bool, has_shift: bool };
@@ -51,16 +56,19 @@ const Escape = struct { character: u16, length: usize };
 
 const Group = struct {
     members: []const []const u8,
-    forward: ?[]const u8,
-    backward: ?[]const u8,
+    forward: BoundKeys,
+    backward: BoundKeys,
+    /// Null, like the next, in a file from before EVE-APM had the setting.
+    includes_login_clients: ?bool,
+    stops_at_ends: ?bool,
 
     /// As the one EVE-APM starts with is.
     fn isEmpty(self: Group) bool {
-        return self.members.len == 0 and !isBound(self.forward) and !isBound(self.backward);
+        return self.members.len == 0 and self.forward.isEmpty() and self.backward.isEmpty();
     }
 };
 
-/// Keys are percent-encoded, points "@Point(x y)", fonts "Family,Size,...", and hotkeys "enabled,vk,ctrl,alt,shift" tuples joined by '|'.
+/// Keys are percent-encoded, points "@Point(x y)", fonts "Family,Size,..." and hotkeys lists of "enabled,vk,ctrl,alt,shift" tuples.
 pub const Ini = struct {
     /// Names and values borrow from the parsed text; the maps live in the arena given to parse.
     sections: std.array_hash_map.String(Keys) = .empty,
@@ -104,8 +112,10 @@ pub const Ini = struct {
 
 pub fn sections(draft: *Draft, ini: *const Ini) ![]const Section {
     const position_count = ini.count("thumbnailPositions");
-    const color_count = ini.count("characterBorderColors");
+    const has_positions = position_count + ini.count("thumbnailSizes") + ini.count("clientWindowRects") > 0 or !isInvalid(ini.get("thumbnail", "hiddenCharacters"));
+    const color_count = ini.count("characterBorderColors") + ini.count("characterInactiveBorderColors");
     const hotkey_count = ini.count("characterHotkeys");
+    const display_name_count = ini.count("thumbnailCustomNames");
     const group_count = try groupCount(draft, ini);
     const has_appearance = ini.section("ui") != null or ini.section("overlay") != null or ini.section("thumbnail") != null;
     const has_auto_minimize = ini.get("window", "minimizeInactiveClients") != null or ini.get("window", "minimizeDelay") != null or
@@ -118,8 +128,9 @@ pub fn sections(draft: *Draft, ini: *const Ini) ![]const Section {
 
     return draft.arena.dupe(Section, &.{
         .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border/text colors, opacity, font" }, .is_available = has_appearance },
-        .{ .id = "characterPositions", .title = "Character Positions", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .is_available = position_count > 0 },
+        .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .is_available = has_positions },
         .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .is_available = color_count + hotkey_count > 0 },
+        .{ .id = "displayNames", .title = "Display Names", .hint = try draft.countText("{n} character(s) with a display name", display_name_count), .is_available = display_name_count > 0 },
         .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .is_available = group_count > 0 },
         .{ .id = "globalHotkeys", .title = "Global Hotkeys & Behavior", .hint = .{ .key = "Close/minimize-all, toggle visibility, suspend, EVE-focus requirement" }, .is_available = has_global_hotkeys },
         .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .is_available = has_auto_minimize },
@@ -131,8 +142,12 @@ pub fn sections(draft: *Draft, ini: *const Ini) ![]const Section {
 
 pub fn build(draft: *Draft, ini: *const Ini, chosen: []const []const u8) !void {
     if (draft_mod.isChosen(chosen, "thumbnailAppearance")) try appearance(draft, ini);
-    if (draft_mod.isChosen(chosen, "characterPositions")) try characterPositions(draft, ini);
+    if (draft_mod.isChosen(chosen, "characterPositions")) {
+        try characterPositions(draft, ini);
+        try characterList(draft, ini.get("thumbnail", "hiddenCharacters"), "hideThumbnail");
+    }
     if (draft_mod.isChosen(chosen, "characterColors")) try colorsAndHotkeys(draft, ini);
+    if (draft_mod.isChosen(chosen, "displayNames")) try displayNames(draft, ini);
     if (draft_mod.isChosen(chosen, "hotkeyGroups")) try hotkeyGroups(draft, ini);
     if (draft_mod.isChosen(chosen, "globalHotkeys")) try globalHotkeys(draft, ini);
     if (draft_mod.isChosen(chosen, "autoMinimize")) try autoMinimize(draft, ini);
@@ -265,14 +280,17 @@ fn isInvalid(raw: ?[]const u8) bool {
     return trimmed.len == 0 or std.mem.eql(u8, trimmed, "@Invalid()");
 }
 
-fn qtPoint(raw: ?[]const u8) ?struct { x: i64, y: i64 } {
-    const text = raw orelse return null;
-    const start = std.mem.find(u8, text, "@Point(") orelse return null;
-    const end = std.mem.findScalarPos(u8, text, start, ')') orelse return null;
-    var parts = std.mem.tokenizeAny(u8, text[start + "@Point(".len .. end], " \t");
-    const x = std.fmt.parseInt(i64, parts.next() orelse return null, 10) catch return null;
-    const y = std.fmt.parseInt(i64, parts.next() orelse return null, 10) catch return null;
-    return .{ .x = x, .y = y };
+/// The numbers of a "@Point(x y)", "@Size(w h)" or "@Rect(x y w h)"; `start` is the type looked for, as "@Point(".
+fn qtNumbers(comptime count: usize, raw: []const u8, start: []const u8) ?[count]f64 {
+    const start_index = std.mem.find(u8, raw, start) orelse return null;
+    const end = std.mem.findScalarPos(u8, raw, start_index, ')') orelse return null;
+    var parts = std.mem.tokenizeAny(u8, raw[start_index + start.len .. end], " \t");
+    var numbers: [count]f64 = undefined;
+    for (&numbers) |*slot| {
+        const integer = std.fmt.parseInt(i32, parts.next() orelse return null, 10) catch return null;
+        slot.* = @floatFromInt(integer);
+    }
+    return numbers;
 }
 
 /// "Family,Size,...": only the family and point size carry over.
@@ -341,6 +359,16 @@ fn tupleHotkey(raw: ?[]const u8) ?u32 {
     return vk.combineKey(@intCast(virtual_key), modifiers);
 }
 
+/// Every tuple that's bound to something, of those `separator` divides.
+fn tupleKeys(raw: []const u8, separator: u8) BoundKeys {
+    var keys: BoundKeys = .{};
+    var tuples = std.mem.splitScalar(u8, unquoteText(raw), separator);
+    while (tuples.next()) |tuple| {
+        if (isBound(tuple)) keys.add(tupleHotkey(tuple));
+    }
+    return keys;
+}
+
 fn eventType(event: []const u8) ?EventType {
     for (EVENT_TYPES) |entry| {
         if (std.mem.eql(u8, entry.name, event)) return entry;
@@ -365,7 +393,28 @@ fn groupCount(draft: *Draft, ini: *const Ini) !usize {
     return group_count;
 }
 
-/// "member,member|forward tuple|backward tuple|...".
+/// A section's characters; its other windows go in `skipped`.
+fn characterEntries(arena: std.mem.Allocator, ini: *const Ini, section_name: []const u8, skipped: *SkippedWindows) ![]const CharacterEntry {
+    const keys = ini.section(section_name) orelse return &.{};
+    var entries: std.ArrayList(CharacterEntry) = .empty;
+    var it = keys.iterator();
+    while (it.next()) |entry| {
+        const decoded = try decodeKey(arena, entry.key_ptr.*);
+        if (isNonEveWindow(decoded)) {
+            try skipped.put(arena, decoded, {});
+            continue;
+        }
+        const name = values.characterName(decoded) orelse continue;
+        try entries.append(arena, .{ .name = name, .value = entry.value_ptr.* });
+    }
+    return entries.items;
+}
+
+fn noteSkipped(draft: *Draft, skipped: SkippedWindows) !void {
+    if (skipped.count() > 0) try draft.noteCount(SKIPPED_NON_EVE_NOTE, "n", skipped.count());
+}
+
+/// "member,member|forward tuples|backward tuples|includes login screens|stops at the ends".
 fn parseGroup(arena: std.mem.Allocator, raw: []const u8) !Group {
     var parts = std.mem.splitScalar(u8, unquoteText(raw), '|');
     var members: std.ArrayList([]const u8) = .empty;
@@ -374,7 +423,17 @@ fn parseGroup(arena: std.mem.Allocator, raw: []const u8) !Group {
         const trimmed = std.mem.trim(u8, name, " \t");
         if (trimmed.len > 0) try members.append(arena, trimmed);
     }
-    return .{ .members = members.items, .forward = parts.next(), .backward = parts.next() };
+    return .{
+        .members = members.items,
+        .forward = tupleKeys(parts.next() orelse "", ';'),
+        .backward = tupleKeys(parts.next() orelse "", ';'),
+        .includes_login_clients = groupFlag(parts.next()),
+        .stops_at_ends = groupFlag(parts.next()),
+    };
+}
+
+fn groupFlag(raw: ?[]const u8) ?bool {
+    return (values.parseIntLoose(raw) orelse return null) != 0;
 }
 
 /// QSettings writes keys near-alphabetically, so only the cycle groups keep the order the user gave their characters.
@@ -435,6 +494,7 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
     try draft.setColor("thumbnail.characterNameText.color", values.rgbColor(ini.get("overlay", "characterNameColor")));
     try draft.setColor("thumbnail.systemNameText.color", values.rgbColor(ini.get("overlay", "systemNameColor")));
     try draft.setBool("thumbnail.systemNameText.usesUniqueColors", qtBool(ini.get("overlay", "uniqueSystemNameColors")));
+    try systemColors(draft, ini);
     try draft.setString("thumbnail.characterNameText.style.position", values.anchorName(intValue(ini.get("overlay", "characterNamePosition"))));
     try draft.setString("thumbnail.systemNameText.style.position", values.anchorName(intValue(ini.get("overlay", "systemNamePosition"))));
     try draft.setNumber("thumbnail.characterNameText.style.offsetX", number(ini.get("overlay", "characterNameOffsetX")));
@@ -468,60 +528,63 @@ fn appearance(draft: *Draft, ini: *const Ini) !void {
     if (number(ini.get("thumbnail", "opacity"))) |percent| try draft.setNumber("thumbnail.thumbnailOpacity", values.opacityFromPercent(percent));
 }
 
-fn characterPositions(draft: *Draft, ini: *const Ini) !void {
-    const entries = ini.section("thumbnailPositions") orelse return;
-    var skipped_count: usize = 0;
+fn systemColors(draft: *Draft, ini: *const Ini) !void {
+    const entries = ini.section("systemNameColors") orelse return;
     var it = entries.iterator();
     while (it.next()) |entry| {
-        const point = qtPoint(entry.value_ptr.*) orelse continue;
-        const decoded = try decodeKey(draft.arena, entry.key_ptr.*);
-        if (isNonEveWindow(decoded)) {
-            skipped_count += 1;
-            continue;
-        }
-        const name = values.characterName(decoded) orelse continue;
-        try draft.putPosition(try draft.character(name), @floatFromInt(point.x), @floatFromInt(point.y));
+        const color = qtColor(entry.value_ptr.*) orelse continue;
+        const fields = try draft.item("systemColors", "systemName", try decodeKey(draft.arena, entry.key_ptr.*));
+        try draft.put(fields, "color", try values.colorValue(draft.arena, color));
     }
-    if (skipped_count > 0) try draft.noteCount(SKIPPED_NON_EVE_NOTE, "n", skipped_count);
+}
+
+fn characterPositions(draft: *Draft, ini: *const Ini) !void {
+    var skipped: SkippedWindows = .empty;
+    for (try characterEntries(draft.arena, ini, "thumbnailPositions", &skipped)) |entry| {
+        const point = qtNumbers(2, entry.value, "@Point(") orelse continue;
+        try draft.putPosition(try draft.character(entry.name), point[0], point[1]);
+    }
+    for (try characterEntries(draft.arena, ini, "thumbnailSizes", &skipped)) |entry| {
+        const size = qtNumbers(2, entry.value, "@Size(") orelse continue;
+        try draft.putThumbnailSize(try draft.character(entry.name), size);
+    }
+    for (try characterEntries(draft.arena, ini, "clientWindowRects", &skipped)) |entry| {
+        const place = qtNumbers(4, entry.value, "@Rect(") orelse continue;
+        try draft.putWindow(try draft.character(entry.name), place);
+    }
+    try noteSkipped(draft, skipped);
 }
 
 fn colorsAndHotkeys(draft: *Draft, ini: *const Ini) !void {
-    var skipped_count: usize = 0;
-    if (ini.section("characterBorderColors")) |entries| {
-        var it = entries.iterator();
-        while (it.next()) |entry| {
-            const color = values.rgbColor(entry.value_ptr.*) orelse continue;
-            const decoded = try decodeKey(draft.arena, entry.key_ptr.*);
-            if (isNonEveWindow(decoded)) {
-                skipped_count += 1;
-                continue;
-            }
-            const name = values.characterName(decoded) orelse continue;
-            try draft.put(try draft.character(name), "borderColors.activeBorderColor", try values.colorValue(draft.arena, color));
+    var skipped: SkippedWindows = .empty;
+    const sections_and_fields = [_][2][]const u8{ .{ "characterBorderColors", "borderColors.activeBorderColor" }, .{ "characterInactiveBorderColors", "borderColors.inactiveBorderColor" } };
+    for (sections_and_fields) |names| {
+        for (try characterEntries(draft.arena, ini, names[0], &skipped)) |entry| {
+            const color = qtColor(entry.value) orelse continue;
+            try draft.put(try draft.character(entry.name), names[1], try values.colorValue(draft.arena, color));
         }
     }
 
     var has_converted = false;
-    if (ini.section("characterHotkeys")) |entries| {
-        var it = entries.iterator();
-        while (it.next()) |entry| {
-            const decoded = try decodeKey(draft.arena, entry.key_ptr.*);
-            if (isNonEveWindow(decoded)) {
-                skipped_count += 1;
-                continue;
-            }
-            const name = values.characterName(decoded) orelse continue;
-            const combo = tupleHotkey(entry.value_ptr.*) orelse {
-                if (isBound(entry.value_ptr.*)) try draft.note("Skipped hotkey for \"{name}\": it can't be represented as a keyboard hotkey (mouse button or unsupported).", &.{.{ .name = "name", .value = name }});
-                continue;
-            };
-            try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combo));
-            has_converted = true;
-        }
+    for (try characterEntries(draft.arena, ini, "characterHotkeys", &skipped)) |entry| {
+        const keys = tupleKeys(entry.value, '|');
+        if (keys.has_unsupported) try draft.note("Skipped hotkey for \"{name}\": it can't be represented as a keyboard hotkey (mouse button or unsupported).", &.{.{ .name = "name", .value = entry.name }});
+        if (keys.has_too_many) try draft.noteTooManyKeys(.{ .name = "label", .value = entry.name });
+        if (keys.list.isEmpty()) continue;
+        try draft.put(try draft.character(entry.name), "hotkey", try values.keysValue(draft.arena, keys.list));
+        has_converted = true;
     }
     if (has_converted) try draft.note("Character hotkeys were decoded from EVE-APM Preview's internal hotkey format - please confirm they're correct.", &.{});
+    try noteSkipped(draft, skipped);
+}
 
-    if (skipped_count > 0) try draft.noteCount(SKIPPED_NON_EVE_NOTE, "n", skipped_count);
+fn displayNames(draft: *Draft, ini: *const Ini) !void {
+    var skipped: SkippedWindows = .empty;
+    for (try characterEntries(draft.arena, ini, "thumbnailCustomNames", &skipped)) |entry| {
+        const shown = std.mem.trim(u8, try unescape(draft.arena, unquoteText(entry.value)), " \t");
+        if (shown.len > 0) try draft.put(try draft.character(entry.name), "displayName", .{ .string = shown });
+    }
+    try noteSkipped(draft, skipped);
 }
 
 fn hotkeyGroups(draft: *Draft, ini: *const Ini) !void {
@@ -531,40 +594,26 @@ fn hotkeyGroups(draft: *Draft, ini: *const Ini) !void {
         const group = try parseGroup(draft.arena, entry.value_ptr.*);
         if (group.isEmpty()) continue;
         const name = try decodeKey(draft.arena, entry.key_ptr.*);
-        const forward = tupleHotkey(group.forward);
-        const backward = tupleHotkey(group.backward);
 
         var members: std.json.Array = .init(draft.arena);
         for (group.members) |member| try members.append(.{ .string = member });
         const fields = try draft.item("hotkeyGroups", "name", name);
         try draft.put(fields, "characters", .{ .array = members });
-        try draft.put(fields, "forwardKey", if (forward) |k| try values.keyValue(draft.arena, k) else .null);
-        try draft.put(fields, "backwardKey", if (backward) |k| try values.keyValue(draft.arena, k) else .null);
+        try draft.put(fields, "forwardKey", try values.keysValue(draft.arena, group.forward.list));
+        try draft.put(fields, "backwardKey", try values.keysValue(draft.arena, group.backward.list));
+        if (group.includes_login_clients) |is_included| try draft.put(fields, "includeNotLoggedIn", .{ .bool = is_included });
+        if (group.stops_at_ends) |does_stop| try draft.put(fields, "stopAtEnds", .{ .bool = does_stop });
 
-        if (forward != null or backward != null) try draft.note("Hotkey group \"{name}\": forward/backward key(s) were decoded from EVE-APM Preview's internal hotkey format - please confirm they're correct.", &.{.{ .name = "name", .value = name }});
-        if (forward == null and isBound(group.forward)) try draft.note("Hotkey group \"{name}\": forward key can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "name", .value = name }});
-        if (backward == null and isBound(group.backward)) try draft.note("Hotkey group \"{name}\": backward key can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "name", .value = name }});
+        if (!group.forward.list.isEmpty() or !group.backward.list.isEmpty()) try draft.note("Hotkey group \"{name}\": forward/backward key(s) were decoded from EVE-APM Preview's internal hotkey format - please confirm they're correct.", &.{.{ .name = "name", .value = name }});
+        if (group.forward.has_unsupported) try draft.note("Hotkey group \"{name}\": forward key can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "name", .value = name }});
+        if (group.backward.has_unsupported) try draft.note("Hotkey group \"{name}\": backward key can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "name", .value = name }});
+        if (group.forward.has_too_many or group.backward.has_too_many) try draft.noteTooManyKeys(.{ .name = "label", .value = name });
     }
 }
 
 /// EVE-APM can bind several keys to one action.
 fn actionHotkey(draft: *Draft, ini: *const Ini, section_name: []const u8, key: []const u8, path: []const u8, label: []const u8) !void {
-    const raw = unquote(ini.get(section_name, key)) orelse return;
-    var keys: KeyList = .empty;
-    var has_unsupported = false;
-    var has_too_many = false;
-    var tuples = std.mem.splitScalar(u8, raw, '|');
-    while (tuples.next()) |tuple| {
-        if (!isBound(tuple)) continue;
-        if (tupleHotkey(tuple)) |combo| {
-            if (!keys.append(combo)) has_too_many = true;
-        } else {
-            has_unsupported = true;
-        }
-    }
-    try draft.setKeys(path, keys);
-    if (has_unsupported) try draft.note("{label} hotkey can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "label", .value = label, .should_translate = true }});
-    if (has_too_many) try draft.note("{label} hotkey: only the first {n} keys were imported, as a hotkey can have no more.", &.{ .{ .name = "label", .value = label, .should_translate = true }, .{ .name = "n", .value = try draft.format(key_list.MAX_KEYS) } });
+    try draft.setAction(path, label, tupleKeys(ini.get(section_name, key) orelse return, '|'));
 }
 
 fn globalHotkeys(draft: *Draft, ini: *const Ini) !void {
@@ -735,13 +784,11 @@ test "an alert takes its own colour, duration and border, or EVE-APM's defaults,
     try testing.expect(!invite.get("showBorder").?.bool);
 }
 
-test "qtPoint reads @Point(x y), including negative coordinates" {
-    const point = qtPoint("@Point(-1920 240)").?;
-    try testing.expectEqual(-1920, point.x);
-    try testing.expectEqual(240, point.y);
-    try testing.expect(qtPoint("@Point(10)") == null);
-    try testing.expect(qtPoint("@Size(10 20)") == null);
-    try testing.expect(qtPoint(null) == null);
+test "qtNumbers reads the numbers of the asked type only, including negative ones" {
+    try testing.expectEqual([2]f64{ -1920, 240 }, qtNumbers(2, "@Point(-1920 240)", "@Point(").?);
+    try testing.expectEqual([4]f64{ 40, 50, 900, 600 }, qtNumbers(4, "@Rect(40 50 900 600)", "@Rect(").?);
+    try testing.expect(qtNumbers(2, "@Point(10)", "@Point(") == null);
+    try testing.expect(qtNumbers(2, "@Size(10 20)", "@Point(") == null);
 }
 
 test "qtFont keeps only the family and a positive point size" {
@@ -789,12 +836,14 @@ test "an action bound to more keys than fit keeps the first ones and says so" {
 test "parseGroup splits members from the forward and backward tuples" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
-    const group = try parseGroup(arena_state.allocator(), "\"Pilot One, Pilot Two,|1,112,0,0,0|1,113,0,0,0\"");
+    const group = try parseGroup(arena_state.allocator(), "\"Pilot One, Pilot Two,|1,112,0,0,0;0,0,0,0,0;1,112,1,0,0|1,113,0,0,0|1|0\"");
     try testing.expectEqual(2, group.members.len);
     try testing.expectEqualStrings("Pilot One", group.members[0]);
     try testing.expectEqualStrings("Pilot Two", group.members[1]);
-    try testing.expectEqualStrings("1,112,0,0,0", group.forward.?);
-    try testing.expectEqualStrings("1,113,0,0,0", group.backward.?);
+    try testing.expectEqualSlices(u32, &.{ vk.VK_F1, vk.combineKey(vk.VK_F1, vk.MOD_CONTROL) }, group.forward.list.slice());
+    try testing.expectEqualSlices(u32, &.{vk.VK_F1 + 1}, group.backward.list.slice());
+    try testing.expectEqual(true, group.includes_login_clients);
+    try testing.expectEqual(false, group.stops_at_ends);
 }
 
 test "parseGroup of an empty group has no members or keys" {
@@ -802,8 +851,52 @@ test "parseGroup of an empty group has no members or keys" {
     defer arena_state.deinit();
     const group = try parseGroup(arena_state.allocator(), "");
     try testing.expectEqual(0, group.members.len);
-    try testing.expect(group.forward == null);
-    try testing.expect(group.backward == null);
+    try testing.expect(group.isEmpty());
+    try testing.expectEqual(null, group.stops_at_ends);
+}
+
+test "hidden characters are imported with no saved position" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const ini: Ini = try .parse(arena, "[thumbnail]\nhiddenCharacters=Pilot One, Pilot Two\n");
+    var draft: Draft = .init(arena);
+    try build(&draft, &ini, &.{"characterPositions"});
+    const characters = draft.root.get("characters").?.array.items;
+    try testing.expectEqual(2, characters.len);
+    try testing.expectEqualStrings("Pilot Two", characters[1].object.get("name").?.string);
+    try testing.expect(characters[1].object.get("hideThumbnail").?.bool);
+}
+
+test "a character's window, thumbnail size, name, inactive border and every hotkey are imported" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const ini: Ini = try .parse(arena,
+        \\[thumbnailSizes]
+        \\Pilot%20One=@Size(400 225)
+        \\notepad.exe%3A%3ANotes=@Size(1 1)
+        \\[clientWindowRects]
+        \\Pilot%20One=@Rect(-40 50 900 600)
+        \\notepad.exe%3A%3ANotes=@Rect(1 1 1 1)
+        \\[thumbnailCustomNames]
+        \\Pilot%20One="Ren\xe9, main"
+        \\[characterInactiveBorderColors]
+        \\Pilot%20One=#111111
+        \\[characterHotkeys]
+        \\Pilot%20One="1,116,1,0,0|1,117,0,0,0"
+    );
+    var draft: Draft = .init(arena);
+    try build(&draft, &ini, &.{ "characterPositions", "characterColors", "displayNames" });
+    const characters = draft.root.get("characters").?.array.items;
+    try testing.expectEqual(1, characters.len);
+    const pilot = characters[0].object;
+    try testing.expectEqual(400, pilot.get("thumbnailSize").?.object.get("width").?.integer);
+    try testing.expectEqual(-40, pilot.get("windowPosition").?.object.get("x").?.integer);
+    try testing.expectEqualStrings("Ren\u{e9}, main", pilot.get("displayName").?.string);
+    try testing.expectEqualStrings("0xFF111111", pilot.get("borderColors").?.object.get("inactiveBorderColor").?.string);
+    try testing.expectEqual(2, pilot.get("hotkey").?.array.items.len);
+    try testing.expectEqualStrings("1", draft.notes.items[0].parameters[0].value);
 }
 
 test "isNonEveWindow matches '<process>.exe::<title>' only" {

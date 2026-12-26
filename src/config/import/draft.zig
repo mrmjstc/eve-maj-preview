@@ -46,6 +46,26 @@ pub const Section = struct {
 /// `should_translate` marks `value` as English text to translate too, e.g. the label of the hotkey a note is about.
 pub const Parameter = struct { name: []const u8, value: []const u8, should_translate: bool = false };
 
+/// The keys another tool binds to one hotkey, and whether any of them had to be left out.
+pub const BoundKeys = struct {
+    list: KeyList = .empty,
+    has_unsupported: bool = false,
+    has_too_many: bool = false,
+
+    /// `combo` is null for a key that can't be a hotkey here.
+    pub fn add(self: *BoundKeys, combo: ?u32) void {
+        if (combo) |key| {
+            if (!self.list.append(key)) self.has_too_many = true;
+        } else {
+            self.has_unsupported = true;
+        }
+    }
+
+    pub fn isEmpty(self: *const BoundKeys) bool {
+        return self.list.isEmpty() and !self.has_unsupported;
+    }
+};
+
 pub const Draft = struct {
     arena: std.mem.Allocator,
     root: ObjectMap = .empty,
@@ -84,6 +104,11 @@ pub const Draft = struct {
         });
     }
 
+    /// `label` names the hotkey, or whose it is.
+    pub fn noteTooManyKeys(self: *Draft, label: Parameter) !void {
+        try self.note("{label} hotkey: only the first {n} keys were imported, as a hotkey can have no more.", &.{ label, .{ .name = "n", .value = try self.format(key_list.MAX_KEYS) } });
+    }
+
     pub fn noteCount(self: *Draft, key: []const u8, name: []const u8, item_count: usize) !void {
         try self.note(key, &.{.{ .name = name, .value = try self.format(item_count) }});
     }
@@ -118,8 +143,18 @@ pub const Draft = struct {
         if (!keys.isEmpty()) try self.set(path, try values.keysValue(self.arena, keys));
     }
 
+    /// Binds an app-wide action, noting the keys left out; `label` is its name in English.
+    pub fn setAction(self: *Draft, path: []const u8, label: []const u8, keys: BoundKeys) !void {
+        const label_parameter: Parameter = .{ .name = "label", .value = label, .should_translate = true };
+        try self.setKeys(path, keys.list);
+        if (keys.has_unsupported) try self.note("{label} hotkey can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{label_parameter});
+        if (keys.has_too_many) try self.noteTooManyKeys(label_parameter);
+    }
+
     /// Older tools had one overlay font; here each overlay text has its own.
-    pub fn setOverlayFont(self: *Draft, name: ?[]const u8, size: ?f64) !void {
+    pub fn setOverlayFont(self: *Draft, name: ?[]const u8, points: ?f64) !void {
+        // Sizes here are whole points.
+        const size = if (points) |value| @round(value) else null;
         inline for (.{ "characterNameText", "systemNameText", "quickGroupBadgeText", "alertText" }) |section| {
             try self.setString("thumbnail." ++ section ++ ".style.fontName", name);
             try self.setNumber("thumbnail." ++ section ++ ".style.fontSize", size);
@@ -160,6 +195,18 @@ pub const Draft = struct {
         const position = legacy_dpi.scalePosition(legacy);
         try self.put(fields, "position.x", .{ .integer = position.x });
         try self.put(fields, "position.y", .{ .integer = position.y });
+    }
+
+    /// `place` is the EVE window's x, y, width and height, which unlike a thumbnail's position every tool saves in real pixels.
+    pub fn putWindow(self: *const Draft, fields: *ObjectMap, place: [4]f64) !void {
+        for ([_][]const u8{ "windowPosition.x", "windowPosition.y", "windowSize.width", "windowSize.height" }, place) |path, value| {
+            try self.put(fields, path, values.numberValue(@round(value)));
+        }
+    }
+
+    pub fn putThumbnailSize(self: *const Draft, fields: *ObjectMap, size: [2]f64) !void {
+        try self.put(fields, "thumbnailSize.width", values.numberValue(size[0]));
+        try self.put(fields, "thumbnailSize.height", values.numberValue(size[1]));
     }
 };
 

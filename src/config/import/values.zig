@@ -106,6 +106,13 @@ pub fn flag(value: ?Value) ?bool {
     return numeric != 0;
 }
 
+/// The number at each of `keys`; null when any is missing.
+pub fn numbersAt(object: ?Value, comptime count_wanted: usize, keys: [count_wanted][]const u8) ?[count_wanted]f64 {
+    var numbers: [count_wanted]f64 = undefined;
+    for (keys, &numbers) |key, *slot| slot.* = number(get(object, key)) orelse return null;
+    return numbers;
+}
+
 /// Like JavaScript's parseInt: leading spaces and sign, then digits up to the first non-digit; null when there are no digits or they overflow.
 pub fn parseIntLoose(text: ?[]const u8) ?i64 {
     const trimmed = std.mem.trimStart(u8, text orelse return null, " \t");
@@ -263,6 +270,14 @@ test "parseIntLoose reads a leading signed integer and ignores the rest" {
     try testing.expect(parseIntLoose("-") == null);
     try testing.expect(parseIntLoose("px42") == null);
     try testing.expect(parseIntLoose(null) == null);
+}
+
+test "numbersAt reads every key or nothing" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const object = try std.json.parseFromSliceLeaky(Value, arena_state.allocator(), "{\"x\":-8,\"y\":\"40\"}", .{});
+    try testing.expectEqual([2]f64{ -8, 40 }, numbersAt(object, 2, .{ "x", "y" }).?);
+    try testing.expect(numbersAt(object, 2, .{ "x", "width" }) == null);
 }
 
 test "numberValue keeps whole numbers as integers" {

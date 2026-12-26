@@ -6,13 +6,16 @@ const draft_mod = @import("draft.zig");
 const key_list = @import("../key_list.zig");
 
 const Value = std.json.Value;
+const BoundKeys = draft_mod.BoundKeys;
 const Draft = draft_mod.Draft;
 const KeyList = key_list.KeyList;
 const Section = draft_mod.Section;
 
 const SKIPPED_PLACEHOLDER_NOTE = "Skipped {n} placeholder item(s) from EVE-O Preview's default config - not real characters.";
-/// EVE-O Preview's fixed number of cycle groups.
-const CYCLE_GROUP_COUNT = 5;
+/// Maps of character titles to where and how their thumbnail and window show.
+const PLACEMENT_MAPS = [_][]const u8{ "FlatLayout", "PerClientThumbnailSize", "PerClientThumbnailSizes", "ClientLayout", "DisableThumbnail", "PerClientPreventPreviews" };
+/// How many cycle groups a file has when each is saved under keys of its own, as in "CycleGroup1ClientsOrder".
+const NUMBERED_GROUP_COUNT = 5;
 
 /// .NET's named colours, the CSS3/X11 set.
 const NAMED_COLORS = [_]struct { []const u8, u24 }{
@@ -72,6 +75,41 @@ const WINFORMS_KEYS = [_]struct { []const u8, u32 }{
     .{ "ShiftKey", vk.VK_SHIFT },     .{ "MediaNextTrack", vk.VK_MEDIA_NEXT_TRACK }, .{ "MediaPreviousTrack", vk.VK_MEDIA_PREV_TRACK },
 };
 
+/// The app-wide hotkeys: a string in EVE-O Preview Plus, a list in Proopai's version.
+const ACTIONS = [_]Action{
+    .{ .keys = &.{ "MinimizeAllClientsHotkeys", "MinimizeAllClientsHotkey" }, .path = "hotkeys.hotkeyMinimizeAll", .label = "Minimize All Clients" },
+    .{ .keys = &.{ "ToggleHideAllPreviewsHotkeys", "ToggleHideActiveClientsHotkey" }, .path = "hotkeys.hotkeyToggleVisibility", .label = "Toggle Thumbnail/Client List Visibility" },
+    .{ .keys = &.{"ToggleHotkeysHotkeys"}, .path = "hotkeys.hotkeySuspend", .label = "Toggle Suspend Hotkeys" },
+};
+
+const Action = struct {
+    /// The names versions save it under.
+    keys: []const []const u8,
+    path: []const u8,
+    label: []const u8,
+};
+
+/// Borrows from the parsed file.
+const CharacterEntry = struct { name: []const u8, value: Value };
+
+/// Titles in the file that aren't characters, each once however many maps have it.
+const SkippedNames = std.array_hash_map.String(void);
+
+/// The family borrows from the parsed file.
+const Font = struct { family: ?[]const u8, points: ?f64 };
+
+/// Borrows from the parsed file.
+const CycleGroup = struct {
+    /// Null for one without a name.
+    name: ?[]const u8,
+    number: usize,
+    members: []const []const u8,
+    forward: []const Value,
+    backward: []const Value,
+    /// Null when the file's format has no such setting.
+    includes_login_clients: ?bool,
+};
+
 /// It has no wrapper key, so it's recognised by a few fields it always writes.
 pub fn isFile(root: Value) bool {
     if (values.get(root, "CycleGroup1ForwardHotkeys")) |v| {
@@ -83,41 +121,46 @@ pub fn isFile(root: Value) bool {
 pub fn sections(draft: *Draft, root: Value) ![]const Section {
     var positioned: std.array_hash_map.String(void) = .empty;
     var position_count: usize = 0;
-    for ([_][]const u8{ "FlatLayout", "PerClientThumbnailSize", "DisableThumbnail" }) |map| {
+    for (PLACEMENT_MAPS) |map| {
         position_count += try countCharacters(draft.arena, values.objectAt(root, map), &positioned);
     }
     var colored: std.array_hash_map.String(void) = .empty;
     const color_count = try countCharacters(draft.arena, values.objectAt(root, "PerClientActiveClientHighlightColor"), &colored);
     var hotkeyed: std.array_hash_map.String(void) = .empty;
     const hotkey_count = try countCharacters(draft.arena, values.objectAt(root, "ClientHotkey"), &hotkeyed);
-    var group_count: usize = 0;
-    for (1..CYCLE_GROUP_COUNT + 1) |group_number| {
-        if ((try cycleGroupMembers(draft.arena, root, group_number)).len > 0) group_count += 1;
-    }
+    var named: std.array_hash_map.String(void) = .empty;
+    const display_name_count = try countCharacters(draft.arena, values.objectAt(root, "PerClientAliases"), &named);
+    const group_count = (try cycleGroups(draft.arena, root)).len;
     const has_appearance = values.has(root, "ThumbnailsOpacity") or values.has(root, "ActiveClientHighlightColor") or
         values.has(root, "OverlayLabelColor") or values.has(root, "ThumbnailSize");
+    const has_global_hotkeys = for (ACTIONS) |action| {
+        if ((try actionKeys(draft.arena, root, action)).len > 0) break true;
+    } else false;
 
     return draft.arena.dupe(Section, &.{
         .{ .id = "thumbnailAppearance", .title = "Thumbnail Appearance", .hint = .{ .key = "Border color/thickness, text overlay, opacity, hover zoom" }, .is_available = has_appearance },
         .{ .id = "characterPositions", .title = "Character Positions & Sizes", .hint = try draft.countText("{n} character(s) with saved positions", position_count), .is_available = position_count > 0 },
         .{ .id = "characterColors", .title = "Character Colors & Hotkeys", .hint = try draft.colorsHint(color_count, hotkey_count), .is_available = color_count + hotkey_count > 0 },
+        .{ .id = "displayNames", .title = "Display Names", .hint = try draft.countText("{n} character(s) with a display name", display_name_count), .is_available = display_name_count > 0 },
         .{ .id = "hotkeyGroups", .title = "Hotkey Groups", .hint = try draft.countText("{n} group(s)", group_count), .is_available = group_count > 0 },
-        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients" }, .is_available = values.has(root, "MinimizeInactiveClients") },
+        .{ .id = "globalHotkeys", .title = "Global Hotkeys", .hint = .{ .key = "Minimize-all, toggle visibility, suspend" }, .is_available = has_global_hotkeys },
+        .{ .id = "autoMinimize", .title = "Auto-Minimize", .hint = .{ .key = "Minimize inactive clients + excluded characters" }, .is_available = values.has(root, "MinimizeInactiveClients") },
         .{ .id = "snapping", .title = "Snapping", .hint = .{ .key = "Thumbnail snapping" }, .is_available = values.has(root, "EnableThumbnailSnap") },
     });
 }
 
-/// `cycle_group_name` is the translated "Cycle Group {n}", since EVE-O Preview's groups have no names.
+/// `cycle_group_name` is the translated "Cycle Group {n}", for a group without a name.
 pub fn build(draft: *Draft, root: Value, chosen: []const []const u8, cycle_group_name: []const u8) !void {
     if (draft_mod.isChosen(chosen, "thumbnailAppearance")) try appearance(draft, root);
     if (draft_mod.isChosen(chosen, "characterPositions")) try characterPositions(draft, root);
     if (draft_mod.isChosen(chosen, "characterColors")) try colorsAndHotkeys(draft, root);
+    if (draft_mod.isChosen(chosen, "displayNames")) try displayNames(draft, root);
     if (draft_mod.isChosen(chosen, "hotkeyGroups")) try hotkeyGroups(draft, root, cycle_group_name);
-    if (draft_mod.isChosen(chosen, "autoMinimize")) {
-        if (values.get(root, "MinimizeInactiveClients")) |v| try draft.setBool("autoMinimize.enabled", values.truthy(v));
-    }
+    if (draft_mod.isChosen(chosen, "globalHotkeys")) try globalHotkeys(draft, root);
+    if (draft_mod.isChosen(chosen, "autoMinimize")) try autoMinimize(draft, root);
     if (draft_mod.isChosen(chosen, "snapping")) {
         if (values.get(root, "EnableThumbnailSnap")) |v| try draft.setBool("snapping.enabled", values.truthy(v));
+        if (values.boolAt(root, "LockThumbnailLocation")) |is_locked| try draft.setBool("interaction.enableDragging", !is_locked);
     }
 }
 
@@ -161,6 +204,17 @@ fn pair(value: ?Value) ?[2]f64 {
     return .{ @floatFromInt(first), @floatFromInt(second) };
 }
 
+/// .NET's "Verdana, 14.25pt, style=Italic"; a size in another unit than points is left out.
+fn font(text: []const u8) Font {
+    var parts = std.mem.splitScalar(u8, text, ',');
+    const family = std.mem.trim(u8, parts.first(), " \t");
+    const size = std.mem.trim(u8, parts.next() orelse "", " \t");
+    return .{
+        .family = if (family.len > 0) family else null,
+        .points = if (std.mem.cutSuffix(u8, size, "pt")) |points| std.fmt.parseFloat(f64, points) catch null else null,
+    };
+}
+
 /// WinForms names the digit row "D0".."D9" in older files.
 fn baseKey(token: []const u8) ?u32 {
     const trimmed = std.mem.trim(u8, token, " \t");
@@ -188,6 +242,15 @@ fn boundKeys(arena: std.mem.Allocator, list: []const Value) ![]const []const u8 
     return out.items;
 }
 
+/// What `action` is bound to, under whichever name this file's version uses.
+fn actionKeys(arena: std.mem.Allocator, root: Value, action: Action) ![]const []const u8 {
+    for (action.keys) |key| {
+        const bound = values.get(root, key) orelse continue;
+        return boundKeys(arena, if (bound == .array) bound.array.items else &.{bound});
+    }
+    return &.{};
+}
+
 /// Every key that converts and fits, noting each one left out; EVE-O Preview can bind any number.
 fn groupKeys(draft: *Draft, bound: []const []const u8, group_name: []const u8, failed_note: []const u8) !KeyList {
     var keys: KeyList = .empty;
@@ -203,20 +266,58 @@ fn groupKeys(draft: *Draft, bound: []const []const u8, group_name: []const u8, f
     return keys;
 }
 
-/// In the order EVE-O Preview cycles them, its ClientsOrder index.
-fn cycleGroupMembers(arena: std.mem.Allocator, root: Value, group_number: usize) ![]const []const u8 {
-    const key = try arena.print("CycleGroup{d}ClientsOrder", .{group_number});
-    const order = values.objectAt(root, key) orelse return &.{};
-    const Member = struct { name: []const u8, order: f64 };
+/// Every group with a character in it, from the "CycleGroups" of newer files or the numbered keys of older ones.
+fn cycleGroups(arena: std.mem.Allocator, root: Value) ![]const CycleGroup {
+    var groups: std.ArrayList(CycleGroup) = .empty;
+    if (values.has(root, "CycleGroups")) {
+        for (values.arrayAt(root, "CycleGroups"), 1..) |saved, number| {
+            // Proopai's version calls it a name, EVE-O Preview Plus a description.
+            const name = values.stringAt(saved, "Name") orelse values.stringAt(saved, "Description");
+            const members = try orderedMembers(arena, values.objectAt(saved, "ClientsOrder"));
+            if (members.len == 0) continue;
+            try groups.append(arena, .{
+                .name = if (values.hasText(name)) std.mem.trim(u8, name.?, " \t") else null,
+                .number = number,
+                .members = members,
+                .forward = values.arrayAt(saved, "ForwardHotkeys"),
+                .backward = values.arrayAt(saved, "BackwardHotkeys"),
+                .includes_login_clients = values.boolAt(saved, "IncludeLoginClients"),
+            });
+        }
+    } else {
+        for (1..NUMBERED_GROUP_COUNT + 1) |number| {
+            const members = try orderedMembers(arena, values.objectAt(root, try arena.print("CycleGroup{d}ClientsOrder", .{number})));
+            if (members.len == 0) continue;
+            try groups.append(arena, .{
+                .name = null,
+                .number = number,
+                .members = members,
+                .forward = values.arrayAt(root, try arena.print("CycleGroup{d}ForwardHotkeys", .{number})),
+                .backward = values.arrayAt(root, try arena.print("CycleGroup{d}BackwardHotkeys", .{number})),
+                .includes_login_clients = null,
+            });
+        }
+    }
+    return groups.items;
+}
+
+/// ClientsOrder's characters in cycling order.
+fn orderedMembers(arena: std.mem.Allocator, order: ?Value) ![]const []const u8 {
+    const places = order orelse return &.{};
+    const Member = struct { name: []const u8, place: f64 };
     var members: std.ArrayList(Member) = .empty;
-    var it = order.object.iterator();
+    var it = places.object.iterator();
     while (it.next()) |entry| {
-        const name = values.characterName(entry.key_ptr.*) orelse continue;
-        try members.append(arena, .{ .name = name, .order = values.number(entry.value_ptr.*) orelse 0 });
+        // EVE-O Preview Plus maps each place to a title, Proopai's version each title to its place.
+        const is_place_first = entry.value_ptr.* == .string;
+        const title = if (is_place_first) entry.value_ptr.string else entry.key_ptr.*;
+        const place: Value = if (is_place_first) .{ .string = entry.key_ptr.* } else entry.value_ptr.*;
+        const name = values.characterName(title) orelse continue;
+        try members.append(arena, .{ .name = name, .place = values.number(place) orelse 0 });
     }
     std.mem.sort(Member, members.items, {}, struct {
         fn lessThan(_: void, first: Member, second: Member) bool {
-            return first.order < second.order;
+            return first.place < second.place;
         }
     }.lessThan);
     const names = try arena.alloc([]const u8, members.items.len);
@@ -232,6 +333,33 @@ fn countCharacters(arena: std.mem.Allocator, map: ?Value, seen: *std.array_hash_
         if (!(try seen.getOrPut(arena, name)).found_existing) new_count += 1;
     }
     return new_count;
+}
+
+/// `map_name`'s characters; its other titles go in `skipped`.
+fn characterEntries(arena: std.mem.Allocator, root: Value, map_name: []const u8, skipped: *SkippedNames) ![]const CharacterEntry {
+    const map = values.objectAt(root, map_name) orelse return &.{};
+    var entries: std.ArrayList(CharacterEntry) = .empty;
+    var it = map.object.iterator();
+    while (it.next()) |entry| {
+        if (values.characterName(entry.key_ptr.*)) |name| {
+            try entries.append(arena, .{ .name = name, .value = entry.value_ptr.* });
+        } else {
+            try skipped.put(arena, entry.key_ptr.*, {});
+        }
+    }
+    return entries.items;
+}
+
+fn noteSkipped(draft: *Draft, skipped: SkippedNames) !void {
+    if (skipped.count() > 0) try draft.noteCount(SKIPPED_PLACEHOLDER_NOTE, "n", skipped.count());
+}
+
+fn labelColor(draft: *Draft, raw: []const u8) !void {
+    if (color(raw)) |parsed| {
+        try draft.setColor("thumbnail.characterNameText.color", parsed);
+    } else {
+        try draft.note("Overlay label color \"{color}\" wasn't recognized and was skipped.", &.{.{ .name = "color", .value = raw }});
+    }
 }
 
 fn appearance(draft: *Draft, root: Value) !void {
@@ -252,14 +380,17 @@ fn appearance(draft: *Draft, root: Value) !void {
     if (values.get(root, "ShowThumbnailFrames")) |v| try draft.setBool("thumbnail.showBorderWhenInactive", values.truthy(v));
     if (values.get(root, "ShowThumbnailOverlays")) |v| try draft.setBool("thumbnail.showText", values.truthy(v));
 
-    if (values.stringAt(root, "OverlayLabelColor")) |raw| {
-        if (color(raw)) |parsed| {
-            try draft.setColor("thumbnail.characterNameText.color", parsed);
-        } else {
-            try draft.note("Overlay label color \"{color}\" wasn't recognized and was skipped.", &.{.{ .name = "color", .value = raw }});
-        }
-    }
+    if (values.stringAt(root, "OverlayLabelColor")) |raw| try labelColor(draft, raw);
     try draft.setOverlayFont(null, values.jsonNumber(values.get(root, "OverlayLabelSize")));
+    // Proopai's newer versions save the whole font in one string, EVE-O Preview Plus in an object with its colour.
+    if (values.stringAt(root, "OverlayLabelFont")) |raw| {
+        const label_font = font(raw);
+        try draft.setOverlayFont(label_font.family, label_font.points);
+    }
+    if (values.objectAt(root, "TitleFontSettings")) |title| {
+        try draft.setOverlayFont(values.stringAt(title, "Name"), values.jsonNumber(values.get(title, "Size")));
+        if (values.stringAt(title, "ForeColor")) |raw| try labelColor(draft, raw);
+    }
     try draft.setString("thumbnail.characterNameText.style.position", values.anchorName(values.jsonNumber(values.get(root, "OverlayLabelAnchor"))));
 
     if (values.get(root, "HideThumbnailsOnLostFocus")) |v| try draft.setBool("thumbnail.hideWhenNoEveFocus", values.truthy(v));
@@ -270,6 +401,9 @@ fn appearance(draft: *Draft, root: Value) !void {
     if (values.jsonNumber(values.get(root, "ThumbnailZoomFactor"))) |factor| try draft.setNumber("interaction.hoverZoomPercent", factor * 100);
     try draft.setString("interaction.hoverZoomAnchor", values.anchorName(values.jsonNumber(values.get(root, "ThumbnailZoomAnchor"))));
 
+    if (values.boolAt(root, "PreventPreviews")) |is_blank| try draft.setBool("thumbnail.showLivePreview", !is_blank);
+    try draft.setColor("thumbnail.blankThumbnailColor", color(values.stringAt(root, "PreventPreviewColor") orelse ""));
+
     if (pair(values.get(root, "ThumbnailSize"))) |size| {
         try draft.setNumber("thumbnail.width", size[0]);
         try draft.setNumber("thumbnail.height", size[1]);
@@ -277,100 +411,98 @@ fn appearance(draft: *Draft, root: Value) !void {
 }
 
 fn characterPositions(draft: *Draft, root: Value) !void {
-    var skipped_names: std.array_hash_map.String(void) = .empty;
-
-    if (values.objectAt(root, "FlatLayout")) |layout| {
-        var it = layout.object.iterator();
-        while (it.next()) |entry| {
-            const name = values.characterName(entry.key_ptr.*) orelse {
-                try skipped_names.put(draft.arena, entry.key_ptr.*, {});
-                continue;
-            };
-            const point = pair(entry.value_ptr.*) orelse continue;
-            try draft.putPosition(try draft.character(name), point[0], point[1]);
+    var skipped: SkippedNames = .empty;
+    for (try characterEntries(draft.arena, root, "FlatLayout", &skipped)) |entry| {
+        const point = pair(entry.value) orelse continue;
+        try draft.putPosition(try draft.character(entry.name), point[0], point[1]);
+    }
+    // Proopai's version and EVE-O Preview Plus name the same map differently.
+    for ([_][]const u8{ "PerClientThumbnailSize", "PerClientThumbnailSizes" }) |map_name| {
+        for (try characterEntries(draft.arena, root, map_name, &skipped)) |entry| {
+            const size = pair(entry.value) orelse continue;
+            try draft.putThumbnailSize(try draft.character(entry.name), size);
         }
     }
-    if (values.objectAt(root, "PerClientThumbnailSize")) |sizes| {
-        var it = sizes.object.iterator();
-        while (it.next()) |entry| {
-            const name = values.characterName(entry.key_ptr.*) orelse {
-                try skipped_names.put(draft.arena, entry.key_ptr.*, {});
-                continue;
-            };
-            const size = pair(entry.value_ptr.*) orelse continue;
-            const character = try draft.character(name);
-            try draft.put(character, "thumbnailSize.width", values.numberValue(size[0]));
-            try draft.put(character, "thumbnailSize.height", values.numberValue(size[1]));
-        }
+    for (try characterEntries(draft.arena, root, "ClientLayout", &skipped)) |entry| {
+        // A maximized window was saved at its monitor's edges, and nothing here would maximize it again.
+        if (values.truthy(values.get(entry.value, "IsMaximized"))) continue;
+        const place = values.numbersAt(entry.value, 4, .{ "X", "Y", "Width", "Height" }) orelse continue;
+        try draft.putWindow(try draft.character(entry.name), place);
     }
-    if (values.objectAt(root, "DisableThumbnail")) |disabled| {
-        var it = disabled.object.iterator();
-        while (it.next()) |entry| {
-            const name = values.characterName(entry.key_ptr.*) orelse {
-                try skipped_names.put(draft.arena, entry.key_ptr.*, {});
-                continue;
-            };
-            if (!values.truthy(entry.value_ptr.*)) continue;
-            try draft.put(try draft.character(name), "hideThumbnail", .{ .bool = true });
-        }
+    for (try characterEntries(draft.arena, root, "DisableThumbnail", &skipped)) |entry| {
+        if (values.truthy(entry.value)) try draft.put(try draft.character(entry.name), "hideThumbnail", .{ .bool = true });
     }
-    if (skipped_names.count() > 0) try draft.noteCount(SKIPPED_PLACEHOLDER_NOTE, "n", skipped_names.count());
+    for (try characterEntries(draft.arena, root, "PerClientPreventPreviews", &skipped)) |entry| {
+        try draft.put(try draft.character(entry.name), "preview", .{ .string = if (values.truthy(entry.value)) "Blank" else "Live" });
+    }
+    for (try characterEntries(draft.arena, root, "PerClientPreventPreviewColor", &skipped)) |entry| {
+        const fill = if (entry.value == .string) color(entry.value.string) orelse continue else continue;
+        try draft.put(try draft.character(entry.name), "blankThumbnailColor", try values.colorValue(draft.arena, fill));
+    }
+    try noteSkipped(draft, skipped);
 }
 
 fn colorsAndHotkeys(draft: *Draft, root: Value) !void {
-    var skipped_names: std.array_hash_map.String(void) = .empty;
-    if (values.objectAt(root, "PerClientActiveClientHighlightColor")) |colors| {
-        var it = colors.object.iterator();
-        while (it.next()) |entry| {
-            const name = values.characterName(entry.key_ptr.*) orelse {
-                try skipped_names.put(draft.arena, entry.key_ptr.*, {});
-                continue;
-            };
-            if (entry.value_ptr.* != .string or !values.hasText(entry.value_ptr.string)) continue;
-            const raw = entry.value_ptr.string;
-            const border_color = color(raw) orelse {
-                try draft.note("Highlight color \"{color}\" for \"{name}\" wasn't recognized and was skipped.", &.{ .{ .name = "color", .value = raw }, .{ .name = "name", .value = name } });
-                continue;
-            };
-            try draft.put(try draft.character(name), "borderColors.activeBorderColor", try values.colorValue(draft.arena, border_color));
-        }
+    var skipped: SkippedNames = .empty;
+    for (try characterEntries(draft.arena, root, "PerClientActiveClientHighlightColor", &skipped)) |entry| {
+        if (entry.value != .string or !values.hasText(entry.value.string)) continue;
+        const raw = entry.value.string;
+        const border_color = color(raw) orelse {
+            try draft.note("Highlight color \"{color}\" for \"{name}\" wasn't recognized and was skipped.", &.{ .{ .name = "color", .value = raw }, .{ .name = "name", .value = entry.name } });
+            continue;
+        };
+        try draft.put(try draft.character(entry.name), "borderColors.activeBorderColor", try values.colorValue(draft.arena, border_color));
     }
-
-    if (values.objectAt(root, "ClientHotkey")) |hotkeys| {
-        var it = hotkeys.object.iterator();
-        while (it.next()) |entry| {
-            const name = values.characterName(entry.key_ptr.*) orelse {
-                try skipped_names.put(draft.arena, entry.key_ptr.*, {});
-                continue;
-            };
-            if (entry.value_ptr.* != .string or !values.hasText(entry.value_ptr.string)) continue;
-            const combo = hotkey(entry.value_ptr.string) orelse {
-                try draft.noteSkippedHotkey(name, entry.value_ptr.string);
-                continue;
-            };
-            try draft.put(try draft.character(name), "hotkey", try values.keyValue(draft.arena, combo));
-        }
+    for (try characterEntries(draft.arena, root, "ClientHotkey", &skipped)) |entry| {
+        if (entry.value != .string or !values.hasText(entry.value.string)) continue;
+        const combo = hotkey(entry.value.string) orelse {
+            try draft.noteSkippedHotkey(entry.name, entry.value.string);
+            continue;
+        };
+        try draft.put(try draft.character(entry.name), "hotkey", try values.keyValue(draft.arena, combo));
     }
+    try noteSkipped(draft, skipped);
+}
 
-    if (skipped_names.count() > 0) try draft.noteCount(SKIPPED_PLACEHOLDER_NOTE, "n", skipped_names.count());
+fn displayNames(draft: *Draft, root: Value) !void {
+    var skipped: SkippedNames = .empty;
+    for (try characterEntries(draft.arena, root, "PerClientAliases", &skipped)) |entry| {
+        if (entry.value != .string or !values.hasText(entry.value.string)) continue;
+        try draft.put(try draft.character(entry.name), "displayName", .{ .string = std.mem.trim(u8, entry.value.string, " \t") });
+    }
+    try noteSkipped(draft, skipped);
+}
+
+fn globalHotkeys(draft: *Draft, root: Value) !void {
+    for (ACTIONS) |action| {
+        var keys: BoundKeys = .{};
+        for (try actionKeys(draft.arena, root, action)) |raw| keys.add(hotkey(raw));
+        try draft.setAction(action.path, action.label, keys);
+    }
+}
+
+fn autoMinimize(draft: *Draft, root: Value) !void {
+    if (values.get(root, "MinimizeInactiveClients")) |v| try draft.setBool("autoMinimize.enabled", values.truthy(v));
+    for (values.arrayAt(root, "PriorityClients")) |title| {
+        if (title != .string) continue;
+        const name = values.characterName(title.string) orelse continue;
+        try draft.put(try draft.character(name), "excludeFromMinimize", .{ .bool = true });
+    }
 }
 
 fn hotkeyGroups(draft: *Draft, root: Value, cycle_group_name: []const u8) !void {
-    for (1..CYCLE_GROUP_COUNT + 1) |group_number| {
-        const members = try cycleGroupMembers(draft.arena, root, group_number);
-        if (members.len == 0) continue;
-        const forward_bound = try boundKeys(draft.arena, values.arrayAt(root, try draft.arena.print("CycleGroup{d}ForwardHotkeys", .{group_number})));
-        const backward_bound = try boundKeys(draft.arena, values.arrayAt(root, try draft.arena.print("CycleGroup{d}BackwardHotkeys", .{group_number})));
-        const name = try std.mem.replaceOwned(u8, draft.arena, cycle_group_name, "{n}", try draft.format(group_number));
-        const forward = try groupKeys(draft, forward_bound, name, "Hotkey group \"{name}\": forward key \"{key}\" can't be converted.");
-        const backward = try groupKeys(draft, backward_bound, name, "Hotkey group \"{name}\": backward key \"{key}\" can't be converted.");
+    for (try cycleGroups(draft.arena, root)) |group| {
+        const name = group.name orelse try std.mem.replaceOwned(u8, draft.arena, cycle_group_name, "{n}", try draft.format(group.number));
+        const forward = try groupKeys(draft, try boundKeys(draft.arena, group.forward), name, "Hotkey group \"{name}\": forward key \"{key}\" can't be converted.");
+        const backward = try groupKeys(draft, try boundKeys(draft.arena, group.backward), name, "Hotkey group \"{name}\": backward key \"{key}\" can't be converted.");
 
-        var list: std.json.Array = .init(draft.arena);
-        for (members) |member| try list.append(.{ .string = member });
-        const group = try draft.item("hotkeyGroups", "name", name);
-        try draft.put(group, "characters", .{ .array = list });
-        try draft.put(group, "forwardKey", try values.keysValue(draft.arena, forward));
-        try draft.put(group, "backwardKey", try values.keysValue(draft.arena, backward));
+        var members: std.json.Array = .init(draft.arena);
+        for (group.members) |member| try members.append(.{ .string = member });
+        const fields = try draft.item("hotkeyGroups", "name", name);
+        try draft.put(fields, "characters", .{ .array = members });
+        try draft.put(fields, "forwardKey", try values.keysValue(draft.arena, forward));
+        try draft.put(fields, "backwardKey", try values.keysValue(draft.arena, backward));
+        if (group.includes_login_clients) |is_included| try draft.put(fields, "includeNotLoggedIn", .{ .bool = is_included });
     }
 }
 
@@ -471,18 +603,89 @@ test "groupKeys notes each key past the most a hotkey can have" {
     try testing.expectEqualStrings("F4", draft.notes.items[0].parameters[1].value);
 }
 
-test "cycleGroupMembers sorts by ClientsOrder and drops placeholders" {
+test "a numbered cycle group's characters are sorted by place, and groups of only placeholders are left out" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const root = try parseTestObject(arena,
-        \\{"CycleGroup2ClientsOrder":{"EVE - Pilot B":2,"Example Name1":0,"EVE - Pilot A":1}}
-    );
-    const members = try cycleGroupMembers(arena, root, 2);
-    try testing.expectEqual(2, members.len);
-    try testing.expectEqualStrings("Pilot A", members[0]);
-    try testing.expectEqualStrings("Pilot B", members[1]);
-    try testing.expectEqual(0, (try cycleGroupMembers(arena, root, 1)).len);
+    const groups = try cycleGroups(arena, try parseTestObject(arena,
+        \\{"CycleGroup1ClientsOrder":{"EVE - Example Name1":1},
+        \\ "CycleGroup2ClientsOrder":{"EVE - Pilot B":2,"Example Name1":0,"EVE - Pilot A":1},"CycleGroup2ForwardHotkeys":["F14"]}
+    ));
+    try testing.expectEqual(1, groups.len);
+    try testing.expectEqual(2, groups[0].number);
+    try testing.expectEqual(null, groups[0].name);
+    try testing.expectEqual(1, groups[0].forward.len);
+    try testing.expectEqual(2, groups[0].members.len);
+    try testing.expectEqualStrings("Pilot A", groups[0].members[0]);
+    try testing.expectEqualStrings("Pilot B", groups[0].members[1]);
+}
+
+test "listed cycle groups are read with either version's names and order" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const proopai = try cycleGroups(arena, try parseTestObject(arena,
+        \\{"CycleGroup1ClientsOrder":{"EVE - Old":1},
+        \\ "CycleGroups":[{"Name":"Miners","ForwardHotkeys":["F14"],"BackwardHotkeys":[],"ClientsOrder":{"EVE - Pilot B":10,"EVE - Pilot A":9}}]}
+    ));
+    try testing.expectEqual(1, proopai.len);
+    try testing.expectEqualStrings("Miners", proopai[0].name.?);
+    try testing.expectEqualStrings("Pilot A", proopai[0].members[0]);
+    try testing.expectEqual(null, proopai[0].includes_login_clients);
+
+    const plus = try cycleGroups(arena, try parseTestObject(arena,
+        \\{"CycleGroups":[{"Description":" ","IncludeLoginClients":true,"ClientsOrder":{"10":"EVE - Pilot B","9":"EVE - Pilot A"}}]}
+    ));
+    try testing.expectEqual(null, plus[0].name);
+    try testing.expectEqualStrings("Pilot A", plus[0].members[0]);
+    try testing.expectEqualStrings("Pilot B", plus[0].members[1]);
+    try testing.expectEqual(true, plus[0].includes_login_clients);
+}
+
+test "font reads .NET's family and points" {
+    const verdana = font("Verdana, 14.25pt, style=Italic");
+    try testing.expectEqualStrings("Verdana", verdana.family.?);
+    try testing.expectEqual(14.25, verdana.points.?);
+    try testing.expect(font("Verdana, 14px").points == null);
+    try testing.expect(font("").family == null);
+}
+
+test "a character's window, thumbnail size and blank preview are read from both versions' maps" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var draft: Draft = .init(arena);
+    try characterPositions(&draft, try parseTestObject(arena,
+        \\{"PerClientThumbnailSizes":{"EVE - Pilot A":"400, 225","EVE - Example Toon 1":"1, 1"},
+        \\ "ClientLayout":{"EVE - Pilot A":{"X":-1920,"Y":50,"Width":900,"Height":600,"IsMaximized":false},
+        \\  "EVE - Pilot B":{"X":-8,"Y":-8,"Width":1936,"Height":1056,"IsMaximized":true}},
+        \\ "PerClientPreventPreviews":{"EVE - Pilot A":true,"EVE - Example Toon 1":true},"PerClientPreventPreviewColor":{"EVE - Pilot A":"Purple"}}
+    ));
+    const characters = draft.root.get("characters").?.array.items;
+    try testing.expectEqual(1, characters.len);
+    const pilot = characters[0].object;
+    try testing.expectEqual(225, pilot.get("thumbnailSize").?.object.get("height").?.integer);
+    try testing.expectEqual(-1920, pilot.get("windowPosition").?.object.get("x").?.integer);
+    try testing.expectEqual(900, pilot.get("windowSize").?.object.get("width").?.integer);
+    try testing.expectEqualStrings("Blank", pilot.get("preview").?.string);
+    try testing.expectEqualStrings("0xFF800080", pilot.get("blankThumbnailColor").?.string);
+    try testing.expectEqual(1, draft.notes.items.len);
+    try testing.expectEqualStrings("1", draft.notes.items[0].parameters[0].value);
+}
+
+test "app-wide hotkeys are read from a list or a single string" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var draft: Draft = .init(arena);
+    try globalHotkeys(&draft, try parseTestObject(arena,
+        \\{"MinimizeAllClientsHotkeys":["Control+F22","F9"],"ToggleHideActiveClientsHotkey":"Ctrl+F20","ToggleHotkeysHotkeys":["Hyper+A",""]}
+    ));
+    const hotkeys = draft.root.get("hotkeys").?.object;
+    try testing.expectEqual(2, hotkeys.get("hotkeyMinimizeAll").?.array.items.len);
+    try testing.expectEqualStrings("0x283", hotkeys.get("hotkeyToggleVisibility").?.string);
+    try testing.expect(hotkeys.get("hotkeySuspend") == null);
+    try testing.expectEqual(1, draft.notes.items.len);
 }
 
 test "isFile recognises EVE-O Preview by fields it always writes" {

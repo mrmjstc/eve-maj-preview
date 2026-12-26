@@ -10,6 +10,8 @@
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it
 - Map Only, under the Map's Click Through: draws just the map over the game, without its background, buttons and lists
 - Settings window: Ctrl+F searches the settings of every tab
+- Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts and more hotkeys from EVE-O, EVE-X, EVE-MultiPreview and EVE-APM Preview
+- Import Settings: cycle groups from EVE-O Preview Plus and the newest EVE-O Preview
 
 ### Changed
 - Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
