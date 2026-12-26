@@ -53,7 +53,7 @@ fn onButtonDown(button: Button) bool {
     return is_swallowed;
 }
 
-/// Whether to swallow it: only a swallowed press's, so the newly focused client never sees a button-up without its down.
+/// Whether to swallow it: only when its press was swallowed, so the newly focused client never sees a button-up without its down.
 fn onButtonUp(button: Button) bool {
     const was_swallowed = g_swallowed_presses.get(button);
     g_swallowed_presses.set(button, false);

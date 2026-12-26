@@ -17,7 +17,7 @@ const ThumbnailSet = set.ThumbnailSet;
 /// How far a live profile edit moves thumbnails; `spaces` reflows only active spaces.
 pub const LiveLayout = enum { none, spaces, all };
 
-/// What the window builds from; App's, which outlives every window.
+/// What the window is built from, lent by App, which outlives every window.
 pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -78,7 +78,7 @@ pub const DialogHooks = struct {
     live_global: *const fn () *const config.Global,
     /// Opens the window, or brings it forward, on `page`'s tab.
     open_at: *const fn (page: panel_host.SettingsPage) void,
-    /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
+    /// After an ore price fetch, or for a `stale` one once App has saved its prices; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
     run_command: *const fn (command: Command) void,
 };

@@ -22,7 +22,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     ui_state.popup_top_inset = style.HEADER_HEIGHT;
     const bar = Rect{ .key = BAR_KEY, .interactive = true, .style = &style.header };
     const bar_id = try bar.open(context);
-    // Windows drags by any of it that isn't a control, and chrome keeps it usable while a prompt is open.
+    // Windows drags the window by any part of the bar that isn't a control, and the chrome scope keeps the bar usable while a prompt is open.
     try ui_state.beginInputScope(bar_id, .chrome);
     try ui_state.markHitRegion(bar_id, .caption);
     try brand(window, context);

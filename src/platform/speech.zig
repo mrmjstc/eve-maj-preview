@@ -30,7 +30,7 @@ pub const Voice = struct {
         self.impl.setRate(rate);
     }
 
-    /// Blocks until spoken.
+    /// Blocks until spoken; logs its own failures.
     pub fn speak(self: *const Voice, io: std.Io, allocator: std.mem.Allocator, text: []const u8) void {
         self.impl.speak(io, allocator, text);
     }

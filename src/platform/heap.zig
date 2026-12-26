@@ -7,7 +7,7 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Gives freed memory the heap keeps for reuse back to the OS; for after a burst, as the next allocations then cost more.
+/// Hands the OS the freed memory the heap keeps for reuse; call it after a burst, as the next allocations then cost more.
 pub fn releaseUnused() void {
     impl.releaseUnused();
 }

@@ -666,8 +666,8 @@ pub const WIN32_FIND_DATAW = extern struct {
     cAlternateFileName: [14]u16,
 };
 
-/// Filters by a name pattern such as "Local_*.txt".
 pub const ERROR_NO_MORE_FILES = 18;
+/// Filters by a name pattern such as "Local_*.txt".
 pub extern "kernel32" fn FindFirstFileW(lpFileName: [*:0]const u16, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) HFINDFILE;
 pub extern "kernel32" fn FindNextFileW(hFindFile: HFINDFILE, lpFindFileData: *WIN32_FIND_DATAW) callconv(.c) BOOL;
 pub extern "kernel32" fn FindClose(hFindFile: HFINDFILE) callconv(.c) BOOL;

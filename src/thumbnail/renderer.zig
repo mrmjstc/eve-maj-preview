@@ -26,7 +26,7 @@ pub const Renderer = struct {
         self.tools.deinit();
     }
 
-    /// `readings` are the thumbnail's client's.
+    /// `readings` come from the thumbnail's client.
     pub fn render(self: *Renderer, config: *const Config, thumbnail: *ThumbnailWindow, readings: roster.Readings, marks: look.Marks, active_source: ?window_id.WindowId) !void {
         const settings = overlay.createRenderSettings(config, thumbnail, readings, marks, active_source);
 

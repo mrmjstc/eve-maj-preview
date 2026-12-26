@@ -34,7 +34,7 @@ pub const Scene = struct {
     active_source: ?window_id.WindowId = null,
     /// Borrowed for one render.
     stats: ?*const Snapshot,
-    /// Borrowed for one render; null until the first arrive.
+    /// Borrowed for one render; null until the first colours arrive.
     logo_colors: ?*const LogoColors = null,
     /// Changes with each new logo_colors, for the redraw check.
     logo_revision: u64 = 0,

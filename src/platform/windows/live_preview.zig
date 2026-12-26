@@ -43,7 +43,7 @@ pub const LivePreview = struct {
     }
 };
 
-/// rcSource stays zeroed, meaning the whole source window.
+/// rcSource is ignored, as no flag asks for it, so the source's whole client area shows.
 fn thumbnailProperties(size: Size, flags: u32) win32.DWM_THUMBNAIL_PROPERTIES {
     return .{
         .dwFlags = flags,

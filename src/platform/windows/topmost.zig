@@ -15,7 +15,7 @@ pub fn setFront(hwnd: win32.HWND) void {
     g_front = hwnd;
 }
 
-/// Once the panel closes or stops being kept there; nothing if another has taken its place.
+/// Call once the panel closes or stops being kept in front; does nothing if another panel has taken its place.
 pub fn dropFront(hwnd: win32.HWND) void {
     if (g_front == hwnd) g_front = null;
 }

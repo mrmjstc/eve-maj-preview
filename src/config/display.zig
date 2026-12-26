@@ -15,6 +15,7 @@ pub const Display = struct {
     /// Manual ignores thumbnail_spaces, so every thumbnail is placed by hand.
     placement_mode: types.PlacementMode = .manual,
 
+    /// Null leaves start_x and start_y in desktop coordinates, rather than relative to a monitor.
     monitor_index: ?u32 = null,
     use_monitor_work_area: bool = true,
 

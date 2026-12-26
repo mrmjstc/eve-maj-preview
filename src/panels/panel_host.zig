@@ -13,7 +13,7 @@ const Roster = roster_mod.Roster;
 const Exclusions = exclusions_mod.Exclusions;
 const ThumbnailSet = set.ThumbnailSet;
 
-/// What a panel builds its window from; App's.
+/// What a panel builds its window from, lent by App.
 pub const Context = struct {
     allocator: std.mem.Allocator,
     /// Borrowed from App, which outlives every panel.

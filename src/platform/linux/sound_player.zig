@@ -17,7 +17,7 @@ pub const SoundPlayer = struct {
         _ = self;
     }
 
-    /// Blocks until paplay exits, which it does once the sound ends or the sound server refuses it, or is killed by `should_stop` or MAX_PLAY_MS.
+    /// paplay exits once the sound ends or the sound server refuses it; MAX_PLAY_MS ends a stuck one.
     pub fn play(self: *const SoundPlayer, io: std.Io, allocator: std.mem.Allocator, path: []const u8, volume_percent: u8, should_stop: *const std.atomic.Value(bool)) !void {
         _ = self;
         _ = allocator;
