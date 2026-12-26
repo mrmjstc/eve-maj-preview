@@ -32,6 +32,7 @@ log-scope platform/windows/region_window.zig Scoped("region_select")  # shares t
 log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the region select's scope
 log-scope platform/windows/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope: both handle forwarded protocol commands
 log-scope platform/x11/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope, as the Windows backend does
+log-scope panels/map_panel/windows/title_bar_frame.zig Scoped("title_bar")  # shares panels/title_bar.zig's scope: it's the same bar's window frame
 
 # §4 exception, the logger's own code: logging its failure would be circular.
 bare-catch log.zig catch  # the logger's own lock, file and rotate paths

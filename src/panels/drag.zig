@@ -44,7 +44,7 @@ pub const PointerDrag = struct {
         };
         const intended_x = self.anchor.x + (cursor.x - self.anchor_cursor.x);
         const intended_y = self.anchor.y + (cursor.y - self.anchor_cursor.y);
-        const snapped: geometry.Point = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
+        const snapped: Point = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
             .x = intended_x,
             .y = intended_y,
             .width = self.width,
