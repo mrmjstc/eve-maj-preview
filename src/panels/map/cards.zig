@@ -58,7 +58,7 @@ pub const Cards = struct {
         const right = card.box.right - look.INTEL_PADDING_X;
         const header_top = look.centredTop(card.header, text.name_height);
         if (card.hasTabs()) {
-            for (std.enums.values(look.CardTab), card.tabs) |tab, box| {
+            for (std.enums.values(look.CardTab), card.tabs.values) |tab, box| {
                 const is_picked = tab == card.tab;
                 writer.select(if (is_picked) self.semibold_font else text.name_font);
                 const tab_color = if (is_picked or self.state.isHovered(.card_tab, tab)) list_look.NAME else list_look.MUTED;
@@ -97,7 +97,7 @@ pub const Cards = struct {
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
         const header_top = look.centredTop(card.header, text.name_height);
-        for (std.enums.values(wormholes.Hub), card.tabs) |hub, box| {
+        for (std.enums.values(wormholes.Hub), card.tabs.values) |hub, box| {
             const is_picked = hub == self.state.wormhole_hub;
             writer.select(if (is_picked) self.semibold_font else text.name_font);
             const tab_color = if (is_picked or self.state.isHovered(.wormhole_tab, hub)) list_look.NAME else list_look.MUTED;

@@ -17,6 +17,7 @@ const sov_hubs = @import("../../map/sov_hubs.zig");
 const zkill = @import("../../map/zkill.zig");
 const incursions_mod = @import("../../map/incursions.zig");
 const layout = @import("../../map/layout.zig");
+const system_map = @import("../../map/system_map.zig");
 const stats_mod = @import("../../map/stats.zig");
 const activity_mod = @import("../../map/activity.zig");
 const evestars = @import("../../map/evestars.zig");
@@ -41,6 +42,7 @@ const RegionIndex = universe.RegionIndex;
 const Snapshot = stats_mod.Snapshot;
 const Storms = storms_mod.Storms;
 const SystemIndex = universe.SystemIndex;
+const SystemMap = system_map.SystemMap;
 const TrafficSpan = types.TrafficSpan;
 
 /// Room for the 20 lines of a system with everything to report, and a few more storms, wormholes or Ansiblex gates.
@@ -546,9 +548,18 @@ pub fn regionsTitle(regions: []const RegionIndex) FixedText {
     return .print("{f}", .{RegionNames{ .regions = regions }});
 }
 
-/// What Range View is called while it shows `reach`.
-pub fn rangeViewTitle(reach: *const jump_range.Reach) FixedText {
-    return .print("{s} Range from {s}", .{ jump_range.shipName(reach.ship), universe.systemName(reach.origin) });
+/// What Range View or Jump Tree is called.
+pub fn systemMapTitle(shown: *const SystemMap) FixedText {
+    const origin = universe.systemName(shown.origin());
+    return switch (shown.*) {
+        .range => |*reach| .print("{s} Range from {s}", .{ jump_range.shipName(reach.ship), origin }),
+        .tree => |*tree| .print("{d} {s} from {s}", .{ tree.jumps, if (tree.jumps == 1) "Jump" else "Jumps", origin }),
+    };
+}
+
+/// How many jumps out one of Jump Tree's rows is.
+pub fn jumpRowLabel(row: layout.JumpRow) FixedText {
+    return .print("{d}", .{row.jumps});
 }
 
 /// A ring's distance from the middle of Range View.
@@ -932,12 +943,21 @@ test "a map of several regions is titled with all their names" {
 }
 
 test "Range View is titled with its ship and middle, and its rings with whole or half light years" {
-    const reach: jump_range.Reach = .measure(universe.findSystem("1DQ1-A").?, .command_carrier);
-    try testing.expectEqualStrings("Command Carrier Range from 1DQ1-A", rangeViewTitle(&reach).slice());
+    const shown: SystemMap = .{ .range = .measure(universe.findSystem("1DQ1-A").?, .command_carrier) };
+    try testing.expectEqualStrings("Command Carrier Range from 1DQ1-A", systemMapTitle(&shown).slice());
     var ring: layout.Ring = .{ .light_years = 2, .is_range = false, .x = 0, .y = 0, .radius = 10 };
     try testing.expectEqualStrings("2 ly", ringLabel(ring).slice());
     ring.light_years = 7.5;
     try testing.expectEqualStrings("7.5 ly", ringLabel(ring).slice());
+}
+
+test "Jump Tree is titled with its jumps and origin, and its rows with their jumps" {
+    const origin = universe.findSystem("C-J6MT").?;
+    const near: SystemMap = .{ .tree = .measure(origin, 1) };
+    const far: SystemMap = .{ .tree = .measure(origin, 2) };
+    try testing.expectEqualStrings("1 Jump from C-J6MT", systemMapTitle(&near).slice());
+    try testing.expectEqualStrings("2 Jumps from C-J6MT", systemMapTitle(&far).slice());
+    try testing.expectEqualStrings("2", jumpRowLabel(.{ .jumps = 2, .top = 0, .bottom = 10 }).slice());
 }
 
 test "a client tag counts the others in the system" {

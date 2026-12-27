@@ -165,6 +165,7 @@ pub const Painter = struct {
             self.drawOverviewLabels(writer, loaded.label_font);
         } else {
             self.drawRegionLabels(writer, loaded.title_font);
+            self.drawJumpRowLabels(writer, loaded.title_font);
             self.drawLabels(bitmap, writer, scene, loaded.label_font, now_ms);
             self.drawClientTags(bitmap, writer, loaded.chrome, &prepared.paint);
         }
@@ -412,23 +413,23 @@ pub const Painter = struct {
         const title_x = title_box.left + look.TITLE_PADDING_X;
         const title_y = look.centredTop(title_box, fonts.heading_height);
         const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
-        look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.rangeView() != null);
+        look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
 
         if (chrome.reset.width() > 0) look.drawResetButton(canvas, chrome.reset, if (hover == .reset) accent else null);
 
         segmented.drawBar(canvas, chrome.metric_bar);
         const picked_segment = metric_segments.segmentOf(map_settings.metric);
-        for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
+        for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
             if (segmented.buttonFill(self.segmentState(segment, picked_segment), accent)) |fill| segmented.fillButton(canvas, box, fill);
         }
         if (chrome.span_bar.width() > 0) {
             segmented.drawBar(canvas, chrome.span_bar);
-            for (look.SPAN_ORDER, chrome.spans) |span, box| {
+            for (look.SPAN_ORDER, chrome.spans.values) |span, box| {
                 if (segmented.buttonFill(self.spanState(span), accent)) |fill| segmented.fillButton(canvas, box, fill);
             }
         }
         segmented.drawBar(canvas, chrome.toggle_bar);
-        for (look.TOGGLE_ORDER, chrome.toggles) |toggle, box| {
+        for (look.TOGGLE_ORDER, chrome.toggles.values) |toggle, box| {
             if (self.state.isHovered(.toggle, toggle)) segmented.fillButton(canvas, box, segmented.HOVER);
             look.drawToggleMark(canvas, box, toggle, self.isToggleOn(toggle), self.config.listActiveColor());
         }
@@ -441,7 +442,7 @@ pub const Painter = struct {
         _ = writer.drawFitted(title.slice(), title_x, title_y, list_look.NAME, title_room);
 
         const name_height = fonts.chrome.name_height;
-        for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
+        for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
             const is_picked = segment == picked_segment;
             writer.select(if (is_picked) fonts.semibold_font else fonts.chrome.name_font);
             const label = text_mod.metricLabel(metric_segments.shownMetric(segment, map_settings.metric));
@@ -451,7 +452,7 @@ pub const Painter = struct {
             writer.draw(label, label_x, look.centredTop(box, name_height), label_color);
         }
         if (chrome.span_bar.width() > 0) {
-            for (look.SPAN_ORDER, chrome.spans) |span, box| {
+            for (look.SPAN_ORDER, chrome.spans.values) |span, box| {
                 const state = self.spanState(span);
                 writer.select(if (state == .picked) fonts.semibold_font else fonts.chrome.name_font);
                 const label = text_mod.spanLabel(span);
@@ -460,7 +461,7 @@ pub const Painter = struct {
             }
         }
         writer.select(fonts.chrome.name_font);
-        for (look.TOGGLE_ORDER, chrome.toggles) |toggle, box| {
+        for (look.TOGGLE_ORDER, chrome.toggles.values) |toggle, box| {
             const is_lit = self.isToggleOn(toggle) or self.state.isHovered(.toggle, toggle);
             writer.draw(text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, look.centredTop(box, name_height), if (is_lit) list_look.NAME else look.CARD_MUTED);
         }
@@ -485,6 +486,17 @@ pub const Painter = struct {
         }
     }
 
+    fn drawJumpRowLabels(self: *const Painter, writer: *Writer, title_font: Font) void {
+        const layout = &self.state.layout;
+        writer.select(title_font);
+        for (layout.jump_rows[0..layout.jump_row_count]) |row| {
+            for (row.labels) |row_label| {
+                const label = row_label orelse continue;
+                drawHaloText(writer, text_mod.jumpRowLabel(row).slice(), label.left, label.top, self.colors.region_name_color, self.colors.background_color);
+            }
+        }
+    }
+
     /// One tag per system, naming the active client if it's there, as a stack of rings can't say who's where.
     fn drawClientTags(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: panel_chrome.Text, paint: *const MapPaint) void {
         if (!self.config.map_panel.show_character_names) return;
@@ -492,14 +504,17 @@ pub const Painter = struct {
         const canvas = bitmap.canvas();
         const area = self.areas.body;
         const layout = &self.state.layout;
-        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_GROUPS + marks.MAX_MARKS]Rect = undefined;
+        var taken: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_GROUPS + 2 * layout_mod.MAX_JUMP_ROWS + marks.MAX_MARKS]Rect = undefined;
         var claims: layout_mod.Claims = .{ .area = area, .boxes = &taken };
-        // Every name on the map, a region's and an exit's too, so no tag lands on one.
+        // Every name on the map, a region's, an exit's and a row's number too, so no tag lands on one.
         const labels = .{ layout.nodes[0..layout.node_count], layout.exits[0..layout.exit_count], layout.portals[0..layout.portal_count] };
         inline for (labels) |placed| {
             for (placed) |item| claims.add(layout_mod.chipBox(item.label orelse continue));
         }
         for (layout.region_labels[0..layout.group_count]) |region_label| claims.add(layout_mod.chipBox(region_label orelse continue));
+        for (layout.jump_rows[0..layout.jump_row_count]) |row| {
+            for (row.labels) |row_label| claims.add(layout_mod.chipBox(row_label orelse continue));
+        }
         for (self.state.marks.slice(), 0..) |mark, mark_index| {
             if (!self.state.marks.leadsSystem(mark_index)) continue;
             const node_index = layout.nodeOf(mark.system) orelse continue;
@@ -557,8 +572,9 @@ pub const Painter = struct {
         const hovered_node: ?NodeIndex = if (self.state.hover == .node) self.state.hover.node else null;
         const lifetime_ms = self.config.intel.shrinkMs();
         self.drawRegionDividers(allocator, canvas);
+        look.drawJumpRows(canvas, self.areas.body, layout.jump_rows[0..layout.jump_row_count], self.colors.region_divider_color);
         for (layout.rings[0..layout.ring_count]) |ring| pixel_buffer.drawRing(canvas, ring.x, ring.y, ring.radius, markers.RING_THICKNESS, self.ringColor(ring));
-        // Under all but the dividers and rings, so a new halo doesn't hide the systems around it.
+        // Under all but the dividers, rows and rings, so a new halo doesn't hide the systems around it.
         for (layout.nodes[0..layout.node_count]) |node| {
             const pin = scene.pins.find(node.system, lifetime_ms, now_ms) orelse continue;
             const halo_radius = self.haloRadius(pin, now_ms);
@@ -910,7 +926,7 @@ pub const Painter = struct {
 /// What's shown; New Eden while picking a region.
 pub fn titleText(state: *const MapState) FixedText {
     if (state.is_picking_region) return .print("New Eden", .{});
-    if (state.rangeView()) |reach| return text_mod.rangeViewTitle(reach);
+    if (state.systemMap()) |system_map| return text_mod.systemMapTitle(&system_map);
     return text_mod.regionsTitle(state.regions.slice());
 }
 

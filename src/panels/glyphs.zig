@@ -59,6 +59,15 @@ const RANGE_VIEW = [_]Stroke{
     dot(.{ 7.6, 11.4 }, 1),
     line(&arc(CENTER, 6.5, 0, 360)),
 };
+/// A system over the three it has gates to.
+const JUMP_TREE = [_]Stroke{
+    dot(.{ 8, 3 }, 1.6),
+    dot(.{ 2.5, 12.5 }, 1.4),
+    dot(.{ 8, 12.5 }, 1.4),
+    dot(.{ 13.5, 12.5 }, 1.4),
+    line(&.{ .{ 2.5, 12.5 }, .{ 8, 3 }, .{ 13.5, 12.5 } }),
+    line(&.{ .{ 8, 3 }, .{ 8, 12.5 } }),
+};
 const AVOID = [_]Stroke{
     line(&arc(CENTER, 5.5, 0, 360)),
     line(&.{ .{ 4.3, 4.3 }, .{ 11.7, 11.7 } }),
@@ -292,6 +301,7 @@ pub const Glyph = enum {
     open_window,
     jump_range,
     range_view,
+    jump_tree,
     avoid,
     copy,
     map,
@@ -393,6 +403,7 @@ fn strokesOf(glyph: Glyph) []const Stroke {
         .open_window => &OPEN_WINDOW,
         .jump_range => &JUMP_RANGE,
         .range_view => &RANGE_VIEW,
+        .jump_tree => &JUMP_TREE,
         .avoid => &AVOID,
         .copy => &COPY,
         .map => &MAP,

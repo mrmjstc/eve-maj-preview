@@ -1,15 +1,15 @@
-//! The sov timer card's list: the campaigns in the regions or Range View shown, soonest first; no I/O.
+//! The sov timer card's list: the campaigns in the regions or system map shown, soonest first; no I/O.
 const std = @import("std");
 const campaigns_mod = @import("../../map/campaigns.zig");
-const jump_range = @import("../../map/jump_range.zig");
 const layout = @import("../../map/layout.zig");
+const system_map_mod = @import("../../map/system_map.zig");
 const universe = @import("../../map/universe.zig");
 
 const Campaign = campaigns_mod.Campaign;
 const Campaigns = campaigns_mod.Campaigns;
-const Reach = jump_range.Reach;
 const Regions = layout.Regions;
 const SystemIndex = universe.SystemIndex;
+const SystemMap = system_map_mod.SystemMap;
 
 pub const MAX_ENTRIES = campaigns_mod.MAX_CAMPAIGNS;
 
@@ -20,11 +20,11 @@ pub const Entry = struct {
 };
 
 /// `buffer` holds what's returned.
-/// `range_view`: what Range View shows in place of `regions`, if it's open.
-pub fn build(campaigns: *const Campaigns, regions: Regions, range_view: ?*const Reach, buffer: *[MAX_ENTRIES]Entry) []const Entry {
+/// `system_map`: what shows in place of `regions`, if anything does.
+pub fn build(campaigns: *const Campaigns, regions: Regions, system_map: ?*const SystemMap, buffer: *[MAX_ENTRIES]Entry) []const Entry {
     var count: usize = 0;
     for (campaigns.slice(), 0..) |campaign, index| {
-        const is_shown = if (range_view) |reach| reach.covers(campaign.system) else regions.contains(universe.systemInfo(campaign.system).region);
+        const is_shown = if (system_map) |shown| shown.covers(campaign.system) else regions.contains(universe.systemInfo(campaign.system).region);
         if (!is_shown) continue;
         buffer[count] = .{ .index = @intCast(index), .system = campaign.system };
         count += 1;
@@ -62,7 +62,7 @@ test "build keeps the shown regions' campaigns, soonest first" {
     try testing.expectEqual(Entry{ .index = 0, .system = jita }, entries[1]);
 }
 
-test "in Range View, build keeps the campaigns in range rather than the regions'" {
+test "with a system map, build keeps the campaigns on it rather than the regions'" {
     const origin = universe.findSystem("1DQ1-A").?;
     const near = universe.findSystem("8WA-Z6").?;
     const jita = universe.findSystem("Jita").?;
@@ -71,8 +71,9 @@ test "in Range View, build keeps the campaigns in range rather than the regions'
         campaign.* = .{ .system = system, .kind = .tcu_defense, .defender_id = 0, .defender_percent = 60, .attackers_percent = 40, .start_seconds = 100 };
     }
     campaigns.count = 2;
-    const reach: Reach = .measure(origin, .titan);
-    var buffer: [MAX_ENTRIES]Entry = undefined;
-    const entries = build(&campaigns, .one(universe.systemInfo(jita).region), &reach, &buffer);
-    try testing.expectEqualSlices(Entry, &.{.{ .index = 1, .system = near }}, entries);
+    for ([_]SystemMap{ .{ .range = .measure(origin, .titan) }, .{ .tree = .measure(origin, 1) } }) |shown| {
+        var buffer: [MAX_ENTRIES]Entry = undefined;
+        const entries = build(&campaigns, .one(universe.systemInfo(jita).region), &shown, &buffer);
+        try testing.expectEqualSlices(Entry, &.{.{ .index = 1, .system = near }}, entries);
+    }
 }

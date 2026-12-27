@@ -128,12 +128,6 @@ anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file he
 orelse-unreachable dialog/knots/host.zig const host = currentHost() orelse unreachable;  # liveGlobal is only reached through the hooks host.init returns, after it sets g_host
 # §6 exceptions, inline: each needs a comptime value or doesn't compile without it.
 inline-fn chatlog/utf16.zig inline fn encode(  # doesn't compile without it: callers use the result as comptime-known
-# §6 exceptions, enum-index: the map chrome's segmented bars are laid out by position through shared slice helpers.
-enum-index panels/map/input.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/look.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/state.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/state.zig metrics[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, filled by layOutTabs
 # §6 exception, enum-from-int: grid arithmetic is the boundary, and row and column are in range by construction.
 enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(row * 3 + column))  # a 3-wide grid position, in range by construction
 # §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.

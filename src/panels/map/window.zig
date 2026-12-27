@@ -344,7 +344,7 @@ pub const MapPanelWindow = struct {
             .replaced => |dropped| showDropped(destinations, dropped),
             .last => return false,
         }
-        self.state.leaveRangeView();
+        self.state.leaveSystemMap();
         self.state.regions = regions;
         self.state.layout.view = .{};
         // A hovered exit's place can be gone once the layout is rebuilt.
@@ -362,14 +362,14 @@ pub const MapPanelWindow = struct {
         self.store.update(.{ .map_panel = .{ .region_id = ids[0], .extra_region_id1 = ids[1], .extra_region_id2 = ids[2], .extra_region_id3 = ids[3] } });
     }
 
-    /// Keeps Range View or the regions shown when they hold `system`.
+    /// Keeps Range View, Jump Tree or the regions shown when they hold `system`.
     fn selectSystem(self: *MapPanelWindow, system: SystemIndex) void {
         const region = universe.systemInfo(system).region;
         if (self.isOnMap(system)) {
             self.state.is_picking_region = false;
         } else if (self.state.regions.contains(region)) {
             self.state.is_picking_region = false;
-            self.state.leaveRangeView();
+            self.state.leaveSystemMap();
         } else {
             self.chooseRegion(region);
         }
@@ -382,7 +382,7 @@ pub const MapPanelWindow = struct {
         self.state.ping = .{ .system = system, .started_ms = clock.Ticks.now().ms };
     }
 
-    /// In Range View, or a region shown or its border systems, as last laid out.
+    /// In Range View or Jump Tree, or a region shown or its border systems, as last laid out.
     fn isOnMap(self: *const MapPanelWindow, system: SystemIndex) bool {
         return self.state.layout.nodeOf(system) != null;
     }
@@ -443,7 +443,7 @@ pub const MapPanelWindow = struct {
             .is_collapsed = self.state.is_intel_collapsed,
         });
         card.tab = tab;
-        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, text_mod.cardTabName, writer, fonts, card.header, tab, &card.tabs);
+        if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, text_mod.cardTabName, writer, fonts, card.header, tab, &card.tabs.values);
         return card;
     }
 
@@ -470,7 +470,7 @@ pub const MapPanelWindow = struct {
             .row_count = shown_count,
             .is_collapsed = self.state.is_wormholes_collapsed,
         }, bottom);
-        layOutTabs(wormholes.Hub, text_mod.hubName, writer, fonts, card.header, hub, &card.tabs);
+        layOutTabs(wormholes.Hub, text_mod.hubName, writer, fonts, card.header, hub, &card.tabs.values);
         return card;
     }
 
@@ -492,7 +492,7 @@ pub const MapPanelWindow = struct {
         return self.state.timer_entry_count > 0;
     }
 
-    /// Fills timer_entries with the sov timers in the regions or Range View shown, none over New Eden; call before the areas are measured.
+    /// Fills timer_entries with the sov timers in the regions or system map shown, none over New Eden; call before the areas are measured.
     fn ensureTimers(self: *MapPanelWindow, scene: Scene) void {
         const campaigns = if (self.state.is_picking_region) null else scene.shownCampaigns(self.config);
         const shown = campaigns orelse {
@@ -508,7 +508,8 @@ pub const MapPanelWindow = struct {
         const signature = hasher.final();
         if (self.state.timers_signature == signature) return;
         self.state.timers_signature = signature;
-        self.state.timer_entry_count = timer_list.build(shown, self.state.regions, self.state.rangeView(), &self.state.timer_entries).len;
+        const system_map = self.state.systemMap();
+        self.state.timer_entry_count = timer_list.build(shown, self.state.regions, if (system_map) |*around| around else null, &self.state.timer_entries).len;
     }
 
     /// The lowest the cards above the sov timer card may reach; its rows get up to half the column.
@@ -648,6 +649,7 @@ pub const MapPanelWindow = struct {
         context.has_timer = self.state.showsTimerAt(system);
         context.has_reach = self.state.reach != null and self.state.rangeView() == null;
         context.is_range_view = self.state.rangeView() != null;
+        context.is_jump_tree = self.state.tree != null;
         context.is_pinned = pinned_list.isPinned(self.config.map_panel.pinned_system_ids.items, system);
         return context;
     }
@@ -671,7 +673,7 @@ pub const MapPanelWindow = struct {
 
     fn followActive(self: *MapPanelWindow) void {
         // Opened to plan from one system, so switching clients mustn't take it away.
-        if (!self.config.map_panel.follow_active or self.state.rangeView() != null) return;
+        if (!self.config.map_panel.follow_active or self.state.hasSystemMap()) return;
         const active = self.state.marks.active() orelse return;
         const region = universe.systemInfo(active.system).region;
         if (self.state.followed_region == region) return;
@@ -755,9 +757,8 @@ pub const MapPanelWindow = struct {
 
     fn hashShownSystems(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
         hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
-        const reach = self.state.rangeView() orelse return;
-        hasher.update(std.mem.asBytes(&reach.origin));
-        hasher.update(std.mem.asBytes(&reach.ship));
+        const system_map = self.state.systemMap() orelse return;
+        system_map.hash(hasher);
     }
 
     fn hashBorder(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
@@ -835,7 +836,7 @@ pub const MapPanelWindow = struct {
         const signature = self.layoutSignature();
         if (self.state.layout_signature == signature) return;
         self.state.layout_signature = signature;
-        self.state.layout.reach = if (self.state.rangeView()) |reach| reach.* else null;
+        self.state.layout.system_map = self.state.systemMap();
         self.state.layout.border = borderFromSettings(&self.config.map_panel);
         self.state.layout.is_compact = self.config.map_panel.compact_maps;
         self.state.layout.has_dividers = self.config.map_panel.show_region_dividers;
@@ -914,16 +915,21 @@ pub const MapPanelWindow = struct {
         var ring_widths: [layout.MAX_RINGS]i32 = undefined;
         const rings = self.state.layout.rings[0..self.state.layout.ring_count];
         for (rings, ring_widths[0..rings.len]) |ring, *width| width.* = writer.width(text_mod.ringLabel(ring).slice());
+        writer.select(loaded.title_font);
+        var jump_row_widths: [layout.MAX_JUMP_ROWS]i32 = undefined;
+        const jump_rows = self.state.layout.jump_rows[0..self.state.layout.jump_row_count];
+        for (jump_rows, jump_row_widths[0..jump_rows.len]) |row, *width| width.* = writer.width(text_mod.jumpRowLabel(row).slice());
         const sizes: layout.LabelSizes = .{
             .nodes = &node_widths,
             .node_shapes = node_shapes[0..node_count],
             .exits = &self.state.label_widths.exits,
             .portals = &portal_widths,
             .rings = &ring_widths,
+            .jump_rows = &jump_row_widths,
+            .jump_row_height = loaded.title_height,
         };
         self.state.layout.placeLabels(areas.body, covered, sizes, loaded.label_height, look.labelClearance(self.state.layout.view.zoom));
 
-        writer.select(loaded.title_font);
         var region_widths: [layout.MAX_GROUPS]i32 = undefined;
         const groups = self.state.layout.groupRegions();
         for (groups, region_widths[0..groups.len]) |region, *width| width.* = writer.width(universe.regionName(region));
@@ -1107,10 +1113,10 @@ pub const MapPanelWindow = struct {
 
     fn updateTitle(self: *MapPanelWindow, scene: Scene, now_ms: u64) void {
         var age_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
-        const reach = self.state.rangeView();
-        const shown = if (reach) |in_range| text_mod.rangeViewTitle(in_range) else text_mod.regionsTitle(self.state.regions.slice());
-        // The regions' own, as the title names only them, or those the ship can jump to.
-        const system_count = if (reach) |in_range| in_range.count else self.state.layout.border_start;
+        const system_map = self.state.systemMap();
+        const shown = if (system_map) |*around| text_mod.systemMapTitle(around) else text_mod.regionsTitle(self.state.regions.slice());
+        // The regions' own, as the title names only them, or those around the system map's origin.
+        const system_count = if (system_map) |*around| around.count() else self.state.layout.border_start;
         const new_title: FixedText = if (scene.stats) |stats|
             .print("{s} - {d} systems - Stats {s}", .{ shown.slice(), system_count, panel_look.relativeTime(&age_buffer, now_ms -| stats.fetched_ms) })
         else

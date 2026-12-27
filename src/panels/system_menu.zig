@@ -9,6 +9,7 @@ const popup_look = @import("popup_look.zig");
 const popup_menu = @import("popup_menu.zig");
 const universe = @import("../map/universe.zig");
 const jump_range = @import("../map/jump_range.zig");
+const jump_tree = @import("../map/jump_tree.zig");
 const evestars = @import("../map/evestars.zig");
 const constellation_split = @import("../map/constellation_split.zig");
 const linked_names_mod = @import("../map/linked_names.zig");
@@ -42,7 +43,7 @@ const SPREAD_ALL_ROW = 1;
 const ZONE_DISTANCES = [evestars.ANSIBLEX_ZONE_COUNT][]const u8{ "<5 ly", "5–10 ly", "10–15 ly", "15–20 ly", "20+ ly" };
 
 /// The main list's rows, in the order they show.
-const Row = enum { heading, pilots, set_destination, spread_constellation, show_route, show_on_map, open_site, jump_range, range_view, pin_system, avoid_system, copy_name };
+const Row = enum { heading, pilots, set_destination, spread_constellation, show_route, show_on_map, open_site, jump_range, range_view, jump_tree, pin_system, avoid_system, copy_name };
 
 /// The main rows a context shows.
 const ShownRows = struct {
@@ -71,7 +72,7 @@ const ShownRows = struct {
 };
 
 /// A menu row's submenu.
-pub const Branch = enum { pilots, destination, spread, sites, jump_range, range_view };
+pub const Branch = enum { pilots, destination, spread, sites, jump_range, range_view, jump_tree };
 
 /// The list beside a destination submenu row: the characters beside "Individual", or the zones beside "Avoid Zones".
 pub const Nested = enum { characters, zones };
@@ -89,6 +90,7 @@ pub const OPENINGS = [_]struct { branch: ?Branch, nested: ?Nested = null }{
     .{ .branch = .sites },
     .{ .branch = .jump_range },
     .{ .branch = .range_view },
+    .{ .branch = .jump_tree },
 };
 
 /// Whose menu it is, as the Map Panel's does more.
@@ -119,6 +121,8 @@ pub const Context = struct {
     has_reach: bool = false,
     /// Range View is open, which adds "Off" to its submenu.
     is_range_view: bool = false,
+    /// Jump Tree is open, which adds "Off" to its submenu.
+    is_jump_tree: bool = false,
     /// The pilots its report names, as far as ESI has answered; null for a menu without a row for them.
     pilots: ?pilots_mod.Found = null,
     /// ESI couldn't be asked about the names still unanswered.
@@ -153,6 +157,8 @@ pub const PanelAction = union(enum) {
     show_range: ?jump_range.Ship,
     /// Null closes Range View.
     open_range_view: ?jump_range.Ship,
+    /// How many jumps out it goes; null closes Jump Tree.
+    open_jump_tree: ?u8,
 };
 
 /// What pressing a row asks for.
@@ -223,6 +229,10 @@ pub const Menu = struct {
                 self.branch = .range_view;
                 self.nested = null;
             },
+            .jump_tree => {
+                self.branch = .jump_tree;
+                self.nested = null;
+            },
             .show_route, .show_on_map, .pin_system, .avoid_system, .copy_name => {
                 self.branch = null;
                 self.nested = null;
@@ -247,7 +257,7 @@ pub const Menu = struct {
         const rows: ShownRows = .init(context);
         if (row_index >= rows.count) return .none;
         return switch (rows.items[row_index]) {
-            .heading, .set_destination, .spread_constellation, .open_site, .jump_range, .range_view => .none,
+            .heading, .set_destination, .spread_constellation, .open_site, .jump_range, .range_view, .jump_tree => .none,
             // Several are picked from their submenu.
             .pilots => if (context.hasPilotList()) .none else pilotAction(context, 0),
             .show_route => .{ .panel = .show_route },
@@ -274,6 +284,10 @@ pub const Menu = struct {
             .range_view => {
                 if (row_index >= rangeRowCount(context.is_range_view)) return .none;
                 return .{ .panel = .{ .open_range_view = shipAt(row_index) } };
+            },
+            .jump_tree => {
+                if (row_index >= treeRowCount(context.is_jump_tree)) return .none;
+                return .{ .panel = .{ .open_jump_tree = jumpsAt(row_index) } };
             },
         };
     }
@@ -341,7 +355,7 @@ pub const Menu = struct {
         const all_row: ?usize = switch (branch) {
             .destination => ALL_ROW,
             .spread => SPREAD_ALL_ROW,
-            .pilots, .sites, .jump_range, .range_view => null,
+            .pilots, .sites, .jump_range, .range_view, .jump_tree => null,
         };
         if (index == all_row and targets.count == 0) return null;
         return index;
@@ -385,6 +399,7 @@ pub const Menu = struct {
             .open_site => .{ .text = .print("Open", .{}), .glyph = .open_window, .has_submenu = true },
             .jump_range => .{ .text = .print("Jump Range", .{}), .glyph = .jump_range, .has_submenu = true },
             .range_view => .{ .text = .print("Range View", .{}), .glyph = .range_view, .has_submenu = true },
+            .jump_tree => .{ .text = .print("Jump Tree", .{}), .glyph = .jump_tree, .has_submenu = true },
             .pin_system => .{ .text = .print("{s}", .{if (context.is_pinned) "Unpin System" else "Pin System"}), .glyph = .pin },
             .avoid_system => .{ .text = avoidLabel(context.avoidance, context.avoided_area), .glyph = .avoid },
             .copy_name => .{ .text = .print("Copy System", .{}), .glyph = .copy },
@@ -424,6 +439,7 @@ fn parentRow(branch: Branch) Row {
         .sites => .open_site,
         .jump_range => .jump_range,
         .range_view => .range_view,
+        .jump_tree => .jump_tree,
     };
 }
 
@@ -462,6 +478,7 @@ fn rowCount(context: Context, level: Level) usize {
             .sites => system_links.SITES.len,
             .jump_range => rangeRowCount(context.has_reach),
             .range_view => rangeRowCount(context.is_range_view),
+            .jump_tree => treeRowCount(context.is_jump_tree),
         },
         .nested => |nested| switch (nested) {
             .characters => context.targets.count - context.targets.groupCount(),
@@ -478,7 +495,7 @@ fn isRowShown(context: Context, row: Row) bool {
         .pilots => context.pilots != null,
         .set_destination => context.has_eve_stars,
         .show_on_map => !is_map and context.is_map_on,
-        .jump_range, .range_view, .pin_system => is_map,
+        .jump_range, .range_view, .jump_tree, .pin_system => is_map,
         .show_route, .avoid_system => is_map and context.has_eve_stars,
         .spread_constellation => is_map and context.has_eve_stars and context.has_timer,
     };
@@ -520,12 +537,23 @@ fn shipAt(row_index: usize) ?jump_range.Ship {
     return if (row_index < jump_range.SHIPS.len) jump_range.SHIPS[row_index] else null;
 }
 
+/// One row per jump out, then "Off" while there's a tree to close.
+fn treeRowCount(is_on: bool) usize {
+    return @as(usize, jump_tree.MAX_JUMPS) + @intFromBool(is_on);
+}
+
+/// Null for the "Off" row.
+fn jumpsAt(row_index: usize) ?u8 {
+    return if (row_index < jump_tree.MAX_JUMPS) @intCast(row_index + 1) else null;
+}
+
 /// The destination submenu's ALL_ROW is a status line while there are no targets.
 fn branchRow(context: Context, system: SystemIndex, branch: Branch, index: usize) PopupRow {
     switch (branch) {
         .pilots => return .{ .text = .print("{s}", .{pilotLabel(context, index)}), .glyph = .person },
         .sites => return siteRow(system_links.SITES[index]),
         .jump_range, .range_view => return rangeRow(index),
+        .jump_tree => return treeRow(system, index),
         .spread => return spreadRow(context, system, index),
         .destination => {},
     }
@@ -584,7 +612,21 @@ fn allRow(targets: *const Targets) PopupRow {
 
 /// Past the ships is the "Off" row.
 fn rangeRow(index: usize) PopupRow {
-    return shipRow(shipAt(index) orelse return .{ .text = .print("Off", .{}), .glyph = .off });
+    return shipRow(shipAt(index) orelse return offRow());
+}
+
+/// How many systems a tree that deep shows, as they pile up fast in high security; past the jumps is the "Off" row.
+fn treeRow(system: SystemIndex, index: usize) PopupRow {
+    const jumps = jumpsAt(index) orelse return offRow();
+    const system_count = jump_tree.countWithin(system, jumps);
+    return .{
+        .text = .print("{d} {s}", .{ jumps, if (jumps == 1) "jump" else "jumps" }),
+        .value = .print("{d} {s}", .{ system_count, if (system_count == 1) "system" else "systems" }),
+    };
+}
+
+fn offRow() PopupRow {
+    return .{ .text = .print("Off", .{}), .glyph = .off };
 }
 
 /// A ship's row, with its range as the value.
@@ -741,7 +783,7 @@ fn testPilots(count: usize) Context {
 }
 
 test "without Eve Stars the menu drops its destination and avoid rows, and the submenus follow their rows" {
-    try testing.expectEqual(6, rowCount(WITHOUT_EVE_STARS, .main));
+    try testing.expectEqual(7, rowCount(WITHOUT_EVE_STARS, .main));
     try testing.expectEqual(1, branchRowIndex(WITHOUT_EVE_STARS, .sites));
     try testing.expectEqual(2, branchRowIndex(WITHOUT_EVE_STARS, .jump_range));
     try testing.expectEqual(0, branchRowIndex(WITHOUT_EVE_STARS, .destination));
@@ -807,7 +849,7 @@ test "hovering a row opens its submenu, and the heading leaves what's open alone
     try testing.expectEqual(.destination, menu.branch);
     menu.followRow(WITH_EVE_STARS, 0);
     try testing.expectEqual(.destination, menu.branch);
-    menu.followRow(WITH_EVE_STARS, 6);
+    menu.followRow(WITH_EVE_STARS, 7);
     try testing.expectEqual(null, menu.branch);
 }
 
@@ -817,10 +859,10 @@ test "pressing Show Route, Pin, Avoid or Copy System asks for it, while a row wi
     try testing.expectEqual(.destination, menu.branch);
     try testing.expectEqual(Action{ .panel = .show_route }, menu.pressRow(WITH_EVE_STARS, 2));
     try testing.expectEqual(null, menu.branch);
-    try testing.expectEqual(Action{ .panel = .toggle_pin }, menu.pressRow(WITH_EVE_STARS, 6));
-    try testing.expectEqual(Action.avoid_system, menu.pressRow(WITH_EVE_STARS, 7));
-    try testing.expectEqual(Action{ .panel = .toggle_pin }, menu.pressRow(WITHOUT_EVE_STARS, 4));
-    try testing.expectEqual(Action.copy_name, menu.pressRow(WITHOUT_EVE_STARS, 5));
+    try testing.expectEqual(Action{ .panel = .toggle_pin }, menu.pressRow(WITH_EVE_STARS, 7));
+    try testing.expectEqual(Action.avoid_system, menu.pressRow(WITH_EVE_STARS, 8));
+    try testing.expectEqual(Action{ .panel = .toggle_pin }, menu.pressRow(WITHOUT_EVE_STARS, 5));
+    try testing.expectEqual(Action.copy_name, menu.pressRow(WITHOUT_EVE_STARS, 6));
     try testing.expectEqual(Action.none, menu.pressRow(WITH_EVE_STARS, 99));
 }
 
@@ -851,6 +893,24 @@ test "Range View lists every ship, and Off only while it's open" {
     var open = WITHOUT_EVE_STARS;
     open.is_range_view = true;
     try testing.expectEqual(Action{ .panel = .{ .open_range_view = null } }, menu.pressSubmenuRow(open, jump_range.SHIPS.len));
+}
+
+test "Jump Tree lists each number of jumps with its systems, and Off only while it's open" {
+    var menu = testMenu();
+    try testing.expectEqual(Action.none, menu.pressRow(WITHOUT_EVE_STARS, branchRowIndex(WITHOUT_EVE_STARS, .jump_tree)));
+    try testing.expectEqual(.jump_tree, menu.branch);
+    try testing.expectEqual(Action{ .panel = .{ .open_jump_tree = 1 } }, menu.pressSubmenuRow(WITHOUT_EVE_STARS, 0));
+    try testing.expectEqual(Action{ .panel = .{ .open_jump_tree = jump_tree.MAX_JUMPS } }, menu.pressSubmenuRow(WITHOUT_EVE_STARS, jump_tree.MAX_JUMPS - 1));
+    try testing.expectEqual(Action.none, menu.pressSubmenuRow(WITHOUT_EVE_STARS, jump_tree.MAX_JUMPS));
+    var open = WITHOUT_EVE_STARS;
+    open.is_jump_tree = true;
+    try testing.expectEqual(Action{ .panel = .{ .open_jump_tree = null } }, menu.pressSubmenuRow(open, jump_tree.MAX_JUMPS));
+    var buffer: [MAX_ROWS]PopupRow = undefined;
+    const rows = menu.fill(open, .{ .branch = .jump_tree }, &buffer);
+    try testing.expectEqualStrings("1 jump", rows[0].text.slice());
+    try testing.expectEqualStrings("7 systems", rows[0].value.slice());
+    try testing.expectEqualStrings("2 jumps", rows[1].text.slice());
+    try testing.expectEqualStrings("Off", rows[jump_tree.MAX_JUMPS].text.slice());
 }
 
 test "without groups every character is listed straight under All" {
@@ -984,9 +1044,9 @@ test "a ship's menu row gives its range as the value" {
 test "the pin row offers to unpin a system already on the Pinned card" {
     const menu = testMenu();
     var buffer: [MAX_ROWS]PopupRow = undefined;
-    try testing.expectEqualStrings("Pin System", menu.fill(WITHOUT_EVE_STARS, .main, &buffer)[4].text.slice());
+    try testing.expectEqualStrings("Pin System", menu.fill(WITHOUT_EVE_STARS, .main, &buffer)[5].text.slice());
     const pinned: Context = .{ .has_eve_stars = false, .targets = &.{}, .is_pinned = true };
-    try testing.expectEqualStrings("Unpin System", menu.fill(pinned, .main, &buffer)[4].text.slice());
+    try testing.expectEqualStrings("Unpin System", menu.fill(pinned, .main, &buffer)[5].text.slice());
 }
 
 test "the avoid row tells a system named on the list from one inside an avoided area" {

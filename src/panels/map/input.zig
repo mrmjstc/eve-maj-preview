@@ -236,7 +236,7 @@ fn openNewEden(window: *MapPanelWindow) void {
 fn leaveNewEden(window: *MapPanelWindow, region: ?universe.RegionIndex) void {
     if (region) |picked| {
         if (!window.state.regions.contains(picked)) return window.chooseRegion(picked);
-        window.state.leaveRangeView();
+        window.state.leaveSystemMap();
     }
     window.state.is_picking_region = false;
     window.state.hover = .none;
@@ -261,8 +261,8 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .search_box => pressSearchBox(window, context, x),
         .title => if (window.state.is_picking_region) {
             window.state.is_picking_region = false;
-        } else if (window.state.rangeView() != null) {
-            window.state.leaveRangeView();
+        } else if (window.state.hasSystemMap()) {
+            window.state.leaveSystemMap();
         } else {
             openNewEden(window);
         },
@@ -368,7 +368,7 @@ fn pressToggle(window: *MapPanelWindow, toggle: look.Toggle) void {
     switch (toggle) {
         // Above the button, as the bar sits along the bottom; a press while it's open lands outside it and closes it.
         .layers => {
-            const box = window.state.chrome.toggles[@backingInt(look.Toggle.layers)];
+            const box = window.state.chrome.toggles.get(.layers);
             window.state.layers_menu = .{ .anchor = .{ .x = box.left - 2 * popup_look.TOOLTIP_PADDING, .y = box.top - popup_look.TOOLTIP_PADDING } };
             window.state.hover = .none;
         },
@@ -541,16 +541,20 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: system_menu.
         // Only the Intel Panel's menu has it.
         .show_on_map => {},
         .show_range => |ship| showRange(window, menu.system, ship),
-        .open_range_view => |ship| if (ship) |shown| window.state.openRangeView(.measure(menu.system, shown)) else window.state.leaveRangeView(),
+        .open_range_view => |ship| if (ship) |shown| window.state.openRangeView(.measure(menu.system, shown)) else window.state.leaveSystemMap(),
+        .open_jump_tree => |jumps| if (jumps) |shown| window.state.openJumpTree(.measure(menu.system, shown)) else window.state.leaveSystemMap(),
     }
 }
 
-/// Marks what's in reach of `system` among the regions; null clears the marks.
+/// Marks what's in reach of `system` among the regions, or in Jump Tree; null clears the marks.
 fn showRange(window: *MapPanelWindow, system: SystemIndex, ship: ?jump_range.Ship) void {
-    const region = universe.systemInfo(system).region;
-    // Picked in Range View, the system can lie outside the regions this goes back to.
-    if (window.state.rangeView() != null and !window.state.regions.contains(region)) window.chooseRegion(region);
-    window.state.leaveRangeView();
+    // Range View has nothing out of range to tell the marks from.
+    if (window.state.rangeView() != null) {
+        const region = universe.systemInfo(system).region;
+        // The system can lie outside the regions this goes back to.
+        if (!window.state.regions.contains(region)) window.chooseRegion(region);
+        window.state.leaveSystemMap();
+    }
     window.state.focus_system = system;
     window.state.reach = if (ship) |shown| .measure(system, shown) else null;
 }

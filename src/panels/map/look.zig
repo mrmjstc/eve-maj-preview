@@ -184,6 +184,10 @@ pub const CARD_TAB_GAP: i32 = 14;
 /// Dashes along a wormhole's stub, with a gap between each two.
 const PORTAL_DASHES = 3;
 const PORTAL_RING_RADIUS: f32 = 3;
+/// How large the dots of the lines between Jump Tree's rows are.
+const ROW_DOT_SIZE = 2;
+/// From one of those dots' left edge to the next's.
+const ROW_DOT_SPACING = 6;
 /// Half the width of the cross over an avoided system.
 const AVOID_MARK_SIZE: i32 = 5;
 
@@ -363,8 +367,8 @@ pub const IntelCard = struct {
     row_count: usize = 0,
     is_collapsed: bool,
     tab: CardTab = .intel,
-    /// Each tab's name in the header, by CardTab, while both can show; empty boxes otherwise.
-    tabs: [std.enums.values(CardTab).len]Rect = @splat(NO_BOX),
+    /// Each tab's name in the header while both can show; empty boxes otherwise.
+    tabs: std.EnumArray(CardTab, Rect) = .initFill(NO_BOX),
 
     /// How many rows fit above `bottom`, at least MIN_INTEL_ROWS so a short window still shows some, and at most MAX_INTEL_ROWS.
     pub fn capacity(top: i32, bottom: i32, header_height: i32, row_height: i32) usize {
@@ -384,7 +388,7 @@ pub const IntelCard = struct {
     }
 
     pub fn tabAt(self: *const IntelCard, x: i32, y: i32) ?CardTab {
-        for (std.enums.values(CardTab), self.tabs) |tab, box| {
+        for (std.enums.values(CardTab), self.tabs.values) |tab, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return tab;
         }
         return null;
@@ -395,7 +399,7 @@ pub const IntelCard = struct {
     }
 
     pub fn hasTabs(self: *const IntelCard) bool {
-        return self.tabs[0].right > self.tabs[0].left;
+        return self.tabs.get(.intel).width() > 0;
     }
 
     pub fn rowAt(self: *const IntelCard, x: i32, y: i32) ?usize {
@@ -417,8 +421,8 @@ pub const ListCard = struct {
     /// How many rows fit, which limits how far the list scrolls.
     visible_count: usize = 0,
     is_collapsed: bool,
-    /// Each hub's name in the header, by Hub; unset on the other cards.
-    tabs: [std.enums.values(wormholes.Hub).len]Rect = @splat(NO_BOX),
+    /// Each hub's name in the header; empty boxes on the other cards.
+    tabs: std.EnumArray(wormholes.Hub, Rect) = .initFill(NO_BOX),
 
     /// Shows as many rows as fit above `bottom`, keeping one row's room when the list is empty.
     pub fn init(areas: Areas, shape: CardShape, bottom: i32) ListCard {
@@ -438,7 +442,7 @@ pub const ListCard = struct {
     }
 
     pub fn tabAt(self: *const ListCard, x: i32, y: i32) ?wormholes.Hub {
-        for (std.enums.values(wormholes.Hub), self.tabs) |hub, box| {
+        for (std.enums.values(wormholes.Hub), self.tabs.values) |hub, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return hub;
         }
         return null;
@@ -485,12 +489,12 @@ pub const Chrome = struct {
     /// The Reset View button, right of the title; empty while hidden.
     reset: Rect = NO_BOX,
     metric_bar: Rect = NO_BOX,
-    metrics: [metric_segments.SEGMENT_ORDER.len]Rect = @splat(NO_BOX),
+    metrics: std.EnumArray(MetricSegment, Rect) = .initFill(NO_BOX),
     toggle_bar: Rect = NO_BOX,
-    toggles: [TOGGLE_ORDER.len]Rect = @splat(NO_BOX),
+    toggles: std.EnumArray(Toggle, Rect) = .initFill(NO_BOX),
     /// Right of the metric bar; empty while hidden.
     span_bar: Rect = NO_BOX,
-    spans: [SPAN_ORDER.len]Rect = @splat(NO_BOX),
+    spans: std.EnumArray(TrafficSpan, Rect) = .initFill(NO_BOX),
 
     /// Both bottom bars centred, or kept left together where centring would meet the legends or crowd the zoom controls.
     pub fn init(areas: Areas, text: ChromeText) Chrome {
@@ -540,7 +544,7 @@ pub const Chrome = struct {
             .right = metric_left + metric_width,
             .bottom = metric_bottom,
         };
-        segmented.placeButtons(chrome.metric_bar, &metric_widths, segmented.GAP, null, 0, &chrome.metrics);
+        segmented.placeButtons(chrome.metric_bar, &metric_widths, segmented.GAP, null, 0, &chrome.metrics.values);
         if (span_room > 0 and text.shows_spans) {
             const span_left = chrome.metric_bar.right + CARD_GAP;
             chrome.span_bar = .{
@@ -549,7 +553,7 @@ pub const Chrome = struct {
                 .right = chrome.metric_bar.right + span_room,
                 .bottom = metric_bottom,
             };
-            segmented.placeButtons(chrome.span_bar, &span_widths, segmented.GAP, null, 0, &chrome.spans);
+            segmented.placeButtons(chrome.span_bar, &span_widths, segmented.GAP, null, 0, &chrome.spans.values);
         }
         const toggle_bottom = chrome.metric_bar.top - CARD_GAP;
         chrome.toggle_bar = .{
@@ -558,7 +562,7 @@ pub const Chrome = struct {
             .right = toggle_left + toggle_width,
             .bottom = toggle_bottom,
         };
-        segmented.placeButtons(chrome.toggle_bar, &toggle_widths, TOGGLE_GAP, @backingInt(Toggle.follow), TOGGLE_DIVIDER_ROOM, &chrome.toggles);
+        segmented.placeButtons(chrome.toggle_bar, &toggle_widths, TOGGLE_GAP, @backingInt(Toggle.follow), TOGGLE_DIVIDER_ROOM, &chrome.toggles.values);
         return chrome;
     }
 
@@ -573,21 +577,21 @@ pub const Chrome = struct {
     }
 
     pub fn spanAt(self: *const Chrome, x: i32, y: i32) ?TrafficSpan {
-        for (SPAN_ORDER, self.spans) |span, box| {
+        for (SPAN_ORDER, self.spans.values) |span, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return span;
         }
         return null;
     }
 
     pub fn segmentAt(self: *const Chrome, x: i32, y: i32) ?MetricSegment {
-        for (metric_segments.SEGMENT_ORDER, self.metrics) |segment, box| {
+        for (metric_segments.SEGMENT_ORDER, self.metrics.values) |segment, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return segment;
         }
         return null;
     }
 
     pub fn toggleAt(self: *const Chrome, x: i32, y: i32) ?Toggle {
-        for (TOGGLE_ORDER, self.toggles) |toggle, box| {
+        for (TOGGLE_ORDER, self.toggles.values) |toggle, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return toggle;
         }
         return null;
@@ -600,8 +604,7 @@ pub const Chrome = struct {
 
     /// Halfway between Follow and the toggle before it.
     pub fn toggleDividerX(self: *const Chrome) i32 {
-        const follow = @backingInt(Toggle.follow);
-        return @divTrunc(self.toggles[follow - 1].right + self.toggles[follow].left, 2);
+        return @divTrunc(self.toggles.get(.layers).right + self.toggles.get(.follow).left, 2);
     }
 };
 
@@ -1018,6 +1021,13 @@ pub fn drawRegionDividers(canvas: pixel_buffer.Canvas, mask: *pixel_buffer.Mask,
     pixel_buffer.fillMask(canvas, mask, divider_color);
 }
 
+/// Dotted lines across `area` around each of Jump Tree's rows.
+pub fn drawJumpRows(canvas: pixel_buffer.Canvas, area: Rect, rows: []const layout.JumpRow, dot_color: u32) void {
+    if (rows.len == 0) return;
+    drawRowLine(canvas, area, rows[0].top, dot_color);
+    for (rows) |row| drawRowLine(canvas, area, row.bottom, dot_color);
+}
+
 pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, bridge: layout.Bridge, bridge_color: u32) void {
     var points: [BRIDGE_SAMPLES + 1][2]f32 = undefined;
     for (&points, 0..) |*point, step| point.* = map_layout.bridgePlace(bridge, @as(f32, @floatFromInt(step)) / BRIDGE_SAMPLES);
@@ -1104,6 +1114,12 @@ fn rowHighlight(row: Rect, left: i32, right: i32) Rect {
 /// Its border takes `accent` while lit, as the dialog's controls do on hover.
 fn drawControl(canvas: pixel_buffer.Canvas, box: Rect, fill: u32, accent: ?u32) void {
     popup_look.drawBorderedBox(canvas, box, palette.RADIUS, fill, accent orelse CONTROL_BORDER);
+}
+
+fn drawRowLine(canvas: pixel_buffer.Canvas, area: Rect, y: i32, dot_color: u32) void {
+    if (y < area.top or y >= area.bottom) return;
+    var x = area.left;
+    while (x < area.right) : (x += ROW_DOT_SPACING) pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = ROW_DOT_SIZE, .height = ROW_DOT_SIZE }), dot_color);
 }
 
 /// Centred on `x`,`y`.
@@ -1288,7 +1304,7 @@ test "the metric bar is centred along the bottom, and each segment finds its met
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(areas.body.bottom - CARD_MARGIN, chrome.metric_bar.bottom);
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
-    for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
+    for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
         try testing.expect(chrome.metric_bar.contains(box));
         try testing.expectEqual(segment, chrome.segmentAt(box.left, box.top));
     }
@@ -1305,12 +1321,13 @@ test "the span bar hangs off the centred metric bar's right, and showing it move
     try testing.expectEqual(chrome.metric_bar.right + CARD_GAP, chrome.span_bar.left);
     try testing.expectEqual(chrome.metric_bar.top, chrome.span_bar.top);
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
-    for (SPAN_ORDER, chrome.spans) |span, box| try testing.expectEqual(span, chrome.spanAt(box.left, box.top));
+    for (SPAN_ORDER, chrome.spans.values) |span, box| try testing.expectEqual(span, chrome.spanAt(box.left, box.top));
     try testing.expect(chrome.hasBarAt(chrome.span_bar.left, chrome.span_bar.top));
 
     text.shows_spans = false;
     const hidden: Chrome = .init(areas, text);
-    try testing.expectEqual(null, hidden.spanAt(chrome.spans[0].left, chrome.spans[0].top));
+    const span_box = chrome.spans.get(SPAN_ORDER[0]);
+    try testing.expectEqual(null, hidden.spanAt(span_box.left, span_box.top));
     try testing.expectEqual(chrome.metric_bar, hidden.metric_bar);
     try testing.expectEqual(chrome.toggle_bar, hidden.toggle_bar);
 }
@@ -1341,10 +1358,10 @@ test "the toggle bar sits on the metric bar clear of the zoom controls, with Fol
     try testing.expectEqual(chrome.metric_bar.top - CARD_GAP, chrome.toggle_bar.bottom);
     try testing.expectEqual(Rect{ .left = @min(chrome.metric_bar.left, chrome.toggle_bar.left), .top = chrome.toggle_bar.top, .right = @max(chrome.metric_bar.right, chrome.toggle_bar.right), .bottom = chrome.metric_bar.bottom }, chrome.bottomBars());
     try testing.expect(chrome.toggle_bar.right <= areas.zoomStack().left - CARD_GAP);
-    for (TOGGLE_ORDER, chrome.toggles) |toggle, box| try testing.expectEqual(toggle, chrome.toggleAt(box.left, box.top));
+    for (TOGGLE_ORDER, chrome.toggles.values) |toggle, box| try testing.expectEqual(toggle, chrome.toggleAt(box.left, box.top));
     const divider = chrome.toggleDividerX();
-    try testing.expect(divider > chrome.toggles[@backingInt(Toggle.layers)].right);
-    try testing.expect(divider < chrome.toggles[@backingInt(Toggle.follow)].left);
+    try testing.expect(divider > chrome.toggles.get(.layers).right);
+    try testing.expect(divider < chrome.toggles.get(.follow).left);
 }
 
 test "the bottom bars are centred with room to spare, and keep to the left together without it" {

@@ -100,6 +100,7 @@ test {
     _ = @import("map/intel.zig");
     _ = @import("map/intel_pins.zig");
     _ = @import("map/jump_range.zig");
+    _ = @import("map/jump_tree.zig");
     _ = @import("map/layout.zig");
     _ = @import("map/linked_names.zig");
     _ = @import("map/markers.zig");
@@ -114,6 +115,7 @@ test {
     _ = @import("map/stats.zig");
     _ = @import("map/storms.zig");
     _ = @import("map/system_links.zig");
+    _ = @import("map/system_map.zig");
     _ = @import("map/system_names.zig");
     _ = @import("map/universe.zig");
     _ = @import("map/wormholes.zig");

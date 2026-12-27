@@ -417,7 +417,9 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `campaigns_feed.zig` | A running sov timer's scores, refreshed every 10 s between snapshots. |
 | `zkill.zig` + `zkill_feed.zig` | zKillboard's live kills, and the names of their ships and victims. |
 | `holder_colors.zig` | Sovereignty colours: fixed for NPC factions, picked from logos for alliances. |
-| `range_view.zig` | Range View's circle: each system in reach at its true distance and bearing from the middle, with crowded ones turned apart around it, never nearer or further. `layout.zig` gathers from it in place of regions while `Layout.reach` is set. |
+| `range_view.zig` | Range View's circle: each system in reach at its true distance and bearing from the middle, with crowded ones turned apart around it, never nearer or further. |
+| `jump_tree.zig` | Jump Tree's rows: the systems each number of gate jumps out, ordered so few gates cross and spaced to fill the panel, with crowded rows stepping down through levels so names fit. |
+| `system_map.zig` | `SystemMap`: Range View or Jump Tree, whichever is open. `layout.zig` gathers from it in place of regions while `Layout.system_map` is set. |
 | `nearest.zig` | Which positions are nearest a system by gate jumps, ties kept. Used by the chatlog worker's intel routing and the Intel Panel's "N jumps from X", each with its own range and filter. |
 | `intel.zig` | `Intel` on `App`: intel's one owner, holding the pins (`intel_pins.zig`) and the report history. Read by the Map Panel, Intel Panel and `Notifier`. |
 | `linked_names.zig` | *(pure, tested)* The names an intel message links. The log marks a link only by the two spaces after it, so the chatlog worker reads them before it collapses the spaces, and leaves out the user's own characters. |
@@ -434,7 +436,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 
 - Hover, panning and the mouse wheel redraw straight from their own messages, since waiting for the tick could mean a second's lag when idle. Redraws are capped at the screen's refresh rate; when a mouse move is skipped by that cap, a short timer draws its final position.
 - `PanelWindow.present` paints immediately instead of invalidating, because Windows holds back `WM_PAINT` while the mouse keeps moving.
-- A pan or zoom only recomputes positions. The systems and gates themselves are gathered again only when the regions or Range View shown change.
+- A pan or zoom only recomputes positions. The systems and gates themselves are gathered again only when the regions, Range View or Jump Tree shown change, or, as Jump Tree fills the panel, when the panel is resized while it's open.
 - System names come from `LabelSprites`, so a frame blends them rather than drawing text; region names and client tags are drawn through the panel's `Writer`.
 - Labels are placed after a render has measured the cards and legends drawn over the map, so names avoid them. They're placed again only when the set of systems with sov timers changes.
 - A new intel pin or kill, or a system picked from the search, plays a ripple animation on its own fast timer, which stops once no ripple is playing.
