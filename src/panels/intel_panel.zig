@@ -49,6 +49,8 @@ pub const Links = Window.Links;
 
 /// Owns whether the Intel Panel shows: inside the map it shows with the map, and alone it has this window and its own settings.
 pub const IntelPanel = struct {
+    pub const section = Content.section;
+
     window: ?Window = null,
     visibility: panel_look.Visibility = .{},
     /// Last sync's intel_panel.attached, to catch the panel leaving the map.
@@ -72,12 +74,12 @@ pub const IntelPanel = struct {
     /// `is_map_shown` decides it while the panel is inside the map.
     pub fn isVisible(self: *const IntelPanel, config: *const config_mod.Config, presence: panel_look.Presence, is_map_shown: bool) bool {
         const intel_settings = &config.intel_panel;
-        if (!intel_settings.show) return false;
+        if (!panel_look.isWanted(intel_settings)) return false;
         if (intel_settings.attached) return is_map_shown;
         return self.window != null and self.visibility.allowsFor(intel_settings, presence.any_character_logged_in, clock.Ticks.now().ms);
     }
 
-    /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on.
+    /// Keyed on isVisible(), not the window: a visible panel hides, and any other is turned on and shown.
     pub fn toggle(self: *IntelPanel, context: panel_host.Context, presence: panel_look.Presence, is_map_shown: bool) void {
         panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, presence, is_map_shown));
     }
@@ -108,12 +110,7 @@ pub const IntelPanel = struct {
 
     /// For panel_lifecycle: only while it's out of the map.
     pub fn wantsWindow(_: *const IntelPanel, config: *const config_mod.Config) bool {
-        return config.allowsPanels() and config.intel_panel.show and !config.intel_panel.attached;
-    }
-
-    /// For panel_lifecycle.
-    pub fn setShown(_: *const IntelPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
-        store.update(.{ .intel_panel = .{ .show = is_shown } });
+        return config.allowsPanels() and panel_look.isWanted(&config.intel_panel) and !config.intel_panel.attached;
     }
 
     pub fn followClickThrough(self: *IntelPanel, is_click_through: bool) void {

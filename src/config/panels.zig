@@ -83,6 +83,8 @@ pub const ListView = struct {
 /// The panel listing recent notifications.
 pub const HistoryPanel = struct {
     show: bool = false,
+    /// Hidden by the tray, a hotkey or its menu, with show left on, until the user next asks for it.
+    hidden: bool = false,
     x: i32 = 10,
     y: i32 = 250,
     width: i32 = 300,
@@ -268,6 +270,8 @@ pub const MapPanel = struct {
 
 pub const IntelPanel = struct {
     show: bool = false,
+    /// Hidden by the tray, a hotkey or its menu, with show left on, until the user next asks for it.
+    hidden: bool = false,
     /// Draws it as a card inside the Map Panel, which then decides its size, position and when it shows.
     attached: bool = true,
     x: i32 = 1100,

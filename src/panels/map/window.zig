@@ -374,7 +374,7 @@ pub const MapPanelWindow = struct {
 
     fn isIntelInside(self: *const MapPanelWindow) bool {
         const intel_settings = &self.config.intel_panel;
-        return intel_settings.show and intel_settings.attached and self.intel_history != null;
+        return panel_look.isWanted(intel_settings) and intel_settings.attached and self.intel_history != null;
     }
 
     /// The Intel card shows intel inside the map, kills, or both under tabs.

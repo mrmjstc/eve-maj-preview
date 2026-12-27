@@ -30,9 +30,9 @@ pub const ClickThrough = struct {
 pub fn isUsed(config: *const Config) bool {
     if (!config.allowsPanels()) return false;
     const configured = configuredKinds(config);
-    return (config.history_panel.show and configured.contains(.history)) or
-        (config.map_panel.show and !config.map_panel.hidden and configured.contains(.map)) or
-        (config.intel_panel.show and !config.intel_panel.attached and configured.contains(.intel));
+    return (panel_look.isWanted(&config.history_panel) and configured.contains(.history)) or
+        (panel_look.isWanted(&config.map_panel) and configured.contains(.map)) or
+        (panel_look.isWanted(&config.intel_panel) and !config.intel_panel.attached and configured.contains(.intel));
 }
 
 fn configuredKinds(config: *const Config) Kinds {

@@ -23,8 +23,10 @@ const slog = log.Scoped("history_panel");
 pub const Window = history_window.HistoryWindow(Content);
 pub const Links = Window.Links;
 
-/// Owns the History Panel window and when it shows: history_panel.show, its auto-hide settings and the tray toggle.
+/// Owns the History Panel window and when it shows: history_panel.show and hidden, its auto-hide settings and the tray toggle.
 pub const HistoryPanel = struct {
+    pub const section = Content.section;
+
     window: ?Window = null,
     visibility: panel_look.Visibility = .{},
     /// Null until start.
@@ -42,17 +44,17 @@ pub const HistoryPanel = struct {
         self.destroyWindow();
     }
 
-    /// Accounts for the panel's auto-hide settings and the tray-toggle override.
+    /// Accounts for history_panel.hidden, the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
         return self.window != null and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
-    /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on even with no character logged in.
+    /// Keyed on isVisible(), not the window: a visible panel hides, and any other is turned on and shown even with no character logged in.
     pub fn toggle(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
         panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
     }
 
-    /// Matches the window to history_panel.show and its configured position, for a change made in the config dialog rather than by `toggle`.
+    /// Matches the window to history_panel.show and hidden, and its configured position, for a change made in the config dialog rather than by `toggle`.
     pub fn sync(self: *HistoryPanel, context: panel_host.Context) void {
         panel_lifecycle.sync(self, context);
         const history_settings = &context.store.live.history_panel;
@@ -61,12 +63,7 @@ pub const HistoryPanel = struct {
 
     /// For panel_lifecycle.
     pub fn wantsWindow(_: *const HistoryPanel, config: *const config_mod.Config) bool {
-        return config.allowsPanels() and config.history_panel.show;
-    }
-
-    /// For panel_lifecycle.
-    pub fn setShown(_: *const HistoryPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
-        store.update(.{ .history_panel = .{ .show = is_shown } });
+        return config.allowsPanels() and panel_look.isWanted(&config.history_panel);
     }
 
     /// Per-tick: renders the panel from its history, or hides it.

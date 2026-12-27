@@ -16,6 +16,7 @@
 ### Changed
 - Settings window: Map & Intel is now three tabs under a Map heading: Map Options, Intel and Map Colors
 - Map: gates leaving a constellation or region are dashed, and Ansiblex gates are solid arcs
+- Hiding the Intel Panel or Alert History no longer turns it off in the settings
 - Lower memory use, and less CPU while dragging the Map
 - Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set

@@ -175,7 +175,7 @@ pub fn HistoryWindow(comptime Content: type) type {
                 .command => |command| switch (command) {
                     .settings => self.host.run(.{ .open_settings = @field(panel_host.SettingsPage, Content.section) }),
                     .hide => {
-                        self.store.updateSection(Content.section, .{ .show = false });
+                        self.store.updateSection(Content.section, .{ .hidden = true });
                         self.hide();
                         return;
                     },

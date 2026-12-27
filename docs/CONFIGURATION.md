@@ -419,7 +419,8 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | |
+| `show` | bool | `false` | | Turns the panel on. Showing it from the tray or a hotkey turns this on too. |
+| `hidden` | bool | `false` | | Set by hiding the panel from the tray, a hotkey or its ⋯ menu, which leaves `show` on. The tray, a hotkey or turning the panel off and on again shows it. |
 | `x`, `y` | int | `10`, `250` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `300` | 100–3840 | |
 | `height` | int | `400` | 60–2160 | |
@@ -538,7 +539,8 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | Reports are collected whether or not this is on. Intel never goes to the Alert History panel. |
+| `show` | bool | `false` | | Turns the panel on. Showing it from the tray or a hotkey turns this on too. Reports are collected whether or not this is on. Intel never goes to the Alert History panel. |
+| `hidden` | bool | `false` | | Set by hiding the panel, or its card on the map, from the tray, a hotkey or its ⋯ menu, which leaves `show` on. The tray, a hotkey or turning the panel off and on again shows it. |
 | `attached` | bool | `true` | | Draw it as a card over the map, below its search, showing 2 to 6 reports as they fit, with a Kills tab beside it while `mapPanel.showKills` is on; the settings below marked *detached* don't apply. Turned off, the panel stays up with no character logged in, like the tray toggle. |
 | `x`, `y` | int | `1100`, `60` | screen | *Detached.* A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `340` | 160–3840 | *Detached.* |
