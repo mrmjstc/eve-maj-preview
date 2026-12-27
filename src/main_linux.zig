@@ -26,7 +26,6 @@ const arguments = @import("arguments.zig");
 const config = @import("config.zig");
 const host = @import("dialog/knots/host.zig");
 const run = @import("protocol/run.zig");
-const url = @import("protocol/url.zig");
 const x11 = @import("hotkeys/x11.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
@@ -124,7 +123,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer connection.close();
     switch (try claimSingleInstance(init.io, &connection, parsed.is_after_update)) {
         .claimed => {},
-        .running => |window| return forwardToRunningInstance(&connection, window, parsed.protocol_url),
+        .running => |window| return forwardToRunningInstance(&connection, window, parsed.forwardedUrl()),
     }
     defer single_instance.release(&connection);
     swap.sweepLeftovers(init.io);
@@ -192,7 +191,8 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) host.open();
+    if (parsed.window) |window| run.open(&app, window);
+    if (is_first_run and parsed.window != .config) host.open();
 
     while (!loop.has_quit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
 }
@@ -234,9 +234,7 @@ fn waitForDialog(context: *anyopaque, fds: []std.posix.pollfd, timeout_ms: i32) 
     main_loop.turn(fds, timeout_ms) catch |err| slog.warn("Failed to run the main loop under the configuration window: {}", .{err});
 }
 
-/// A protocol URL runs in the instance; a plain launch opens its configuration window, as on Windows.
-fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, protocol_url: ?[]const u8) !void {
-    const text = protocol_url orelse url.OPEN_CONFIG_URL;
+fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, text: []const u8) !void {
     single_instance.send(connection, window, text) catch |err| {
         slog.err("Failed to forward '{s}' to the running instance: {}", .{ text, err });
         return err;

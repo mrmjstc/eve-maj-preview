@@ -5,8 +5,24 @@ const log = @import("../log.zig");
 const slog = log.Scoped("protocol");
 
 const SCHEME = "evemajpreview://";
-/// Sent by any second launch so the running instance opens its configuration window.
-pub const OPEN_CONFIG_URL = SCHEME ++ "config";
+
+/// What a link or the command line can open; parse reads the tags as the links' names.
+pub const Window = enum {
+    config,
+    map,
+    intel,
+    history,
+
+    /// Sent by a second launch so the running instance opens it.
+    pub fn openUrl(self: Window) []const u8 {
+        return switch (self) {
+            .config => SCHEME ++ "config",
+            .map => SCHEME ++ "map",
+            .intel => SCHEME ++ "intel",
+            .history => SCHEME ++ "history",
+        };
+    }
+};
 
 /// hotkeys/bindings.zig's GLOBAL_BINDINGS maps each to its HotkeyAction.
 pub const GlobalAction = enum {
@@ -56,20 +72,21 @@ pub const Command = union(enum) {
         /// Owned; freed in deinit.
         name: []const u8,
     },
-    open_config: void,
+    /// Unlike `.hotkey`'s toggles, never hides a panel already shown.
+    open: Window,
 
     pub fn deinit(self: *Command, allocator: std.mem.Allocator) void {
         switch (self.*) {
             .switch_character, .profile => |name| allocator.free(name),
             .group => |group| allocator.free(group.name),
-            .hotkey, .open_config => {},
+            .hotkey, .open => {},
         }
     }
 
     /// What it closes, which a link may do only if General > Protocol Links allows it; null when it closes nothing.
     pub fn closeAction(self: Command) ?CloseAction {
         return switch (self) {
-            .switch_character, .profile, .open_config => null,
+            .switch_character, .profile, .open => null,
             .group => |group| switch (group.action) {
                 .close => .close_group,
                 .next, .previous, .assign, .minimize => null,
@@ -105,8 +122,8 @@ pub fn parse(allocator: std.mem.Allocator, text: []const u8) !Command {
     } else if (std.mem.eql(u8, action, "group")) {
         const group_action = try enumSegment(GroupAction, &segments, "group action");
         return .{ .group = .{ .action = group_action, .name = try decodedSegment(allocator, &segments, "group name") } };
-    } else if (std.mem.eql(u8, action, "config")) {
-        return .open_config;
+    } else if (std.meta.stringToEnum(Window, action)) |window| {
+        return .{ .open = window };
     } else {
         slog.err("Failed to parse protocol URL: unknown action '{s}'", .{action});
         return error.InvalidAction;
@@ -202,9 +219,11 @@ test "parse reads every group action with its decoded group name" {
     }
 }
 
-test "parse reads the open-config URL a second launch sends" {
-    try testing.expectEqual(Command.open_config, try parse(testing.allocator, OPEN_CONFIG_URL));
-    try testing.expectEqual(Command.open_config, try parse(testing.allocator, OPEN_CONFIG_URL ++ "/"));
+test "parse reads the URLs a second launch sends to open a window" {
+    for (std.enums.values(Window)) |window| {
+        try testing.expectEqual(Command{ .open = window }, try parse(testing.allocator, window.openUrl()));
+    }
+    try testing.expectEqual(Command{ .open = .config }, try parse(testing.allocator, SCHEME ++ "config/"));
 }
 
 test "parse rejects other schemes, unknown actions and missing parameters" {
@@ -232,7 +251,7 @@ test "closeAction is null for commands that close nothing" {
     try testing.expectEqual(null, (Command{ .group = .{ .action = .minimize, .name = "Miners" } }).closeAction());
     try testing.expectEqual(null, (Command{ .switch_character = "Pilot" }).closeAction());
     try testing.expectEqual(null, (Command{ .profile = "pvp.json" }).closeAction());
-    try testing.expectEqual(null, (Command{ .open_config = {} }).closeAction());
+    try testing.expectEqual(null, (Command{ .open = .config }).closeAction());
 }
 
 test "urlDecode decodes percent escapes and keeps plus signs" {

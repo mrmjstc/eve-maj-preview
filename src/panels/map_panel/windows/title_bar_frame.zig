@@ -1,4 +1,4 @@
-//! The title bar's part of the Map Panel's window frame on Windows: hit-testing, and the maximize button Snap Layouts opens over.
+//! The title bar's part of the Map Panel's window frame on Windows: hit-testing, the maximize button Snap Layouts opens over, and covering Windows' own bar.
 const win32 = @import("../../../platform/windows/win32.zig");
 const panel_window = @import("../../../platform/windows/panel_window.zig");
 const geometry = @import("../../../util/geometry.zig");
@@ -19,6 +19,13 @@ pub const Outcome = struct {
 pub fn handleMessage(bar: *TitleBar, hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) Outcome {
     switch (msg) {
         win32.WM_NCHITTEST => return .{ .result = hitTest(hwnd, wParam, lParam) },
+        win32.WM_NCACTIVATE => {
+            const result = win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+            // DefWindowProcA paints Windows' own title bar over this one in a window only just shown.
+            _ = win32.InvalidateRect(hwnd, null, win32.FALSE);
+            _ = win32.UpdateWindow(hwnd);
+            return .{ .result = result };
+        },
         win32.WM_NCMOUSEMOVE => {
             // Windows' own button, as hitTest reports it, so Snap Layouts opens over it.
             const is_over_maximize = win32.hitTestResult(wParam) == win32.HTMAXBUTTON;

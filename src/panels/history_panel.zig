@@ -54,7 +54,12 @@ pub const HistoryPanel = struct {
         panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
     }
 
-    /// Matches the window to history_panel.show and hidden, and its configured position, for a change made in the config dialog rather than by `toggle`.
+    /// Unlike toggle, never hides it.
+    pub fn open(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
+        panel_lifecycle.open(self, context, self.isVisible(&context.store.live, any_character_logged_in));
+    }
+
+    /// Matches the window to history_panel.show and hidden, and its configured position, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *HistoryPanel, context: panel_host.Context) void {
         panel_lifecycle.sync(self, context);
         const history_settings = &context.store.live.history_panel;

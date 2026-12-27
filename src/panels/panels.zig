@@ -142,6 +142,20 @@ pub const Panels = struct {
         }
     }
 
+    /// Shows the panel and brings it forward; unlike toggle, never hides it.
+    pub fn open(self: *Panels, kind: Kind, context: panel_host.Context, presence: Presence) void {
+        const any_character_logged_in = presence.any_character_logged_in;
+        switch (kind) {
+            .history => self.history.open(context, any_character_logged_in),
+            .map => self.map.open(context, any_character_logged_in),
+            .intel => {
+                self.intel.open(context, presence, self.map.isVisible(&context.store.live, any_character_logged_in));
+                // An attached Intel Panel is drawn inside the map, so opening it has to open the map as well.
+                if (context.store.live.intel_panel.attached) self.map.open(context, any_character_logged_in);
+            },
+        }
+    }
+
     /// Pauses every panel's click-through so the user can reach them, or ends that.
     pub fn toggleClickThrough(self: *Panels, context: panel_host.Context) void {
         if (!click_through_mod.isUsed(&context.store.live)) {

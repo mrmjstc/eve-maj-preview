@@ -1,4 +1,4 @@
-//! Runs a forwarded protocol command in the running instance, through the same code as its hotkey or tray item.
+//! Runs what a link or the command line asks of the app: a command another launch forwarded, or a window to open.
 const app_mod = @import("../app.zig");
 const config = @import("../config.zig");
 const activation = @import("../control/activation.zig");
@@ -24,6 +24,16 @@ pub fn handleText(app: *App, text: []const u8) void {
     run(app, command);
 }
 
+/// For a link, and for the window this launch's own arguments name.
+pub fn open(app: *App, window: url.Window) void {
+    switch (window) {
+        .config => host.open(),
+        .map => app.openPanel(.map),
+        .intel => app.openPanel(.intel),
+        .history => app.openPanel(.history),
+    }
+}
+
 fn isAllowed(links: *const config.ProtocolLinks, action: url.CloseAction) bool {
     return switch (action) {
         .close_all => links.allow_close_all,
@@ -45,6 +55,6 @@ fn run(app: *App, command: url.Command) void {
         .profile => |profile_name| app.switchProfile(profile_name),
         .hotkey => |action| app.runHotkeyOutcome(app.commands().runGlobal(action, app.rebuilt.thumbnail_set)),
         .group => |group| app.runHotkeyOutcome(app.commands().runGroup(group.action, group.name, app.rebuilt.thumbnail_set)),
-        .open_config => host.open(),
+        .open => |window| open(app, window),
     }
 }

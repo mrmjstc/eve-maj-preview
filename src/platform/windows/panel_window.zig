@@ -195,8 +195,17 @@ pub const PanelWindow = struct {
     }
 
     pub fn takeKeyboard(self: *const PanelWindow) !void {
+        if (win32.isWindowIconic(self.hwnd)) _ = win32.ShowWindow(self.hwnd, win32.SW_RESTORE);
         if (!focus_grant.setForegroundWindow(self.hwnd)) return error.ForegroundRefused;
         _ = win32.SetFocus(self.hwnd);
+    }
+
+    /// Goes through the topmost band, since Windows may refuse to raise a background app's window among the normal ones.
+    pub fn bringForward(self: *const PanelWindow) void {
+        const flags = win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE;
+        _ = win32.SetWindowPos(self.hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, flags);
+        if (!self.is_topmost) _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+        topmost.restoreFront();
     }
 
     /// Posted as Windows' own buttons send it, so the window acts on it once the current message is done.
@@ -422,12 +431,12 @@ pub fn isPanel(hwnd: win32.HWND) bool {
 /// A normal window's WM_NCCALCSIZE: Windows' frame on the sides and bottom, and the client area up to the top edge.
 pub fn calcClientArea(hwnd: win32.HWND, wParam: win32.WPARAM, lParam: win32.LPARAM) win32.LRESULT {
     if (wParam == 0) return win32.DefWindowProcA(hwnd, win32.WM_NCCALCSIZE, wParam, lParam);
-    const params = win32.lparamToPointer(win32.NCCALCSIZE_PARAMS, lParam);
-    const top = params.rgrc[0].top;
+    const parameters = win32.lparamToPointer(win32.NCCALCSIZE_PARAMS, lParam);
+    const top = parameters.rgrc[0].top;
     const result = win32.DefWindowProcA(hwnd, win32.WM_NCCALCSIZE, wParam, lParam);
-    params.rgrc[0].top = top;
+    parameters.rgrc[0].top = top;
     // A maximized window's frame hangs off the screen's edges.
-    if (win32.isWindowZoomed(hwnd)) params.rgrc[0].top += resizeBorder(hwnd);
+    if (win32.isWindowZoomed(hwnd)) parameters.rgrc[0].top += resizeBorder(hwnd);
     return result;
 }
 

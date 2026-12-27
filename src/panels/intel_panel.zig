@@ -84,6 +84,11 @@ pub const IntelPanel = struct {
         panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, presence, is_map_shown));
     }
 
+    /// Unlike toggle, never hides it.
+    pub fn open(self: *IntelPanel, context: panel_host.Context, presence: panel_look.Presence, is_map_shown: bool) void {
+        panel_lifecycle.open(self, context, self.isVisible(&context.store.live, presence, is_map_shown));
+    }
+
     /// Matches the window to the settings, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *IntelPanel, context: panel_host.Context) void {
         const intel_settings = &context.store.live.intel_panel;

@@ -202,9 +202,14 @@ pub const PanelWindow = struct {
         self.impl.setTitle(title);
     }
 
-    /// Brings a normal window forward with the keyboard.
+    /// Brings a normal window forward with the keyboard, restored if it was minimized.
     pub fn takeKeyboard(self: *const PanelWindow) !void {
         return self.impl.takeKeyboard();
+    }
+
+    /// Over the other windows, leaving the keyboard where it is; a panel kept above the overlays still covers it.
+    pub fn bringForward(self: *const PanelWindow) void {
+        self.impl.bringForward();
     }
 
     /// Whether `signature` matches the last frame shown, so there's nothing to redraw; keeps the window shown either way.

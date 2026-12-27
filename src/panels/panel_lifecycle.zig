@@ -1,4 +1,4 @@
-//! When the History, Map and Intel panels have a window: their settings make one, and the tray and hotkeys change those; main thread only.
+//! When the History, Map and Intel panels have a window: their settings make one, and showing or hiding a panel changes those; main thread only.
 const geometry = @import("../util/geometry.zig");
 const config = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
@@ -30,11 +30,17 @@ pub fn toggle(panel: anytype, context: panel_host.Context, is_visible: bool) voi
     show(panel, context);
 }
 
+/// Keeps the panel shown past its auto-hide, and raises its window without taking the keyboard from the game; `panel` as for sync.
+pub fn open(panel: anytype, context: panel_host.Context, is_visible: bool) void {
+    if (is_visible) panel.visibility.force() else show(panel, context);
+    if (panel.window) |*window| window.panel.bringForward();
+}
+
 /// Shows the panel past its auto-hide, turning it on if it was off; `panel` as for sync.
 pub fn show(panel: anytype, context: panel_host.Context) void {
     // Simple Mode has no panels, and turning `show` on would open it once Simple Mode is off.
     if (!context.store.live.allowsPanels()) {
-        slog.debug("Ignoring a panel toggle in Simple Mode", .{});
+        slog.debug("Not showing a panel in Simple Mode", .{});
         return;
     }
     context.store.updateSection(@TypeOf(panel.*).section, .{ .show = true, .hidden = false });

@@ -27,6 +27,7 @@ pub fn forwardToRunningInstance(text: []const u8) !void {
 
 /// Synchronous, so `text` only has to outlive the call; logs its own failure, such as a hung or unreachable instance.
 pub fn send(hwnd: win32.HWND, text: []const u8) !void {
+    allowForeground(hwnd);
     const copy_data: win32.COPYDATASTRUCT = .{
         .dwData = URL_MESSAGE_KIND,
         .cbData = @intCast(text.len),
@@ -43,4 +44,12 @@ pub fn receivedUrl(copy_data: *const win32.COPYDATASTRUCT) ?[]const u8 {
     if (copy_data.dwData != URL_MESSAGE_KIND) return null;
     const data = copy_data.lpData orelse return "";
     return @as([*]const u8, @ptrCast(data))[0..copy_data.cbData];
+}
+
+/// Hands on the right to come forward that the user gave this launch, without which the window it asks for could open behind others.
+fn allowForeground(hwnd: win32.HWND) void {
+    var process_id: win32.DWORD = 0;
+    _ = win32.GetWindowThreadProcessId(hwnd, &process_id);
+    // Refused when this launch has no such right, e.g. one a script made.
+    if (!win32.toBool(win32.AllowSetForegroundWindow(process_id))) slog.debug("Failed to let the running instance come forward: error {d}", .{win32.GetLastError()});
 }

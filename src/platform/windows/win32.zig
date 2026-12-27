@@ -65,6 +65,7 @@ pub const WM_ERASEBKGND = 0x0014;
 pub const WM_NCHITTEST = 0x0084;
 /// lParam is an NCCALCSIZE_PARAMS when wParam is TRUE.
 pub const WM_NCCALCSIZE = 0x0083;
+pub const WM_NCACTIVATE = 0x0086;
 pub const WM_NCLBUTTONDOWN = 0x00A1;
 /// wParam is the WM_NCHITTEST result under the cursor; sent without CS_DBLCLKS.
 pub const WM_NCLBUTTONDBLCLK = 0x00A3;
@@ -592,6 +593,7 @@ pub const KEYEVENTF_KEYUP: DWORD = 0x0002;
 
 pub const LSFW_LOCK: UINT = 1;
 pub const LSFW_UNLOCK: UINT = 2;
+pub extern "user32" fn AllowSetForegroundWindow(dwProcessId: DWORD) callconv(.c) BOOL;
 pub extern "user32" fn LockSetForegroundWindow(uLockCode: UINT) callconv(.c) BOOL;
 /// Only for focus_grant.zig's foreground-lock workaround; real hotkeys go through the low-level hooks.
 pub extern "user32" fn RegisterHotKey(hWnd: ?HWND, id: c_int, fsModifiers: UINT, vk: UINT) callconv(.c) BOOL;
@@ -795,6 +797,7 @@ pub extern "kernel32" fn SetProcessInformation(hProcess: HANDLE, ProcessInformat
 
 pub extern "kernel32" fn GetModuleFileNameExA(hProcess: HANDLE, hModule: ?HMODULE, lpFilename: LPSTR, nSize: DWORD) callconv(.c) DWORD;
 pub extern "kernel32" fn GetModuleFileNameA(hModule: ?HMODULE, lpFilename: LPSTR, nSize: DWORD) callconv(.c) DWORD;
+extern "kernel32" fn GetModuleFileNameW(hModule: ?HMODULE, lpFilename: [*]u16, nSize: DWORD) callconv(.c) DWORD;
 /// Unlike std.Io.Dir.rename, renames a running exe.
 pub extern "kernel32" fn MoveFileExA(lpExistingFileName: LPCSTR, lpNewFileName: LPCSTR, dwFlags: DWORD) callconv(.c) BOOL;
 
@@ -1382,6 +1385,16 @@ pub fn selfExecutablePath(buffer: []u8) ![]const u8 {
 }
 
 /// Borrows buffer.
+pub fn selfExecutablePathW(buffer: [:0]u16) ![:0]const u16 {
+    const size = buffer.len + 1;
+    const length = GetModuleFileNameW(null, buffer.ptr, @intCast(size));
+    if (length == 0) return error.GetModuleFileNameFailed;
+    // Windows cuts a longer path short to fit.
+    if (length == size) return error.NameTooLong;
+    return buffer[0..length :0];
+}
+
+/// Borrows buffer.
 pub fn selfExecutableDirPath(buffer: []u8) ![]const u8 {
     const full_path = try selfExecutablePath(buffer);
     return std.Io.Dir.path.dirname(full_path) orelse return error.MissingDirname;
@@ -1664,6 +1677,240 @@ pub const TaskbarList = struct {
     pub fn markFullscreen(self: *const TaskbarList, hwnd: HWND, is_fullscreen: bool) !void {
         if (self.list.vtable.MarkFullscreenWindow(self.list, hwnd, if (is_fullscreen) TRUE else FALSE) < 0) return error.MarkFullscreenFailed;
     }
+};
+
+pub const CLSID_DestinationList: GUID = .{
+    .Data1 = 0x77F10CF0,
+    .Data2 = 0x3DB5,
+    .Data3 = 0x4966,
+    .Data4 = .{ 0xB5, 0x20, 0xB7, 0xC5, 0x4F, 0xD3, 0x5E, 0xD6 },
+};
+
+pub const IID_ICustomDestinationList: GUID = .{
+    .Data1 = 0x6332DEBF,
+    .Data2 = 0x87B5,
+    .Data3 = 0x4670,
+    .Data4 = .{ 0x90, 0xC0, 0x5E, 0x57, 0xB4, 0x08, 0xA4, 0x9E },
+};
+
+/// The app's entries in its taskbar button's menu; slots nothing here calls are untyped.
+pub const ICustomDestinationList = extern struct {
+    vtable: *const ICustomDestinationListVtbl,
+
+    const ICustomDestinationListVtbl = extern struct {
+        QueryInterface: *const anyopaque,
+        AddRef: *const anyopaque,
+        Release: *const fn (*ICustomDestinationList) callconv(.c) u32,
+        SetAppID: *const anyopaque,
+        BeginList: *const fn (*ICustomDestinationList, *UINT, *const GUID, *?*IObjectCollection) callconv(.c) HRESULT,
+        AppendCategory: *const anyopaque,
+        AppendKnownCategory: *const anyopaque,
+        AddUserTasks: *const fn (*ICustomDestinationList, *IObjectCollection) callconv(.c) HRESULT,
+        CommitList: *const fn (*ICustomDestinationList) callconv(.c) HRESULT,
+        GetRemovedDestinations: *const anyopaque,
+        DeleteList: *const anyopaque,
+        AbortList: *const anyopaque,
+    };
+
+    pub fn release(self: *ICustomDestinationList) void {
+        _ = self.vtable.Release(self);
+    }
+
+    /// Starts an empty list, which nothing shows until commit.
+    pub fn begin(self: *ICustomDestinationList) HRESULT {
+        var slot_count: UINT = 0;
+        var removed: ?*IObjectCollection = null;
+        const hr = self.vtable.BeginList(self, &slot_count, &IID_IObjectArray, &removed);
+        // Holds what the user removed from an app's own categories, and this app has none.
+        if (removed) |items| items.release();
+        return hr;
+    }
+
+    pub fn addTasks(self: *ICustomDestinationList, tasks: *IObjectCollection) HRESULT {
+        return self.vtable.AddUserTasks(self, tasks);
+    }
+
+    pub fn commit(self: *ICustomDestinationList) HRESULT {
+        return self.vtable.CommitList(self);
+    }
+};
+
+pub const CLSID_EnumerableObjectCollection: GUID = .{
+    .Data1 = 0x2D3468C1,
+    .Data2 = 0x36A7,
+    .Data3 = 0x43B6,
+    .Data4 = .{ 0xAC, 0x24, 0xD3, 0xF0, 0x2F, 0xD9, 0x60, 0x7A },
+};
+
+const IID_IObjectArray: GUID = .{
+    .Data1 = 0x92CA9DCD,
+    .Data2 = 0x5622,
+    .Data3 = 0x4BBA,
+    .Data4 = .{ 0xA8, 0x05, 0x5E, 0x9F, 0x54, 0x1B, 0xD8, 0xC9 },
+};
+
+pub const IID_IObjectCollection: GUID = .{
+    .Data1 = 0x5632B1A4,
+    .Data2 = 0xE38A,
+    .Data3 = 0x400A,
+    .Data4 = .{ 0x92, 0x8A, 0xD4, 0xCD, 0x63, 0x23, 0x02, 0x95 },
+};
+
+/// Extends IObjectArray, so it also stands in for one that's only released or passed on.
+pub const IObjectCollection = extern struct {
+    vtable: *const IObjectCollectionVtbl,
+
+    const IObjectCollectionVtbl = extern struct {
+        QueryInterface: *const anyopaque,
+        AddRef: *const anyopaque,
+        Release: *const fn (*IObjectCollection) callconv(.c) u32,
+        GetCount: *const anyopaque,
+        GetAt: *const anyopaque,
+        AddObject: *const fn (*IObjectCollection, *IShellLinkW) callconv(.c) HRESULT,
+        AddFromArray: *const anyopaque,
+        RemoveObjectAt: *const anyopaque,
+        Clear: *const anyopaque,
+    };
+
+    pub fn release(self: *IObjectCollection) void {
+        _ = self.vtable.Release(self);
+    }
+
+    /// The collection keeps its own reference to `link`.
+    pub fn add(self: *IObjectCollection, link: *IShellLinkW) HRESULT {
+        return self.vtable.AddObject(self, link);
+    }
+};
+
+pub const CLSID_ShellLink: GUID = .{
+    .Data1 = 0x00021401,
+    .Data2 = 0x0000,
+    .Data3 = 0x0000,
+    .Data4 = .{ 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 },
+};
+
+pub const IID_IShellLinkW: GUID = .{
+    .Data1 = 0x000214F9,
+    .Data2 = 0x0000,
+    .Data3 = 0x0000,
+    .Data4 = .{ 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 },
+};
+
+/// A shortcut to a program; it copies every string it's given.
+pub const IShellLinkW = extern struct {
+    vtable: *const IShellLinkWVtbl,
+
+    const IShellLinkWVtbl = extern struct {
+        QueryInterface: *const fn (*IShellLinkW, *const GUID, *?*IPropertyStore) callconv(.c) HRESULT,
+        AddRef: *const anyopaque,
+        Release: *const fn (*IShellLinkW) callconv(.c) u32,
+        GetPath: *const anyopaque,
+        GetIDList: *const anyopaque,
+        SetIDList: *const anyopaque,
+        GetDescription: *const anyopaque,
+        SetDescription: *const anyopaque,
+        GetWorkingDirectory: *const anyopaque,
+        SetWorkingDirectory: *const anyopaque,
+        GetArguments: *const anyopaque,
+        SetArguments: *const fn (*IShellLinkW, [*:0]const u16) callconv(.c) HRESULT,
+        GetHotkey: *const anyopaque,
+        SetHotkey: *const anyopaque,
+        GetShowCmd: *const anyopaque,
+        SetShowCmd: *const anyopaque,
+        GetIconLocation: *const anyopaque,
+        SetIconLocation: *const fn (*IShellLinkW, [*:0]const u16, c_int) callconv(.c) HRESULT,
+        SetRelativePath: *const anyopaque,
+        Resolve: *const anyopaque,
+        SetPath: *const fn (*IShellLinkW, [*:0]const u16) callconv(.c) HRESULT,
+    };
+
+    pub fn release(self: *IShellLinkW) void {
+        _ = self.vtable.Release(self);
+    }
+
+    pub fn setPath(self: *IShellLinkW, path: [*:0]const u16) HRESULT {
+        return self.vtable.SetPath(self, path);
+    }
+
+    pub fn setArguments(self: *IShellLinkW, arguments: [*:0]const u16) HRESULT {
+        return self.vtable.SetArguments(self, arguments);
+    }
+
+    /// `icon_index`: which of the icons in the file at `path`.
+    pub fn setIcon(self: *IShellLinkW, path: [*:0]const u16, icon_index: c_int) HRESULT {
+        return self.vtable.SetIconLocation(self, path, icon_index);
+    }
+
+    /// The caller releases it.
+    pub fn properties(self: *IShellLinkW) ?*IPropertyStore {
+        var store: ?*IPropertyStore = null;
+        if (self.vtable.QueryInterface(self, &IID_IPropertyStore, &store) < 0) return null;
+        return store;
+    }
+};
+
+const IID_IPropertyStore: GUID = .{
+    .Data1 = 0x886D8EEB,
+    .Data2 = 0x8CF2,
+    .Data3 = 0x4446,
+    .Data4 = .{ 0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99 },
+};
+
+pub const IPropertyStore = extern struct {
+    vtable: *const IPropertyStoreVtbl,
+
+    const IPropertyStoreVtbl = extern struct {
+        QueryInterface: *const anyopaque,
+        AddRef: *const anyopaque,
+        Release: *const fn (*IPropertyStore) callconv(.c) u32,
+        GetCount: *const anyopaque,
+        GetAt: *const anyopaque,
+        GetValue: *const anyopaque,
+        SetValue: *const fn (*IPropertyStore, *const PROPERTYKEY, *const PROPVARIANT) callconv(.c) HRESULT,
+        Commit: *const fn (*IPropertyStore) callconv(.c) HRESULT,
+    };
+
+    pub fn release(self: *IPropertyStore) void {
+        _ = self.vtable.Release(self);
+    }
+
+    /// Copies `text`.
+    pub fn setString(self: *IPropertyStore, key: *const PROPERTYKEY, text: [*:0]const u16) HRESULT {
+        const value: PROPVARIANT = .{ .vt = VT_LPWSTR, .pwszVal = text };
+        return self.vtable.SetValue(self, key, &value);
+    }
+
+    pub fn commit(self: *IPropertyStore) HRESULT {
+        return self.vtable.Commit(self);
+    }
+};
+
+pub const PROPERTYKEY = extern struct {
+    fmtid: GUID,
+    pid: DWORD,
+};
+
+/// What a taskbar menu calls a shortcut.
+pub const PKEY_Title: PROPERTYKEY = .{
+    .fmtid = .{
+        .Data1 = 0xF29F85E0,
+        .Data2 = 0x4FF9,
+        .Data3 = 0x1068,
+        .Data4 = .{ 0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9 },
+    },
+    .pid = 2,
+};
+
+const VT_LPWSTR: u16 = 31;
+
+/// Only the union's string member, padded to the union's full size.
+const PROPVARIANT = extern struct {
+    vt: u16,
+    wReserved1: u16 = 0,
+    wReserved2: u16 = 0,
+    wReserved3: u16 = 0,
+    pwszVal: [*:0]const u16,
+    padding: usize = 0,
 };
 
 extern "shell32" fn SHGetKnownFolderPath(

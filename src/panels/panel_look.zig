@@ -13,7 +13,7 @@ pub const Presence = struct {
     is_eve_focused: bool,
 };
 
-/// When a panel shows, given its auto-hide settings and the tray toggle's override.
+/// When a panel shows, given its auto-hide settings and whether the user asked for it anyway.
 pub const Visibility = struct {
     /// Shows the panel with no character logged in, once forced or just taken out of the map; cleared when the last character logs out.
     is_forced_visible: bool = false,
@@ -51,7 +51,7 @@ pub const Visibility = struct {
         });
     }
 
-    /// The user asked for the panel, by the tray, a hotkey or an Intel Panel row, past whatever would hide it.
+    /// The user asked for the panel, so it shows past whatever would hide it, even a hide delay already running.
     pub fn force(self: *Visibility) void {
         self.is_forced_visible = true;
         self.is_focus_forced = true;

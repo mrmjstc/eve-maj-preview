@@ -209,6 +209,11 @@ pub const PanelWindow = struct {
         try window_manager.activate(connection, self.window.window);
     }
 
+    pub fn bringForward(self: *const PanelWindow) void {
+        const connection = connection_mod.current() orelse return;
+        self.raise(connection);
+    }
+
     /// For the owner's paint event, which X11's panels never send, as handleXEvent shows the frame again itself.
     pub fn paint(self: *const PanelWindow) void {
         self.presentAgain();

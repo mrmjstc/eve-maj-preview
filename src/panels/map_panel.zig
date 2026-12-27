@@ -142,6 +142,20 @@ pub const MapPanel = struct {
         if (!is_visible) self.redraw();
     }
 
+    /// Turns the map on if needed, shows it past its auto-hide and brings it forward; does nothing in Simple Mode.
+    pub fn open(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
+        if (self.isVisible(&context.store.live, any_character_logged_in)) {
+            self.visibility.force();
+        } else {
+            panel_lifecycle.show(self, context);
+            self.redraw();
+        }
+        // A click-through map stays over the game, which keeps the keyboard.
+        if (self.is_click_through) return;
+        const window = if (self.window) |*w| w else return;
+        window.panel.takeKeyboard() catch |err| slog.warn("Failed to bring the map forward: {}", .{err});
+    }
+
     /// Matches the window to map_panel.show and hidden, its position and regions, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *MapPanel, context: panel_host.Context) void {
         panel_lifecycle.sync(self, context);

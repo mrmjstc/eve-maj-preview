@@ -19,6 +19,7 @@ const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
 const restart = @import("control/restart.zig");
 const external_settings = @import("control/external_settings.zig");
+const taskbar_menu = @import("control/taskbar_menu.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const tick_pace = @import("control/tick_pace.zig");
 const set = @import("thumbnail/set.zig");
@@ -204,6 +205,7 @@ pub const App = struct {
         self.followClientLogFolders(self.scout.eveWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
         self.persistent.auto_move.moveAllFor(.startup, &self.store.live, &self.global_settings, self.scout.eveWindows());
+        taskbar_menu.apply(self.allocator, &self.global_settings);
         self.wake();
     }
 
@@ -339,6 +341,7 @@ pub const App = struct {
         defer draft_copy.deinit();
         try self.adoptGlobalDraft(&draft_copy);
         external_settings.apply(self.allocator, self.io, &self.global_settings);
+        taskbar_menu.apply(self.allocator, &self.global_settings);
     }
 
     /// Restarts on `draft` and saves it; adopting leaves the replaced values in `draft`.
@@ -561,6 +564,11 @@ pub const App = struct {
 
     fn togglePanel(self: *App, kind: panels_mod.Kind) void {
         self.persistent.panels.toggle(kind, self.panelContext(), self.panelPresence());
+    }
+
+    /// For the taskbar menu and links; the hotkeys and tray items toggle a panel.
+    pub fn openPanel(self: *App, kind: panels_mod.Kind) void {
+        self.persistent.panels.open(kind, self.panelContext(), self.panelPresence());
     }
 
     pub fn panelPresence(self: *const App) panel_look.Presence {

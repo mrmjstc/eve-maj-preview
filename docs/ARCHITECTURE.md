@@ -67,9 +67,9 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 1. **Process setup:** Set per-monitor DPI awareness and install crash and panic handlers (`platform/windows/crash.zig`).
 2. **Working directory:** Set it to the exe's folder and move files from older layouts (see [File safety and migration](#file-safety-and-migration)).
-3. **Arguments:** Parse `--profile` / `-p`, `--config` and `--protocol <url>` (`arguments.zig`).
+3. **Arguments:** Parse `--profile` / `-p`, `--config`, `--map`, `--intel`, `--history` and `--protocol <url>` (`arguments.zig`).
 4. **Protocol forwarding:** With `--protocol`, forward the URL to the running instance over `WM_COPYDATA` and exit. Runs before the single-instance check, so links work while the app is running.
-5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, and exit.
+5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, or the link for the panel its arguments name (`url.Window`), and exit.
    - A copy started with `--after-update` instead waits for the version it replaced to exit.
    - Once the mutex is held, `update/swap.zig` deletes what the last update left beside the exe.
    - Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
@@ -90,8 +90,9 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `chatlog.Monitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `move_on_startup` is on.
+   - Fill the taskbar button's menu through `control/taskbar_menu.zig`, which runs again after each Save, as its labels follow the language and Simple Mode drops the panels.
 9. **Focus grant:** Install it (`platform/windows/focus_grant.zig`).
-10. **Message loop:** With `--config`, or on the first run, open the configuration window, then run the `GetMessageA` loop until the app quits.
+10. **Message loop:** Open the window the arguments name through `protocol/run.zig`, and on the first run the configuration window. Then run the `GetMessageA` loop until the app quits.
 
 ### Teardown sequence
 
@@ -108,9 +109,9 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 - **Building:** `zig build linux`, on Linux, as it links libX11. `zig build check -Dtarget=x86_64-linux-gnu` type-checks it anywhere.
 - **Single instance:** after parsing the command line as `main_windows.zig` does, it claims `x11/single_instance.zig`'s X selection, which the server frees if the app dies.
-  - A later launch leaves its `--protocol` URL, or `evemajpreview://config`, on the instance's window for `protocol/run.zig` to run, and exits.
+  - A later launch leaves its `--protocol` URL, or the link for the window its arguments name, on the instance's window for `protocol/run.zig` to run, and exits.
   - `--after-update` polls the selection until the replaced copy lets go.
-- **Startup:** loads the settings and the profile, opens the configuration window on `--config` or a first run, and checks for and installs updates before starting the App as `main_windows.zig` does, splash included.
+- **Startup:** loads the settings and the profile, opens the window the arguments name and, on a first run, the configuration window, and checks for and installs updates before starting the App as `main_windows.zig` does, splash included.
 - **Loop:** runs `App` on the `EventLoop` (see [Main thread messages](#main-thread-messages-platformwindowsmessageszig)), which also watches the session bus (`linux/session_bus.zig`). A turn of it is `MainLoop.turn`, which the configuration window's wait also runs. SIGINT and SIGTERM end the loop, so App tears down.
 - **X events** go to:
   - the scout, the window manager and the foreground (`x11/foreground_watch.handleXEvent`, on `_NET_ACTIVE_WINDOW`);
@@ -336,7 +337,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - **Input:** `PanelClass(Owner, class_name, handle)` routes a class's input to `handle` on each window's owner. `shownBounds` lists the other shown panels for snapping to them.
   - **Sizes:** `setMinimumSize` holds a normal window to a least size on both OSes (the Map Panel's window procedure answers Windows' `WM_GETMINMAXINFO` with `minimumOuterSize`). `refreshHz` reads the screen's refresh rate (none on X11), and `HAS_NATIVE_FRAME` says whether the OS draws the frame and its rounded corners.
   - **Windows** (`windows/panel_window.zig`): the client list, History and Intel panels are borderless layered overlays presented through `UpdateLayeredWindowIndirect`. `initNative` makes the Map Panel a normal window painted on `WM_PAINT`, whose caption's room goes to its client area (`calcClientArea`).
-  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop.
+  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it and draws it again over the bar Windows paints when a new map is activated, and `move_loop.zig` snaps the move loop.
   - **X11** (`x11/panel_window.zig`): a panel is an override-redirect ARGB window. The Map Panel is a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`. Its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do.
   - **Click-through map:** `MapPanelWindow.replacePanel` swaps the Map Panel's normal window for an overlay over its client area, and back, since a window manager may not honour a managed window's empty input shape. `frameInset` gives the offset between the two places. The old window goes only once the new one is drawn, and Windows shows a normal window see-through until its first paint, so nothing flashes between them. On X11 the overlay goes under the thumbnails and other panels, where the normal window is kept (`ceiling.lowestShown`). With `map_only` the overlay's bitmap starts clear instead of filled, and `Painter.is_map_only` stops after the names and characters' tags, with a dark edge under the lines and intel rings. The cards are still measured, so the systems don't move when a pause brings them back.
   - **X11 events:** a registry maps each window to its owner. The main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`. A resize counts as ended once the size has settled (`move_ended`).
@@ -713,6 +714,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
 | `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`) and blocking peeks at them from its previews (`DWMWA_DISALLOW_PEEK`); Linux desktops have no counterpart. |
+| `platform/jump_list.zig` | The app's entries in its taskbar button's right-click menu (`ICustomDestinationList`, `windows/jump_list.zig`), each a shortcut that starts the exe with one argument. Windows keeps them after the app exits; Linux has no counterpart. |
 | `platform/protocol_handler.zig` | Registering the `evemajpreview://` handler; see [Drag and protocol links](#drag-and-protocol-links). |
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/keyboard_layout.zig` | What keys type on the user's layout, for `virtual_keys.zig`'s key names and typed keys: `MapVirtualKeyW` and `VkKeyScanW` on Windows (`windows/keyboard_layout.zig`); X11 (`x11/keyboard_layout.zig`) reads no layout and names keys by the US one. |

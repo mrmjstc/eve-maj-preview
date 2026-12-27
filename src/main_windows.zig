@@ -20,7 +20,6 @@ const hook_thread = @import("hotkeys/windows/hook_thread.zig");
 const tts = @import("notifications/tts.zig");
 const sound = @import("notifications/sound.zig");
 const run = @import("protocol/run.zig");
-const url = @import("protocol/url.zig");
 const update = @import("update.zig");
 const swap = @import("update/swap.zig");
 const startup = @import("update/startup.zig");
@@ -91,7 +90,7 @@ fn mainImpl(init: std.process.Init) !void {
         return single_instance.forwardToRunningInstance(protocol_url);
     }
 
-    const instance_mutex = try claimSingleInstance(init.io, parsed.is_after_update) orelse return;
+    const instance_mutex = try claimSingleInstance(init.io, &parsed) orelse return;
     defer _ = win32.CloseHandle(instance_mutex);
     swap.sweepLeftovers(init.io);
 
@@ -144,7 +143,8 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) host.open();
+    if (parsed.window) |window| run.open(&app, window);
+    if (is_first_run and parsed.window != .config) host.open();
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
@@ -158,9 +158,9 @@ fn mainImpl(init: std.process.Init) !void {
     }
 }
 
-/// The instance mutex, which the caller closes at exit; null once another running instance has been asked to open its configuration window.
-/// `is_after_update`: the other instance is the one this copy replaced, so this waits for it to exit instead.
-fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
+/// The instance mutex, which the caller closes at exit; null once another running instance has been asked to open the window `parsed` names.
+/// `parsed`: after an update, the other instance is the one this copy replaced, so this waits for it to exit instead.
+fn claimSingleInstance(io: std.Io, parsed: *const arguments.Arguments) !?win32.HANDLE {
     const mutex_name = std.unicode.utf8ToUtf16LeStringLiteral("Global\\EVE-Maj-Preview-SingleInstance");
     const instance_mutex = win32.CreateMutexW(null, win32.TRUE, mutex_name) orelse {
         slog.err("Failed to create instance mutex", .{});
@@ -168,14 +168,14 @@ fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
     };
     // Read straight after CreateMutexW, which sets it.
     if (win32.GetLastError() != win32.ERROR_ALREADY_EXISTS) return instance_mutex;
-    if (is_after_update) return waitForReplacedInstance(instance_mutex);
+    if (parsed.is_after_update) return waitForReplacedInstance(instance_mutex);
     _ = win32.CloseHandle(instance_mutex);
 
     const hwnd = waitForInstanceWindow(io) orelse {
         slog.info("Another instance of EVE-Maj Preview is already running", .{});
         return error.AlreadyRunning;
     };
-    try single_instance.send(hwnd, url.OPEN_CONFIG_URL);
+    try single_instance.send(hwnd, parsed.forwardedUrl());
     return null;
 }
 
