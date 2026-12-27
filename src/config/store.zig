@@ -51,7 +51,7 @@ pub const ProfileStore = struct {
         self.persist();
     }
 
-    /// Like updateSection, but live only and unsaved, for a drag that ends in an updateSection.
+    /// Like updateSection, but live only and unsaved, for a drag that ends in an updateSection or a change that follows from a dialog edit.
     pub fn previewSection(self: *ProfileStore, comptime section: []const u8, patch: anytype) void {
         assign(@FieldType(Config, section), &@field(self.live, section), patch);
     }

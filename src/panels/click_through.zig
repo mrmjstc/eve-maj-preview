@@ -31,7 +31,7 @@ pub fn isUsed(config: *const Config) bool {
     if (!config.allowsPanels()) return false;
     const configured = configuredKinds(config);
     return (config.history_panel.show and configured.contains(.history)) or
-        (config.map_panel.show and configured.contains(.map)) or
+        (config.map_panel.show and !config.map_panel.hidden and configured.contains(.map)) or
         (config.intel_panel.show and !config.intel_panel.attached and configured.contains(.intel));
 }
 
@@ -79,9 +79,12 @@ test "turning the setting on for another panel ends a pause, and turning one off
     try testing.expect(click_through.isActive(.intel));
 }
 
-test "an Intel Panel inside the map, or a panel that's off, leaves nothing to pause" {
+test "an Intel Panel inside the map, or a panel that's off or hidden, leaves nothing to pause" {
     var config = sampleConfig();
     try testing.expect(isUsed(&config));
+    config.map_panel.hidden = true;
+    try testing.expect(!isUsed(&config));
+    config.map_panel.hidden = false;
     config.map_panel.show = false;
     config.intel_panel.show = true;
     config.intel_panel.click_through = true;

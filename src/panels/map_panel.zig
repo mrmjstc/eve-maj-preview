@@ -66,7 +66,7 @@ pub const Links = struct {
     pilots: *pilots_feed.PilotsFeed,
 };
 
-/// Owns the Map Panel window and its figures: map_panel.show creates the window, and the stats outlive it.
+/// Owns the Map Panel window and its figures: map_panel.show creates the window unless map_panel.hidden is set, and the stats outlive it.
 pub const MapPanel = struct {
     /// App's PANEL_HOST.
     host: panel_host.Host,
@@ -117,30 +117,34 @@ pub const MapPanel = struct {
         self.logo_colors = null;
     }
 
-    /// Accounts for the panel's auto-hide settings and the tray-toggle override.
+    /// Accounts for map_panel.hidden, the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const MapPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
+        return self.window != null and !config.map_panel.hidden and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
-    /// Selects and ripples `system` for an Intel Panel row, opening its region if needed; brings up an auto-hidden map, but not one turned off.
-    pub fn showSystem(self: *MapPanel, system: SystemIndex) void {
+    /// Selects and ripples `system` for an Intel Panel row, opening its region if needed; brings up a hidden map, but not one turned off.
+    pub fn showSystem(self: *MapPanel, context: panel_host.Context, system: SystemIndex) void {
+        const map_settings = &context.store.live.map_panel;
+        if (!map_settings.show) return;
+        // Only a map the user hid, as showing it saves the profile.
+        if (map_settings.hidden) panel_lifecycle.show(self, context) else self.visibility.force();
         const window = if (self.window) |*w| w else return;
-        // The window can outlast the map being turned off.
-        if (!window.config.map_panel.show) return;
-        self.visibility.force();
         window.pingSystem(system);
         self.redraw();
     }
 
-    /// Keyed on isVisible(), not the window: a visible map turns off, and a hidden one is forced on past its auto-hide.
+    /// Keyed on isVisible(), not the window: a visible map hides, and any other is turned on and shown past its auto-hide.
     pub fn toggle(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        const is_visible = self.isVisible(&context.store.live, any_character_logged_in);
-        panel_lifecycle.toggle(self, context, is_visible);
-        if (!is_visible) self.redraw();
+        if (self.isVisible(&context.store.live, any_character_logged_in)) return self.hide(context.store);
+        panel_lifecycle.show(self, context);
+        self.redraw();
     }
 
-    /// Matches the window to map_panel.show, its position and regions, for a change made in the config dialog or by a new profile.
+    /// Matches the window to map_panel.show and hidden, its position and regions, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *MapPanel, context: panel_host.Context) void {
+        const map_settings = &context.store.live.map_panel;
+        // Otherwise turning the map off and on again in the dialog would leave it hidden.
+        if (!map_settings.show and map_settings.hidden) context.store.previewSection("map_panel", .{ .hidden = false });
         panel_lifecycle.sync(self, context);
         if (self.window) |*window| window.followSettings();
     }
@@ -177,12 +181,19 @@ pub const MapPanel = struct {
 
     /// For panel_lifecycle.
     pub fn wantsWindow(_: *const MapPanel, config: *const config_mod.Config) bool {
-        return config.allowsPanels() and config.map_panel.show;
+        return config.allowsPanels() and config.map_panel.show and !config.map_panel.hidden;
     }
 
-    /// For panel_lifecycle.
+    /// For panel_lifecycle; also undoes hide.
     pub fn setShown(_: *const MapPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
-        store.update(.{ .map_panel = .{ .show = is_shown } });
+        store.update(.{ .map_panel = .{ .show = is_shown, .hidden = false } });
+    }
+
+    /// Leaves the map turned on, and saves that it's hidden so a restart doesn't bring it back; its window stays until the next sync.
+    fn hide(self: *MapPanel, store: *config_mod.ProfileStore) void {
+        store.update(.{ .map_panel = .{ .hidden = true } });
+        self.visibility.release();
+        self.hideWindow();
     }
 
     /// Per tick: takes any new figures, then renders the panel or hides it.
@@ -324,8 +335,8 @@ pub const MapPanel = struct {
         setRippling(window, window.hasRipple(scene, clock.Ticks.now().ms));
     }
 
-    /// For panel_lifecycle: closes the popups and stops the timers, whose redraws would re-show the hidden panel.
-    pub fn hideWindow(self: *MapPanel) void {
+    /// Closes the popups and stops the timers, whose redraws would re-show the hidden panel.
+    fn hideWindow(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
         if (!window.panel.isShown()) return;
         input.closePopup(window, self.inputContext(window), .keyboard_gone);
@@ -385,7 +396,7 @@ pub const MapPanel = struct {
                 }
                 self.redrawAfterInput();
             },
-            .close_requested => panel_lifecycle.hide(self, window.store),
+            .close_requested => self.hide(window.store),
             .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
                 const response = input.handleEvent(window, self.inputContext(window), event) orelse {
                     if (bar.needs_redraw) self.redrawAfterInput();

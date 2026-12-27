@@ -3,11 +3,9 @@
 ## [Unreleased]
 
 ### Added
-- Intel Panel: right-click a report to set its system as a destination, show it on the map, open it on a site or copy it, in place of the row's buttons
-- Intel Panel: Look Up Pilots, off by default, adds the pilots linked in a report to that menu, to open on zKillboard
+- Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, open it on a site or copy it, and with Look Up Pilots (off by default) open its pilots on zKillboard
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
-- Map: Compact Maps, on by default, fits regions shown together into each other's empty space, with shorter lines between them
-- Map: Region Dividers, on by default, draws smooth lines between regions shown together
+- Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default
 - Map: click Sov again to color systems by ADM; a system's tooltip gives its ADM and when its sov hub is vulnerable
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
@@ -25,11 +23,8 @@
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
-- The Map coming back after a restart once closed or hidden (thanks Z4NR34L)
-- Map: gate lines and Ansiblex arcs running through systems they don't connect
-- Map: planned routes cutting straight across instead of following an Ansiblex arc
-- The Map flashing up for a moment when an Intel Panel row is clicked while it's hidden; it now stays up
-- A panel's settings link doing nothing until the mouse moved, when the settings window was already open
+- The Map coming back after a restart once closed or hidden (thanks Z4NR34L), and only flashing up when an Intel Panel row is clicked while it's hidden
+- Map: gate lines and Ansiblex arcs running through systems they don't connect, and planned routes not following Ansiblex arcs
 - Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel
 - Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
 - Crashes from a very large Thumbnail Size, a border too wide for its thumbnail or a saved position far past any screen
@@ -40,7 +35,7 @@
 - Import Settings skipping many hotkeys, EVE-O Preview's custom colors and Hover Zoom, and what an EVE-X profile shares with Default, and getting EVE-APM alert colors and durations wrong
 - DPS reading too low, or not showing, early in a fight when enemies miss you
 - Quitting while an alert sound plays no longer waits for the sound to end
-- Settings window: a hotkey on a Greek keyboard's accent key showing as a box
+- Settings window: a panel's settings link doing nothing until the mouse moved, and a hotkey on a Greek keyboard's accent key showing as a box
 - Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
 - Linux: renaming a profile replacing another whose name differs only in case

@@ -448,7 +448,8 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, turns this off. |
+| `show` | bool | `false` | | Turns the map on. Showing it from the tray or a hotkey turns this on too. |
+| `hidden` | bool | `false` | | Set by closing the map's window, or hiding it from the tray or a hotkey, which leaves `show` on. The tray, a hotkey, an Intel Panel row or turning the map off and on again shows it. |
 | `x`, `y` | int | `330`, `60` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
 | `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
@@ -533,7 +534,7 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 
 ### intelPanel
 
-The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing an auto-hidden map as the tray toggle does; a map that's turned off stays off. Right-clicking a row opens a menu on its system: the pilots the report links, on zKillboard (with `lookUpPilots` on), Set Destination, as on the map, Show on Map while the map is on, the system's page on each site, and Copy System. The map's Intel card opens the map's own menu instead, with those pilots added. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
+The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing a hidden map as the tray toggle does; a map that's turned off stays off. Right-clicking a row opens a menu on its system: the pilots the report links, on zKillboard (with `lookUpPilots` on), Set Destination, as on the map, Show on Map while the map is on, the system's page on each site, and Copy System. The map's Intel card opens the map's own menu instead, with those pilots added. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|

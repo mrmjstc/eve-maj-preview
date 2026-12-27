@@ -137,6 +137,8 @@ pub const HistoryPanel = struct {
 
 pub const MapPanel = struct {
     show: bool = false,
+    /// Hidden by its window's X, the tray or a hotkey, with show left on, until the user next asks for the map.
+    hidden: bool = false,
     x: i32 = 330,
     y: i32 = 60,
     width: i32 = 760,

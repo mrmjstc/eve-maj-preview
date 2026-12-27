@@ -1,4 +1,4 @@
-//! When the History, Map and Intel panels have a window: their `show` setting makes one, which the tray and hotkeys turn on and off; main thread only.
+//! When the History, Map and Intel panels have a window: their settings make one, and the tray and hotkeys change those; main thread only.
 const geometry = @import("../util/geometry.zig");
 const config = @import("../config.zig");
 const panel_host = @import("panel_host.zig");
@@ -25,7 +25,7 @@ pub fn toggle(panel: anytype, context: panel_host.Context, is_visible: bool) voi
     show(panel, context);
 }
 
-/// Turns the panel's `show` setting on and shows it past its auto-hide; `panel` as for toggle.
+/// Turns the panel's `show` setting on and shows it past its auto-hide; `panel` as for sync, with a `setShown` method too.
 pub fn show(panel: anytype, context: panel_host.Context) void {
     // Simple Mode has no panels, and turning `show` on would open it once Simple Mode is off.
     if (!context.store.live.allowsPanels()) {
@@ -35,13 +35,6 @@ pub fn show(panel: anytype, context: panel_host.Context) void {
     panel.setShown(context.store, true);
     panel.visibility.force();
     sync(panel, context);
-}
-
-/// Turns the panel's `show` setting off but leaves its window to `sync`, so showing it again soon finds it as it was; `panel` as for toggle.
-pub fn hide(panel: anytype, store: *config.ProfileStore) void {
-    panel.setShown(store, false);
-    panel.visibility.release();
-    panel.hideWindow();
 }
 
 /// Keeps `created` in `slot`; on failure logs it, naming the panel `name`, and leaves `slot` null.
@@ -62,4 +55,11 @@ pub fn install(comptime Window: type, slot: *?Window, created: anyerror!Window, 
 /// Where a panel's settings section, with x, y, width and height, puts its window.
 pub fn windowRect(settings: anytype) geometry.Rect {
     return .fromSized(.{ .left = settings.x, .top = settings.y, .width = settings.width, .height = settings.height });
+}
+
+/// Turns the panel's `show` setting off but leaves its window to `sync`, so showing it again soon finds it as it was; `panel` as for toggle.
+fn hide(panel: anytype, store: *config.ProfileStore) void {
+    panel.setShown(store, false);
+    panel.visibility.release();
+    panel.hideWindow();
 }

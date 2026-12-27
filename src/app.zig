@@ -863,7 +863,7 @@ fn runPanelRequest(request: panel_host.Request) void {
     const app = g_app orelse return;
     switch (request) {
         .activate => |window| activation.activate(app, window),
-        .show_system => |system| app.persistent.panels.map.showSystem(system),
+        .show_system => |system| app.persistent.panels.map.showSystem(app.panelContext(), system),
         .suspend_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingSuspendHotkeys(),
         .resume_hotkeys => if (app.rebuilt.hotkey_manager) |manager| manager.typingResumeHotkeys(),
         .open_settings => |page| {
