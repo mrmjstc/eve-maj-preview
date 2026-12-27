@@ -1,19 +1,23 @@
-//! Where a few regions' systems, gates, name labels and the lines between them go inside a pixel area, on CCP's flattened map; no I/O.
+//! Where the systems, gates, name labels and lines of a few regions, or of Range View, go inside a pixel area; no I/O.
 const std = @import("std");
 const geometry = @import("../util/geometry.zig");
 const dividers_mod = @import("dividers.zig");
 const evestars = @import("evestars.zig");
+const jump_range = @import("jump_range.zig");
 const packing = @import("packing.zig");
+const range_view = @import("range_view.zig");
 const universe = @import("universe.zig");
 const wormholes = @import("wormholes.zig");
 
 const Dividers = dividers_mod.Dividers;
 const MapPoint = universe.MapPoint;
+const Reach = jump_range.Reach;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
 const Rect = geometry.Rect;
 
 pub const MAX_REGIONS = packing.MAX_REGIONS;
+pub const MAX_RINGS = range_view.MAX_RINGS;
 
 /// The most gates inside any region; a test holds every region to it.
 const MAX_REGION_EDGES = 300;
@@ -37,6 +41,9 @@ pub const MAX_NODES = universe.MAX_REGION_SYSTEMS * MAX_REGIONS + MAX_BORDER_SYS
 /// A gate between two regions shown is an edge rather than an exit.
 pub const MAX_EDGES = (MAX_REGION_EDGES + MAX_REGION_EXITS) * MAX_REGIONS + MAX_BORDER_EDGES;
 pub const MAX_EXITS = MAX_REGION_EXITS * MAX_REGIONS;
+comptime {
+    std.debug.assert(range_view.MAX_SYSTEMS < MAX_NODES);
+}
 /// Wormhole and Ansiblex stubs shown at once; past both hubs' forty-odd wormholes and the gates out of a coalition's busiest regions.
 pub const MAX_PORTALS = 96;
 /// Between regions kept apart, in CCP's map units, where a gate inside a region is about 65 long.
@@ -71,6 +78,10 @@ const DIVIDER_BOX_LENGTH: f32 = 24;
 const DIVIDER_LABEL_GAP = 3;
 /// More than the dividers across the widest screens need; names can lie over any stretch past these.
 const MAX_DIVIDER_BOXES = 512;
+/// How many places around each side of a ring its distance is tried at, starting from the top.
+const RING_LABEL_SPOTS = 24;
+/// Between a ring's line and its distance.
+const RING_LABEL_GAP = 3;
 /// How many lines out from a region's side its name is tried, to clear the names of the systems along it.
 const REGION_LABEL_STEPS = 3;
 /// Four sides at every step out and two places inside, each at every alignment.
@@ -93,8 +104,8 @@ const CHIP_PADDING_Y = 2;
 /// How close the cursor must come to a system or an exit, in pixels.
 const HIT_RADIUS = 9;
 /// The most boxes floating over the map that names keep clear of: its cards, bars and controls.
-pub const MAX_COVERED = 13;
-const TAKEN_CAPACITY = MAX_COVERED + MAX_DIVIDER_BOXES + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
+pub const MAX_COVERED = 14;
+const TAKEN_CAPACITY = MAX_COVERED + MAX_DIVIDER_BOXES + MAX_RINGS + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
 /// The cost of a region's name covering a system, name or card, or leaving its side of the dividers; crossing a gate costs 1, so it crosses gates first.
 const COVERING_COST = 1000;
 pub const MAX_ZOOM: f32 = 8;
@@ -263,6 +274,8 @@ pub const LabelSizes = struct {
     exits: []const i32 = &.{},
     /// In `portals` order.
     portals: []const i32 = &.{},
+    /// In `rings` order.
+    rings: []const i32 = &.{},
 };
 
 /// The boxes names must keep clear of, inside the area they must keep to.
@@ -420,6 +433,20 @@ pub const Portal = struct {
     label: ?Rect = null,
 };
 
+/// A circle around Range View's middle.
+pub const Ring = struct {
+    /// How far from the middle it is.
+    light_years: f32,
+    /// Whether it's the ship's range, rather than a step on the way out.
+    is_range: bool,
+    x: i32,
+    y: i32,
+    /// In pixels.
+    radius: f32,
+    /// Beside its line; null when no spot was free.
+    label: ?Rect = null,
+};
+
 /// A system with a way to `target`, for setPortals.
 pub const PortalEnd = struct {
     system: SystemIndex,
@@ -473,9 +500,11 @@ pub const DividerPieces = struct {
     }
 };
 
-/// A few regions shown together; gathered again when they, `border` or `is_compact` change, placed again when the area, view or `has_dividers` does.
+/// A few regions shown together, or Range View; gathered again when what they hold changes, placed again when the area, view or `has_dividers` does.
 pub const Layout = struct {
     regions: Regions = .{},
+    /// For Range View: its systems show in place of `regions`, around the one it starts from, as one group with no borders, exits or dividers.
+    reach: ?Reach = null,
     /// The systems past `regions` it names show too, beside the gates leading in.
     border: Border = .{},
     /// Whether the regions fit into each other's empty space, rather than each keeping its box REGION_GAP from the others'.
@@ -502,15 +531,20 @@ pub const Layout = struct {
     edge_count: usize = 0,
     exits: [MAX_EXITS]Exit = undefined,
     exit_count: usize = 0,
-    /// Whether `nodes`, `edges` and `exits` hold those of `regions`, which a pan or zoom keeps; false before the first build.
+    /// `reach`'s, from the middle out; none while `regions` show.
+    rings: [MAX_RINGS]Ring = undefined,
+    ring_count: usize = 0,
+    /// Whether `nodes`, `edges` and `exits` hold those of `regions` or `reach`, which a pan or zoom keeps; false before the first build.
     has_gathered: bool = false,
+    /// The reach they were gathered for.
+    gathered_reach: ?Reach = null,
     /// The border they were gathered for.
     gathered_border: Border = .{},
     /// The `is_compact` they were gathered for.
     was_compact: bool = true,
     /// The pixels to one of CCP's map units at full fit, which the gates and bridges were last bent for; 0 before that.
     fitted_scale: f32 = 0,
-    /// Each node's point on CCP's map, shifted by its group's offset, in `nodes` order.
+    /// Each node's point on CCP's map, shifted by its group's offset, or its place in Range View, in `nodes` order.
     points: [MAX_NODES]MapPoint = undefined,
     /// Each node's place in `groups`, in `nodes` order.
     node_groups: [MAX_NODES]u8 = undefined,
@@ -536,7 +570,7 @@ pub const Layout = struct {
     /// Set by setBridges, and dropped when the systems are gathered again.
     bridges: [evestars.MAX_BRIDGES]Bridge = undefined,
     bridge_count: usize = 0,
-    /// Those in `regions` before the border systems, each most connected first, for placeLabels.
+    /// Those in `regions` before the border systems, each most connected first, for placeLabels; Range View's middle goes before all.
     label_order: [MAX_NODES]NodeIndex = undefined,
     /// Each system's place in `nodes`, or NO_NODE; a lookup, as the panel asks for it per client and mark each frame.
     node_index: [universe.SYSTEM_COUNT]u16 = @splat(NO_NODE),
@@ -555,6 +589,7 @@ pub const Layout = struct {
         if (self.has_dividers and !self.has_traced_dividers) self.traceDividers();
         self.placeExits();
         self.placePortals();
+        self.placeRings();
     }
 
     /// Replaces the portals with `ends`, leaving out those not shown; drops their labels until placeLabels.
@@ -667,7 +702,11 @@ pub const Layout = struct {
         takeCovered(&claims, covered);
         self.takeDividers(&claims);
         self.takeMarkers(&claims);
-        self.labelNodes(&claims, sizes, line_height, clearance);
+        // Range View's middle, then its rings, as the rest say little without them.
+        const leading_count: usize = @intFromBool(self.reach != null);
+        self.labelNodes(&claims, self.label_order[0..leading_count], sizes, line_height, clearance);
+        self.labelRings(&claims, sizes.rings, line_height);
+        self.labelNodes(&claims, self.label_order[leading_count..self.node_count], sizes, line_height, clearance);
         self.labelExits(&claims, sizes.exits, line_height);
         for (self.portals[0..self.portal_count], sizes.portals[0..self.portal_count]) |*portal, width| {
             portal.label = claims.claim(portal.x, portal.y, width, line_height, NODE_CLEARANCE);
@@ -848,36 +887,59 @@ pub const Layout = struct {
     }
 
     fn isGatheredFor(self: *const Layout, regions: Regions) bool {
-        return self.has_gathered and self.was_compact == self.is_compact and self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, self.regions.slice(), regions.slice());
+        if (!self.has_gathered) return false;
+        if (self.reach) |*reach| {
+            const gathered = if (self.gathered_reach) |*shown| shown else return false;
+            return gathered.eql(reach);
+        }
+        return self.gathered_reach == null and self.was_compact == self.is_compact and self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, self.regions.slice(), regions.slice());
     }
 
-    /// The systems and gates among `regions` and their border systems, and where each system sits on CCP's map, none of which a pan or zoom changes.
+    /// The systems and gates in `reach`, or among `regions` and their border systems, and each system's place, none of which a pan or zoom changes.
     fn gather(self: *Layout, regions: Regions) void {
         self.clearNodes();
         self.regions = regions;
         self.has_gathered = true;
+        self.gathered_reach = self.reach;
         self.gathered_border = self.border;
         self.was_compact = self.is_compact;
         self.fitted_scale = 0;
         self.has_traced_dividers = false;
-        @memcpy(self.groups[0..regions.count], regions.slice());
-        self.group_count = regions.count;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
-        self.offsets[0..MAX_REGIONS].* = if (self.is_compact) packing.regionOffsets(regions.slice()) else spacedOffsets(regions.slice());
         self.bounds = .{};
         self.region_bounds = @splat(.{});
-        for (0..universe.SYSTEM_COUNT) |index| {
-            const system: SystemIndex = .fromInt(index);
-            const slot = regions.indexOf(universe.systemInfo(system).region) orelse continue;
-            self.addNode(system, slot);
-        }
-        self.border_start = self.node_count;
-        self.gatherBorder();
+        if (self.reach) |*reach| self.gatherReach(reach) else self.gatherRegions();
         for (0..self.node_count) |index| {
             var links = universe.neighbours(self.nodes[index].system);
             while (links.next()) |neighbour| self.addGate(.fromInt(index), neighbour);
         }
         self.sortLabelOrder();
+    }
+
+    fn gatherRegions(self: *Layout) void {
+        const regions = self.regions.slice();
+        @memcpy(self.groups[0..regions.len], regions);
+        self.group_count = regions.len;
+        self.offsets[0..MAX_REGIONS].* = if (self.is_compact) packing.regionOffsets(regions) else spacedOffsets(regions);
+        for (0..universe.SYSTEM_COUNT) |index| {
+            const system: SystemIndex = .fromInt(index);
+            const slot = self.regions.indexOf(universe.systemInfo(system).region) orelse continue;
+            self.addNode(system, slot);
+        }
+        self.border_start = self.node_count;
+        self.gatherBorder();
+    }
+
+    fn gatherReach(self: *Layout, reach: *const Reach) void {
+        self.groups[0] = universe.systemInfo(reach.origin).region;
+        self.group_count = 1;
+        var buffer: [range_view.MAX_SYSTEMS + 1]range_view.Place = undefined;
+        for (range_view.place(reach, &buffer)) |placed| self.addNodeAt(placed.system, placed.point, 0);
+        self.border_start = self.node_count;
+        // The whole circle fits, with its middle in the area's, however few systems it holds.
+        const edge: i32 = @intFromFloat(@round(jump_range.rangeLightYears(reach.ship) * range_view.UNITS_PER_LIGHT_YEAR));
+        self.bounds.include(.{ .x = -edge, .y = -edge });
+        self.bounds.include(.{ .x = edge, .y = edge });
     }
 
     /// The systems `border` names, nearest first until the limits, in pieces joined by their region's own gates, each placed in turn.
@@ -1040,7 +1102,10 @@ pub const Layout = struct {
     fn addNode(self: *Layout, system: SystemIndex, group: usize) void {
         const info = universe.systemInfo(system);
         const offset = self.offsets[group];
-        const point: MapPoint = .{ .x = @as(i32, info.x) + offset.x, .y = @as(i32, info.y) + offset.y };
+        self.addNodeAt(system, .{ .x = @as(i32, info.x) + offset.x, .y = @as(i32, info.y) + offset.y }, group);
+    }
+
+    fn addNodeAt(self: *Layout, system: SystemIndex, point: MapPoint, group: usize) void {
         self.bounds.include(point);
         self.region_bounds[group].include(point);
         self.node_index[system.toInt()] = @intCast(self.node_count);
@@ -1069,6 +1134,8 @@ pub const Layout = struct {
     /// Between `regions`, keeping clear of their systems and gates, and of the border systems beside each.
     fn traceDividers(self: *Layout) void {
         self.has_traced_dividers = true;
+        // Range View has nothing to divide, and its larger map units would make finding that out slow.
+        if (self.reach != null) return self.dividers.trace(&.{});
         self.placeGroupsInSlots();
         var sites: [dividers_mod.MAX_SITES]dividers_mod.Site = undefined;
         comptime std.debug.assert(MAX_NODES <= dividers_mod.MAX_SITES);
@@ -1130,6 +1197,23 @@ pub const Layout = struct {
         }
     }
 
+    /// Clears their labels, as placeNodes does.
+    fn placeRings(self: *Layout) void {
+        self.ring_count = 0;
+        const reach = if (self.reach) |*shown| shown else return;
+        const middle = self.fit.pixelOf(.{ .x = 0, .y = 0 });
+        while (range_view.ringDistance(reach.ship, self.ring_count)) |light_years| {
+            self.rings[self.ring_count] = .{
+                .light_years = light_years,
+                .is_range = light_years == jump_range.rangeLightYears(reach.ship),
+                .x = middle.x,
+                .y = middle.y,
+                .radius = light_years * range_view.UNITS_PER_LIGHT_YEAR * self.fit.scale * self.view.zoom,
+            };
+            self.ring_count += 1;
+        }
+    }
+
     fn takeMarkers(self: *const Layout, claims: *Claims) void {
         for (self.nodes[0..self.node_count]) |node| claims.add(markerBox(node.x, node.y));
         for (self.exits[0..self.exit_count]) |exit| claims.add(markerBox(exit.x, exit.y));
@@ -1157,8 +1241,25 @@ pub const Layout = struct {
         }
     }
 
-    fn labelNodes(self: *Layout, claims: *Claims, sizes: LabelSizes, line_height: i32, clearance: i32) void {
-        for (self.label_order[0..self.node_count]) |node_index| {
+    /// Just inside each line, else just outside it, as near the top as there's room.
+    fn labelRings(self: *Layout, claims: *Claims, widths: []const i32, line_height: i32) void {
+        for (self.rings[0..self.ring_count], widths[0..self.ring_count]) |*ring, width| {
+            const half_size: Vector = .{ @floatFromInt(@divTrunc(width, 2)), @floatFromInt(@divTrunc(line_height, 2)) };
+            const label = for (0..2 * RING_LABEL_SPOTS) |spot| {
+                const step = turned(.{ 0, -1 }, 2 * std.math.pi * @as(f32, @floatFromInt(spot % RING_LABEL_SPOTS)) / RING_LABEL_SPOTS);
+                const offset = @reduce(.Add, @abs(step) * half_size) + RING_LABEL_GAP;
+                const reach = if (spot < RING_LABEL_SPOTS) ring.radius - offset else ring.radius + offset;
+                const middle = pixelAt(vectorOfPoint(.{ .x = ring.x, .y = ring.y }) + step * @as(Vector, @splat(reach)));
+                const box: Rect = .fromSized(.{ .left = middle.x - @divTrunc(width, 2), .top = middle.y - @divTrunc(line_height, 2), .width = width, .height = line_height });
+                if (claims.area.contains(box) and !chipBox(box).overlapsAny(claims.taken())) break box;
+            } else continue;
+            ring.label = label;
+            claims.add(chipBox(label));
+        }
+    }
+
+    fn labelNodes(self: *Layout, claims: *Claims, order: []const NodeIndex, sizes: LabelSizes, line_height: i32, clearance: i32) void {
+        for (order) |node_index| {
             const index = node_index.toInt();
             const node = &self.nodes[index];
             const shape: LabelShape = if (sizes.node_shapes.len == 0) .{} else sizes.node_shapes[index];
@@ -1177,8 +1278,8 @@ pub const Layout = struct {
         const info = universe.systemInfo(system);
         const other = universe.systemInfo(neighbour);
         const second = self.nodeOf(neighbour) orelse {
-            // A border system's other gates lead further out, which isn't asked for.
-            if (!self.isBorder(index)) self.addExit(index, neighbour, info, other);
+            // Out of a border system or Range View, they lead further out than was asked for.
+            if (self.reach == null and !self.isBorder(index)) self.addExit(index, neighbour, info, other);
             return;
         };
         // Each gate is seen from both ends, so only the lower system's end adds it.
@@ -1304,8 +1405,15 @@ pub const Layout = struct {
         self.exit_count += 1;
     }
 
+    /// Whether the node at `index` is Range View's middle.
+    fn isOrigin(self: *const Layout, index: NodeIndex) bool {
+        const reach = if (self.reach) |*shown| shown else return false;
+        return self.nodes[index.toInt()].system == reach.origin;
+    }
+
     fn moreConnected(self: *const Layout, first: NodeIndex, second: NodeIndex) bool {
         if (self.isBorder(first) != self.isBorder(second)) return self.isBorder(second);
+        if (self.isOrigin(first) != self.isOrigin(second)) return self.isOrigin(first);
         const first_count = gateCount(self.nodes[first.toInt()].system);
         const second_count = gateCount(self.nodes[second.toInt()].system);
         if (first_count != second_count) return first_count > second_count;
@@ -1654,6 +1762,12 @@ fn regionNamed(name: []const u8) !RegionIndex {
         if (std.mem.eql(u8, universe.regionName(region), name)) return region;
     }
     return error.TestExpectedRegion;
+}
+
+fn rangeLayout(name: []const u8, ship: jump_range.Ship) !Layout {
+    var layout: Layout = .{ .reach = .measure(universe.findSystem(name) orelse return error.TestExpectedSystem, ship) };
+    layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
+    return layout;
 }
 
 /// A gate from 0,0 to `length`,0 on CCP's map with `others` around it, as its first two systems.
@@ -2342,6 +2456,69 @@ test "edgeBetween finds a gate either way round, and none between systems it doe
     try testing.expect(layout.edgeBetween(jita, perimeter) != null);
     try testing.expect(layout.edgeBetween(perimeter, jita) != null);
     try testing.expect(layout.edgeBetween(jita, urlen) == null);
+}
+
+test "Range View shows what's in reach around its middle, inside the ship's ring, with no exits" {
+    const layout = try rangeLayout("1DQ1-A", .titan);
+    const reach = &layout.reach.?;
+    try testing.expectEqual(reach.count + 1, layout.node_count);
+    try testing.expectEqual(0, layout.exit_count);
+    try testing.expect(layout.edge_count > 0);
+    const center = TEST_AREA.center();
+    const middle = layout.nodes[layout.nodeOf(reach.origin).?.toInt()];
+    try testing.expect(@abs(middle.x - center.x) <= 1 and @abs(middle.y - center.y) <= 1);
+    const edge = layout.rings[layout.ring_count - 1];
+    const radius: i32 = @intFromFloat(edge.radius);
+    try testing.expect(edge.is_range);
+    try testing.expect(TEST_AREA.contains(.{ .left = edge.x - radius, .top = edge.y - radius, .right = edge.x + radius, .bottom = edge.y + radius }));
+    for (layout.nodes[0..layout.node_count]) |node| {
+        const distance = @sqrt(@as(f32, @floatFromInt(distanceSquared(node.x, node.y, edge.x, edge.y))));
+        try testing.expect(distance <= edge.radius + 1);
+    }
+}
+
+test "opening Range View, moving it and closing it each gather again" {
+    const forge = try regionNamed("The Forge");
+    var layout: Layout = .{};
+    layout.build(.one(forge), TEST_AREA);
+    const region_count = layout.node_count;
+    try testing.expectEqual(0, layout.ring_count);
+    const origin = universe.findSystem("1DQ1-A").?;
+    for ([_]jump_range.Ship{ .titan, .black_ops }) |ship| {
+        layout.reach = .measure(origin, ship);
+        layout.build(.one(forge), TEST_AREA);
+        try testing.expectEqual(layout.reach.?.count + 1, layout.node_count);
+    }
+    try testing.expectEqual(null, layout.nodeOf(universe.findSystem("Jita").?));
+    layout.reach = null;
+    layout.build(.one(forge), TEST_AREA);
+    try testing.expectEqual(region_count, layout.node_count);
+    try testing.expectEqual(0, layout.ring_count);
+}
+
+test "Range View drops the dividers of the regions shown before it" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    try testing.expect(regions.add(try regionNamed("Querious")));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.dividers.line_count > 0);
+    layout.reach = .measure(universe.findSystem("1DQ1-A").?, .titan);
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(0, layout.dividers.line_count);
+}
+
+test "the most crowded Range View fits its arrays, and names its middle and rings clear of each other" {
+    var layout = try rangeLayout("W-KXEX", .jump_freighter);
+    try testing.expectEqual(layout.reach.?.count + 1, layout.node_count);
+    const ring_widths: [MAX_RINGS]i32 = @splat(TEST_LABEL_WIDTH);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .rings = &ring_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    try testing.expect(layout.nodes[layout.nodeOf(layout.reach.?.origin).?.toInt()].label != null);
+    for (layout.rings[0..layout.ring_count]) |ring| {
+        const ring_label = ring.label orelse return error.TestExpectedLabel;
+        for (layout.nodes[0..layout.node_count]) |node| {
+            if (node.label) |label| try testing.expect(!label.overlaps(ring_label));
+        }
+    }
 }
 
 test "nodeAt finds a system within reach and nothing further off" {

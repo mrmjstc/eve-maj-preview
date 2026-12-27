@@ -59,6 +59,7 @@ pub const Tooltips = struct {
         const colors = &self.config.map_panel.colors;
         const system: SystemIndex = switch (self.state.hover) {
             .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
+            .reset => return text_mod.resetTooltip(self.state.homeRegion(self.config.map_panel.follow_active)),
             .map_control => |control| return text_mod.mapControlTooltip(control, self.config.map_panel.always_on_top),
             .region => |region| {
                 return text_mod.regionTooltip(colors, .{
@@ -132,6 +133,8 @@ pub const Tooltips = struct {
             .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index.toInt()].x, .y = self.state.layout.exits[exit_index.toInt()].y },
             .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index.toInt()].x, .y = self.state.layout.portals[portal_index.toInt()].y },
             .region => |region| .{ .x = self.state.overview.bubbles[region.toInt()].x, .y = self.state.overview.bubbles[region.toInt()].y },
+            // Back by the gaps the tooltip leaves, so it lines up under the button.
+            .reset => .{ .x = self.state.chrome.reset.left - 2 * popup_look.TOOLTIP_PADDING, .y = self.state.chrome.reset.bottom },
             .map_control => |control| blk: {
                 const box = self.areas.mapControlBox(control);
                 // Up by the gap the grid leaves, so the tooltip sits level with the control.

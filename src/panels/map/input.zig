@@ -21,6 +21,7 @@ const system_menu = @import("../system_menu.zig");
 const system_menu_actions = @import("../system_menu_actions.zig");
 const universe = @import("../../map/universe.zig");
 const evestars = @import("../../map/evestars.zig");
+const jump_range = @import("../../map/jump_range.zig");
 const linked_names = @import("../../map/linked_names.zig");
 const layout = @import("../../map/layout.zig");
 const system_links = @import("../../map/system_links.zig");
@@ -231,10 +232,11 @@ fn openNewEden(window: *MapPanelWindow) void {
     window.state.hover = .none;
 }
 
-/// Opens `region` when it isn't shown, else goes back to the regions shown.
+/// Shows `region`, opening it if it isn't among those shown; null goes back to the map as it was.
 fn leaveNewEden(window: *MapPanelWindow, region: ?universe.RegionIndex) void {
     if (region) |picked| {
         if (!window.state.regions.contains(picked)) return window.chooseRegion(picked);
+        window.state.leaveRangeView();
     }
     window.state.is_picking_region = false;
     window.state.hover = .none;
@@ -248,7 +250,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
                 closePopup(window, context, .hand_back);
                 return;
             }
-            // New Eden stays until a region is picked, or its title closes it.
+            // A click beside its regions leaves New Eden open.
             if (window.state.is_picking_region) return;
             beginPan(window, x, y);
         },
@@ -259,9 +261,12 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .search_box => pressSearchBox(window, context, x),
         .title => if (window.state.is_picking_region) {
             window.state.is_picking_region = false;
+        } else if (window.state.rangeView() != null) {
+            window.state.leaveRangeView();
         } else {
             openNewEden(window);
         },
+        .reset => window.resetView(),
         .metric => |segment| window.store.update(.{
             .map_panel = .{ .metric = metric_segments.metricAfterClick(window.config.map_panel.metric, segment) },
         }),
@@ -535,8 +540,19 @@ fn runMenuAction(window: *MapPanelWindow, context: Context, action: system_menu.
         .toggle_pin => togglePin(window, &actions, menu.system),
         // Only the Intel Panel's menu has it.
         .show_on_map => {},
-        .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
+        .show_range => |ship| showRange(window, menu.system, ship),
+        .open_range_view => |ship| if (ship) |shown| window.state.openRangeView(.measure(menu.system, shown)) else window.state.leaveRangeView(),
     }
+}
+
+/// Marks what's in reach of `system` among the regions; null clears the marks.
+fn showRange(window: *MapPanelWindow, system: SystemIndex, ship: ?jump_range.Ship) void {
+    const region = universe.systemInfo(system).region;
+    // Picked in Range View, the system can lie outside the regions this goes back to.
+    if (window.state.rangeView() != null and !window.state.regions.contains(region)) window.chooseRegion(region);
+    window.state.leaveRangeView();
+    window.state.focus_system = system;
+    window.state.reach = if (ship) |shown| .measure(system, shown) else null;
 }
 
 fn menuActions(window: *const MapPanelWindow, destinations: *Destinations) Actions {

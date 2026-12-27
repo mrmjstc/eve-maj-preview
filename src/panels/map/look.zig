@@ -468,6 +468,7 @@ pub const ListCard = struct {
 pub const ChromeText = struct {
     title_width: i32,
     title_height: i32,
+    shows_reset: bool = false,
     /// Each segment's shown label.
     metric_widths: [metric_segments.SEGMENT_ORDER.len]i32,
     toggle_widths: [TOGGLE_ORDER.len]i32,
@@ -481,6 +482,8 @@ pub const ChromeText = struct {
 /// Where the cards sized to their text sit; empty until a render measures them.
 pub const Chrome = struct {
     title: Rect = NO_BOX,
+    /// The Reset View button, right of the title; empty while hidden.
+    reset: Rect = NO_BOX,
     metric_bar: Rect = NO_BOX,
     metrics: [metric_segments.SEGMENT_ORDER.len]Rect = @splat(NO_BOX),
     toggle_bar: Rect = NO_BOX,
@@ -496,13 +499,17 @@ pub const Chrome = struct {
         const left = body.left + CARD_MARGIN;
         const top = body.top + CARD_MARGIN;
         const title_content = text.title_width + CHEVRON_OFFSET + CHEVRON_SIZE;
-        const title_right = @min(left + title_content + 2 * TITLE_PADDING_X, areas.search_box.left - CARD_GAP);
+        const title_height = TITLE_PADDING_TOP + text.title_height + TITLE_PADDING_BOTTOM;
+        // The button is square, so as wide as the title is tall.
+        const reset_room = if (text.shows_reset) CARD_GAP + title_height else 0;
+        const title_right = @min(left + title_content + 2 * TITLE_PADDING_X, areas.search_box.left - CARD_GAP - reset_room);
         chrome.title = .{
             .left = left,
             .top = top,
             .right = @max(left, title_right),
-            .bottom = top + TITLE_PADDING_TOP + text.title_height + TITLE_PADDING_BOTTOM,
+            .bottom = top + title_height,
         };
+        if (text.shows_reset) chrome.reset = .fromSized(.{ .left = chrome.title.right + CARD_GAP, .top = top, .width = title_height, .height = title_height });
 
         var metric_widths: [metric_segments.SEGMENT_ORDER.len]i32 = undefined;
         for (&metric_widths, text.metric_widths) |*width, text_width| width.* = segmented.buttonWidth(text_width);
@@ -798,6 +805,13 @@ pub fn drawSearchCard(canvas: pixel_buffer.Canvas, box: Rect, is_open: bool, acc
 pub fn drawPinButton(canvas: pixel_buffer.Canvas, box: Rect, on_accent: ?u32, hover_accent: ?u32) void {
     drawControl(canvas, box, if (hover_accent != null) CONTROL_HOVER else CONTROL_FILL, hover_accent);
     drawMapControlGlyph(canvas, box, .always_on_top, on_accent orelse CARD_MUTED);
+}
+
+/// Reset View, beside the title; `accent` is set while it's hovered.
+pub fn drawResetButton(canvas: pixel_buffer.Canvas, box: Rect, accent: ?u32) void {
+    drawControl(canvas, box, if (accent != null) CONTROL_HOVER else CONTROL_FILL, accent);
+    const center = box.center();
+    drawGlyphAt(canvas, .reset, center.x, center.y, SEGMENT_TEXT);
 }
 
 /// Layers gets two stacked sheets, lit while its menu is open; Follow a crosshair in the active client's colour, grey while it's off.
@@ -1305,6 +1319,20 @@ test "the title card stops short of the search box" {
     const areas: Areas = .init(sized(700, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(2000));
     try testing.expectEqual(areas.search_box.left - CARD_GAP, chrome.title.right);
+}
+
+test "the Reset View button sits right of the title, which makes room for it" {
+    const areas: Areas = .init(sized(700, 700), 22, false);
+    var text = testChromeText(80);
+    try testing.expectEqual(NO_BOX, Chrome.init(areas, text).reset);
+    text.shows_reset = true;
+    const short: Chrome = .init(areas, text);
+    try testing.expectEqual(short.title.right + CARD_GAP, short.reset.left);
+    try testing.expectEqual(short.title.height(), short.reset.height());
+    text.title_width = 2000;
+    const long: Chrome = .init(areas, text);
+    try testing.expectEqual(areas.search_box.left - CARD_GAP, long.reset.right);
+    try testing.expectEqual(long.title.right + CARD_GAP, long.reset.left);
 }
 
 test "the toggle bar sits on the metric bar clear of the zoom controls, with Follow past its divider" {

@@ -107,6 +107,7 @@ test {
     _ = @import("map/overview.zig");
     _ = @import("map/packing.zig");
     _ = @import("map/pilots.zig");
+    _ = @import("map/range_view.zig");
     _ = @import("map/search.zig");
     _ = @import("map/security.zig");
     _ = @import("map/sov_hubs.zig");

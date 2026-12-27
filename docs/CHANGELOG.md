@@ -6,6 +6,8 @@
 - Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, open it on a site or copy it, and with Look Up Pilots (off by default) open its pilots on zKillboard
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
 - Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default
+- Map: Range View, in a system's right-click menu: every system a ship can jump to from there, in a circle by true distance
+- Map: a Reset View button beside the region's name goes back to one region at its normal zoom, from New Eden, Range View or several regions
 - Map: click Sov again to color systems by ADM; a system's tooltip gives its ADM and when its sov hub is vulnerable
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview

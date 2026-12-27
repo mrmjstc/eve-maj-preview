@@ -68,8 +68,8 @@ const SystemStats = stats_mod.SystemStats;
 const TrafficSpan = types.TrafficSpan;
 const slog = log.Scoped("map_panel");
 
-/// One legend each for the metric or jump range, the storms and the incursions.
-const MAX_LEGENDS = 3;
+/// One legend each for the jump range, the metric, the storms and the incursions.
+const MAX_LEGENDS = 4;
 const HALO_OFFSETS = [_][2]i32{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } };
 
 /// The configuration window's fonts for the cards and controls, and the map's own for the names on it.
@@ -206,10 +206,12 @@ pub const Painter = struct {
         return .{ .paint = paint, .legends = self.legends(scene, &paint) };
     }
 
-    /// The metric's legend, or the jump range's while one shows, then any for storms and incursions.
+    /// The metric's legend, or the jump range's while one shows, or both in Range View, then any for storms and incursions.
     fn legends(self: *const Painter, scene: Scene, paint: *const MapPaint) Legends {
         var shown: Legends = .{};
-        shown.add(if (self.state.reach) |*reach| text_mod.rangeLegend(self.colors, reach) else legendFor(self.colors, scene, paint, self.state.layout.nodes[0..self.state.layout.node_count]));
+        if (self.state.reach) |*reach| shown.add(text_mod.rangeLegend(self.colors, reach));
+        // The circle leaves its corners free, where a map of regions would lie under a second legend.
+        if (self.state.reach == null or self.state.rangeView() != null) shown.add(legendFor(self.colors, scene, paint, self.state.layout.nodes[0..self.state.layout.node_count]));
         if (self.stormLegend(scene)) |storm_legend| shown.add(storm_legend);
         if (self.incursionLegend(scene)) |incursion_legend| shown.add(incursion_legend);
         return shown;
@@ -393,7 +395,7 @@ pub const Painter = struct {
         }
     }
 
-    /// The cards over the map: its title, the metric, span and toggle bars, and the map controls.
+    /// The cards over the map: its title, Reset View, the metric, span and toggle bars, and the map controls.
     fn drawChrome(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, fonts: MapFonts) void {
         const chrome = &self.state.chrome;
         const hover = self.state.hover;
@@ -410,7 +412,9 @@ pub const Painter = struct {
         const title_x = title_box.left + look.TITLE_PADDING_X;
         const title_y = look.centredTop(title_box, fonts.heading_height);
         const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
-        look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region);
+        look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.rangeView() != null);
+
+        if (chrome.reset.width() > 0) look.drawResetButton(canvas, chrome.reset, if (hover == .reset) accent else null);
 
         segmented.drawBar(canvas, chrome.metric_bar);
         const picked_segment = metric_segments.segmentOf(map_settings.metric);
@@ -553,7 +557,8 @@ pub const Painter = struct {
         const hovered_node: ?NodeIndex = if (self.state.hover == .node) self.state.hover.node else null;
         const lifetime_ms = self.config.intel.shrinkMs();
         self.drawRegionDividers(allocator, canvas);
-        // Under all but the dividers, so a new halo doesn't hide the systems around it.
+        for (layout.rings[0..layout.ring_count]) |ring| pixel_buffer.drawRing(canvas, ring.x, ring.y, ring.radius, markers.RING_THICKNESS, self.ringColor(ring));
+        // Under all but the dividers and rings, so a new halo doesn't hide the systems around it.
         for (layout.nodes[0..layout.node_count]) |node| {
             const pin = scene.pins.find(node.system, lifetime_ms, now_ms) orelse continue;
             const halo_radius = self.haloRadius(pin, now_ms);
@@ -618,7 +623,8 @@ pub const Painter = struct {
         }
         if (self.state.reach) |*reach| {
             for (layout.nodes[0..layout.node_count]) |node| {
-                if (reach.includes(node.system)) look.drawRangeMark(canvas, node.x, node.y, scale, self.colors.jump_range_color);
+                // Range View shows nothing out of range, so only regions need the marks.
+                if (self.state.rangeView() == null and reach.includes(node.system)) look.drawRangeMark(canvas, node.x, node.y, scale, self.colors.jump_range_color);
             }
             // Outside a client's ring, as the origin is often where one sits.
             if (layout.nodeOf(reach.origin)) |node_index| pixel_buffer.drawRing(canvas, layout.nodes[node_index.toInt()].x, layout.nodes[node_index.toInt()].y, resting_radius + 3 * markers.RING_GAP, markers.RING_THICKNESS, self.colors.jump_range_color);
@@ -638,6 +644,11 @@ pub const Painter = struct {
         }
         if (scene.kills) |kills| self.drawKills(canvas, kills, scene.now_seconds, now_ms, scale);
         if (self.has_eve_stars) self.drawAvoidMarks(canvas, &scene.destinations.avoid);
+    }
+
+    /// The ship's range matches the marks a range has among the regions, and the steps inside it stay as faint as dividers.
+    fn ringColor(self: *const Painter, ring: layout_mod.Ring) u32 {
+        return if (ring.is_range) self.colors.jump_range_color else self.colors.region_divider_color;
     }
 
     fn drawRegionDividers(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas) void {
@@ -851,6 +862,10 @@ pub const Painter = struct {
         const campaigns = scene.shownCampaigns(self.config);
         // Selected for drawName's fallback through the writer.
         writer.select(label_font);
+        for (layout.rings[0..layout.ring_count]) |ring| {
+            const label = ring.label orelse continue;
+            self.drawName(bitmap, writer, text_mod.ringLabel(ring).slice(), label.left, label.top, if (ring.is_range) self.colors.jump_range_color else self.colors.region_name_color);
+        }
         for (layout.nodes[0..layout.node_count], 0..) |node, node_index| {
             const label = node.label orelse continue;
             const plain_color = if (self.state.isNoteworthy(node.system)) self.colors.highlighted_name_color else self.colors.system_name_color;
@@ -895,6 +910,7 @@ pub const Painter = struct {
 /// What's shown; New Eden while picking a region.
 pub fn titleText(state: *const MapState) FixedText {
     if (state.is_picking_region) return .print("New Eden", .{});
+    if (state.rangeView()) |reach| return text_mod.rangeViewTitle(reach);
     return text_mod.regionsTitle(state.regions.slice());
 }
 

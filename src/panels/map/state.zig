@@ -24,6 +24,7 @@ const ExitIndex = layout_mod.ExitIndex;
 const Layout = layout_mod.Layout;
 const NodeIndex = layout_mod.NodeIndex;
 const PortalIndex = layout_mod.PortalIndex;
+const Reach = jump_range.Reach;
 const Regions = layout_mod.Regions;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
@@ -37,6 +38,7 @@ pub const Hover = union(enum) {
     portal: PortalIndex,
     region: RegionIndex,
     title,
+    reset,
     metric: metric_segments.MetricSegment,
     span: TrafficSpan,
     toggle: look.Toggle,
@@ -128,7 +130,9 @@ pub const MapState = struct {
     focus_system: ?SystemIndex = null,
     ping: ?Ping = null,
     /// The jump range showing, kept across regions as it reaches past those on screen.
-    reach: ?jump_range.Reach = null,
+    reach: ?Reach = null,
+    /// Draws `reach` as Range View, in place of the regions; means nothing without one.
+    is_range_view: bool = false,
     /// Rebuilt each render; borrows from the roster.
     marks: marks_mod.Marks = .{},
     /// The Intel card's rows, from the last render.
@@ -164,7 +168,7 @@ pub const MapState = struct {
     pinned_scroll: usize = 0,
     /// Open from the start, as its systems are the user's own picks.
     is_pinned_collapsed: bool = false,
-    /// Where the last render drew the sov timer card; null while no region shown has a timer.
+    /// Where the last render drew the sov timer card; null while no system shown has a timer.
     timer_card: ?look.ListCard = null,
     /// What that card lists, soonest first.
     timer_entries: [timer_list.MAX_ENTRIES]timer_list.Entry = undefined,
@@ -203,7 +207,32 @@ pub const MapState = struct {
         return self.hover == kind and @field(self.hover, @tagName(kind)) == value;
     }
 
+    /// What Range View shows; null while the map shows regions.
+    pub fn rangeView(self: *const MapState) ?*const Reach {
+        if (!self.is_range_view) return null;
+        return if (self.reach) |*reach| reach else null;
+    }
+
+    pub fn openRangeView(self: *MapState, reach: Reach) void {
+        self.reach = reach;
+        self.is_range_view = true;
+        self.layout.view = .{};
+        self.focus_system = reach.origin;
+        self.is_picking_region = false;
+        self.hover = .none;
+    }
+
+    /// Back to the regions without its range, which was asked for only as a circle; a range marked on the regions stays.
+    pub fn leaveRangeView(self: *MapState) void {
+        if (!self.is_range_view) return;
+        self.is_range_view = false;
+        self.reach = null;
+        self.layout.view = .{};
+        self.hover = .none;
+    }
+
     pub fn showRegions(self: *MapState, regions: Regions) void {
+        self.leaveRangeView();
         self.regions = regions;
         self.layout.view = .{};
         self.focus_system = null;
@@ -211,6 +240,25 @@ pub const MapState = struct {
         self.is_choosing_regions = false;
         self.chosen_regions = null;
         self.hover = .none;
+    }
+
+    /// One region at its fit, with no jump range marked.
+    pub fn isDefaultView(self: *const MapState) bool {
+        return !self.is_picking_region and self.reach == null and self.regions.count == 1 and std.meta.eql(self.layout.view, .{});
+    }
+
+    /// The region Reset View goes back to: the active client's while following it, if that's shown, else the first picked.
+    pub fn homeRegion(self: *const MapState, is_following: bool) RegionIndex {
+        const first = self.regions.items[0];
+        if (!is_following) return first;
+        const active = self.marks.active() orelse return first;
+        const region = universe.systemInfo(active.system).region;
+        return if (self.regions.contains(region)) region else first;
+    }
+
+    pub fn resetView(self: *MapState, is_following: bool) void {
+        self.showRegions(.one(self.homeRegion(is_following)));
+        self.reach = null;
     }
 
     /// The regions New Eden draws a ring around: the Ctrl-clicked ones while choosing, else those shown.
@@ -230,6 +278,7 @@ pub const MapState = struct {
         if (areas.search_box.containsPoint(.{ .x = x, .y = y })) return .search_box;
         if (self.isPopupOpen()) return .none;
         if (self.chrome.title.containsPoint(.{ .x = x, .y = y })) return .title;
+        if (self.chrome.reset.containsPoint(.{ .x = x, .y = y })) return .reset;
         if (self.chrome.segmentAt(x, y)) |segment| return .{ .metric = segment };
         if (self.chrome.spanAt(x, y)) |span| return .{ .span = span };
         if (self.chrome.toggleAt(x, y)) |toggle| return .{ .toggle = toggle };
@@ -278,7 +327,7 @@ pub const MapState = struct {
     /// A jump range is showing and doesn't take in `system`; its origin counts as taken in.
     pub fn isOutOfRange(self: *const MapState, system: SystemIndex) bool {
         const reach = if (self.reach) |*shown| shown else return false;
-        return system != reach.origin and !reach.includes(system);
+        return !reach.covers(system);
     }
 
     /// The entry a wormhole card row shows; null past the list.
@@ -319,7 +368,8 @@ pub const MapState = struct {
     /// Has something at it, so its name stands out from the quiet ones.
     pub fn isNoteworthy(self: *const MapState, system: SystemIndex) bool {
         if (self.focus_system == system or self.marks.countAt(system) > 0) return true;
-        if (self.reach != null and !self.isOutOfRange(system)) return true;
+        // Everything in Range View is in range, so there it singles out nothing.
+        if (self.rangeView() == null and self.reach != null and !self.isOutOfRange(system)) return true;
         return self.hover == .node and self.layout.nodes[self.hover.node.toInt()].system == system;
     }
 
@@ -342,6 +392,7 @@ pub const MapState = struct {
             hasher.update(std.mem.asBytes(&reach.origin));
             hasher.update(std.mem.asBytes(&reach.ship));
         }
+        hasher.update(std.mem.asBytes(&self.is_range_view));
         hasher.update(std.mem.asBytes(&(self.search != null)));
         if (self.search) |*open| open.hash(hasher);
         if (self.menu) |*menu| menu.hash(hasher);
@@ -386,7 +437,7 @@ test "a map control lies over the map" {
 
 test "the bars find their buttons, and their padding keeps a click off the map" {
     var state = forgeState();
-    state.chrome = .init(TEST_AREAS, .{ .title_width = 80, .title_height = 20, .metric_widths = @splat(40), .toggle_widths = @splat(50) });
+    state.chrome = .init(TEST_AREAS, .{ .title_width = 80, .title_height = 20, .shows_reset = true, .metric_widths = @splat(40), .toggle_widths = @splat(50) });
     const kills = state.chrome.metrics[@backingInt(metric_segments.MetricSegment.kills)];
     try testing.expect(state.hitTest(TEST_AREAS, kills.left, kills.top).eql(.{ .metric = metric_segments.MetricSegment.kills }));
     const follow = state.chrome.toggles[@backingInt(look.Toggle.follow)];
@@ -395,6 +446,8 @@ test "the bars find their buttons, and their padding keeps a click off the map" 
     try testing.expectEqual(Hover.Kind.bar, std.meta.activeTag(state.hitTest(TEST_AREAS, bar.left, bar.top)));
     const title = state.chrome.title;
     try testing.expectEqual(Hover.Kind.title, std.meta.activeTag(state.hitTest(TEST_AREAS, title.left, title.top)));
+    const reset = state.chrome.reset;
+    try testing.expectEqual(Hover.Kind.reset, std.meta.activeTag(state.hitTest(TEST_AREAS, reset.left, reset.top)));
 }
 
 test "while a popup is open the map takes no hover, though the search box still does" {
@@ -507,6 +560,85 @@ test "showing other regions drops the selection, the pick and the zoom" {
     try testing.expectEqual(null, state.focus_system);
     try testing.expect(!state.is_picking_region);
     try testing.expect(state.layout.view.isFitted());
+}
+
+test "Range View opens on its middle, and leaving it drops its range and zoom" {
+    var state = forgeState();
+    const jita = universe.findSystem("Jita").?;
+    try testing.expectEqual(null, state.rangeView());
+    state.is_picking_region = true;
+    state.openRangeView(.measure(jita, .titan));
+    try testing.expectEqual(jita, state.rangeView().?.origin);
+    try testing.expectEqual(jita, state.focus_system);
+    try testing.expect(!state.is_picking_region);
+    state.layout.view.zoom = 3;
+    state.leaveRangeView();
+    try testing.expectEqual(null, state.rangeView());
+    try testing.expectEqual(null, state.reach);
+    try testing.expect(state.layout.view.isFitted());
+}
+
+test "picking a region leaves Range View, but keeps a range marked on the regions" {
+    var state = forgeState();
+    const reach: Reach = .measure(universe.findSystem("Jita").?, .titan);
+    state.openRangeView(reach);
+    state.showRegions(state.regions);
+    try testing.expectEqual(null, state.reach);
+    state.reach = reach;
+    state.layout.view.zoom = 3;
+    state.leaveRangeView();
+    try testing.expectEqual(3, state.layout.view.zoom);
+    state.showRegions(state.regions);
+    try testing.expect(state.reach != null);
+}
+
+test "Reset View goes back to the first region at its fit, from New Eden, Range View and a marked range alike" {
+    var state = forgeState();
+    try testing.expect(state.isDefaultView());
+    const forge = state.regions.items[0];
+    const amarr = universe.findSystem("Amarr").?;
+    try testing.expect(state.regions.add(universe.systemInfo(amarr).region));
+    try testing.expect(!state.isDefaultView());
+    state.resetView(false);
+    try testing.expect(state.isDefaultView());
+    try testing.expectEqualSlices(RegionIndex, &.{forge}, state.regions.slice());
+
+    state.is_picking_region = true;
+    try testing.expect(!state.isDefaultView());
+    state.resetView(false);
+    try testing.expect(state.isDefaultView());
+
+    state.openRangeView(.measure(amarr, .titan));
+    try testing.expect(!state.isDefaultView());
+    state.resetView(false);
+    try testing.expect(state.isDefaultView());
+
+    state.reach = .measure(amarr, .titan);
+    state.layout.view.pan_x = 5;
+    state.resetView(false);
+    try testing.expect(state.isDefaultView());
+}
+
+test "Reset View keeps the followed client's region, if it's shown" {
+    var state = forgeState();
+    const forge = state.regions.items[0];
+    const amarr = universe.findSystem("Amarr").?;
+    const domain = universe.systemInfo(amarr).region;
+    try testing.expect(state.marks.add(.{ .system = amarr, .source_window = .fromInt(1), .character_name = "", .label = "", .color = 0, .is_active = true }));
+    try testing.expectEqual(forge, state.homeRegion(true));
+    try testing.expect(state.regions.add(domain));
+    try testing.expectEqual(domain, state.homeRegion(true));
+    try testing.expectEqual(forge, state.homeRegion(false));
+}
+
+test "a system in range stands out among the regions, but not in Range View" {
+    var state = forgeState();
+    const reach: Reach = .measure(universe.findSystem("1DQ1-A").?, .titan);
+    const near = universe.findSystem("8WA-Z6").?;
+    state.reach = reach;
+    try testing.expect(state.isNoteworthy(near));
+    state.openRangeView(reach);
+    try testing.expect(!state.isNoteworthy(near));
 }
 
 test "showsTimerAt finds only the systems the sov timer card lists" {

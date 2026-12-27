@@ -38,6 +38,16 @@ pub const Reach = struct {
     pub fn includes(self: *const Reach, system: SystemIndex) bool {
         return self.systems.isSet(system.toInt());
     }
+
+    /// Includes `system`, or starts from it.
+    pub fn covers(self: *const Reach, system: SystemIndex) bool {
+        return system == self.origin or self.includes(system);
+    }
+
+    /// The same ship from the same system.
+    pub fn eql(self: *const Reach, other: *const Reach) bool {
+        return self.origin == other.origin and self.ship == other.ship;
+    }
 };
 
 pub fn shipName(ship: Ship) []const u8 {

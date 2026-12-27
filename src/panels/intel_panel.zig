@@ -567,6 +567,6 @@ fn runMenuAction(context: *anyopaque, action: system_menu.Action, system: System
     switch (panel_action orelse return) {
         .show_on_map => window.host.run(.{ .show_system = system }),
         // Only the map's menu has these.
-        .show_route, .toggle_pin, .show_range => {},
+        .show_route, .toggle_pin, .show_range, .open_range_view => {},
     }
 }

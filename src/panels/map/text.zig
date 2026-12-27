@@ -546,6 +546,23 @@ pub fn regionsTitle(regions: []const RegionIndex) FixedText {
     return .print("{f}", .{RegionNames{ .regions = regions }});
 }
 
+/// What Range View is called while it shows `reach`.
+pub fn rangeViewTitle(reach: *const jump_range.Reach) FixedText {
+    return .print("{s} Range from {s}", .{ jump_range.shipName(reach.ship), universe.systemName(reach.origin) });
+}
+
+/// A ring's distance from the middle of Range View.
+pub fn ringLabel(ring: layout.Ring) FixedText {
+    return .print("{d} ly", .{ring.light_years});
+}
+
+/// Names the region, as Reset View drops any others shown with it.
+pub fn resetTooltip(region: RegionIndex) Tooltip {
+    var tooltip: Tooltip = .{};
+    tooltip.add("Reset view to {s}", .{universe.regionName(region)});
+    return tooltip;
+}
+
 pub fn mapControlTooltip(control: look.MapControl, is_always_on_top: bool) Tooltip {
     var tooltip: Tooltip = .{};
     switch (control) {
@@ -912,6 +929,15 @@ test "a map of several regions is titled with all their names" {
     const domain = universe.systemInfo(universe.findSystem("Amarr").?).region;
     try testing.expectEqualStrings("The Forge", regionsTitle(&.{forge}).slice());
     try testing.expectEqualStrings("The Forge + Domain", regionsTitle(&.{ forge, domain }).slice());
+}
+
+test "Range View is titled with its ship and middle, and its rings with whole or half light years" {
+    const reach: jump_range.Reach = .measure(universe.findSystem("1DQ1-A").?, .command_carrier);
+    try testing.expectEqualStrings("Command Carrier Range from 1DQ1-A", rangeViewTitle(&reach).slice());
+    var ring: layout.Ring = .{ .light_years = 2, .is_range = false, .x = 0, .y = 0, .radius = 10 };
+    try testing.expectEqualStrings("2 ly", ringLabel(ring).slice());
+    ring.light_years = 7.5;
+    try testing.expectEqualStrings("7.5 ly", ringLabel(ring).slice());
 }
 
 test "a client tag counts the others in the system" {
