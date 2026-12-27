@@ -58,7 +58,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 ; Offered only on a fresh install, so an update never overrides what was chosen in the app.
-Name: "checkforupdates"; Description: "Check for updates at startup"; GroupDescription: "Updates (you can change these later in General settings):"; Flags: unchecked; Check: IsFreshInstall
+Name: "checkforupdates"; Description: "Check for updates at startup"; GroupDescription: "Updates (you can change these later in General settings):"; Flags: unchecked checkablealone; Check: IsFreshInstall
 Name: "checkforupdates\autoupdate"; Description: "Install updates automatically"; Flags: unchecked dontinheritcheck; Check: IsFreshInstall
 
 [Files]
