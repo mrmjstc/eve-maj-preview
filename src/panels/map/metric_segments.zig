@@ -23,7 +23,7 @@ pub fn segmentOf(metric: MapMetric) MetricSegment {
         .ship_kills, .pod_kills => .kills,
         .npc_kills, .npc_delta => .npc,
         .jumps => .jumps,
-        .sovereignty => .sovereignty,
+        .sovereignty, .adm => .sovereignty,
         .faction_warfare => .faction_warfare,
     };
 }
@@ -39,14 +39,14 @@ pub fn metricAfterClick(current: MapMetric, segment: MetricSegment) MapMetric {
 pub fn isSpannedMetric(metric: MapMetric) bool {
     return switch (metric) {
         .ship_kills, .pod_kills, .npc_kills, .jumps => true,
-        .security, .npc_delta, .sovereignty, .faction_warfare => false,
+        .security, .npc_delta, .sovereignty, .adm, .faction_warfare => false,
     };
 }
 
 /// Zero for a metric that colours by the system rather than its traffic.
 pub fn metricValue(metric: MapMetric, stats: SystemStats) u32 {
     return switch (metric) {
-        .security, .sovereignty, .faction_warfare => 0,
+        .security, .sovereignty, .adm, .faction_warfare => 0,
         .ship_kills => stats.ship_kills,
         .pod_kills => stats.pod_kills,
         .npc_kills => stats.npc_kills,
@@ -62,7 +62,7 @@ fn segmentMetrics(segment: MetricSegment) []const MapMetric {
         .kills => &.{ .ship_kills, .pod_kills },
         .npc => &.{ .npc_kills, .npc_delta },
         .jumps => &.{.jumps},
-        .sovereignty => &.{.sovereignty},
+        .sovereignty => &.{ .sovereignty, .adm },
         .faction_warfare => &.{.faction_warfare},
     };
 }
@@ -94,6 +94,7 @@ test "a second click on a segment flips to its other metric, and another segment
     try testing.expectEqual(MapMetric.ship_kills, metricAfterClick(.security, .kills));
     try testing.expectEqual(MapMetric.pod_kills, metricAfterClick(.ship_kills, .kills));
     try testing.expectEqual(MapMetric.ship_kills, metricAfterClick(.pod_kills, .kills));
+    try testing.expectEqual(MapMetric.adm, metricAfterClick(.sovereignty, .sovereignty));
     try testing.expectEqual(MapMetric.jumps, metricAfterClick(.jumps, .jumps));
     try testing.expectEqual(MapMetric.jumps, metricAfterClick(.pod_kills, .jumps));
 }

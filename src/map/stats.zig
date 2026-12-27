@@ -6,6 +6,7 @@ const incursions_mod = @import("incursions.zig");
 const storms_mod = @import("storms.zig");
 const wormholes_mod = @import("wormholes.zig");
 const faction_warfare = @import("faction_warfare.zig");
+const sov_hubs = @import("sov_hubs.zig");
 
 const SystemIndex = universe.SystemIndex;
 
@@ -47,6 +48,8 @@ pub const Snapshot = struct {
     systems: []SystemStats,
     /// By SystemIndex; owned.
     warfare: []faction_warfare.System,
+    /// By SystemIndex, null without a sov hub; owned.
+    hubs: []?sov_hubs.Hub,
     /// The IDs of everyone who holds a system, then of campaign defenders who hold none; owned.
     holder_ids: std.ArrayList(u32) = .empty,
     /// By place in holder_ids, each owned; empty until applyNames finds it.
@@ -64,6 +67,7 @@ pub const Snapshot = struct {
     /// Set once either hub's connections arrived.
     has_wormholes: bool = false,
     has_warfare: bool = false,
+    has_hubs: bool = false,
     /// Set once two hours' NPC kills were seen; see carryNpcDelta.
     has_npc_delta: bool = false,
     /// Raised each time live campaigns change the scores, for the render signature.
@@ -76,8 +80,11 @@ pub const Snapshot = struct {
         errdefer allocator.free(systems);
         @memset(systems, .{});
         const warfare = try allocator.alloc(faction_warfare.System, universe.SYSTEM_COUNT);
+        errdefer allocator.free(warfare);
         @memset(warfare, .{});
-        return .{ .allocator = allocator, .systems = systems, .warfare = warfare };
+        const hubs = try allocator.alloc(?sov_hubs.Hub, universe.SYSTEM_COUNT);
+        @memset(hubs, null);
+        return .{ .allocator = allocator, .systems = systems, .warfare = warfare, .hubs = hubs };
     }
 
     pub fn deinit(self: *Snapshot) void {
@@ -86,11 +93,12 @@ pub const Snapshot = struct {
         self.holder_ids.deinit(self.allocator);
         self.allocator.free(self.systems);
         self.allocator.free(self.warfare);
+        self.allocator.free(self.hubs);
     }
 
     /// Whether any of its figures arrived.
     pub fn hasAnything(self: *const Snapshot) bool {
-        return self.has_kills or self.has_jumps or self.has_sovereignty or self.has_storms or self.has_incursions or self.has_campaigns or self.has_wormholes or self.has_warfare;
+        return self.has_kills or self.has_jumps or self.has_sovereignty or self.has_storms or self.has_incursions or self.has_campaigns or self.has_wormholes or self.has_warfare or self.has_hubs;
     }
 
     /// `body` is /incursions/'s reply.
@@ -120,6 +128,18 @@ pub const Snapshot = struct {
     pub fn applyWarfare(self: *Snapshot, body: []const u8) !void {
         try faction_warfare.apply(self.allocator, body, self.warfare);
         self.has_warfare = true;
+    }
+
+    /// `body` is /sovereignty/structures/'s reply.
+    pub fn applyHubs(self: *Snapshot, body: []const u8) !void {
+        try sov_hubs.apply(self.allocator, body, self.hubs);
+        self.has_hubs = true;
+    }
+
+    /// In tenths; null without a sov hub.
+    pub fn admTenths(self: *const Snapshot, system: SystemIndex) ?u8 {
+        const hub = self.hubs[system.toInt()] orelse return null;
+        return hub.adm_tenths;
     }
 
     /// `body` is EVE-Scout's signatures reply for Thera.

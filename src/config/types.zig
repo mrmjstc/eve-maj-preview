@@ -72,7 +72,7 @@ pub const TextPosition = enum {
 };
 
 /// What the Map Panel's markers show.
-pub const MapMetric = enum { security, ship_kills, pod_kills, npc_kills, npc_delta, jumps, sovereignty, faction_warfare };
+pub const MapMetric = enum { security, ship_kills, pod_kills, npc_kills, npc_delta, jumps, sovereignty, adm, faction_warfare };
 /// How far from the nearest client the Intel Panel lists reports.
 pub const IntelRange = enum { one_jump, five_jumps, ten_jumps, all };
 /// How routes sent from the Map Panel are planned, as the game's autopilot words it.

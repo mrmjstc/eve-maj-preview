@@ -444,7 +444,7 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 
 ### mapPanel
 
-The Map: a schematic of one region, or up to four side by side (Ctrl+click a region or an exit to add it), with live stats, client positions and chat intel. Its Layers button turns each overlay on and off; clicking Kills or NPC in the metric bar again switches to Pods or NPC delta. Also toggled from the tray.
+The Map: a schematic of one region, or up to four side by side (Ctrl+click a region or an exit to add it), with live stats, client positions and chat intel. Its Layers button turns each overlay on and off; clicking Kills, NPC or Sov in the metric bar again switches to Pods, NPC delta or ADM. Also toggled from the tray.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -472,10 +472,10 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `borderJumps` | int | `0` | 0–5 | Also show the systems this many jumps into neighboring regions, beside the gates leading there and named for their region. `0` for none. |
 | `followActive` | bool | `true` | | Open the active client's region when it leaves those shown. Needs log monitoring. |
 | `wheelOpensNewEden` | bool | `true` | | Scrolling out past the fit, after a pause in the wheel, opens New Eden. Off, only the map's title and zoom-out button open it. |
-| `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
+| `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `Adm`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `Adm` colours each sov hub's system by its Activity Defense Multiplier, 1.0 to 6.0, and each region on the New Eden map by its hubs' average. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
 | `trafficSpan` | enum | `Hour` | `Hour`, `Day`, `Week` | How far back ship, pod and NPC kills and jumps reach, from the span bar beside the metric bar. Past `Hour` the figures are Eve Stars' sums, so they need `evestarsToken` and `liveStats`; Eve Stars keeps kills 30 days and jumps 7, and only from 14 November 2026. `NpcDelta` always uses the last hour. |
 | `showCharacterNames` | bool | `true` | | Tag each system with a client in it; more than one shows as a count. |
-| `liveStats` | bool | `true` | | Fetch kills, jumps, sovereignty, faction warfare, sov campaigns and incursions from ESI, and storms and Thera's and Turnur's connections from EVE-Scout, every 15 minutes while the panel shows; also each sov-holding alliance's logo, once, for its colour. |
+| `liveStats` | bool | `true` | | Fetch kills, jumps, sovereignty, sov hubs' ADMs and vulnerability windows, faction warfare, sov campaigns and incursions from ESI, and storms and Thera's and Turnur's connections from EVE-Scout, every 15 minutes while the panel shows; also each sov-holding alliance's logo, once, for its colour. |
 | `showStorms` | bool | `true` | | Mark metaliminal storms and the gates they cover. Needs `liveStats`. Off only hides them. |
 | `showIncursions` | bool | `true` | | Mark incursions, the systems they infest and where they stage. Needs `liveStats`. Off only hides them. |
 | `showSovTimers` | bool | `true` | | Square each system with a sov campaign, with a countdown to its start beside its name, then the defender's score once it runs. Needs `liveStats`. Off only hides them. |
@@ -516,11 +516,12 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 | `wormholeColor` | colour | `0xFF9AA4FF` | Thera's and Turnur's wormholes, and the ring around Turnur. |
 | `deepestNullColor` | colour | `0xFF8E0A12` | Security -1.0; levels above it blend into `security00Color`. |
 | `security00Color`, `security01Color`, `security02Color`, `security03Color`, `security04Color`, `security05Color`, `security06Color`, `security07Color`, `security08Color`, `security09Color`, `security10Color` | colour | `0xFFF00000`, `0xFFD73000`, `0xFFF04800`, `0xFFF06000`, `0xFFD77700`, `0xFFEFEF00`, `0xFF8FEF2F`, `0xFF00F000`, `0xFF00EF47`, `0xFF48F0C0`, `0xFF2FEFEF` | Security 0.0 to 1.0, in tenths. |
-| `quietColor` | colour | `0xFF808182` | No kills or jumps, no holder, or no figures yet. |
+| `quietColor` | colour | `0xFF808182` | No kills or jumps, no holder, no sov hub, or no figures yet. |
 | `lowActivityColor`, `highActivityColor` | colour | `0xFFE1C747`, `0xFFFF3B30` | The fewest and most kills or jumps on the map; the rest blend. |
 | `smallDropColor`, `largeDropColor` | colour | `0xFF6FA8DC`, `0xFF3D6FF2` | NPC kills fallen since the hour before, least and most; the rest blend. |
 | `alliance1Color`, `alliance2Color`, `alliance3Color`, `alliance4Color`, `alliance5Color`, `alliance6Color`, `alliance7Color`, `alliance8Color`, `alliance9Color`, `alliance10Color` | colour | `0xFF4F9DFF`, `0xFFFF7A59`, `0xFF54D18C`, `0xFFE8C547`, `0xFFC77DFF`, `0xFF3FD0D8`, `0xFFFF6FAE`, `0xFF9CCB3B`, `0xFFB08D6E`, `0xFF8E9BFF` | Alliances without a logo's colour, the largest on the map first. |
 | `otherHolderColor` | colour | `0xFF96948F` | Alliances past those ten. |
+| `lowAdmColor`, `highAdmColor` | colour | `0xFFFF7A2E`, `0xFF3FCF7F` | Sov hubs at ADM 1.0 and 6.0; the rest blend. |
 | `electricStormColor`, `exoticStormColor`, `gammaStormColor`, `plasmaStormColor` | colour | `0xFF3FE0E0`, `0xFFB58CFF`, `0xFF66E07F`, `0xFFFF9D45` | |
 | `incursionColor` | colour | `0xFFB5F23A` | |
 | `sovTimerColor` | colour | `0xFF5CB8FF` | |

@@ -40,6 +40,7 @@ pub const MapPaint = struct {
             .ship_kills, .pod_kills, .npc_kills, .jumps => look.heatColor(self.colors, value, self.peak),
             .npc_delta => if (self.stats) |stats| look.deltaColor(self.colors, stats.systems[system.toInt()].npc_delta, self.peak) else self.colors.quiet_color,
             .sovereignty => self.holders.colorOf(self.colors, if (self.stats) |stats| stats.systems[system.toInt()].holder else null),
+            .adm => look.admColor(self.colors, if (self.stats) |stats| stats.admTenths(system) else null),
             .faction_warfare => if (self.stats) |stats| look.warfareColor(self.colors, stats.warfare[system.toInt()]) else self.colors.quiet_color,
         };
     }
@@ -92,6 +93,7 @@ test "the peak is the busiest system on the map, and zero before any figures" {
 
 test "markers that need ESI's figures stay quiet until they come" {
     try testing.expectEqual(DEFAULT_COLORS.quiet_color, testPaint(.npc_delta, null, .{}).markerColor(.fromInt(0), 5));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, testPaint(.adm, null, .{}).markerColor(.fromInt(0), 5));
     try testing.expectEqual(DEFAULT_COLORS.quiet_color, testPaint(.faction_warfare, null, .{}).markerColor(.fromInt(0), 5));
 }
 
@@ -104,6 +106,17 @@ test "a sovereignty marker takes its holder's colour" {
     const paint = testPaint(.sovereignty, &snapshot, .fromHolders(&DEFAULT_COLORS, &snapshot, &held, null));
     try testing.expectEqual(paint.holders.colorOf(&DEFAULT_COLORS, .fromInt(3)), paint.markerColor(.fromInt(0), 0));
     try testing.expectEqual(DEFAULT_COLORS.quiet_color, paint.markerColor(.fromInt(1), 0));
+}
+
+test "an ADM marker takes its hub's strength, and stays quiet without a hub" {
+    var snapshot: Snapshot = try .init(testing.allocator);
+    defer snapshot.deinit();
+    snapshot.hubs[0] = .{ .adm_tenths = 10 };
+    snapshot.hubs[1] = .{ .adm_tenths = 60 };
+    const paint = testPaint(.adm, &snapshot, .{});
+    try testing.expectEqual(DEFAULT_COLORS.low_adm_color, paint.markerColor(.fromInt(0), 0));
+    try testing.expectEqual(DEFAULT_COLORS.high_adm_color, paint.markerColor(.fromInt(1), 0));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, paint.markerColor(.fromInt(2), 0));
 }
 
 test "a gate takes its holder's colour only when one holder has both ends" {

@@ -412,7 +412,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `security.zig` | A system's security as the game shows it, colour and text, for the map, client list, dialog preview and thumbnails. The map passes the profile's colours; the client list, its preview and the Intel Panel's menu `EVE_COLORS`. |
 | `search.zig` | Names in the embedded map. |
 | `jump_range.zig` | Ship jump ranges and the systems in reach, by the embedded map's true 3D positions. |
-| `stats.zig` + `stats_feed.zig` | The `Snapshot` of per-system figures: ESI's kills, jumps and sovereignty, and the NPC delta (see below). Also gathers incursions (`incursions.zig`), sov campaigns (`campaigns.zig`), faction warfare (`faction_warfare.zig`), and EVE-Scout's storms (`storms.zig`) and wormholes (`wormholes.zig`). |
+| `stats.zig` + `stats_feed.zig` | The `Snapshot` of per-system figures: ESI's kills, jumps and sovereignty, and the NPC delta (see below). Also gathers incursions (`incursions.zig`), sov campaigns (`campaigns.zig`), sov hubs' ADMs and vulnerability windows (`sov_hubs.zig`), faction warfare (`faction_warfare.zig`), and EVE-Scout's storms (`storms.zig`) and wormholes (`wormholes.zig`). |
 | `campaigns_feed.zig` | A running sov timer's scores, refreshed every 10 s between snapshots. |
 | `zkill.zig` + `zkill_feed.zig` | zKillboard's live kills, and the names of their ships and victims. |
 | `holder_colors.zig` | Sovereignty colours: fixed for NPC factions, picked from logos for alliances. |

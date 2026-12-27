@@ -14,6 +14,7 @@ const storms = @import("../../map/storms.zig");
 const layout = @import("../../map/layout.zig");
 const holder_colors = @import("../../map/holder_colors.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
+const sov_hubs = @import("../../map/sov_hubs.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const security = @import("../../map/security.zig");
 const markers = @import("../../map/markers.zig");
@@ -909,6 +910,13 @@ pub fn deltaColor(colors: *const MapColors, delta: i32, peak: u32) u32 {
     return color.mix(colors.large_drop_color, colors.small_drop_color, percent);
 }
 
+/// From the weakest sov hub's colour to the strongest's; quiet for null, a system or region without a hub.
+pub fn admColor(colors: *const MapColors, adm_tenths: ?u8) u32 {
+    const tenths = adm_tenths orelse return colors.quiet_color;
+    const percent = @as(u32, tenths - sov_hubs.MIN_ADM_TENTHS) * 100 / (sov_hubs.MAX_ADM_TENTHS - sov_hubs.MIN_ADM_TENTHS);
+    return color.mix(colors.high_adm_color, colors.low_adm_color, percent);
+}
+
 /// From -1.0 up to 1.0.
 pub fn securityRamp(colors: *const MapColors) [SECURITY_RAMP_STEPS]u32 {
     var ramp: [SECURITY_RAMP_STEPS]u32 = undefined;
@@ -920,9 +928,12 @@ pub fn securityRamp(colors: *const MapColors) [SECURITY_RAMP_STEPS]u32 {
 }
 
 pub fn heatRamp(colors: *const MapColors) [4]u32 {
-    const low = colors.low_activity_color;
-    const high = colors.high_activity_color;
-    return .{ low, color.mix(high, low, 33), color.mix(high, low, 66), high };
+    return blendRamp(colors.low_activity_color, colors.high_activity_color);
+}
+
+/// From the weakest sov hub to the strongest.
+pub fn admRamp(colors: *const MapColors) [4]u32 {
+    return blendRamp(colors.low_adm_color, colors.high_adm_color);
 }
 
 /// From the steepest fall to the steepest rise.
@@ -1094,6 +1105,11 @@ fn edgePresence(canvas: pixel_buffer.Canvas, place: [2]f32) f32 {
     return std.math.clamp(from_edge / REGION_DIVIDER_EDGE_FADE, 0, 1);
 }
 
+/// From `low` to `high` in even steps, as markers blend the two.
+fn blendRamp(low: u32, high: u32) [4]u32 {
+    return .{ low, color.mix(high, low, 33), color.mix(high, low, 66), high };
+}
+
 fn heatShare(value: u32, peak: u32) f32 {
     return @sqrt(@as(f32, @floatFromInt(@min(value, peak))) / @as(f32, @floatFromInt(peak)));
 }
@@ -1146,7 +1162,7 @@ test "a body below a title bar moves the search box and the map's top down, and 
 
 test "at the smallest window the cards keep clear of each other and the controls" {
     // Geist's sizes at the panel's fonts: the widest region's title, the metric labels in semibold, and the toggles'.
-    const text: ChromeText = .{ .title_width = 169, .title_height = 22, .metric_widths = .{ 49, 26, 58, 39, 22, 18 }, .toggle_widths = .{ 44, 37 } };
+    const text: ChromeText = .{ .title_width = 169, .title_height = 22, .metric_widths = .{ 49, 26, 58, 39, 29, 18 }, .toggle_widths = .{ 44, 37 } };
     const width = panels.MapPanel.min_width;
     const height = panels.MapPanel.min_height;
     const areas: Areas = .init(.{ .left = 0, .top = palette.TITLE_BAR_HEIGHT, .right = width, .bottom = height }, palette.CONTROL_HEIGHT, true);
@@ -1383,6 +1399,14 @@ test "a client tag keeps its chip's padding from a name, not just its text" {
 test "a client tag steps out past wide rings, and never closer than usual" {
     try testing.expectEqual(CLIENT_TAG_OFFSET, clientTagOffset(2));
     try testing.expectEqual(16 + CLIENT_TAG_LEAD, clientTagOffset(15.5));
+}
+
+test "an ADM's colour runs from the weakest hub's to the strongest's, and is quiet without a hub" {
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, admColor(&DEFAULT_COLORS, null));
+    const ramp = admRamp(&DEFAULT_COLORS);
+    try testing.expectEqual(ramp[0], admColor(&DEFAULT_COLORS, sov_hubs.MIN_ADM_TENTHS));
+    try testing.expectEqual(color.mix(ramp[ramp.len - 1], ramp[0], 50), admColor(&DEFAULT_COLORS, 35));
+    try testing.expectEqual(ramp[ramp.len - 1], admColor(&DEFAULT_COLORS, sov_hubs.MAX_ADM_TENTHS));
 }
 
 test "heat grows with the value and rests on the quiet colour at zero" {

@@ -74,6 +74,10 @@ pub const MapColors = struct {
     alliance10_color: u32 = 0xFF8E9BFF,
     /// For holders ranked past those ten.
     other_holder_color: u32 = palette.MUTED,
+    /// The weakest sov hubs, at ADM 1.0; orange, so its blend into high_adm_color never passes through quiet_color's grey.
+    low_adm_color: u32 = 0xFFFF7A2E,
+    /// The strongest sov hubs, at ADM 6.0.
+    high_adm_color: u32 = 0xFF3FCF7F,
 
     electric_storm_color: u32 = 0xFF3FE0E0,
     exotic_storm_color: u32 = 0xFFB58CFF,

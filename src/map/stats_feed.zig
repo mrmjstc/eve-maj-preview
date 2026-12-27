@@ -195,6 +195,7 @@ fn fetchSnapshot(allocator: std.mem.Allocator) !*Snapshot {
     fetchInto(&session, snapshot, "/universe/system_kills", Snapshot.applyKills);
     fetchInto(&session, snapshot, "/universe/system_jumps", Snapshot.applyJumps);
     fetchInto(&session, snapshot, "/sovereignty/map", Snapshot.applySovereignty);
+    fetchInto(&session, snapshot, "/sovereignty/structures", Snapshot.applyHubs);
     fetchInto(&session, snapshot, "/incursions", Snapshot.applyIncursions);
     fetchInto(&session, snapshot, "/sovereignty/campaigns", Snapshot.applyCampaigns);
     fetchInto(&session, snapshot, "/fw/systems", Snapshot.applyWarfare);

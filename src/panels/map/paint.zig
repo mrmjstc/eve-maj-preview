@@ -32,6 +32,7 @@ const incursions_mod = @import("../../map/incursions.zig");
 const campaigns_mod = @import("../../map/campaigns.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
+const sov_hubs = @import("../../map/sov_hubs.zig");
 const evestars = @import("../../map/evestars.zig");
 const zkill = @import("../../map/zkill.zig");
 const intel_pins = @import("../../map/intel_pins.zig");
@@ -312,7 +313,7 @@ pub const Painter = struct {
         writer.draw(query[first..last], stops.x_positions[first], y, list_look.NAME);
     }
 
-    /// Bubbles coloured by the traffic the map shows, by who holds most of each region under Sovereignty, or else by security.
+    /// Bubbles coloured by the traffic the map shows, by who holds most of each region under Sov or FW, by its sov hubs' average ADM, or else by security.
     fn drawOverview(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene) void {
         const overview = &self.state.overview;
         if (self.is_map_only) self.drawLinkEdges(allocator, canvas);
@@ -334,12 +335,14 @@ pub const Painter = struct {
         var region_holders: [universe.REGION_COUNT]?stats_mod.HolderIndex = @splat(null);
         var ranks: ownership.HolderRanks = .{};
         var region_occupiers: [universe.REGION_COUNT]?faction_warfare.Faction = @splat(null);
+        var region_adms: [universe.REGION_COUNT]?u8 = @splat(null);
         if (scene.stats) |stats| {
             switch (metric) {
                 .sovereignty => {
                     region_holders = ownership.regionHolders(stats);
                     ranks = .fromHolders(self.colors, stats, &region_holders, scene.logo_colors);
                 },
+                .adm => region_adms = sov_hubs.regionAverages(stats.hubs),
                 .faction_warfare => region_occupiers = ownership.regionOccupiers(stats),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => {},
             }
@@ -348,6 +351,7 @@ pub const Painter = struct {
             const region: RegionIndex = .fromInt(region_index);
             const metric_color = switch (metric) {
                 .sovereignty => ranks.colorOf(self.colors, region_holders[region_index]),
+                .adm => look.admColor(self.colors, region_adms[region_index]),
                 .faction_warfare => if (region_occupiers[region_index]) |occupier| look.factionColorOf(occupier) else security.securityColor(self.colors, bubble.security_tenths),
                 .security, .ship_kills, .pod_kills, .npc_kills, .npc_delta, .jumps => if (peak > 0) look.heatColor(self.colors, total, peak) else security.securityColor(self.colors, bubble.security_tenths),
             };
@@ -926,6 +930,7 @@ fn legendFor(colors: *const MapColors, scene: Scene, paint: *const MapPaint, nod
         .ship_kills, .pod_kills, .npc_kills, .jumps => text_mod.heatLegend(colors, paint.metric, paint.peak, paint.traffic != null, paint.span),
         .npc_delta => text_mod.deltaLegend(colors, paint.peak, if (scene.stats) |stats| stats.has_npc_delta else false),
         .sovereignty => text_mod.sovereigntyLegend(colors, &paint.holders, scene.stats),
+        .adm => text_mod.admLegend(colors, scene.stats, nodes),
         .faction_warfare => text_mod.warfareLegend(colors, scene.stats, nodes),
     };
 }

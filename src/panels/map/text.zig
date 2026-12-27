@@ -13,6 +13,7 @@ const storms_mod = @import("../../map/storms.zig");
 const campaigns_mod = @import("../../map/campaigns.zig");
 const wormholes_mod = @import("../../map/wormholes.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
+const sov_hubs = @import("../../map/sov_hubs.zig");
 const zkill = @import("../../map/zkill.zig");
 const incursions_mod = @import("../../map/incursions.zig");
 const layout = @import("../../map/layout.zig");
@@ -42,7 +43,7 @@ const Storms = storms_mod.Storms;
 const SystemIndex = universe.SystemIndex;
 const TrafficSpan = types.TrafficSpan;
 
-/// Room for the 19 lines of a system with everything to report, and a few more storms, wormholes or Ansiblex gates.
+/// Room for the 20 lines of a system with everything to report, and a few more storms, wormholes or Ansiblex gates.
 pub const TOOLTIP_MAX_LINES = 24;
 /// Fits a line's longest text, cut to size past that.
 pub const TOOLTIP_LINE_MAX = 128;
@@ -128,7 +129,7 @@ pub const SystemFacts = struct {
     wormholes: ?*const Connections = null,
     /// Null while they're hidden or unknown.
     bridges: ?*const Bridges = null,
-    /// Seconds since 1970, UTC, for a sov timer's countdown.
+    /// Seconds since 1970, UTC, for a sov timer's countdown and a sov hub's window.
     now_seconds: i64 = 0,
     peering: Peering = .unavailable,
 };
@@ -227,6 +228,7 @@ pub fn metricLabel(metric: MapMetric) []const u8 {
         .npc_delta => "NPC delta",
         .jumps => "Jumps",
         .sovereignty => "Sov",
+        .adm => "ADM",
         .faction_warfare => "FW",
     };
 }
@@ -277,6 +279,7 @@ pub fn systemTooltip(colors: *const MapColors, facts: SystemFacts) Tooltip {
     }
     if (facts.stats) |snapshot| {
         if (snapshot.holderName(facts.system)) |holder| tooltip.addRow("Sovereignty", "{s}", .{holder});
+        if (snapshot.hubs[facts.system.toInt()]) |hub| addHub(&tooltip, colors, hub, facts.now_seconds);
         if (snapshot.has_warfare) addWarfare(&tooltip, snapshot.warfare[facts.system.toInt()]);
     }
     tooltip.addRow("Planets", "{d} planets, {d} stations", .{ info.planet_count, info.station_count });
@@ -343,7 +346,7 @@ pub fn securityLegend(colors: *const MapColors) Legend {
 /// `span` is what Eve Stars summed the figures over; null for ESI's last hour.
 pub fn heatLegend(colors: *const MapColors, metric: MapMetric, peak: u32, has_stats: bool, span: ?TrafficSpan) Legend {
     const name = switch (metric) {
-        .security, .sovereignty, .faction_warfare => "",
+        .security, .sovereignty, .adm, .faction_warfare => "",
         .ship_kills => "Ship kills",
         .pod_kills => "Pod kills",
         .npc_kills => "NPC kills",
@@ -402,6 +405,25 @@ pub fn sovereigntyLegend(colors: *const MapColors, ranks: *const ownership.Holde
         .text = .print("Unclaimed", .{}),
         .value = .print("{d}", .{ranks.unclaimed_count}),
     });
+    return legend;
+}
+
+/// Says so when none of `nodes` has a sov hub; null `snapshot` until the first fetch.
+pub fn admLegend(colors: *const MapColors, snapshot: ?*const Snapshot, nodes: []const layout.Node) Legend {
+    var legend: Legend = .{ .title = .print("ADM", .{}) };
+    const has_hubs = if (snapshot) |stats| stats.has_hubs else false;
+    if (!has_hubs) {
+        legend.add(.{ .swatch = colors.quiet_color, .text = .print("Waiting for figures", .{}) });
+        return legend;
+    }
+    for (nodes) |node| {
+        if (snapshot.?.hubs[node.system.toInt()] == null) continue;
+        legend.setRamp(&look.admRamp(colors));
+        legend.ramp_low = admText(sov_hubs.MIN_ADM_TENTHS);
+        legend.ramp_high = admText(sov_hubs.MAX_ADM_TENTHS);
+        return legend;
+    }
+    legend.add(.{ .swatch = colors.quiet_color, .text = .print("No sov hubs on the map", .{}) });
     return legend;
 }
 
@@ -663,6 +685,31 @@ fn addWarfare(tooltip: *Tooltip, system: faction_warfare.System) void {
     }
     const owner = system.owner orelse return;
     if (owner != occupier) tooltip.addRow("Owned by", "{s}", .{owner.name()});
+}
+
+/// The hub's ADM, and when it can next be attacked unless its window is over; ESI's windows all end within a day, so they need no date.
+fn addHub(tooltip: *Tooltip, colors: *const MapColors, hub: sov_hubs.Hub, now_seconds: i64) void {
+    const shade = look.admColor(colors, hub.adm_tenths);
+    const adm = admText(hub.adm_tenths);
+    const end = timeOfDay(hub.end_seconds);
+    if (now_seconds >= hub.end_seconds) {
+        tooltip.addColoredRow("ADM", shade, "{s}", .{adm.slice()});
+    } else if (now_seconds >= hub.start_seconds) {
+        tooltip.addColoredRow("ADM", shade, "{s}, vulnerable until {s} EVE time", .{ adm.slice(), end.slice() });
+    } else {
+        tooltip.addColoredRow("ADM", shade, "{s}, vulnerable {s}-{s} EVE time", .{ adm.slice(), timeOfDay(hub.start_seconds).slice(), end.slice() });
+    }
+}
+
+/// "4.2".
+fn admText(adm_tenths: u8) FixedText {
+    return .print("{d}.{d}", .{ adm_tenths / 10, adm_tenths % 10 });
+}
+
+/// "09:30", UTC.
+fn timeOfDay(seconds: i64) FixedText {
+    const minutes: u64 = @intCast(@divFloor(@mod(seconds, std.time.s_per_day), std.time.s_per_min));
+    return .print("{d:0>2}:{d:0>2}", .{ minutes / 60, minutes % 60 });
 }
 
 /// "45m", "2h 10m" or "1d 4h"; at least a minute.
@@ -1034,6 +1081,37 @@ test "a system's tooltip gives its sov timer and defender" {
     try testing.expectEqualStrings("Sov hub defense, running: defender 60%, attackers 40%", running.line(running.line_count - 1));
 }
 
+test "a system's tooltip gives its hub's ADM, and when it's vulnerable until that's over" {
+    var snapshot: Snapshot = try .init(testing.allocator);
+    defer snapshot.deinit();
+    const system = universe.findSystem("Jita").?;
+    try snapshot.applyHubs("[{\"solar_system_id\":30000142,\"vulnerability_occupancy_level\":4.2,\"vulnerable_start_time\":\"2026-12-27T22:05:00Z\",\"vulnerable_end_time\":\"2026-12-28T02:20:00Z\"}]");
+    const hub = snapshot.hubs[system.toInt()].?;
+
+    const upcoming = systemTooltip(&DEFAULT_COLORS, .{ .system = system, .stats = &snapshot, .now_seconds = hub.start_seconds - 1 });
+    try testing.expectEqualStrings("ADM", upcoming.label(2));
+    try testing.expectEqualStrings("4.2, vulnerable 22:05-02:20 EVE time", upcoming.line(2));
+    const open = systemTooltip(&DEFAULT_COLORS, .{ .system = system, .stats = &snapshot, .now_seconds = hub.start_seconds });
+    try testing.expectEqualStrings("4.2, vulnerable until 02:20 EVE time", open.line(2));
+    const over = systemTooltip(&DEFAULT_COLORS, .{ .system = system, .stats = &snapshot, .now_seconds = hub.end_seconds });
+    try testing.expectEqualStrings("4.2", over.line(2));
+}
+
+test "the ADM legend says why it has no scale" {
+    var snapshot: Snapshot = try .init(testing.allocator);
+    defer snapshot.deinit();
+    const nodes = [_]layout.Node{.{ .system = universe.findSystem("Jita").?, .x = 0, .y = 0 }};
+    try testing.expectEqualStrings("Waiting for figures", admLegend(&DEFAULT_COLORS, null, &nodes).rows[0].text.slice());
+    try testing.expectEqualStrings("Waiting for figures", admLegend(&DEFAULT_COLORS, &snapshot, &nodes).rows[0].text.slice());
+    try snapshot.applyHubs("[{\"solar_system_id\":30002187,\"vulnerability_occupancy_level\":4.2}]");
+    try testing.expectEqualStrings("No sov hubs on the map", admLegend(&DEFAULT_COLORS, &snapshot, &nodes).rows[0].text.slice());
+    try snapshot.applyHubs("[{\"solar_system_id\":30000142,\"vulnerability_occupancy_level\":4.2}]");
+    const legend = admLegend(&DEFAULT_COLORS, &snapshot, &nodes);
+    try testing.expectEqual(0, legend.row_count);
+    try testing.expectEqualStrings("1.0", legend.ramp_low.slice());
+    try testing.expectEqualStrings("6.0", legend.ramp_high.slice());
+}
+
 test "a portal's tooltip lists each connection between its system and hub" {
     var connections: Connections = .{};
     try connections.add(testing.allocator, "[{\"in_system_id\":30000205,\"in_signature\":\"UQL-360\",\"out_signature\":\"WJF-372\",\"max_ship_size\":\"large\",\"remaining_hours\":3},{\"in_system_id\":30000205}]", .thera);
@@ -1106,6 +1184,7 @@ test "a system with everything to report still names its characters and intel" {
     try snapshot.applySovereignty("[{\"alliance_id\":99,\"system_id\":30000439}]");
     try snapshot.applyCampaigns("[{\"attackers_score\":0.4,\"defender_id\":99,\"defender_score\":0.6,\"event_type\":\"ihub_defense\",\"solar_system_id\":30000439,\"start_time\":\"2026-11-09T22:00:00Z\"}]");
     try snapshot.applyNames("[{\"id\":99,\"name\":\"Defenders\"}]");
+    try snapshot.applyHubs("[{\"solar_system_id\":30000439,\"vulnerability_occupancy_level\":4.2}]");
     const system = universe.findSystemById(30000439).?;
     const reach: jump_range.Reach = .measure(system, .titan);
     const storms: Storms = try .parse(testing.allocator,
@@ -1135,9 +1214,9 @@ test "a system with everything to report still names its characters and intel" {
         .bridges = &bridges,
         .peering = .available,
     });
-    try testing.expectEqual(19, tooltip.line_count);
-    try testing.expectEqualStrings("Here", tooltip.label(16));
-    try testing.expectEqualStrings("Intel", tooltip.label(17));
+    try testing.expectEqual(20, tooltip.line_count);
+    try testing.expectEqualStrings("Here", tooltip.label(17));
+    try testing.expectEqualStrings("Intel", tooltip.label(18));
 }
 
 test "a long intel line is cut to its buffer" {
