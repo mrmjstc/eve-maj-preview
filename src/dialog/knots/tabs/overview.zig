@@ -171,7 +171,10 @@ fn yourGroups(window: *Window, context: *ui.Frame) !void {
     }
     if (groups.len > MAX_GROUPS_SHOWN) {
         const more = try lang.format(context.arena(), "{n} more on Hotkey Groups", .{ .n = groups.len - MAX_GROUPS_SHOWN });
+        const inset = Rect{ .key = .src(@src()), .style = &style.inset_column };
+        _ = try inset.open(context);
         if (try widgets.link(context, .src(@src()), more)) window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
+        try inset.close(context);
     }
     try section.close(context);
 }
