@@ -37,6 +37,9 @@ pub const Step = enum {
     placement,
     try_it,
 
+    /// Welcome introduces the steps rather than being one.
+    const count = std.enums.values(Step).len - 1;
+
     fn title(self: Step) []const u8 {
         return switch (self) {
             .welcome => "Welcome",
@@ -47,9 +50,9 @@ pub const Step = enum {
         };
     }
 
-    /// Counting from 1; widened first, since the enum's own integer may have no room past its last value.
-    fn number(self: Step) usize {
-        return @as(usize, @backingInt(self)) + 1;
+    /// Counting from 1; null for Welcome.
+    fn number(self: Step) ?usize {
+        return if (self == .welcome) null else @backingInt(self);
     }
 };
 
@@ -299,8 +302,10 @@ fn actions(window: *Window, context: *ui.Frame) !void {
     const state = &window.setup;
     const row = Rect{ .key = ACTIONS_KEY, .style = &style.modal_actions };
     _ = try row.open(context);
-    const position = try lang.format(context.arena(), "Step {n} of {total}", .{ .n = state.step.number(), .total = std.enums.values(Step).len });
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = position, .style = &style.modal_text_inline });
+    if (state.step.number()) |number| {
+        const position = try lang.format(context.arena(), "Step {n} of {total}", .{ .n = number, .total = Step.count });
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = position, .style = &style.modal_text_inline });
+    }
     try context.e(Rect{ .key = .src(@src()), .style = &.{ .width = .grow() } });
     switch (state.step) {
         .welcome, .log_monitoring, .hotkey_group, .placement => {
