@@ -90,6 +90,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.host.useLanguage(window.session.global().get("language"));
     window.session.beginFrame();
     window.widgets.beginFrame();
+    window.bind.beginFrame();
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
     try followArrival(window, context);
@@ -377,7 +378,8 @@ fn selectTab(window: *Window, context: *ui.Frame, tab: Tab) void {
 fn footer(window: *Window, context: *ui.Frame) !void {
     const bar = Rect{ .key = .src(@src()), .style = &style.footer };
     _ = try bar.open(context);
-    const has_unsaved_changes = window.session.isDirty();
+    // Typed text counts too: clicking Save applies it, so Save can't wait for it.
+    const has_unsaved_changes = window.session.isDirty() or window.bind.has_unapplied_text or window.hotkey.hasUnappliedText();
     if (has_unsaved_changes) window.status.clearSaved();
     // Copied: a dialog drawn later this frame may rewrite the status buffer.
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try context.arena().dupe(u8, window.status.text()), .style = switch (window.status.kind()) {
@@ -395,7 +397,7 @@ fn footer(window: *Window, context: *ui.Frame) !void {
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Close"), .style = &style.outline_button })).clicked) {
         window.host.requestClose();
     }
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Save"), .style = &style.primary_button })).clicked) {
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Save"), .disabled = !has_unsaved_changes, .style = if (has_unsaved_changes) &style.primary_button else &style.disabled_button })).clicked) {
         window.host.postCommand(.save);
     }
     try bar.close(context);

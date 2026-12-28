@@ -62,6 +62,8 @@ const TextState = struct {
     text: std.ArrayList(u8) = .empty,
     /// Set while the box has focus, so leaving it applies what was typed.
     is_editing: bool = false,
+    /// The text's hash as the box got focus.
+    unedited_hash: u64 = 0,
 };
 
 /// One frame of a text or number box: apply `left_holding`, then `follow` the value and `draw` the box.
@@ -79,6 +81,7 @@ const Edit = struct {
         const is_focused = context.ui().focused(key.hash());
         const was_editing = state.is_editing;
         state.is_editing = is_focused;
+        if (is_focused and !was_editing) state.unedited_hash = textHash(state.text.items);
         return .{ .bind = bind, .key = key, .state = state, .is_focused = is_focused, .left_holding = if (was_editing and !is_focused) state.text.items else null };
     }
 
@@ -91,6 +94,7 @@ const Edit = struct {
         try self.bind.claimRowClick(context, self.key, self.state.text.items.len);
         try context.e(TextInput{ .key = self.key, .buf = &self.state.text, .allocator = self.bind.allocator, .style = box_style, .placeholder = placeholder });
         try self.bind.widgets.nameControl(context, self.key);
+        if (self.is_focused and textHash(self.state.text.items) != self.state.unedited_hash) self.bind.has_unapplied_text = true;
     }
 };
 
@@ -132,6 +136,8 @@ pub const Bind = struct {
     allocator: std.mem.Allocator,
     /// Keyed by the box's element id; owned, freed in deinit.
     text_states: std.AutoHashMapUnmanaged(u64, TextState) = .empty,
+    /// A box drawn this frame was typed in and applies its text once left.
+    has_unapplied_text: bool = false,
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
 
@@ -139,6 +145,10 @@ pub const Bind = struct {
         var it = self.text_states.valueIterator();
         while (it.next()) |state| state.text.deinit(self.allocator);
         self.text_states.deinit(self.allocator);
+    }
+
+    pub fn beginFrame(self: *Bind) void {
+        self.has_unapplied_text = false;
     }
 
     pub fn toggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
@@ -246,10 +256,10 @@ pub const Bind = struct {
         }
         const current: []const u8 = if (F == ?[]const u8) ref.get(field) orelse "" else ref.get(field);
         try edit.follow(current);
-        const typed_hash = std.hash.Wyhash.hash(0, edit.state.text.items);
+        const typed_hash = textHash(edit.state.text.items);
         try edit.draw(context, box_style, lang.text(placeholder));
         // What shows the typed text above the box, e.g. liveText's list row, catches up on the next frame.
-        if (std.hash.Wyhash.hash(0, edit.state.text.items) != typed_hash) context.requestRedraw();
+        if (textHash(edit.state.text.items) != typed_hash) context.requestRedraw();
     }
 
     /// Typed text while the box has focus, else saved; copied to the frame arena, since the box can change it mid-frame.
@@ -663,6 +673,10 @@ pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
     if (!@hasDecl(T, "ranges") or !@hasField(@TypeOf(T.ranges), field)) return null;
     const bounds = @field(T.ranges, field);
     return .{ @as(f32, bounds[0]), @as(f32, bounds[1]) };
+}
+
+fn textHash(text: []const u8) u64 {
+    return std.hash.Wyhash.hash(0, text);
 }
 
 /// A number input and its unit in one box, outlined while `input_key` has focus; the caller adds both and closes it.

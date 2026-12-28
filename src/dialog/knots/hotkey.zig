@@ -54,6 +54,8 @@ const ManualEdit = struct {
     /// Owned; freed when the edit ends.
     text: std.ArrayList(u8),
     was_focused: bool = false,
+    /// Typed in, and not applied until the box is left.
+    is_changed: bool = false,
 };
 
 pub const Recorder = struct {
@@ -79,6 +81,12 @@ pub const Recorder = struct {
 
     pub fn isRecording(self: *const Recorder) bool {
         return self.recording != null;
+    }
+
+    /// A combo is being typed in, which applies once its box is left.
+    pub fn hasUnappliedText(self: *const Recorder) bool {
+        const edit = self.manual orelse return false;
+        return edit.is_changed;
     }
 
     /// From the window while a field records; returns whether it consumed the input.
@@ -347,7 +355,9 @@ pub const Recorder = struct {
             return;
         }
         edit.was_focused = is_focused;
+        const drawn_hash = std.hash.Wyhash.hash(0, edit.text.items);
         try context.e(TextInput{ .key = box_key, .buf = &edit.text, .allocator = self.allocator, .style = try sized(context, &style.text_input, width) });
+        if (std.hash.Wyhash.hash(0, edit.text.items) != drawn_hash) edit.is_changed = true;
         try self.widgets.nameControl(context, box_key);
     }
 
