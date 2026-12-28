@@ -290,8 +290,7 @@ fn colors(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
 /// Saved at once for the running profile, like a drag; Save Position needs the character's client open.
 fn windowPosition(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.character.window_position"), "Window Position", "Where this client's window is moved when it opens.");
-    const row = try window.widgets.openBinding(context, .str("knots.character.saved_position"), "Saved Position");
-    try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
+    const row = try window.widgets.openWrappingBinding(context, .str("knots.character.saved_position"), "Saved Position");
     const saved = character.get("window_position");
     const shown = if (saved) |position| try context.arena().print("{d}, {d}", .{ position.x, position.y }) else lang.text("Not set");
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
