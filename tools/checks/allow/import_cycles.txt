@@ -8,4 +8,5 @@ tray/*.zig  # the tray split per system, reaching back up to App as tray.zig did
 control/activation.zig  # takes *App to reconcile focus
 control/restart.zig  # takes *App to rebuild its subsystems
 control/focus.zig
+control/monitor_setups.zig  # takes *App to move everything to its places
 control/thumbnail_input.zig  # the thumbnails' Handler, passed into thumbnail/ by App

@@ -126,9 +126,13 @@ fn sectionWords(comptime name: []const u8) SectionWords {
     return SECTIONS.get(name) orelse @compileError("own.zig's SECTIONS has no words for profile section '" ++ name ++ "'");
 }
 
-/// Stamped on every save rather than chosen by the user.
+/// Kept by the app rather than chosen by the user; an imported profile's places become those of the monitor setup in use.
 fn isStamp(comptime name: []const u8) bool {
-    return std.mem.eql(u8, name, "app") or std.mem.eql(u8, name, "formatVersion");
+    @setEvalBranchQuota(10_000);
+    inline for (.{ "app", "formatVersion", "placesSetup", "setupPlaces" }) |stamp| {
+        if (std.mem.eql(u8, name, stamp)) return true;
+    }
+    return false;
 }
 
 fn isList(comptime T: type) bool {
@@ -141,6 +145,7 @@ fn importSection(draft: *Draft, config: *const Config, root: Value, comptime nam
     const loaded = try draft_mod.toValue(draft.arena, Config, config, &.{.{ .string = name }});
     var section = try present(draft.arena, loaded, raw);
     if (comptime std.mem.eql(u8, name, "characters")) dropPlaceholderCharacters(&section);
+    if (comptime std.mem.eql(u8, name, "characters") or std.mem.eql(u8, name, "thumbnailSpaces")) dropSetupPlaces(&section);
     try draft.root.put(draft.arena, name, section);
 }
 
@@ -154,6 +159,14 @@ fn dropPlaceholderCharacters(list: *Value) void {
         kept_count += 1;
     }
     list.array.shrinkRetainingCapacity(kept_count);
+}
+
+/// Another PC's monitor setups mean nothing here, so an imported item changes only its place on the setup in use.
+fn dropSetupPlaces(list: *Value) void {
+    if (list.* != .array) return;
+    for (list.array.items) |*item| {
+        if (item.* == .object) _ = item.object.orderedRemove("setupPlaces");
+    }
 }
 
 /// A field an older file lacks keeps its current value, though `loaded` has every field.
@@ -235,6 +248,17 @@ test "importChatlog lists the settings it can't read by their path, and takes th
     try testing.expectEqual(1, skipped.items.len);
     try testing.expectEqualStrings("chatlog.pollIntervalMs", skipped.items[0]);
     try testing.expectEqual(false, draft.root.get("chatlog").?.object.get("enabled").?.bool);
+}
+
+test "an imported character brings no places for monitor setups" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var list = try parseTestObject(arena,
+        \\[{"name":"Pilot A","setupPlaces":[{"setup":"0000000000000001"}]}]
+    );
+    dropSetupPlaces(&list);
+    try testing.expectEqual(1, list.array.items[0].object.count());
 }
 
 test "isFile needs this app's format identifier" {

@@ -1,6 +1,7 @@
 //! What the header panels' settings sections share, reached by the section's Config field name: staying on top, locking, opacity, folding and position.
 const panel_window = @import("../platform/panel_window.zig");
 const config_mod = @import("../config.zig");
+const monitor_setup = @import("../layout/monitor_setup.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 
 const Config = config_mod.Config;
@@ -47,5 +48,6 @@ pub fn toggleCollapsed(store: *ProfileStore, comptime section: []const u8) void 
 pub fn savePosition(store: *ProfileStore, comptime section: []const u8, panel: *const PanelWindow) void {
     if (!@field(store.live, section).remember_position) return;
     const top_left = panel.topLeft() orelse return;
+    if (!monitor_setup.canSavePlaces(&store.live)) return;
     store.updateSection(section, .{ .x = top_left.x, .y = top_left.y });
 }

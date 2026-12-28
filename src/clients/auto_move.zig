@@ -13,7 +13,7 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("auto_move");
 
 /// When every client moves to its saved position at once, each with its own setting.
-pub const Occasion = enum { startup, profile_switch };
+pub const Occasion = enum { startup, profile_switch, setup_change };
 
 const PendingAutoMove = struct {
     window: WindowId,
@@ -60,6 +60,7 @@ pub const Verifier = struct {
         const is_wanted = switch (occasion) {
             .startup => config.auto_move_position.move_on_startup,
             .profile_switch => global.move_on_profile_switch,
+            .setup_change => config.auto_move_position.enabled,
         };
         if (!is_wanted or !config.allowsAutoMove()) return;
         for (eve_windows) |eve_window| {
