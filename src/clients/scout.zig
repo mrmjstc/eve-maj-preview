@@ -3,11 +3,11 @@ const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_scan = @import("../platform/window_scan.zig");
-const config_mod = @import("../config.zig");
+const config = @import("../config.zig");
 const log = @import("../log.zig");
 
 const ProcessWatch = window_scan.ProcessWatch;
-const WindowFilter = config_mod.WindowFilter;
+const WindowFilter = config.WindowFilter;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("scout");
 
@@ -61,9 +61,9 @@ pub const UpdateResult = struct {
         freeNameChanges(allocator, &self.name_changes);
     }
 
-    /// A client joined, left, or logged in or out since the roster last synced; `roster_count` is how many it holds.
-    pub fn hasClientChanges(self: *const UpdateResult, roster_count: usize) bool {
-        return self.windows.len != roster_count or self.name_changes.items.len > 0 or self.closed_windows.items.len > 0;
+    /// A client joined, left, or logged in or out since the caller last looked, when there were `known_count`.
+    pub fn hasClientChanges(self: *const UpdateResult, known_count: usize) bool {
+        return self.windows.len != known_count or self.name_changes.items.len > 0 or self.closed_windows.items.len > 0;
     }
 };
 
@@ -74,11 +74,12 @@ pub const Scout = struct {
     pending_destroyed: std.ArrayList(WindowId),
     /// Handed over by update().
     pending_closed: std.ArrayList(ClosedWindow),
+    /// Handed over by update().
     pending_name_changes: std.ArrayList(NameChange),
     next_logout_order: u64 = 1,
     /// Title-change, minimize and destroy watches per tracked process, so other apps' events never wake us.
     process_hooks: std.AutoHashMapUnmanaged(u32, ProcessWatch),
-    /// Set when a window stops being tracked; update() then stops watching processes left with none, outside any report.
+    /// Set when a window stops being tracked; update() then closes the watches left with none, as a watch mustn't be closed from inside its own report.
     has_stale_process_hooks: bool = false,
     /// Called from the watches when a tracked window is renamed, minimized, restored or closed; null until listenForEvents.
     on_event: ?*const fn () void = null,
@@ -252,13 +253,7 @@ pub const Scout = struct {
         if (!eve_window.is_eve_client) return;
 
         var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-        const current_title = window_scan.title(eve_window.window, &title_buffer) catch |err| switch (err) {
-            error.MissingWindowTitle => return,
-            else => {
-                slog.err("Failed to get window title for '{s}': {}", .{ eve_window.character_name, err });
-                return;
-            },
-        };
+        const current_title = window_scan.title(eve_window.window, &title_buffer) orelse return;
 
         const new_character_name = extractCharacterName(current_title);
         if (!std.mem.eql(u8, eve_window.character_name, new_character_name)) {
@@ -360,30 +355,29 @@ pub const Scout = struct {
         };
     }
 
-    /// Null if `started_at_seconds` (UTC Unix) is outside the client's lifetime.
-    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) ?clock.Ticks {
-        const index = self.indexOf(window) orelse return null;
+    /// Only ever moves the login time earlier, once, and within the client's lifetime; `started_at_seconds` is UTC Unix.
+    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) void {
+        const index = self.indexOf(window) orelse return;
         const eve_window = &self.windows.items[index];
-        if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return null;
+        if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return;
 
         const process_started_seconds = window_scan.processStartSeconds(eve_window.process_id) orelse {
             slog.warn("Failed to read when the client for '{s}' started, keeping its first-seen login time", .{eve_window.character_name});
-            return null;
+            return;
         };
         // Log names are whole seconds.
         if (started_at_seconds < process_started_seconds - 1 or started_at_seconds > now_seconds) {
             slog.debug("Ignoring gamelog session start for {s}: outside its client's lifetime", .{eve_window.character_name});
-            return null;
+            return;
         }
 
         const session_ms: u64 = @intCast((now_seconds - started_at_seconds) * std.time.ms_per_s);
         const backdated: clock.Ticks = .{ .ms = clock.Ticks.now().ms -| session_ms };
-        if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return null;
+        if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return;
 
         eve_window.logged_in_at = backdated;
         eve_window.is_login_time_exact = true;
         slog.info("Backdated login for {s} by {}s to its gamelog's session start", .{ eve_window.character_name, session_ms / std.time.ms_per_s });
-        return backdated;
     }
 
     /// First live window with this name, which a filter's windows and logged-out clients share.
@@ -401,7 +395,7 @@ pub const Scout = struct {
         return null;
     }
 
-    /// After a reload, before thumbnails rebuild: drops windows no filter matches now, as scans skip tracked ones, and renames those whose filter was.
+    /// Also renames windows whose filter has a new name; run it after a reload and before thumbnails rebuild, as scans skip tracked windows.
     pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilter) void {
         var index: usize = self.windows.items.len;
         while (index > 0) {
@@ -475,7 +469,7 @@ fn hideCharacterName(is_eve_client: bool, name: []const u8) void {
 }
 
 fn loginTime(is_eve_client: bool, character_name: []const u8) clock.Ticks {
-    return if (is_eve_client and !isGenericCharacterName(character_name)) clock.Ticks.now() else .{};
+    return if (is_eve_client and !isGenericCharacterName(character_name)) .now() else .{};
 }
 
 fn freeClosedWindows(allocator: std.mem.Allocator, list: *std.ArrayList(ClosedWindow)) void {
@@ -524,19 +518,11 @@ fn hashFilters(filters: []const WindowFilter) u64 {
     hasher.update(std.mem.asBytes(&filters.len));
     for (filters) |*filter| {
         hasher.update(std.mem.asBytes(&filter.enabled));
-        hashStrings(&hasher, filter.class_names.items);
-        hashStrings(&hasher, filter.executable_names.items);
+        // Each string's length counts too, so ["ab", "c"] and ["a", "bc"] differ.
+        std.hash.autoHashStrat(&hasher, filter.class_names.items, .DeepRecursive);
+        std.hash.autoHashStrat(&hasher, filter.executable_names.items, .DeepRecursive);
     }
     return hasher.final();
-}
-
-/// Each with its length, so ["ab", "c"] and ["a", "bc"] differ.
-fn hashStrings(hasher: *std.hash.Wyhash, strings: []const []const u8) void {
-    hasher.update(std.mem.asBytes(&strings.len));
-    for (strings) |string| {
-        hasher.update(std.mem.asBytes(&string.len));
-        hasher.update(string);
-    }
 }
 
 /// By its class where windows have one, else by its executable.
@@ -573,13 +559,7 @@ fn trackIfMatching(scan: *const Scan, window: WindowId) void {
     };
 
     var title_buffer: [MAX_TITLE_LENGTH]u8 = undefined;
-    const title = window_scan.title(window, &title_buffer) catch |err| switch (err) {
-        error.MissingWindowTitle => return,
-        else => {
-            slog.err("Failed to get window title for window {x}: {}", .{ window.toInt(), err });
-            return;
-        },
-    };
+    const title = window_scan.title(window, &title_buffer) orelse return;
 
     // Non-EVE titles aren't a stable per-window identity, so fall back to the filter's own name.
     const is_eve_client = isEveClient(window, process_id);

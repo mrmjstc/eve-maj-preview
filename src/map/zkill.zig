@@ -1,8 +1,8 @@
 //! zKillboard's live kills: parsing its R2Z2 files, and the recent kills the map shows with the names they need; no I/O.
 const std = @import("std");
 const universe = @import("universe.zig");
-const campaigns = @import("campaigns.zig");
 const fixed_text = @import("../util/fixed_text.zig");
+const time = @import("../util/time.zig");
 
 const FixedText = fixed_text.FixedText;
 const SystemIndex = universe.SystemIndex;
@@ -33,42 +33,42 @@ const EsiRow = struct { killmail_id: u64 = 0, solar_system_id: u32 = 0, killmail
 const ZkbRow = struct { totalValue: f64 = 0, npc: bool = false };
 const KillFile = struct { killmail_id: u64 = 0, esi: EsiRow = .{}, zkb: ZkbRow = .{} };
 
-/// The kills still within their lifetime, oldest first, in a ring.
+/// The kills still within their lifetime.
 pub const Kills = struct {
-    kills: [MAX_KILLS]Kill = undefined,
-    /// Where the oldest is.
-    start: usize = 0,
-    count: usize = 0,
+    /// Oldest first; holds no memory while empty, freed in deinit.
+    ring: std.Deque(Kill) = .empty,
     /// Raised by each change, for the render signature.
     revision: u32 = 0,
 
+    pub fn deinit(self: *Kills, allocator: std.mem.Allocator) void {
+        self.ring.deinit(allocator);
+    }
+
     /// Past MAX_KILLS the oldest goes.
-    pub fn add(self: *Kills, kill: Kill) void {
-        if (self.count == MAX_KILLS) {
-            self.start = (self.start + 1) % MAX_KILLS;
-            self.count -= 1;
-        }
-        self.kills[(self.start + self.count) % MAX_KILLS] = kill;
-        self.count += 1;
+    pub fn add(self: *Kills, allocator: std.mem.Allocator, kill: Kill) !void {
+        if (self.ring.len == MAX_KILLS) _ = self.ring.popFront();
+        try self.ring.pushBack(allocator, kill);
         self.revision +%= 1;
     }
 
     /// Drops those older than `lifetime_seconds`.
-    pub fn prune(self: *Kills, now_seconds: i64, lifetime_seconds: i64) void {
-        while (self.count > 0 and now_seconds - self.oldest().time_seconds > lifetime_seconds) {
-            self.start = (self.start + 1) % MAX_KILLS;
-            self.count -= 1;
+    pub fn prune(self: *Kills, allocator: std.mem.Allocator, now_seconds: i64, lifetime_seconds: i64) void {
+        while (self.ring.frontPtr()) |oldest| {
+            if (now_seconds - oldest.time_seconds <= lifetime_seconds) return;
+            _ = self.ring.popFront();
             self.revision +%= 1;
         }
+        self.ring.deinit(allocator);
+        self.ring = .empty;
+    }
+
+    pub fn count(self: *const Kills) usize {
+        return self.ring.len;
     }
 
     /// `index` 0 is the newest; it must be below `count`.
     pub fn fromNewest(self: *const Kills, index: usize) *const Kill {
-        return &self.kills[(self.start + self.count - 1 - index) % MAX_KILLS];
-    }
-
-    fn oldest(self: *const Kills) *const Kill {
-        return &self.kills[self.start];
+        return self.ring.atPtr(self.ring.len - 1 - index);
     }
 };
 
@@ -108,8 +108,8 @@ pub const Names = struct {
         comptime std.debug.assert(MAX_NAMES > 2 * MAX_KILLS);
         var kept: std.AutoHashMapUnmanaged(u32, []const u8) = .empty;
         errdefer kept.deinit(allocator);
-        try kept.ensureTotalCapacity(allocator, @intCast(@min(self.map.count(), 2 * kills.count)));
-        for (0..kills.count) |index| {
+        try kept.ensureTotalCapacity(allocator, @intCast(@min(self.map.count(), 2 * kills.count())));
+        for (0..kills.count()) |index| {
             const kill = kills.fromNewest(index);
             for ([_]u32{ kill.ship_type_id, kill.victim_id }) |id| {
                 if (kept.contains(id)) continue;
@@ -148,7 +148,7 @@ pub fn parseKill(arena: std.mem.Allocator, body: []const u8) !?Kill {
     return .{
         .id = if (file.killmail_id != 0) file.killmail_id else file.esi.killmail_id,
         .system = system,
-        .time_seconds = try campaigns.parseUtcSeconds(file.esi.killmail_time),
+        .time_seconds = try time.parseUtcSeconds(file.esi.killmail_time),
         .ship_type_id = victim.ship_type_id,
         .victim_id = victim.alliance_id orelse victim.corporation_id orelse 0,
         .value_isk = file.zkb.totalValue,
@@ -157,9 +157,12 @@ pub fn parseKill(arena: std.mem.Allocator, body: []const u8) !?Kill {
 
 /// "1.2B", "120M" or "850K" ISK.
 pub fn valueText(isk: f64) FixedText {
-    if (isk >= 1e9) return .print("{d:.1}B", .{isk / 1e9});
-    if (isk >= 1e6) return .print("{d:.0}M", .{isk / 1e6});
-    return .print("{d:.0}K", .{isk / 1e3});
+    // Rounded before the unit is picked, so 999.6M reads "1.0B" and not "1000M".
+    const thousands = @round(isk / 1e3);
+    if (thousands < 1000) return .print("{d:.0}K", .{thousands});
+    const millions = @round(isk / 1e6);
+    if (millions < 1000) return .print("{d:.0}M", .{millions});
+    return .print("{d:.1}B", .{isk / 1e9});
 }
 
 const testing = std.testing;
@@ -171,7 +174,7 @@ const KILL_FILE =
 /// Names ids 1, 2 and 3, and adds one kill using 1 and 2.
 fn nameThreeUseTwo(names: *Names, kills: *Kills) !void {
     for ([_]u32{ 1, 2, 3 }) |id| try names.put(testing.allocator, id, try testing.allocator.dupe(u8, "Name"));
-    kills.add(.{ .id = 1, .system = .fromInt(0), .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
+    try kills.add(testing.allocator, .{ .id = 1, .system = .fromInt(0), .time_seconds = 0, .ship_type_id = 1, .victim_id = 2, .value_isk = 0 });
 }
 
 test "parseKill reads the system, ship, victim and value" {
@@ -180,7 +183,7 @@ test "parseKill reads the system, ship, victim and value" {
     const kill = (try parseKill(arena.allocator(), KILL_FILE)).?;
     try testing.expectEqual(139786862, kill.id);
     try testing.expectEqual(universe.findSystem("Jita").?, kill.system);
-    try testing.expectEqual(try campaigns.parseUtcSeconds("2026-11-09T08:09:50Z"), kill.time_seconds);
+    try testing.expectEqual(try time.parseUtcSeconds("2026-11-09T08:09:50Z"), kill.time_seconds);
     try testing.expectEqual(11132, kill.ship_type_id);
     try testing.expectEqual(1354830081, kill.victim_id);
 }
@@ -212,7 +215,8 @@ test "isBlocked tells a temporary block from other errors" {
 
 test "the ring keeps the newest kills, and prune drops those past their lifetime" {
     var kills: Kills = .{};
-    for (0..MAX_KILLS + 2) |index| kills.add(.{
+    defer kills.deinit(testing.allocator);
+    for (0..MAX_KILLS + 2) |index| try kills.add(testing.allocator, .{
         .id = index,
         .system = .fromInt(0),
         .time_seconds = @intCast(index),
@@ -220,11 +224,14 @@ test "the ring keeps the newest kills, and prune drops those past their lifetime
         .victim_id = 0,
         .value_isk = 0,
     });
-    try testing.expectEqual(MAX_KILLS, kills.count);
+    try testing.expectEqual(MAX_KILLS, kills.count());
     try testing.expectEqual(MAX_KILLS + 1, kills.fromNewest(0).id);
     try testing.expectEqual(2, kills.fromNewest(MAX_KILLS - 1).id);
-    kills.prune(MAX_KILLS + 1, 10);
-    try testing.expectEqual(11, kills.count);
+    kills.prune(testing.allocator, MAX_KILLS + 1, 10);
+    try testing.expectEqual(11, kills.count());
+    kills.prune(testing.allocator, MAX_KILLS + 100, 10);
+    try testing.expectEqual(0, kills.count());
+    try testing.expectEqual(0, kills.ring.buffer.len);
 }
 
 test "names keep the first given for an id" {
@@ -240,6 +247,7 @@ test "retainUsed keeps only the names the ring's kills use" {
     var names: Names = .{};
     defer names.deinit(testing.allocator);
     var kills: Kills = .{};
+    defer kills.deinit(testing.allocator);
     try nameThreeUseTwo(&names, &kills);
 
     try names.retainUsed(testing.allocator, &kills);
@@ -252,6 +260,7 @@ test "retainUsed keeps every name when it can't allocate" {
     var names: Names = .{};
     defer names.deinit(testing.allocator);
     var kills: Kills = .{};
+    defer kills.deinit(testing.allocator);
     try nameThreeUseTwo(&names, &kills);
     var failing: testing.FailingAllocator = .init(testing.allocator, .{ .fail_index = 0 });
 
@@ -263,4 +272,7 @@ test "valueText shortens ISK" {
     try testing.expectEqualStrings("1.2B", valueText(1.24e9).slice());
     try testing.expectEqualStrings("120M", valueText(120.4e6).slice());
     try testing.expectEqualStrings("14K", valueText(14135.33).slice());
+    try testing.expectEqualStrings("999M", valueText(999.4e6).slice());
+    try testing.expectEqualStrings("1.0B", valueText(999.6e6).slice());
+    try testing.expectEqualStrings("1M", valueText(999_600).slice());
 }

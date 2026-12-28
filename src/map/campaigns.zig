@@ -63,9 +63,12 @@ pub const Campaigns = struct {
 
         var parsed: Campaigns = .{};
         for (rows) |row| {
-            if (parsed.count == MAX_CAMPAIGNS) break;
+            if (parsed.count == MAX_CAMPAIGNS) {
+                slog.warn("Failed to show every sov campaign: more than {d}", .{MAX_CAMPAIGNS});
+                break;
+            }
             const system = universe.findSystemById(row.solar_system_id) orelse continue;
-            const start_seconds = parseUtcSeconds(row.start_time) catch |err| {
+            const start_seconds = time.parseUtcSeconds(row.start_time) catch |err| {
                 slog.warn("Failed to read a sov campaign's start '{s}': {}", .{ row.start_time, err });
                 continue;
             };
@@ -114,19 +117,6 @@ pub const Campaigns = struct {
     }
 };
 
-/// "2026-11-09T22:54:09Z", as ESI writes times, to seconds since 1970.
-pub fn parseUtcSeconds(text: []const u8) !i64 {
-    if (text.len < 19 or text[4] != '-' or text[7] != '-' or text[10] != 'T' or text[13] != ':' or text[16] != ':') return error.InvalidTimestamp;
-    const year = try std.fmt.parseInt(i64, text[0..4], 10);
-    const month = try std.fmt.parseInt(i64, text[5..7], 10);
-    const day = try std.fmt.parseInt(i64, text[8..10], 10);
-    const hour = try std.fmt.parseInt(i64, text[11..13], 10);
-    const minute = try std.fmt.parseInt(i64, text[14..16], 10);
-    const second = try std.fmt.parseInt(i64, text[17..19], 10);
-    if (month < 1 or month > 12 or day < 1 or day > 31 or hour > 23 or minute > 59 or second > 60) return error.InvalidTimestamp;
-    return time.unixSeconds(.{ .year = year, .month = month, .day = day, .hour = hour, .minute = minute, .second = second });
-}
-
 /// ESI gives scores from 0 to 1.
 fn percentOf(score: f32) u8 {
     return @intFromFloat(@round(std.math.clamp(score, 0, 1) * 100));
@@ -151,7 +141,7 @@ test "parse reads each campaign's system, kind, defender, scores and start" {
     try testing.expectEqual(99013045, campaign.defender_id);
     try testing.expectEqual(60, campaign.defender_percent);
     try testing.expectEqual(40, campaign.attackers_percent);
-    try testing.expectEqual(try parseUtcSeconds("2026-11-09T22:54:09Z"), campaign.start_seconds);
+    try testing.expectEqual(try time.parseUtcSeconds("2026-11-09T22:54:09Z"), campaign.start_seconds);
     try testing.expectEqual(0, parsed.campaigns[1].defender_id);
 }
 
@@ -169,7 +159,7 @@ test "contestedConstellations lists a constellation once, started if any of its 
     ;
     const parsed: Campaigns = try .parse(testing.allocator, reply);
     var buffer: [MAX_CAMPAIGNS]Contested = undefined;
-    const contested = parsed.contestedConstellations(try parseUtcSeconds("2026-11-09T20:30:00Z"), &buffer);
+    const contested = parsed.contestedConstellations(try time.parseUtcSeconds("2026-11-09T20:30:00Z"), &buffer);
     try testing.expectEqual(2, contested.len);
     try testing.expectEqual(universe.systemInfo(universe.findSystemById(SYSTEM_ID).?).constellation, contested[0].constellation);
     try testing.expect(contested[0].has_started);
@@ -179,11 +169,4 @@ test "contestedConstellations lists a constellation once, started if any of its 
 
 test "parse fails on a malformed reply" {
     try testing.expectError(error.SyntaxError, Campaigns.parse(testing.allocator, "[{not json"));
-}
-
-test "parseUtcSeconds reads ESI's times" {
-    try testing.expectEqual(0, try parseUtcSeconds("1970-01-01T00:00:00Z"));
-    try testing.expectEqual(951782400, try parseUtcSeconds("2000-02-29T00:00:00Z"));
-    try testing.expectEqual(1794264849, try parseUtcSeconds("2026-11-09T22:54:09Z"));
-    try testing.expectError(error.InvalidTimestamp, parseUtcSeconds("2026-11-09 22:54"));
 }

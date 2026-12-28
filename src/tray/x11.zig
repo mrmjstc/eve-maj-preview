@@ -2,7 +2,9 @@
 const std = @import("std");
 const xlib = @import("../platform/x11/xlib.zig");
 const connection_mod = @import("../platform/x11/connection.zig");
+const handles = @import("../platform/x11/handles.zig");
 const session_bus = @import("../platform/linux/session_bus.zig");
+const desktop_notification = @import("../platform/linux/desktop_notification.zig");
 const argb_window = @import("../platform/x11/argb_window.zig");
 const clock = @import("../platform/clock.zig");
 const panel_window = @import("../platform/panel_window.zig");
@@ -47,6 +49,8 @@ const MENU_CLASS = "EVE_TRAY_MENU_CLASS";
 
 pub const Owner = void;
 
+pub const CAN_NOTIFY = true;
+
 pub const Icon = struct {
     allocator: std.mem.Allocator,
     commands: menu_mod.Commands,
@@ -60,8 +64,8 @@ pub const Icon = struct {
     tray_selection: xlib.Atom,
     opcode_atom: xlib.Atom,
     /// The tray it last docked into; None until one takes it.
-    docked_tray: xlib.Window = xlib.None,
-    last_dock_attempt: clock.Ticks = .{},
+    docked_tray: xlib.Window = .none,
+    last_tray_check: clock.Ticks,
     double_click: double_click_mod.DoubleClick = .{},
     /// While it's open; it points back at this Icon, which mustn't move meanwhile.
     menu: ?Menu = null,
@@ -80,7 +84,7 @@ pub const Icon = struct {
         _ = xlib.XChangeProperty(connection.display, window.window, xembed_info, xembed_info, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&info).ptr, info.len);
         // Trays name and remember icons by it.
         connection.setAppClass(window.window);
-        // The size the tray's socket asks for, as it has no other.
+        // The tray sizes the icon from this hint, as the window gives it no other.
         const hints: xlib.XSizeHints = .{ .flags = xlib.PMinSize, .min_width = START_SIZE, .min_height = START_SIZE };
         xlib.XSetWMNormalHints(connection.display, window.window, &hints);
 
@@ -96,11 +100,12 @@ pub const Icon = struct {
             },
             .tray_selection = xlib.XInternAtom(connection.display, selection_name.ptr, 0),
             .opcode_atom = xlib.XInternAtom(connection.display, "_NET_SYSTEM_TRAY_OPCODE", 0),
+            .last_tray_check = .now(),
         };
         if (session_bus.current()) |bus| icon.is_status_notifier = status_notifier.start(allocator, bus);
         if (icon.is_status_notifier) return icon;
         icon.dock(connection);
-        if (icon.docked_tray == xlib.None) slog.warn("Failed to find a system tray, retrying until one runs", .{});
+        if (icon.docked_tray == .none) slog.warn("Failed to find a system tray, retrying until one runs", .{});
         return icon;
     }
 
@@ -116,11 +121,28 @@ pub const Icon = struct {
     /// Docks into a tray that has started or restarted since.
     pub fn retryIfMissing(self: *Icon, now: clock.Ticks) void {
         if (self.is_status_notifier) return;
-        if (now.elapsedSince(self.last_dock_attempt) < RETRY_INTERVAL_MS) return;
+        if (now.elapsedSince(self.last_tray_check) < RETRY_INTERVAL_MS) return;
+        self.last_tray_check = now;
         const connection = connection_mod.current() orelse return;
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         if (tray == self.docked_tray) return;
         self.dock(connection);
+    }
+
+    pub fn isShown(self: *const Icon) bool {
+        return self.is_status_notifier or self.docked_tray != .none;
+    }
+
+    pub fn notify(self: *const Icon, title: []const u8, body: []const u8) void {
+        self.sendNotification(title, body) catch |err| slog.warn("Failed to show the notification '{s}': {}", .{ title, err });
+    }
+
+    fn sendNotification(self: *const Icon, title: []const u8, body: []const u8) !void {
+        const terminated_title = try self.allocator.dupeSentinel(u8, title, 0);
+        defer self.allocator.free(terminated_title);
+        const terminated_body = try self.allocator.dupeSentinel(u8, body, 0);
+        defer self.allocator.free(terminated_body);
+        desktop_notification.show(terminated_title, terminated_body, .desktop_default);
     }
 
     /// The icon window's own events; the menu's reach it through panel_window.
@@ -148,10 +170,9 @@ pub const Icon = struct {
     }
 
     fn dock(self: *Icon, connection: *const Connection) void {
-        self.last_dock_attempt = .now();
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         self.docked_tray = tray;
-        if (tray == xlib.None) return;
+        if (tray == .none) return;
         var event: xlib.XEvent = .{ .xclient = .{
             .type = xlib.ClientMessage,
             .serial = 0,
@@ -160,11 +181,11 @@ pub const Icon = struct {
             .window = tray,
             .message_type = self.opcode_atom,
             .format = 32,
-            .data = .{ xlib.CurrentTime, SYSTEM_TRAY_REQUEST_DOCK, @intCast(self.window.window), 0, 0 },
+            .data = .{ xlib.CurrentTime, SYSTEM_TRAY_REQUEST_DOCK, self.window.window.toLong(), 0, 0 },
         } };
         if (xlib.XSendEvent(connection.display, tray, 0, xlib.NoEventMask, &event) == 0) {
             slog.warn("Failed to dock the tray icon, retrying", .{});
-            self.docked_tray = xlib.None;
+            self.docked_tray = .none;
             return;
         }
         connection.flush();
@@ -232,7 +253,7 @@ const Menu = struct {
         var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);
         errdefer panel.deinit();
         // Opens over the settings window too, as Windows' own tray menu does.
-        if (connection_mod.current()) |connection| ceiling.forget(connection, panel.ownWindow().toInt());
+        if (connection_mod.current()) |connection| ceiling.forget(connection, handles.windowOf(panel.ownWindow().windowId()));
         var arena: std.heap.ArenaAllocator = .init(icon.allocator);
         errdefer arena.deinit();
         const entries = try icon.commands.build(arena.allocator(), app);

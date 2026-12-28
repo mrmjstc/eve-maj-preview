@@ -12,9 +12,9 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Far past any desk.
+/// More monitors than anyone connects.
 pub const MAX_COUNT = 16;
-/// The OS scales a DPI-unaware process's coordinates, so positions one saved need scaling into this app's.
+/// The OS scales a DPI-unaware process's coordinates, so positions saved by such a process need scaling into this app's.
 pub const VIRTUALIZES_DPI: bool = impl.VIRTUALIZES_DPI;
 
 /// A plain value, so it compares, hashes and copies like an integer; on X11, XRandR's name atom for it.
@@ -29,7 +29,7 @@ pub const MonitorId = enum(usize) {
         return @backingInt(self);
     }
 
-    /// In the OS's order, the one Display.monitor_index counts in: enumeration order on Windows, the primary first on X11; empty if they can't be listed.
+    /// In the OS's order, which Display.monitor_index counts in; empty if they can't be listed.
     pub fn list(buffer: *[MAX_COUNT]MonitorId) []MonitorId {
         return impl.list(buffer);
     }

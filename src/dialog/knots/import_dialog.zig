@@ -67,7 +67,7 @@ const Summary = struct {
 /// Which sections, available ones only, a list shows: all, one of MAJ_GROUPS, or those no group lists.
 const Filter = union(enum) { all, ids: []const []const u8, ungrouped };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_open: bool = false,
     /// Holds the file, the analysis and the summary; reset each time the dialog opens.
@@ -84,6 +84,8 @@ pub const State = struct {
     should_focus_name: bool = false,
     /// Owned; freed in deinit.
     new_name: std.ArrayList(u8) = .empty,
+    /// The name last filled in from a file; borrows from State.arena.
+    suggested_name: []const u8 = "",
     new_accent: ui.Color = color_convert.fromArgb(profiles.DEFAULT_ACCENT),
     /// The rainbow picker chose new_accent; see widgets.accentChoices.
     is_new_accent_custom: bool = false,
@@ -103,6 +105,7 @@ pub const State = struct {
         self.file_text = null;
         self.file_name = "";
         self.file_status = "";
+        self.suggested_name = "";
         self.analysis = null;
         self.summary = null;
     }
@@ -157,20 +160,21 @@ pub fn applyImport(window: *Window) !void {
     const analysis = window.import_dialog.analysis orelse return error.MissingImportFile;
     var chosen: std.ArrayList([]const u8) = .empty;
     for (analysis.sections) |section| {
-        if (section.is_available and section.is_chosen) try chosen.append(arena(window), section.id);
+        if (section.is_available and section.is_chosen) try chosen.append(importArena(window), section.id);
     }
     const source: ?[]const u8 = if (analysis.profile_names.len > 0) analysis.profile_names[analysis.source_index] else null;
-    const built = try importer.build(arena(window), text, source, chosen.items, lang.text("Cycle Group {n}"), window.session.profile().target);
-    try window.session.applyOps(arena(window), built.ops);
-    try window.session.applyGlobalOps(arena(window), built.global_ops);
-    const notes = try arena(window).alloc([]const u8, built.notes.len);
-    for (built.notes, notes) |note, *out| out.* = try translate(arena(window), note);
+    const built = try importer.build(importArena(window), text, source, chosen.items, lang.text("Cycle Group {n}"), window.session.profile().target);
+    try window.session.applyOperations(importArena(window), built.operations);
+    try window.session.applyGlobalOperations(importArena(window), built.global_operations);
+    const notes = try importArena(window).alloc([]const u8, built.notes.len);
+    for (built.notes, notes) |note, *out| out.* = try translate(importArena(window), note);
     window.import_dialog.summary = .{ .section_count = chosen.items.len, .notes = notes, .skipped = built.skipped, .has_backup = !window.import_dialog.imports_into_new };
 }
 
 fn readFile(window: *Window, path: []const u8) !void {
-    window.import_dialog.file_text = try std.Io.Dir.cwd().readFileAlloc(window.session.appContext().io, path, arena(window), .limited(MAX_FILE_BYTES));
-    window.import_dialog.file_name = try arena(window).dupe(u8, std.Io.Dir.path.basename(path));
+    // Named first, so a file that can't be read is the one shown beside the error.
+    window.import_dialog.file_name = try importArena(window).dupe(u8, std.Io.Dir.path.basename(path));
+    window.import_dialog.file_text = try std.Io.Dir.cwd().readFileAlloc(window.session.appContext().io, path, importArena(window), .limited(MAX_FILE_BYTES));
 }
 
 fn fileStep(window: *Window, context: *ui.Frame) !void {
@@ -188,7 +192,9 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Old profile to import from"), .style = &style.inline_label });
         const values = try context.arena().alloc(u32, analysis.profile_names.len);
         for (values, 0..) |*value, index| value.* = @intCast(index);
-        const response = try context.interact(SelectInput(u32){ .key = .src(@src()), .labels = analysis.profile_names, .values = values, .initial_selected = analysis.source_index, .style = &style.select_fill, .parts = .{ .popup = &style.select_popup } });
+        const key: ui.Key = .src(@src());
+        widgets.syncSelect(context, key, analysis.source_index);
+        const response = try context.interact(SelectInput(u32){ .key = key, .labels = analysis.profile_names, .values = values, .initial_selected = analysis.source_index, .style = &style.select_fill, .parts = .{ .popup = &style.select_popup } });
         if (response.selected) |selected| {
             if (selected.value != analysis.source_index) {
                 // An EVE-X file's profiles each have their own sections.
@@ -225,14 +231,14 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
     }
 
     try sectionsHeading(context, analysis.sections);
-    const arena_allocator = context.arena();
+    const arena = context.arena();
     if (analysis.format == .maj) {
         for (MAJ_GROUPS, 0..) |group, index| {
-            try sectionGroup(window, context, index, group.label, analysis.sections, try sectionIndices(arena_allocator, analysis.sections, .{ .ids = group.ids }));
+            try sectionGroup(window, context, index, group.label, analysis.sections, try sectionIndices(arena, analysis.sections, .{ .ids = group.ids }));
         }
-        try sectionGroup(window, context, MAJ_GROUPS.len, "Other", analysis.sections, try sectionIndices(arena_allocator, analysis.sections, .ungrouped));
+        try sectionGroup(window, context, MAJ_GROUPS.len, "Other", analysis.sections, try sectionIndices(arena, analysis.sections, .ungrouped));
     } else {
-        try sectionGrid(window, context, .str("knots.import.sections"), &style.import_section_grid, analysis.sections, try sectionIndices(arena_allocator, analysis.sections, .all));
+        try sectionGrid(window, context, .str("knots.import.sections"), &style.import_section_grid, analysis.sections, try sectionIndices(arena, analysis.sections, .all));
     }
 }
 
@@ -254,7 +260,7 @@ fn chooseAll(context: *ui.Frame, sections: []Section, is_chosen: bool) void {
 }
 
 /// Indices into `sections`, in their order.
-fn sectionIndices(arena_allocator: std.mem.Allocator, sections: []const Section, filter: Filter) ![]const usize {
+fn sectionIndices(arena: std.mem.Allocator, sections: []const Section, filter: Filter) ![]const usize {
     var indices: std.ArrayList(usize) = .empty;
     for (sections, 0..) |section, index| {
         if (!section.is_available) continue;
@@ -265,7 +271,7 @@ fn sectionIndices(arena_allocator: std.mem.Allocator, sections: []const Section,
                 if (isListed(group.ids, section.id)) break false;
             } else true,
         };
-        if (is_shown) try indices.append(arena_allocator, index);
+        if (is_shown) try indices.append(arena, index);
     }
     return indices.items;
 }
@@ -331,25 +337,25 @@ fn isAnyChosen(sections: []const Section) bool {
 }
 
 fn summaryView(window: *Window, context: *ui.Frame, summary: Summary) !void {
-    const arena_allocator = context.arena();
-    const saved = try lang.format(arena_allocator, "{n} section(s) imported into '{name}' and saved.", .{
+    const arena = context.arena();
+    const saved = try lang.format(arena, "{n} section(s) imported into '{name}' and saved.", .{
         .n = summary.section_count,
         .name = profiles.displayName(window.session.profile().target.profile_name),
     });
     const message = if (summary.has_backup)
-        try arena_allocator.print("{s} {s}", .{ saved, lang.text("Your previous settings were backed up; Restore From Backup in the profile menu brings them back.") })
+        try arena.print("{s} {s}", .{ saved, lang.text("Your previous settings were backed up; Restore From Backup in the profile menu brings them back.") })
     else
         saved;
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = message, .style = &style.modal_text });
     if (summary.skipped.len > 0) {
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try lang.format(arena_allocator, "{n} setting(s) couldn't be read and were left unchanged:", .{ .n = summary.skipped.len }), .style = &style.status_failure });
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try lang.format(arena, "{n} setting(s) couldn't be read and were left unchanged:", .{ .n = summary.skipped.len }), .style = &style.status_failure });
         for (summary.skipped, 0..) |path, index| {
-            try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.import.skipped").indexed(index), .content = try arena_allocator.print("\u{2022} {s}", .{path}), .style = &style.muted_text });
+            try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.import.skipped").indexed(index), .content = try arena.print("\u{2022} {s}", .{path}), .style = &style.muted_text });
         }
     }
     if (summary.notes.len > 0) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Some settings need your attention:"), .style = &style.status_failure });
     for (summary.notes, 0..) |note, index| {
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.import.note").indexed(index), .content = try arena_allocator.print("\u{2022} {s}", .{note}), .style = &style.modal_text });
+        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.import.note").indexed(index), .content = try arena.print("\u{2022} {s}", .{note}), .style = &style.modal_text });
     }
 }
 
@@ -382,7 +388,6 @@ fn newName(window: *Window) []const u8 {
     return std.mem.trim(u8, window.import_dialog.new_name.items, " ");
 }
 
-/// Reads the file with the app's importer, which replies in JSON.
 fn analyze(window: *Window, source_profile: ?[]const u8) void {
     analyzeFile(window, source_profile) catch |err| {
         slog.err("Failed to read settings file '{s}': {}", .{ window.import_dialog.file_name, err });
@@ -393,7 +398,7 @@ fn analyze(window: *Window, source_profile: ?[]const u8) void {
 
 fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
     const text = window.import_dialog.file_text orelse return;
-    const allocator = arena(window);
+    const allocator = importArena(window);
     const found = try importer.analyze(allocator, text, window.import_dialog.file_name, source_profile) orelse {
         window.import_dialog.file_status = "Unrecognized settings file.";
         return;
@@ -410,14 +415,17 @@ fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
             .id = section.id,
             .title = lang.text(section.title),
             .hint = try translate(allocator, section.hint),
-            .is_available = section.available,
-            .is_chosen = section.available,
+            .is_available = section.is_available,
+            .is_chosen = section.is_available,
         };
     }
-    if (window.import_dialog.new_name.items.len == 0 or source_profile != null) {
-        window.import_dialog.new_name.clearRetainingCapacity();
-        try window.import_dialog.new_name.appendSlice(window.allocator, found.default_name);
+    const new_name = &window.import_dialog.new_name;
+    // A name typed by hand stays; the last suggestion makes way for this one.
+    if (new_name.items.len == 0 or std.mem.eql(u8, new_name.items, window.import_dialog.suggested_name)) {
+        new_name.clearRetainingCapacity();
+        try new_name.appendSlice(window.allocator, found.default_name);
     }
+    window.import_dialog.suggested_name = found.default_name;
     window.import_dialog.analysis = .{ .format = found.format, .profile_names = found.profile_names, .source_index = source_index, .sections = sections };
     window.import_dialog.file_status = switch (found.format) {
         .maj => "Detected EVE-Maj Preview profile file.",
@@ -442,6 +450,6 @@ fn replace(allocator: std.mem.Allocator, text: []const u8, name: []const u8, val
     return std.mem.replaceOwned(u8, allocator, text, token, value);
 }
 
-fn arena(window: *Window) std.mem.Allocator {
+fn importArena(window: *Window) std.mem.Allocator {
     return window.import_dialog.arena.allocator();
 }

@@ -7,20 +7,23 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
 /// A top-down 32bpp DIB section selected into its own memory DC, which a layered window shows as its alpha-blended source.
 pub const OverlayBitmap = struct {
-    mem_dc: win32.HDC,
+    memory_hdc: win32.HDC,
     bitmap: win32.HBITMAP,
-    pixels: [*]u32,
+    pixels: []u32,
     width: usize,
     height: usize,
-    old_bitmap: win32.HANDLE,
+    old_bitmap: win32.HGDIOBJ,
 
     pub fn canvas(self: *const OverlayBitmap) pixel_buffer.Canvas {
         return .{ .pixels = self.pixels, .width = self.width, .height = self.height };
     }
 
-    pub fn init(screen_dc: win32.HDC, width: i32, height: i32) !OverlayBitmap {
-        const mem_dc = win32.CreateCompatibleDC(screen_dc) orelse return error.CreateDCFailed;
-        errdefer _ = win32.DeleteDC(mem_dc);
+    /// Compatible with the screen.
+    pub fn init(width: i32, height: i32) !OverlayBitmap {
+        const screen_hdc = win32.GetDC(null) orelse return error.GetDCFailed;
+        defer _ = win32.ReleaseDC(null, screen_hdc);
+        const memory_hdc = win32.CreateCompatibleDC(screen_hdc) orelse return error.CreateDCFailed;
+        errdefer _ = win32.DeleteDC(memory_hdc);
 
         var bitmap_info = std.mem.zeroes(win32.BITMAPINFO);
         bitmap_info.bmiHeader.biSize = @sizeOf(win32.BITMAPINFOHEADER);
@@ -32,16 +35,16 @@ pub const OverlayBitmap = struct {
         bitmap_info.bmiHeader.biCompression = win32.BI_RGB;
 
         var pixels: ?*anyopaque = null;
-        const bitmap = win32.CreateDIBSection(mem_dc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return error.CreateBitmapFailed;
-        errdefer _ = win32.DeleteObject(bitmap);
+        const bitmap = win32.CreateDIBSection(memory_hdc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return error.CreateBitmapFailed;
+        errdefer _ = win32.DeleteObject(win32.gdiObject(bitmap));
 
         const pixel_data: [*]u32 = @ptrCast(@alignCast(pixels orelse return error.CreateBitmapFailed));
-        const old_bitmap = win32.SelectObject(mem_dc, bitmap) orelse return error.SelectObjectFailed;
+        const old_bitmap = win32.SelectObject(memory_hdc, win32.gdiObject(bitmap)) orelse return error.SelectObjectFailed;
 
         return .{
-            .mem_dc = mem_dc,
+            .memory_hdc = memory_hdc,
             .bitmap = bitmap,
-            .pixels = pixel_data,
+            .pixels = pixel_data[0..@intCast(width * height)],
             .width = @intCast(width),
             .height = @intCast(height),
             .old_bitmap = old_bitmap,
@@ -49,16 +52,9 @@ pub const OverlayBitmap = struct {
     }
 
     pub fn deinit(self: *OverlayBitmap) void {
-        _ = win32.SelectObject(self.mem_dc, self.old_bitmap);
-        _ = win32.DeleteObject(self.bitmap);
-        _ = win32.DeleteDC(self.mem_dc);
-    }
-
-    /// Compatible with the screen.
-    pub fn create(width: i32, height: i32) !OverlayBitmap {
-        const screen_dc = win32.GetDC(null) orelse return error.GetDCFailed;
-        defer _ = win32.ReleaseDC(null, screen_dc);
-        return init(screen_dc, width, height);
+        _ = win32.SelectObject(self.memory_hdc, self.old_bitmap);
+        _ = win32.DeleteObject(win32.gdiObject(self.bitmap));
+        _ = win32.DeleteDC(self.memory_hdc);
     }
 
     pub fn hasSize(self: *const OverlayBitmap, width: i32, height: i32) bool {
@@ -76,13 +72,18 @@ pub fn toColorRef(color: u32) u32 {
 
 /// Pushes the bitmap to a layered window at its origin using per-pixel alpha, scaled by `opacity`.
 pub fn presentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) void {
-    updateLayered(hwnd, bitmap, opacity, null);
+    _ = updateLayered(hwnd, bitmap, opacity, null);
+}
+
+/// As presentLayered, but reports a failure, since a window stays invisible until its first present.
+pub fn tryPresentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) !void {
+    if (!updateLayered(hwnd, bitmap, opacity, null)) return error.UpdateLayeredWindowFailed;
 }
 
 /// As presentLayered, but has Windows copy and recomposite only the rows in `rows`; the rest must already show.
 pub fn presentLayeredRows(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
     const dirty: geometry.Rect = .{ .left = 0, .top = @intCast(rows.top), .right = @intCast(bitmap.width), .bottom = @intCast(rows.bottom) };
-    updateLayered(hwnd, bitmap, opacity, &dirty);
+    _ = updateLayered(hwnd, bitmap, opacity, &dirty);
 }
 
 /// `background` may be null for a layered/owner-drawn window that paints its own background.
@@ -127,7 +128,7 @@ pub fn WindowClass(comptime class_name: [*:0]const u8, comptime window_proc: win
 }
 
 /// A null `dirty` updates the whole window.
-fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, dirty: ?*const geometry.Rect) void {
+fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, dirty: ?*const geometry.Rect) bool {
     const window_size: geometry.Size = .{ .width = @intCast(bitmap.width), .height = @intCast(bitmap.height) };
     const source_point: geometry.Point = .{ .x = 0, .y = 0 };
     const blend: win32.BLENDFUNCTION = .{
@@ -142,12 +143,12 @@ fn updateLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8, di
         .hdcDst = null,
         .pptDst = null,
         .psize = &window_size,
-        .hdcSrc = bitmap.mem_dc,
+        .hdcSrc = bitmap.memory_hdc,
         .pptSrc = &source_point,
         .crKey = 0,
         .pblend = &blend,
         .dwFlags = win32.ULW_ALPHA,
         .prcDirty = dirty,
     };
-    _ = win32.UpdateLayeredWindowIndirect(hwnd, &info);
+    return win32.toBool(win32.UpdateLayeredWindowIndirect(hwnd, &info));
 }

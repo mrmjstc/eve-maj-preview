@@ -3,6 +3,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const build_options = @import("build_options");
 const connection_mod = @import("platform/x11/connection.zig");
+const handles = @import("platform/x11/handles.zig");
 const event_loop = @import("platform/linux/event_loop.zig");
 const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
@@ -19,14 +20,13 @@ const panel_window = @import("platform/x11/panel_window.zig");
 const region_window = @import("platform/x11/region_window.zig");
 const dialog_window = @import("platform/x11/dialog_window.zig");
 const foreground_watch = @import("platform/x11/foreground_watch.zig");
-const waking_events = @import("control/x11/waking_events.zig");
+const waking_events = @import("platform/x11/waking_events.zig");
 const app_mod = @import("app.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
-const knots_host = @import("dialog/knots/host.zig");
-const protocol_run = @import("protocol/run.zig");
-const url = @import("protocol/url.zig");
-const hotkeys_x11 = @import("hotkeys/x11.zig");
+const host = @import("dialog/knots/host.zig");
+const run = @import("protocol/run.zig");
+const x11 = @import("hotkeys/x11.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
 const hooks = @import("hotkeys/hooks.zig");
@@ -65,10 +65,9 @@ const MainLoop = struct {
     /// Null when the session bus couldn't be reached.
     bus: ?*const Bus,
 
-    /// Until a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra` is ready, whose `revents` it fills in; then handles what came.
+    /// Waits for a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra`, whose `revents` it fills in; then handles what came.
     fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
         ceiling.settle(self.connection);
-        self.connection.flush();
         var watched: [MAX_OWN_FDS + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
         if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
@@ -79,7 +78,9 @@ const MainLoop = struct {
             own_count += 1;
         }
         @memcpy(watched[own_count..][0..extra.len], extra);
-        try self.loop.wait(watched[0 .. own_count + extra.len], timeout_ms, self.app, deliver);
+        // Asked last before the wait, as Xlib may already have read an event off the socket, which then stays quiet.
+        const wait_ms = if (self.connection.hasEvents()) 0 else timeout_ms;
+        try self.loop.wait(watched[0 .. own_count + extra.len], wait_ms, self.app, deliver);
         @memcpy(extra, watched[own_count..][0..extra.len]);
         // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
         self.connection.drainEvents(onXEvent);
@@ -122,7 +123,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer connection.close();
     switch (try claimSingleInstance(init.io, &connection, parsed.is_after_update)) {
         .claimed => {},
-        .running => |window| return forwardToRunningInstance(&connection, window, parsed.protocol_url),
+        .running => |window| return forwardToRunningInstance(&connection, window, parsed.forwardedUrl()),
     }
     defer single_instance.release(&connection);
     swap.sweepLeftovers(init.io);
@@ -171,8 +172,8 @@ fn mainImpl(init: std.process.Init) !void {
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
     defer app.deinit();
-    app.dialog = knots_host.init(app.dialogContext(), app_mod.DIALOG_HOST);
-    defer knots_host.deinit();
+    app.dialog = host.init(app.dialogContext(), app_mod.DIALOG_HOST);
+    defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
@@ -190,7 +191,8 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) knots_host.open();
+    if (parsed.window) |window| run.open(&app, window);
+    if (is_first_run and parsed.window != .config) host.open();
 
     while (!loop.has_quit_request and !g_has_exit_signal.load(.acquire)) try main_loop.turn(&.{}, -1);
 }
@@ -232,9 +234,7 @@ fn waitForDialog(context: *anyopaque, fds: []std.posix.pollfd, timeout_ms: i32) 
     main_loop.turn(fds, timeout_ms) catch |err| slog.warn("Failed to run the main loop under the configuration window: {}", .{err});
 }
 
-/// A protocol URL runs in the instance; a plain launch opens its configuration window, as on Windows.
-fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, protocol_url: ?[]const u8) !void {
-    const text = protocol_url orelse url.OPEN_CONFIG_URL;
+fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, text: []const u8) !void {
     single_instance.send(connection, window, text) catch |err| {
         slog.err("Failed to forward '{s}' to the running instance: {}", .{ text, err });
         return err;
@@ -242,11 +242,11 @@ fn forwardToRunningInstance(connection: *const Connection, window: xlib.Window, 
     slog.info("Forwarded '{s}' to the running instance", .{text});
 }
 
-/// Commands later launches left for this instance.
+/// `text`: a command a later launch left for this instance.
 fn runForwardedCommand(text: []const u8) void {
     const app = app_mod.g_app orelse return;
     app.wake();
-    protocol_run.handleText(app, text);
+    run.handleText(app, text);
 }
 
 fn listenForExitSignals() void {
@@ -314,7 +314,7 @@ fn useDir(io: std.Io, dir: ?std.Io.Dir) void {
 
 fn deliver(app: *App, delivery: Delivery) void {
     if (delivery == .posted) app.wake();
-    if (hotkeys_x11.handleTimer(delivery)) return;
+    if (x11.handleTimer(delivery)) return;
     if (panel_window.handleTimer(delivery)) return;
     if (dialog_window.handleTimer(delivery)) return;
     if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
@@ -327,10 +327,10 @@ fn onXEvent(event: *const xlib.XEvent) void {
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
     displays.handleEvent(event);
-    hotkeys_x11.handleEvent(event);
+    x11.handleEvent(event);
     const app = app_mod.g_app orelse return;
     if (waking_events.isPointerMove(event.type)) {
-        app.wakeForPointerMove(.fromInt(event.xany.window));
+        app.wakeForPointerMove(handles.ownWindowOf(event.xany.window));
     } else if (waking_events.isWaking(event.type)) {
         app.wake();
     }

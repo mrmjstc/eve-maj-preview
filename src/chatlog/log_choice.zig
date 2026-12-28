@@ -1,4 +1,4 @@
-//! Which of a folder's logs a character's follow picks: the newest few to read headers from, and the newest log of each channel; no I/O.
+//! Choosing which of a folder's logs to use for a character: the newest few to read headers from, and each channel's newest; no I/O.
 const std = @import("std");
 
 pub const ChannelLog = struct {

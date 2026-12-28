@@ -1,4 +1,4 @@
-//! A snapshot of ESI's public figures, faction warfare, incursions and sov campaigns and EVE-Scout's storms and Thera and Turnur connections, parsed from their JSON replies; no I/O.
+//! One fetch of ESI's public figures and EVE-Scout's reports, parsed from their JSON replies; no I/O.
 const std = @import("std");
 const universe = @import("universe.zig");
 const campaigns_mod = @import("campaigns.zig");
@@ -6,24 +6,34 @@ const incursions_mod = @import("incursions.zig");
 const storms_mod = @import("storms.zig");
 const wormholes_mod = @import("wormholes.zig");
 const faction_warfare = @import("faction_warfare.zig");
-const log = @import("../log.zig");
+const sov_hubs = @import("sov_hubs.zig");
 
 const SystemIndex = universe.SystemIndex;
-const slog = log.Scoped("map");
 
-/// In SystemStats.holder: nobody holds it.
-pub const NO_HOLDER = std.math.maxInt(u16);
+/// Into Snapshot.holder_ids.
+pub const HolderIndex = enum(u16) {
+    _,
+
+    /// `index` must fit a u16.
+    pub fn fromInt(index: usize) HolderIndex {
+        return @fromBackingInt(@intCast(index));
+    }
+
+    pub fn toInt(self: HolderIndex) usize {
+        return @backingInt(self);
+    }
+};
 
 /// Each count covers ESI's last hour, or the span Eve Stars summed.
 pub const SystemStats = struct {
     ship_kills: u32 = 0,
     pod_kills: u32 = 0,
     npc_kills: u32 = 0,
-    /// npc_kills less the hour before's; 0 until Snapshot.has_npc_delta, and always from ESI.
+    /// npc_kills less the hour before's; 0 until Snapshot.has_npc_delta.
     npc_delta: i32 = 0,
     jumps: u32 = 0,
-    /// Into Snapshot.holder_ids.
-    holder: u16 = NO_HOLDER,
+    /// Null while nobody holds it.
+    holder: ?HolderIndex = null,
 };
 
 const KillRow = struct { system_id: u32, ship_kills: u32 = 0, pod_kills: u32 = 0, npc_kills: u32 = 0 };
@@ -38,7 +48,9 @@ pub const Snapshot = struct {
     systems: []SystemStats,
     /// By SystemIndex; owned.
     warfare: []faction_warfare.System,
-    /// Who holds systems, as ESI names them, then any campaign's defender holding none shown; owned.
+    /// By SystemIndex, null without a sov hub; owned.
+    hubs: []?sov_hubs.Hub,
+    /// The IDs of everyone who holds a system, then of campaign defenders who hold none; owned.
     holder_ids: std.ArrayList(u32) = .empty,
     /// By place in holder_ids, each owned; empty until applyNames finds it.
     holder_names: std.ArrayList([]const u8) = .empty,
@@ -55,6 +67,7 @@ pub const Snapshot = struct {
     /// Set once either hub's connections arrived.
     has_wormholes: bool = false,
     has_warfare: bool = false,
+    has_hubs: bool = false,
     /// Set once two hours' NPC kills were seen; see carryNpcDelta.
     has_npc_delta: bool = false,
     /// Raised each time live campaigns change the scores, for the render signature.
@@ -67,8 +80,11 @@ pub const Snapshot = struct {
         errdefer allocator.free(systems);
         @memset(systems, .{});
         const warfare = try allocator.alloc(faction_warfare.System, universe.SYSTEM_COUNT);
+        errdefer allocator.free(warfare);
         @memset(warfare, .{});
-        return .{ .allocator = allocator, .systems = systems, .warfare = warfare };
+        const hubs = try allocator.alloc(?sov_hubs.Hub, universe.SYSTEM_COUNT);
+        @memset(hubs, null);
+        return .{ .allocator = allocator, .systems = systems, .warfare = warfare, .hubs = hubs };
     }
 
     pub fn deinit(self: *Snapshot) void {
@@ -77,11 +93,12 @@ pub const Snapshot = struct {
         self.holder_ids.deinit(self.allocator);
         self.allocator.free(self.systems);
         self.allocator.free(self.warfare);
+        self.allocator.free(self.hubs);
     }
 
     /// Whether any of its figures arrived.
     pub fn hasAnything(self: *const Snapshot) bool {
-        return self.has_kills or self.has_jumps or self.has_sovereignty or self.has_storms or self.has_incursions or self.has_campaigns or self.has_wormholes or self.has_warfare;
+        return self.has_kills or self.has_jumps or self.has_sovereignty or self.has_storms or self.has_incursions or self.has_campaigns or self.has_wormholes or self.has_warfare or self.has_hubs;
     }
 
     /// `body` is /incursions/'s reply.
@@ -111,6 +128,18 @@ pub const Snapshot = struct {
     pub fn applyWarfare(self: *Snapshot, body: []const u8) !void {
         try faction_warfare.apply(self.allocator, body, self.warfare);
         self.has_warfare = true;
+    }
+
+    /// `body` is /sovereignty/structures/'s reply.
+    pub fn applyHubs(self: *Snapshot, body: []const u8) !void {
+        try sov_hubs.apply(self.allocator, body, self.hubs);
+        self.has_hubs = true;
+    }
+
+    /// In tenths; null without a sov hub.
+    pub fn admTenths(self: *const Snapshot, system: SystemIndex) ?u8 {
+        const hub = self.hubs[system.toInt()] orelse return null;
+        return hub.adm_tenths;
     }
 
     /// `body` is EVE-Scout's signatures reply for Thera.
@@ -194,7 +223,7 @@ pub const Snapshot = struct {
         defer arena.deinit();
         const rows = try parseRows(SovereigntyRow, arena.allocator(), body);
 
-        var known: std.AutoHashMapUnmanaged(u32, u16) = .empty;
+        var known: std.AutoHashMapUnmanaged(u32, HolderIndex) = .empty;
         for (rows) |row| {
             const holder_id = row.alliance_id orelse row.faction_id orelse continue;
             const stats = self.statsOf(row.system_id) orelse continue;
@@ -206,12 +235,12 @@ pub const Snapshot = struct {
     }
 
     /// `id`'s place in holder_ids, added there unless it already is; searched linearly, so applySovereignty keeps its own map.
-    fn holderOf(self: *Snapshot, id: u32) !u16 {
-        if (std.mem.findScalar(u32, self.holder_ids.items, id)) |index| return @intCast(index);
+    fn holderOf(self: *Snapshot, id: u32) !HolderIndex {
+        if (std.mem.findScalar(u32, self.holder_ids.items, id)) |index| return .fromInt(index);
         try self.holder_ids.ensureUnusedCapacity(self.allocator, 1);
         try self.holder_names.append(self.allocator, "");
         self.holder_ids.appendAssumeCapacity(id);
-        return @intCast(self.holder_ids.items.len - 1);
+        return .fromInt(self.holder_ids.items.len - 1);
     }
 
     /// Borrows from the snapshot; null while unknown.
@@ -235,9 +264,8 @@ pub const Snapshot = struct {
 
     /// Borrows from the snapshot; null while unknown.
     pub fn holderName(self: *const Snapshot, system: SystemIndex) ?[]const u8 {
-        const holder = self.systems[system.toInt()].holder;
-        if (holder == NO_HOLDER) return null;
-        const name = self.holder_names.items[holder];
+        const holder = self.systems[system.toInt()].holder orelse return null;
+        const name = self.holder_names.items[holder.toInt()];
         return if (name.len > 0) name else null;
     }
 
@@ -253,10 +281,7 @@ pub fn namesRequest(arena: std.mem.Allocator, holder_ids: []const u32) ![]const 
 }
 
 fn parseRows(comptime Row: type, arena: std.mem.Allocator, body: []const u8) ![]const Row {
-    return std.json.parseFromSliceLeaky([]const Row, arena, body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
-        slog.warn("Failed to parse an ESI reply: {}", .{err});
-        return err;
-    };
+    return std.json.parseFromSliceLeaky([]const Row, arena, body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
 }
 
 /// Field by field, as the padding between them is undefined.

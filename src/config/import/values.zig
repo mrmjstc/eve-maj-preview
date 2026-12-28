@@ -6,6 +6,19 @@ const key_list = @import("../key_list.zig");
 const Value = std.json.Value;
 const KeyList = key_list.KeyList;
 
+/// EVE-APM's OverlayPosition, and EVE-O's ZoomAnchor, list the anchors in TextPosition's order.
+const POSITIONS_IN_ORDER = [_][]const u8{ "TopLeft", "TopCenter", "TopRight", "LeftCenter", "Center", "RightCenter", "BottomLeft", "BottomCenter", "BottomRight" };
+
+/// AutoHotkey's and WinForms' spellings of keys that virtual_keys names otherwise.
+const KEY_ALIASES = [_]struct { []const u8, u32 }{
+    .{ "pgup", vk.VK_PRIOR },            .{ "pgdn", vk.VK_NEXT },                         .{ "ins", vk.VK_INSERT },
+    .{ "del", vk.VK_DELETE },            .{ "bs", vk.VK_BACK },                           .{ "appskey", vk.VK_APPS },
+    .{ "numpadmult", vk.VK_MULTIPLY },   .{ "numpadsub", vk.VK_SUBTRACT },                .{ "numpaddot", vk.VK_DECIMAL },
+    .{ "numpaddiv", vk.VK_DIVIDE },      .{ "volume_mute", vk.VK_VOLUME_MUTE },           .{ "volume_down", vk.VK_VOLUME_DOWN },
+    .{ "volume_up", vk.VK_VOLUME_UP },   .{ "media_next", vk.VK_MEDIA_NEXT_TRACK },       .{ "media_prev", vk.VK_MEDIA_PREV_TRACK },
+    .{ "media_stop", vk.VK_MEDIA_STOP }, .{ "media_play_pause", vk.VK_MEDIA_PLAY_PAUSE },
+};
+
 pub fn get(object: ?Value, key: []const u8) ?Value {
     const value = object orelse return null;
     if (value != .object) return null;
@@ -48,6 +61,11 @@ pub fn count(object: ?Value) usize {
     return if (value == .object) value.object.count() else 0;
 }
 
+pub fn hasText(text: ?[]const u8) bool {
+    const raw = text orelse return false;
+    return std.mem.trim(u8, raw, " \t").len > 0;
+}
+
 /// JavaScript truthiness, which the tools' JSON was written against: "0" is true, 0 is false.
 pub fn truthy(value: ?Value) bool {
     const unwrapped = value orelse return false;
@@ -88,6 +106,13 @@ pub fn flag(value: ?Value) ?bool {
     return numeric != 0;
 }
 
+/// The number at each of `keys`; null when any is missing.
+pub fn numbersAt(object: ?Value, comptime count_wanted: usize, keys: [count_wanted][]const u8) ?[count_wanted]f64 {
+    var numbers: [count_wanted]f64 = undefined;
+    for (keys, &numbers) |key, *slot| slot.* = number(get(object, key)) orelse return null;
+    return numbers;
+}
+
 /// Like JavaScript's parseInt: leading spaces and sign, then digits up to the first non-digit; null when there are no digits or they overflow.
 pub fn parseIntLoose(text: ?[]const u8) ?i64 {
     const trimmed = std.mem.trimStart(u8, text orelse return null, " \t");
@@ -100,10 +125,10 @@ pub fn parseIntLoose(text: ?[]const u8) ?i64 {
 }
 
 /// A whole number as an integer, so it parses into integer settings.
-pub fn numberValue(n: f64) Value {
-    const rounded = @round(n);
-    if (rounded == n and @abs(n) < 1e15) return .{ .integer = @intFromFloat(rounded) };
-    return .{ .float = n };
+pub fn numberValue(value: f64) Value {
+    const rounded = @round(value);
+    if (rounded == value and @abs(value) < 1e15) return .{ .integer = @intFromFloat(rounded) };
+    return .{ .float = value };
 }
 
 /// "#RRGGBB", "RRGGBB" or "0xRRGGBB" as an opaque colour.
@@ -125,8 +150,8 @@ pub fn colorValue(arena: std.mem.Allocator, color: u32) !Value {
     return .{ .string = try arena.print("0x{X:0>8}", .{color}) };
 }
 
-pub fn keyValue(arena: std.mem.Allocator, combined: u32) !Value {
-    return .{ .string = try arena.print("0x{X:0>2}", .{combined}) };
+pub fn keyValue(arena: std.mem.Allocator, combo: u32) !Value {
+    return .{ .string = try arena.print("0x{X:0>2}", .{combo}) };
 }
 
 /// In the shape a KeyList saves: null, one key string, or an array of them.
@@ -135,7 +160,7 @@ pub fn keysValue(arena: std.mem.Allocator, keys: KeyList) !Value {
     if (items.len == 0) return .null;
     if (items.len == 1) return keyValue(arena, items[0]);
     var array: std.json.Array = .init(arena);
-    for (items) |combined| try array.append(try keyValue(arena, combined));
+    for (items) |combo| try array.append(try keyValue(arena, combo));
     return .{ .array = array };
 }
 
@@ -143,40 +168,16 @@ pub fn opacityFromPercent(percent: f64) f64 {
     return std.math.clamp(@round(percent * 2.55), 0, 255);
 }
 
-/// A key name the older tools share: A-Z, 0-9, F1-F24, Numpad0-9 and a few named keys, including their short forms.
+/// A key by virtual_keys' name for it or a short form the tools share.
 pub fn legacyBaseKey(token: []const u8) ?u32 {
     const trimmed = std.mem.trim(u8, token, " \t");
-    if (trimmed.len == 0) return null;
-    if (trimmed.len == 1) {
-        const upper = std.ascii.toUpper(trimmed[0]);
-        if (std.ascii.isAlphabetic(upper) or std.ascii.isDigit(upper)) return upper;
+    for (KEY_ALIASES) |alias| {
+        if (std.ascii.eqlIgnoreCase(trimmed, alias[0])) return alias[1];
     }
-    var lower_buffer: [32]u8 = undefined;
-    if (trimmed.len > lower_buffer.len) return null;
-    const lower = std.ascii.lowerString(&lower_buffer, trimmed);
-    if (lower.len >= 2 and lower.len <= 3 and lower[0] == 'f') {
-        const f_number = std.fmt.parseInt(u32, lower[1..], 10) catch return null;
-        if (lower[1] != '0' and f_number >= 1 and f_number <= 24) return vk.VK_F1 + f_number - 1;
-        return null;
-    }
-    if (lower.len == 7 and std.mem.startsWith(u8, lower, "numpad") and std.ascii.isDigit(lower[6])) return vk.VK_NUMPAD0 + (lower[6] - '0');
-    const named = [_]struct { []const u8, u32 }{
-        .{ "space", vk.VK_SPACE },           .{ "pageup", vk.VK_PRIOR },            .{ "pgup", vk.VK_PRIOR },
-        .{ "pagedown", vk.VK_NEXT },         .{ "pgdn", vk.VK_NEXT },               .{ "end", vk.VK_END },
-        .{ "home", vk.VK_HOME },             .{ "left", vk.VK_LEFT },               .{ "up", vk.VK_UP },
-        .{ "right", vk.VK_RIGHT },           .{ "down", vk.VK_DOWN },               .{ "insert", vk.VK_INSERT },
-        .{ "ins", vk.VK_INSERT },            .{ "delete", vk.VK_DELETE },           .{ "del", vk.VK_DELETE },
-        .{ "numpadmult", vk.VK_MULTIPLY },   .{ "numpadmultiply", vk.VK_MULTIPLY }, .{ "numpadadd", vk.VK_ADD },
-        .{ "numpadsub", vk.VK_SUBTRACT },    .{ "numpadsubtract", vk.VK_SUBTRACT }, .{ "numpaddot", vk.VK_DECIMAL },
-        .{ "numpaddecimal", vk.VK_DECIMAL }, .{ "numpaddiv", vk.VK_DIVIDE },        .{ "numpaddivide", vk.VK_DIVIDE },
-    };
-    for (named) |entry| {
-        if (std.mem.eql(u8, lower, entry[0])) return entry[1];
-    }
-    return null;
+    return vk.parseBaseKey(trimmed);
 }
 
-/// EVE-X's AutoHotkey style ("^!+#" modifiers, "Ctrl & F1" combos or a key name); null if unbindable, e.g. a mouse button.
+/// EVE-X's AutoHotkey style ("^!+#" modifiers, "Ctrl & F1" combos or a key name); null if unbindable, e.g. the left mouse button.
 pub fn ahkHotkey(raw: ?[]const u8) ?u32 {
     var rest = std.mem.trim(u8, raw orelse return null, " \t");
     var modifiers: u32 = 0;
@@ -188,30 +189,33 @@ pub fn ahkHotkey(raw: ?[]const u8) ?u32 {
             '#' => modifiers |= vk.MOD_WIN,
             // Hook behaviour flags with no OS-level equivalent: "*F22" is just F22.
             '*', '~', '$' => {},
+            // The side of the modifier after it, which hotkeys here don't tell apart; "<" can also be the key itself.
+            '<', '>' => if (rest.len == 1 or std.mem.findScalar(u8, "^!+#", rest[1]) == null) break,
             else => break,
         }
     }
 
-    if (std.mem.find(u8, rest, " & ")) |amp_index| {
-        const left = std.mem.trim(u8, rest[0..amp_index], " \t");
+    if (std.mem.find(u8, rest, " & ")) |ampersand_index| {
+        const left = std.mem.trim(u8, rest[0..ampersand_index], " \t");
         modifiers |= modifierWord(left) orelse return null;
-        rest = rest[amp_index + " & ".len ..];
+        rest = rest[ampersand_index + " & ".len ..];
     }
+    return vk.combineKey(legacyBaseKey(rest) orelse return null, modifiers);
+}
 
-    const key_name = std.mem.trim(u8, rest, " \t");
-    const vk_code: u32 = if (std.ascii.eqlIgnoreCase(key_name, "mbutton"))
-        vk.VK_MBUTTON
-    else if (std.ascii.eqlIgnoreCase(key_name, "xbutton1"))
-        vk.VK_XBUTTON1
-    else if (std.ascii.eqlIgnoreCase(key_name, "xbutton2"))
-        vk.VK_XBUTTON2
-    else if (std.ascii.eqlIgnoreCase(key_name, "wheelup"))
-        vk.VK_WHEELUP
-    else if (std.ascii.eqlIgnoreCase(key_name, "wheeldown"))
-        vk.VK_WHEELDOWN
-    else
-        legacyBaseKey(key_name) orelse return null;
-    return vk.combineKey(vk_code, modifiers);
+/// "Ctrl", "Control", "LCtrl" and so on, as its MOD_* flag.
+pub fn modifierWord(word: []const u8) ?u32 {
+    const words = [_]struct { []const u8, u32 }{
+        .{ "ctrl", vk.MOD_CONTROL },  .{ "control", vk.MOD_CONTROL },  .{ "lctrl", vk.MOD_CONTROL },
+        .{ "rctrl", vk.MOD_CONTROL }, .{ "lcontrol", vk.MOD_CONTROL }, .{ "rcontrol", vk.MOD_CONTROL },
+        .{ "alt", vk.MOD_ALT },       .{ "lalt", vk.MOD_ALT },         .{ "ralt", vk.MOD_ALT },
+        .{ "shift", vk.MOD_SHIFT },   .{ "lshift", vk.MOD_SHIFT },     .{ "rshift", vk.MOD_SHIFT },
+        .{ "win", vk.MOD_WIN },       .{ "lwin", vk.MOD_WIN },         .{ "rwin", vk.MOD_WIN },
+    };
+    for (words) |entry| {
+        if (std.ascii.eqlIgnoreCase(word, entry[0])) return entry[1];
+    }
+    return null;
 }
 
 /// Without an "EVE - " prefix; null for placeholders ("Example Name1", "Cycle Group 1") and non-characters like an exe path.
@@ -240,16 +244,11 @@ pub fn profileName(arena: std.mem.Allocator, text: []const u8, max_length: usize
     return out.items;
 }
 
-fn modifierWord(word: []const u8) ?u32 {
-    const words = [_]struct { []const u8, u32 }{
-        .{ "ctrl", vk.MOD_CONTROL }, .{ "control", vk.MOD_CONTROL }, .{ "alt", vk.MOD_ALT },
-        .{ "shift", vk.MOD_SHIFT },  .{ "win", vk.MOD_WIN },         .{ "lwin", vk.MOD_WIN },
-        .{ "rwin", vk.MOD_WIN },
-    };
-    for (words) |entry| {
-        if (std.ascii.eqlIgnoreCase(word, entry[0])) return entry[1];
-    }
-    return null;
+/// A place in EVE-APM's or EVE-O's list as this app names it; null outside it.
+pub fn anchorName(index: ?f64) ?[]const u8 {
+    const position = index orelse return null;
+    if (std.math.isNan(position) or position < 0 or position >= POSITIONS_IN_ORDER.len) return null;
+    return POSITIONS_IN_ORDER[@intFromFloat(position)];
 }
 
 const testing = std.testing;
@@ -271,6 +270,14 @@ test "parseIntLoose reads a leading signed integer and ignores the rest" {
     try testing.expect(parseIntLoose("-") == null);
     try testing.expect(parseIntLoose("px42") == null);
     try testing.expect(parseIntLoose(null) == null);
+}
+
+test "numbersAt reads every key or nothing" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const object = try std.json.parseFromSliceLeaky(Value, arena_state.allocator(), "{\"x\":-8,\"y\":\"40\"}", .{});
+    try testing.expectEqual([2]f64{ -8, 40 }, numbersAt(object, 2, .{ "x", "y" }).?);
+    try testing.expect(numbersAt(object, 2, .{ "x", "width" }) == null);
 }
 
 test "numberValue keeps whole numbers as integers" {
@@ -317,6 +324,22 @@ test "ahkHotkey reads modifier symbols, flag prefixes and & combos" {
     try testing.expectEqual(vk.combineKey(vk.VK_MBUTTON, vk.MOD_CONTROL), ahkHotkey("^MButton").?);
 }
 
+test "ahkHotkey drops which side a modifier is on, and keeps '<' as a key" {
+    try testing.expectEqual(vk.combineKey(vk.VK_F1, vk.MOD_CONTROL), ahkHotkey("<^F1").?);
+    try testing.expectEqual(vk.combineKey('A', vk.MOD_CONTROL | vk.MOD_ALT), ahkHotkey("<^>!a").?);
+    try testing.expectEqual(vk.combineKey(vk.VK_F1, vk.MOD_CONTROL), ahkHotkey("LCtrl & F1").?);
+    try testing.expectEqual(vk.combineKey(vk.VK_OEM_102, vk.MOD_SHIFT), ahkHotkey("+<").?);
+}
+
+test "ahkHotkey reads punctuation, editing and media keys and vk codes" {
+    try testing.expectEqual(vk.combineKey(vk.VK_OEM_3, vk.MOD_CONTROL), ahkHotkey("^`").?);
+    try testing.expectEqual(vk.combineKey(vk.VK_OEM_PLUS, vk.MOD_SHIFT), ahkHotkey("+=").?);
+    try testing.expectEqual(vk.VK_RETURN, ahkHotkey("Enter").?);
+    try testing.expectEqual(vk.VK_CAPITAL, ahkHotkey("CapsLock").?);
+    try testing.expectEqual(vk.VK_MEDIA_NEXT_TRACK, ahkHotkey("Media_Next").?);
+    try testing.expectEqual(vk.VK_F1 + 4, ahkHotkey("vk74").?);
+}
+
 test "ahkHotkey rejects keys the app can't bind" {
     try testing.expect(ahkHotkey("LButton") == null);
     try testing.expect(ahkHotkey("Hyper & F1") == null);
@@ -342,4 +365,19 @@ test "profileName keeps safe characters and caps the length" {
     try testing.expectEqualStrings("My Profilejson", try profileName(arena, "  My Profile!.json ", 32));
     try testing.expectEqualStrings("My_Pro", try profileName(arena, "My_Profile", 6));
     try testing.expectEqualStrings("", try profileName(arena, "!!!", 16));
+}
+
+test "hasText is false for null and whitespace" {
+    try testing.expect(hasText("F1"));
+    try testing.expect(!hasText(" \t"));
+    try testing.expect(!hasText(null));
+}
+
+test "anchorName maps indices in TextPosition order and rejects the rest" {
+    try testing.expectEqualStrings("TopLeft", anchorName(0).?);
+    try testing.expectEqualStrings("BottomRight", anchorName(8).?);
+    try testing.expect(anchorName(9) == null);
+    try testing.expect(anchorName(-1) == null);
+    try testing.expect(anchorName(std.math.nan(f64)) == null);
+    try testing.expect(anchorName(null) == null);
 }

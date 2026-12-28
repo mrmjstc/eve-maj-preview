@@ -7,6 +7,7 @@ const session = @import("../../session.zig");
 const bind = @import("../../bind.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
+const panel_preview = @import("../panel_preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
@@ -14,15 +15,16 @@ const Window = window_mod.Window;
 
 /// Every text ends with these, so they sit in one place whichever text is selected.
 const STYLE_ROWS = [_]Row{ .sync, .font, .background };
+/// What Same for All Texts copies from the style being edited.
+const SYNCED_FIELDS = [_][]const u8{ "font_name", "font_size", "font_weight", "bg_color", "bg_corner_radius" };
 const WINDOW_HINT = "The rate is averaged over this time.";
 const UPDATE_INTERVAL: Row = .{ .number = .{ .field = "update_interval_ms", .label = "Update Interval", .unit = "s", .shows_seconds = true, .hint = "How often the number changes.", .tracks = true } };
 const RATE_WINDOW: Row = .{ .number = .{ .field = "window_seconds", .label = "Averaging Window", .unit = "s", .hint = WINDOW_HINT, .tracks = true } };
 const NEEDS_LOGS = "Requires Log Monitoring to be enabled.";
 const ALERTS_NEED_LOGS = "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.";
 
-/// In Part's order.
-pub const CHIPS = [_]Chip{
-    .{
+pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
+    .character_name = .{
         .label = "Character Name",
         .sample = "Pilot Alpha",
         .section = .character_name_text,
@@ -39,13 +41,12 @@ pub const CHIPS = [_]Chip{
             },
         } ++ STYLE_ROWS),
     },
-    .{
+    .system_name = .{
         .label = "System Name",
         .sample = "Jita",
         .section = .system_name_text,
         .show_field = "shown",
         .unique_field = "uses_unique_colors",
-        .sub_gate_field = "show_connections",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
             .{
@@ -56,28 +57,23 @@ pub const CHIPS = [_]Chip{
                     .hint = "Each system gets its own color; System Colors overrides it.",
                 },
             },
-            .{ .toggle = .{ .field = "show_connections", .label = "Show Connections", .hint = "Replaces the name with a small map of the system and those a few gates out." } },
-            .{ .number = .{ .field = "connection_jumps", .label = "Connection Jumps", .unit = "jumps", .singular_unit = "jump", .hint = "How many gates out the map reaches; it stops at the region's edge." } },
-            .{ .number = .{ .field = "connection_map_width", .label = "Map Width", .unit = "px", .hint = "Names that don't fit are left out, so a bigger map shows more." } },
-            .{ .number = .{ .field = "connection_map_height", .label = "Map Height", .unit = "px" } },
-            .{ .toggle = .{ .field = "show_connection_intel", .label = "Mark Systems With Intel", .hint = "Circles systems named in intel channels, like the map. Needs an intel rule." } },
         } ++ STYLE_ROWS),
     },
-    .{
+    .group_badge = .{
         .label = "Group Badge",
         .sample = "Miners",
         .section = .quick_group_badge_text,
         .show_field = "shown",
         .rows = &STYLE_ROWS,
     },
-    .{
+    .session_timer = .{
         .label = "Session Timer",
         .sample = "1:42:07",
         .section = .session_timer_text,
         .show_field = "shown",
         .rows = &STYLE_ROWS,
     },
-    .{
+    .alert = .{
         .label = "Alert",
         .sample = "Fleet Invite",
         .section = .alert_text,
@@ -86,7 +82,7 @@ pub const CHIPS = [_]Chip{
         .chatlog_notice = ALERTS_NEED_LOGS,
         .rows = &STYLE_ROWS,
     },
-    .{
+    .incoming_dps = .{
         .label = "Incoming DPS",
         .sample = "412",
         .prefix = "IN: ",
@@ -110,7 +106,7 @@ pub const CHIPS = [_]Chip{
             } },
         } ++ STYLE_ROWS),
     },
-    .{
+    .outgoing_dps = .{
         .label = "Outgoing DPS",
         .sample = "980",
         .prefix = "OUT: ",
@@ -127,7 +123,7 @@ pub const CHIPS = [_]Chip{
             UPDATE_INTERVAL,
         } ++ STYLE_ROWS),
     },
-    .{
+    .mining_rate = .{
         .label = "Mining Rate",
         .sample = "1,284 m3/hr",
         .prefix = "M: ",
@@ -135,11 +131,11 @@ pub const CHIPS = [_]Chip{
         .tracking_section = .mining,
         .show_field = "shown",
         .sub_gate_field = "show_isk_rate",
-        .lasers_field = "show_lasers",
+        .trend_field = "show_trend",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show M: Prefix", .hint = "Puts M: before the rate so it's easy to tell apart." } },
-            .{ .toggle = .{ .field = "show_lasers", .label = "Show Lasers", .hint = "A circle per fitted laser, filled while it cycles." } },
+            .{ .toggle = .{ .field = "show_trend", .label = "Show Trend", .hint = "A green up arrow while the rate climbs, a green = while it's steady, and a red down arrow while a laser is idle." } },
             RATE_WINDOW,
             UPDATE_INTERVAL,
             .{ .segmented = .{ .field = "m3_rate_unit", .label = "m3 Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows m3 mined per minute or per hour.", .tracks = true } },
@@ -147,7 +143,7 @@ pub const CHIPS = [_]Chip{
             .{ .segmented = .{ .field = "isk_rate_unit", .label = "ISK Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows ISK earned per minute or per hour.", .tracks = true } },
         } ++ STYLE_ROWS),
     },
-    .{
+    .bounty_rate = .{
         .label = "Bounty Rate",
         .sample = "38.2m ISK/hr",
         .prefix = "ISK: ",
@@ -170,7 +166,7 @@ pub const CHIPS = [_]Chip{
             },
         } ++ STYLE_ROWS),
     },
-    .{
+    .resource_usage = .{
         .label = "Resource Usage",
         .sample = "CPU 12% 1.8G",
         .section = .resources_text,
@@ -183,7 +179,7 @@ pub const CHIPS = [_]Chip{
             UPDATE_INTERVAL,
         } ++ STYLE_ROWS),
     },
-    .{
+    .ping = .{
         .label = "Ping",
         .sample = "38 ms",
         .section = .ping_text,
@@ -193,10 +189,10 @@ pub const CHIPS = [_]Chip{
             UPDATE_INTERVAL,
         } ++ STYLE_ROWS),
     },
-};
+});
 
-/// The texts in CHIPS' order, as the preview's parts.
-pub const Part = enum(u8) {
+/// The preview's parts, in the parts list's order.
+pub const Part = enum {
     character_name,
     system_name,
     group_badge,
@@ -225,7 +221,7 @@ pub const Section = enum { character_name_text, system_name_text, quick_group_ba
 pub const Row = union(enum) {
     /// A setting of the chip's section, or of `section` when given; `disables_color` greys out the colour row while it's on.
     toggle: struct { field: []const u8, label: []const u8, section: ?Section = null, disables_color: bool = false, hint: ?[]const u8 = null },
-    number: struct { field: []const u8, label: []const u8, unit: []const u8, singular_unit: ?[]const u8 = null, shows_seconds: bool = false, hint: ?[]const u8 = null, tracks: bool = false },
+    number: struct { field: []const u8, label: []const u8, unit: []const u8, shows_seconds: bool = false, hint: ?[]const u8 = null, tracks: bool = false },
     /// `options` names each tag in declaration order.
     segmented: struct { field: []const u8, label: []const u8, options: []const []const u8, hint: ?[]const u8 = null, tracks: bool = false },
     text: struct { field: []const u8, label: []const u8, placeholder: []const u8, hint: ?[]const u8 = null, tracks: bool = false },
@@ -255,10 +251,10 @@ pub const Chip = struct {
     /// A master switch, e.g. combat_text's `shown`, which has to be on too.
     enabled_field: ?[]const u8 = null,
     unique_field: ?[]const u8 = null,
-    /// A toggle whose later rows, up to STYLE_ROWS, wait on it.
+    /// A toggle that dims the rows after it, up to STYLE_ROWS, while it's off.
     sub_gate_field: ?[]const u8 = null,
-    /// A toggle that adds sample lasers after the sample.
-    lasers_field: ?[]const u8 = null,
+    /// A toggle that adds the trend's mark after the sample.
+    trend_field: ?[]const u8 = null,
     /// What its settings say while Log Monitoring is off; null for a text the logs don't drive.
     chatlog_notice: ?[]const u8 = null,
     rows: []const Row,
@@ -277,7 +273,7 @@ pub const Look = struct {
     /// The switch that has to be turned on for it to show, in English; null while it's shown.
     off_switch: ?[]const u8,
     shows_prefix: bool,
-    shows_lasers: bool,
+    shows_trend: bool,
 };
 
 /// Kept from one opening of the window to the next.
@@ -287,8 +283,7 @@ pub const Kept = struct {
 };
 
 comptime {
-    std.debug.assert(CHIPS.len == std.enums.values(Part).len);
-    for (CHIPS) |chip| {
+    for (CHIPS.values) |chip| {
         const tail = chip.rows[chip.rows.len - STYLE_ROWS.len ..];
         for (tail, STYLE_ROWS) |row, style_row| {
             const Tag = @typeInfo(Row).@"union".tag_type.?;
@@ -297,7 +292,8 @@ comptime {
     }
 }
 
-pub fn look(window: *Window, comptime chip: Chip) Look {
+pub fn look(window: *Window, comptime part: Part) Look {
+    const chip = comptime CHIPS.get(part);
     const ref = refFor(window, chip.section);
     const style_ref = styleRef(window, chip.section);
     const switch_ref = switchRef(window, chip);
@@ -325,7 +321,7 @@ pub fn look(window: *Window, comptime chip: Chip) Look {
         .background_corner_radius = style_ref.get("bg_corner_radius"),
         .off_switch = off_switch,
         .shows_prefix = if (chip.prefix != null) ref.get("show_prefix") else false,
-        .shows_lasers = if (chip.lasers_field) |field| ref.get(field) else false,
+        .shows_trend = if (chip.trend_field) |field| ref.get(field) else false,
     };
 }
 
@@ -338,47 +334,56 @@ pub fn tipText(arena: std.mem.Allocator, off_switch: ?[]const u8) ![]const u8 {
 }
 
 /// Saves a drag's result; `offset_x`/`offset_y` are already clamped to the field's range.
-pub fn place(window: *Window, comptime chip: Chip, position: types.TextPosition, offset_x: i32, offset_y: i32) void {
-    const style_ref = styleRef(window, chip.section);
+pub fn place(window: *Window, comptime part: Part, position: types.TextPosition, offset_x: i32, offset_y: i32) void {
+    const style_ref = styleRef(window, CHIPS.get(part).section);
     style_ref.set("position", position);
     style_ref.set("offset_x", offset_x);
     style_ref.set("offset_y", offset_y);
 }
 
 /// [min, max] of a chip's offset settings, in real pixels.
-pub fn offsetRange(comptime chip: Chip) [2]f32 {
-    return bind.rangeOf(StyleType(chip.section), "offset_x") orelse .{ -1000, 1000 };
+pub fn offsetRange(comptime part: Part) [2]f32 {
+    return (comptime bind.rangeOf(StyleType(CHIPS.get(part).section), "offset_x")).?;
 }
 
 /// A chip's on switch, for its row in the parts list.
-pub fn showSwitch(window: *Window, context: *ui.Frame, comptime chip: Chip) !void {
-    // At the settings' index, as the search draws every tab too.
+pub fn showSwitch(window: *Window, context: *ui.Frame, comptime part: Part) !void {
+    const chip = comptime CHIPS.get(part);
     var switch_ref = switchRef(window, chip);
-    switch_ref.index = 1;
+    switch_ref.index = panel_preview.INSPECTOR_INDEX;
     try window.bind.toggle(context, switch_ref, chip.show_field, "");
 }
 
+/// Adds every text's own settings to the settings search, since only the selected one's are drawn.
+pub fn captureSettings(window: *Window) void {
+    for (std.enums.values(Part)) |part| {
+        for (CHIPS.get(part).rows) |row| switch (row) {
+            .sync, .font, .background => {},
+            inline else => |setting| {
+                window.search.captureText(lang.text(setting.label));
+                if (setting.hint) |hint| window.search.captureText(lang.text(hint));
+            },
+        };
+    }
+}
+
 /// A chip's settings beside the parts list: its notice, then its rows.
-pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, comptime index: usize) !void {
-    // The search's index draws every tab with it, and they bind some of the same fields, so its rows need keys of their own.
+pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part) !void {
+    const chip = comptime CHIPS.get(part);
     var ref = refFor(window, chip.section);
-    ref.index = 1;
+    ref.index = panel_preview.INSPECTOR_INDEX;
     var style_ref = styleRef(window, chip.section);
-    style_ref.index = 1;
+    style_ref.index = panel_preview.INSPECTOR_INDEX;
     var switch_ref = switchRef(window, chip);
-    switch_ref.index = 1;
+    switch_ref.index = panel_preview.INSPECTOR_INDEX;
     var tracking_ref = refFor(window, chip.tracking_section orelse chip.section);
-    tracking_ref.index = 1;
+    tracking_ref.index = panel_preview.INSPECTOR_INDEX;
     window.widgets.restartRows();
     if (chip.chatlog_notice) |notice| {
         if (!window.session.global().target.chatlog.enabled) try window.widgets.notice(context, .str("knots.chip.chatlog:" ++ chip.label), notice);
     }
 
-    const font_before = style_ref.get("font_name");
-    const size_before = style_ref.get("font_size");
-    const weight_before = style_ref.get("font_weight");
-    const background_before = style_ref.get("bg_color");
-    const radius_before = style_ref.get("bg_corner_radius");
+    const style_before = style_ref.target.*;
 
     var is_color_disabled = false;
     // The rows after the chip's sub-gate wait on it, up to the style rows.
@@ -387,7 +392,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
         switch (row) {
             .toggle => |toggle| {
                 var toggle_ref = refFor(window, toggle.section orelse chip.section);
-                toggle_ref.index = 1;
+                toggle_ref.index = panel_preview.INSPECTOR_INDEX;
                 try window.bind.toggle(context, toggle_ref, toggle.field, toggle.label);
                 if (toggle.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ toggle.field), hint);
                 if (toggle.disables_color and toggle_ref.get(toggle.field)) is_color_disabled = true;
@@ -396,7 +401,6 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
             .number => |number| {
                 try window.bind.number(context, if (comptime number.tracks) tracking_ref else ref, number.field, number.label, .{
                     .unit = number.unit,
-                    .singular_unit = number.singular_unit,
                     .shows_seconds = number.shows_seconds,
                 });
                 if (number.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ number.field), hint);
@@ -414,7 +418,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
                 if (gate) |group| try group.close(context);
                 gate = null;
                 if (try window.widgets.checkbox(context, .str("knots.chip.sync:" ++ chip.label), "Same for All Texts", &window.kept.chips.should_sync_styling)) {
-                    if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, index);
+                    if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, part);
                 }
                 try window.widgets.hintText(context, .str("knots.chip.sync.hint:" ++ chip.label), "Changing one text's font or background changes them all.");
             },
@@ -439,9 +443,11 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime chip: Chip, co
     }
     if (gate) |group| try group.close(context);
 
-    const is_restyled = !std.mem.eql(u8, font_before, style_ref.get("font_name")) or size_before != style_ref.get("font_size") or
-        weight_before != style_ref.get("font_weight") or background_before != style_ref.get("bg_color") or radius_before != style_ref.get("bg_corner_radius");
-    if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, index);
+    // An edited string is a new copy, so comparing slices without their text is enough.
+    const is_restyled = inline for (SYNCED_FIELDS) |field| {
+        if (!std.meta.eql(@field(style_before, field), style_ref.get(field))) break true;
+    } else false;
+    if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, part);
 }
 
 fn SectionType(comptime section: Section) type {
@@ -503,17 +509,12 @@ fn switchRef(window: *Window, comptime chip: Chip) session.Ref(SectionType(chip.
     return refFor(window, chip.switch_section orelse chip.section);
 }
 
-fn copyStyleToOthers(window: *Window, comptime source_index: usize) void {
-    const source = CHIPS[source_index];
-    const from = styleRef(window, source.section);
-    inline for (CHIPS, 0..) |chip, index| {
-        if (index != source_index) {
-            const to = styleRef(window, chip.section);
-            to.set("font_name", from.get("font_name"));
-            to.set("font_size", from.get("font_size"));
-            to.set("font_weight", from.get("font_weight"));
-            to.set("bg_color", from.get("bg_color"));
-            to.set("bg_corner_radius", from.get("bg_corner_radius"));
+fn copyStyleToOthers(window: *Window, comptime source: Part) void {
+    const from = styleRef(window, CHIPS.get(source).section);
+    inline for (comptime std.enums.values(Part)) |part| {
+        if (part != source) {
+            const to = styleRef(window, CHIPS.get(part).section);
+            inline for (SYNCED_FIELDS) |field| to.set(field, from.get(field));
         }
     }
 }

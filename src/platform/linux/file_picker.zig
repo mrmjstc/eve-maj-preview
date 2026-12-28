@@ -84,6 +84,7 @@ fn isOnPath(name: []const u8) bool {
     var folders = std.mem.splitScalar(u8, search_path, ':');
     while (folders.next()) |folder| {
         if (folder.len == 0) continue;
+        // A path too long for the buffer is too long to run, too.
         const candidate = std.mem.printSentinel(&buffer, "{s}/{s}", .{ folder, name }, 0) catch continue;
         if (std.c.access(candidate.ptr, std.c.X_OK) == 0) return true;
     }

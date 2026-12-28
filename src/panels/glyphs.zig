@@ -1,16 +1,18 @@
 //! The one icon set the dialog, map and panels all draw: strokes on a 16-unit grid, built at any size with the same 1.5px line, which only a panel's scale thickens.
 const std = @import("std");
 const panel_window = @import("../platform/panel_window.zig");
+const geometry = @import("../util/geometry.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
-/// The panels' and menus' size, and the grid every glyph is drawn on.
+/// The size panels and menus draw glyphs at.
 pub const SIZE: i32 = 16;
+/// Units along each side of the square every glyph's points are placed on.
 const GRID: f32 = 16;
 /// Half every glyph's 1.5px line, at every size, so all of them weigh the same.
 const LINE: f32 = 0.75;
 /// A dot never shrinks below this radius, so a small glyph's dots still show.
 const MIN_DOT_RADIUS: f32 = 0.9;
-/// A circle's sides, enough that none shows as a corner at this size.
+/// A circle's sides, enough that none shows as a corner at any size glyphs are drawn.
 const ARC_STEPS = 24;
 const CENTER: Point = .{ 8, 8 };
 /// A keyboard glyph's keys.
@@ -49,6 +51,23 @@ const JUMP_RANGE = [_]Stroke{
     line(&arc(CENTER, 4.5, 0, 360)),
     line(&arc(CENTER, 7, 140, 220)),
     line(&arc(CENTER, 7, -40, 40)),
+};
+/// Systems around a middle, inside a ring.
+const RANGE_VIEW = [_]Stroke{
+    dot(CENTER, 1.6),
+    dot(.{ 5.2, 5.8 }, 1),
+    dot(.{ 11.2, 6.6 }, 1),
+    dot(.{ 7.6, 11.4 }, 1),
+    line(&arc(CENTER, 6.5, 0, 360)),
+};
+/// A system over the three it has gates to.
+const JUMP_TREE = [_]Stroke{
+    dot(.{ 8, 3 }, 1.6),
+    dot(.{ 2.5, 12.5 }, 1.4),
+    dot(.{ 8, 12.5 }, 1.4),
+    dot(.{ 13.5, 12.5 }, 1.4),
+    line(&.{ .{ 2.5, 12.5 }, .{ 8, 3 }, .{ 13.5, 12.5 } }),
+    line(&.{ .{ 8, 3 }, .{ 8, 12.5 } }),
 };
 const AVOID = [_]Stroke{
     line(&arc(CENTER, 5.5, 0, 360)),
@@ -225,6 +244,9 @@ const IMPORT = [_]Stroke{
     line(&.{ .{ 4.5, 6.5 }, .{ 8, 10 }, .{ 11.5, 6.5 } }),
     line(&.{ .{ 2.5, 10.5 }, .{ 2.5, 13.5 }, .{ 13.5, 13.5 }, .{ 13.5, 10.5 } }),
 };
+const DROPLET = [_]Stroke{
+    line(&([_]Point{.{ 8, 1.8 }} ++ arc(.{ 8, 9.8 }, 4.2, -32, 212) ++ [_]Point{.{ 8, 1.8 }})),
+};
 const PENCIL = [_]Stroke{
     line(&.{ .{ 11, 2.5 }, .{ 13.5, 5 }, .{ 5, 13.5 }, .{ 2.5, 13.5 }, .{ 2.5, 11 }, .{ 11, 2.5 } }),
     line(&.{ .{ 9.5, 4 }, .{ 12, 6.5 } }),
@@ -269,7 +291,7 @@ const WINDOW_CLOSE = [_]Stroke{
     line(&.{ .{ 12.5, 3.5 }, .{ 3.5, 12.5 } }),
 };
 
-/// Ships by their overview bracket, then actions and controls, then what a row is.
+/// Ships come first, each drawn as its overview bracket.
 pub const Glyph = enum {
     titan,
     freighter,
@@ -279,6 +301,8 @@ pub const Glyph = enum {
     set_destination,
     open_window,
     jump_range,
+    range_view,
+    jump_tree,
     avoid,
     copy,
     map,
@@ -318,6 +342,7 @@ pub const Glyph = enum {
     reset,
     refresh,
     import,
+    droplet,
     pencil,
     grip,
     check,
@@ -380,6 +405,8 @@ fn strokesOf(glyph: Glyph) []const Stroke {
         .set_destination => &SET_DESTINATION,
         .open_window => &OPEN_WINDOW,
         .jump_range => &JUMP_RANGE,
+        .range_view => &RANGE_VIEW,
+        .jump_tree => &JUMP_TREE,
         .avoid => &AVOID,
         .copy => &COPY,
         .map => &MAP,
@@ -419,6 +446,7 @@ fn strokesOf(glyph: Glyph) []const Stroke {
         .reset => &RESET,
         .refresh => &REFRESH,
         .import => &IMPORT,
+        .droplet => &DROPLET,
         .pencil => &PENCIL,
         .grip => &GRIP,
         .check => &CHECK,
@@ -471,20 +499,10 @@ fn strokedMask(comptime size: usize, comptime line_scale: usize, comptime stroke
 
 /// In pixels: a line is as wide at any `scale`, `line_scale` times its half_width each side, and a dot scales with the glyph.
 fn strokeCoverage(stroke: Stroke, point: Point, scale: f32, line_scale: f32) f32 {
-    var distance = distanceToSegment(point, stroke.points[0], stroke.points[0]);
-    for (stroke.points[0 .. stroke.points.len - 1], stroke.points[1..]) |from, to| distance = @min(distance, distanceToSegment(point, from, to));
+    var distance = geometry.distanceToSegment(point, stroke.points[0], stroke.points[0]);
+    for (stroke.points[0 .. stroke.points.len - 1], stroke.points[1..]) |from, to| distance = @min(distance, geometry.distanceToSegment(point, from, to));
     const half_width = if (stroke.points.len == 1) @max(MIN_DOT_RADIUS * line_scale, stroke.half_width * scale) else stroke.half_width * line_scale;
     return std.math.clamp(half_width + 0.5 - distance * scale, 0, 1);
-}
-
-fn distanceToSegment(point: Point, from: Point, to: Point) f32 {
-    const delta_x = to[0] - from[0];
-    const delta_y = to[1] - from[1];
-    const length_squared = delta_x * delta_x + delta_y * delta_y;
-    const along = if (length_squared == 0) 0 else std.math.clamp(((point[0] - from[0]) * delta_x + (point[1] - from[1]) * delta_y) / length_squared, 0, 1);
-    const offset_x = point[0] - (from[0] + along * delta_x);
-    const offset_y = point[1] - (from[1] + along * delta_y);
-    return @sqrt(offset_x * offset_x + offset_y * offset_y);
 }
 
 /// From `start_degrees` to `end_degrees`, either way round, 0 pointing right and 90 down.

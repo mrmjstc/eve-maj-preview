@@ -14,7 +14,6 @@ const utf8 = @import("../util/utf8.zig");
 
 const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
-const FontWeight = fonts_mod.FontWeight;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
 
@@ -113,10 +112,18 @@ pub const Writer = struct {
 
     /// Cut short with "..." to fit `max_width` pixels; returns the width drawn.
     pub fn drawFitted(self: *const Writer, content: []const u8, x: i32, y: i32, color: u32, max_width: i32) i32 {
-        var out: [MAX_TEXT_LENGTH]u8 = undefined;
-        const fitted = self.fit(&out, content, @max(0, max_width));
-        self.draw(fitted, x, y, color);
-        return self.width(fitted);
+        const whole_width = self.width(content);
+        if (whole_width <= max_width) {
+            self.draw(content, x, y, color);
+            return whole_width;
+        }
+        const ellipsis_width = self.width(ELLIPSIS);
+        if (ellipsis_width >= max_width) return 0;
+        const prefix = content[0..utf8.fittedLength(content, self, max_width - ellipsis_width)];
+        const prefix_width = self.width(prefix);
+        self.draw(prefix, x, y, color);
+        self.draw(ELLIPSIS, x + prefix_width, y, color);
+        return prefix_width + ellipsis_width;
     }
 
     /// `spacing` pixels after each character.
@@ -141,34 +148,12 @@ pub const Writer = struct {
 
     pub fn width(self: *const Writer, content: []const u8) i32 {
         const font = self.font orelse return 0;
-        return font.measure(content[0..utf8.prefixLength(content, MAX_TEXT_LENGTH)]).width;
+        return font.measure(content).width;
     }
 
     pub fn lineHeight(self: *const Writer) i32 {
         const font = self.font orelse return 0;
         return font.lineHeight();
-    }
-
-    /// The longest prefix of `content` plus "..." that fits `max_width`, or all of it if it fits; never cut mid-character.
-    fn fit(self: *const Writer, out: *[MAX_TEXT_LENGTH]u8, content: []const u8, max_width: i32) []const u8 {
-        const whole = utf8.prefixLength(content, MAX_TEXT_LENGTH - ELLIPSIS.len);
-        if (self.width(content[0..whole]) <= max_width) return content[0..whole];
-        const budget = max_width - self.width(ELLIPSIS);
-        if (budget <= 0) return out[0..0];
-        var low: usize = 0;
-        var high: usize = whole;
-        while (low < high) {
-            const middle = (low + high + 1) / 2;
-            const candidate = utf8.prefixLength(content, middle);
-            if (candidate > low and self.width(content[0..candidate]) <= budget) {
-                low = candidate;
-            } else {
-                high = middle - 1;
-            }
-        }
-        @memcpy(out[0..low], content[0..low]);
-        @memcpy(out[low..][0..ELLIPSIS.len], ELLIPSIS);
-        return out[0 .. low + ELLIPSIS.len];
     }
 };
 
@@ -195,7 +180,7 @@ pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const
 }
 
 /// The panel's font and its small font, for the smaller text under a row.
-pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, font_weight: FontWeight) !void {
+pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, font_weight: fonts_mod.Weight) !void {
     try panel.ensureFont("panel", font_name, font_size, font_weight);
     try panel.ensureSmallFont("panel small", font_name, list_look.smallFontSize(font_size), font_weight);
 }

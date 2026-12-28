@@ -9,6 +9,52 @@ const ENGLISH = @embedFile("en.json");
 /// A language file: each English string to its translation.
 pub const Strings = std.json.ArrayHashMap([]const u8);
 
+/// The language's own file of "English": "translation" pairs; English's lists every string, for translators to start from.
+pub fn fileText(language: Language) []const u8 {
+    return switch (language) {
+        .en => ENGLISH,
+        .de => @embedFile("de.json"),
+        .es => @embedFile("es.json"),
+        .fr => @embedFile("fr.json"),
+        .pl => @embedFile("pl.json"),
+        .pt => @embedFile("pt.json"),
+        .ru => @embedFile("ru.json"),
+    };
+}
+
+/// Writes `template` with each {name} replaced by `args`' field of that name, a string, integer or error; other braces stay as they are.
+pub fn fill(writer: *std.Io.Writer, template: []const u8, args: anytype) std.Io.Writer.Error!void {
+    var rest = template;
+    while (std.mem.findScalar(u8, rest, '{')) |open| {
+        const close = std.mem.findScalarPos(u8, rest, open + 1, '}') orelse break;
+        try writer.writeAll(rest[0..open]);
+        if (!try writeArgument(writer, rest[open + 1 .. close], args)) try writer.writeAll(rest[open .. close + 1]);
+        rest = rest[close + 1 ..];
+    }
+    try writer.writeAll(rest);
+}
+
+fn writeArgument(writer: *std.Io.Writer, name: []const u8, args: anytype) std.Io.Writer.Error!bool {
+    const info = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (info.field_names) |field_name| {
+        if (std.mem.eql(u8, field_name, name)) {
+            try writeValue(writer, @field(args, field_name));
+            return true;
+        }
+    }
+    return false;
+}
+
+fn writeValue(writer: *std.Io.Writer, value: anytype) std.Io.Writer.Error!void {
+    switch (@typeInfo(@TypeOf(value))) {
+        .int, .comptime_int => try writer.print("{d}", .{value}),
+        .error_set => try writer.writeAll(@errorName(value)),
+        else => try writer.writeAll(value),
+    }
+}
+
+const testing = std.testing;
+
 /// The names between braces in a string, in order.
 const Placeholders = struct {
     rest: []const u8,
@@ -33,29 +79,11 @@ const Placeholders = struct {
     }
 };
 
-/// The language's own file of "English": "translation" pairs; English's lists every string, for translators to start from.
-pub fn file(language: Language) []const u8 {
-    return switch (language) {
-        .en => ENGLISH,
-        .de => @embedFile("de.json"),
-        .es => @embedFile("es.json"),
-        .fr => @embedFile("fr.json"),
-        .pl => @embedFile("pl.json"),
-        .pt => @embedFile("pt.json"),
-        .ru => @embedFile("ru.json"),
-    };
-}
-
-/// Writes `template` with each {name} replaced by `args`' field of that name, a string, integer or error; other braces stay as they are.
-pub fn fill(writer: *std.Io.Writer, template: []const u8, args: anytype) std.Io.Writer.Error!void {
-    var rest = template;
-    while (std.mem.findScalar(u8, rest, '{')) |open| {
-        const close = std.mem.findScalarPos(u8, rest, open + 1, '}') orelse break;
-        try writer.writeAll(rest[0..open]);
-        if (!try writeArgument(writer, rest[open + 1 .. close], args)) try writer.writeAll(rest[open .. close + 1]);
-        rest = rest[close + 1 ..];
-    }
-    try writer.writeAll(rest);
+fn filled(template: []const u8, args: anytype) ![]u8 {
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    errdefer out.deinit();
+    try fill(&out.writer, template, args);
+    return out.toOwnedSlice();
 }
 
 /// Whether `template`'s placeholders are the same set as `english`'s, so a translation can't lose or invent one.
@@ -69,34 +97,6 @@ fn hasSamePlaceholders(english: []const u8, template: []const u8) bool {
         if (!Placeholders.contains(english, name)) return false;
     }
     return true;
-}
-
-fn writeArgument(writer: *std.Io.Writer, name: []const u8, args: anytype) std.Io.Writer.Error!bool {
-    const info = @typeInfo(@TypeOf(args)).@"struct";
-    inline for (info.field_names) |field_name| {
-        if (std.mem.eql(u8, field_name, name)) {
-            try writeValue(writer, @field(args, field_name));
-            return true;
-        }
-    }
-    return false;
-}
-
-fn writeValue(writer: *std.Io.Writer, value: anytype) std.Io.Writer.Error!void {
-    switch (@typeInfo(@TypeOf(value))) {
-        .int, .comptime_int => try writer.print("{d}", .{value}),
-        .error_set => try writer.writeAll(@errorName(value)),
-        else => try writer.writeAll(value),
-    }
-}
-
-const testing = std.testing;
-
-fn filled(template: []const u8, args: anytype) ![]u8 {
-    var out: std.Io.Writer.Allocating = .init(testing.allocator);
-    errdefer out.deinit();
-    try fill(&out.writer, template, args);
-    return out.toOwnedSlice();
 }
 
 /// The first key of `translated` that en.json lacks, or whose translation loses or invents a placeholder.
@@ -137,7 +137,7 @@ test "every translated string is an English one and keeps its placeholders" {
     const english = try std.json.parseFromSlice(Strings, testing.allocator, ENGLISH, .{});
     defer english.deinit();
     for (std.enums.values(Language)) |language| {
-        const translated = try std.json.parseFromSlice(Strings, testing.allocator, file(language), .{});
+        const translated = try std.json.parseFromSlice(Strings, testing.allocator, fileText(language), .{});
         defer translated.deinit();
         // Compared as strings so a failure names the key.
         try testing.expectEqualStrings("", firstBadKey(&english.value, &translated.value) orelse "");

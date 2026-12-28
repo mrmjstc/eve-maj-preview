@@ -54,14 +54,13 @@ pub const RateUnit = enum {
     }
 };
 
-/// The tracker runs while its rate is shown or the Laser Idle or Mining Stopped alert is on; see Config.tracksMining.
+/// The tracker runs while its rate is shown or the Mining Idle or Mining Stopped alert is on; see Config.tracksMining.
 pub const Mining = struct {
     window_seconds: u32 = 60,
     update_interval_ms: u32 = 1000,
-    /// How long a laser may sit idle, while another keeps mining, before Laser Idle fires.
-    idle_alert_window_seconds: u32 = 30,
+    /// How long a laser may sit idle before Mining Idle fires.
+    idle_alert_window_seconds: u32 = 15,
     stopped_alert_window_seconds: u32 = 60,
-    /// The m3 rate's period; isk_rate_unit is the ISK rate's.
     m3_rate_unit: RateUnit = .hour,
     isk_rate_unit: RateUnit = .hour,
 
@@ -69,7 +68,7 @@ pub const Mining = struct {
         .window_seconds = .{ 30, 3600 },
         .update_interval_ms = UPDATE_INTERVAL_MS,
         // Under lasers.zig's FORGET_IDLE_MS, after which an idle laser is no longer counted as fitted.
-        .idle_alert_window_seconds = .{ 30, 240 },
+        .idle_alert_window_seconds = .{ 10, 240 },
         .stopped_alert_window_seconds = .{ 30, 3600 },
     };
     pub const zero_means_default = .{ "window_seconds", "idle_alert_window_seconds", "stopped_alert_window_seconds" };

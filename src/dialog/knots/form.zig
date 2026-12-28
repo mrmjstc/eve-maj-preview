@@ -10,9 +10,11 @@ const whats_new = @import("whats_new.zig");
 const setup = @import("setup.zig");
 const tab_mod = @import("tab.zig");
 const header = @import("header.zig");
+const find_box = @import("find_box.zig");
 const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
 const lang = @import("../../lang/lang.zig");
+const palette = @import("../../palette.zig");
 const about = @import("tabs/about.zig");
 const backups = @import("backups.zig");
 const general = @import("tabs/general.zig");
@@ -29,6 +31,8 @@ const event_alerts = @import("tabs/event_alerts.zig");
 const chat_alerts = @import("tabs/chat_alerts.zig");
 const notification_history = @import("tabs/notification_history.zig");
 const map_panel = @import("tabs/map_panel.zig");
+const intel = @import("tabs/intel.zig");
+const map_colors = @import("tabs/map_colors.zig");
 const mining = @import("tabs/mining.zig");
 const placement = @import("tabs/placement.zig");
 const window_mod = @import("window.zig");
@@ -46,7 +50,7 @@ const MODE_KEY: ui.Key = .str("knots.simple_mode");
 /// Which tabs the sidebar offers this frame.
 const Offered = struct {
     is_simple: bool,
-    /// Only outside Simple Mode, which has none of its tabs.
+    /// Advanced Mode; ignored in Simple Mode, which offers none of the advanced tabs.
     is_advanced: bool,
 
     fn has(self: Offered, tab: Tab) bool {
@@ -55,11 +59,13 @@ const Offered = struct {
     }
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_close_prompt_open: bool = false,
     /// The tab whose sections widgets listed last frame, which the sidebar lists under it.
     listed_tab: ?Tab = null,
+    /// The tabs in the search's index.
+    indexed: ?Offered = null,
 };
 
 /// Kept from one opening of the window to the next.
@@ -78,10 +84,12 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.widgets.beginFrame();
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
+    try find_box.beginFrame(window, context);
     applyAccent(window, context);
-    var offered = Offered{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
+    var offered: Offered = .{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
     if (window.host.takeRequestedPage()) |page| {
-        // No panel's settings are in Simple Mode.
+        find_box.close(window);
+        // Simple Mode leaves out most of the panels' settings.
         if (offered.is_simple) {
             window.session.global().set("simple_mode", false);
             offered.is_simple = false;
@@ -89,11 +97,13 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         selectTab(window, context, switch (page) {
             .client_list => .appearance,
             .history_panel => .notification_history,
-            .intel_panel => .map_panel,
+            .intel_panel => .intel,
         });
     }
     // Changing Simple or Advanced Mode can hide the open tab.
     if (!offered.has(window.kept.form.tab)) selectTab(window, context, .overview);
+    // Else a match on a tab no longer offered would reopen it.
+    if (!std.meta.eql(window.form.indexed, @as(?Offered, offered))) window.search.clearIndex();
     const size = context.input().logical_extent;
     // Style pointers must outlive the frame's layout, which the arena does.
     const root_style = try context.arena().create(ui.Style);
@@ -101,7 +111,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         .width = .fixed(@floatFromInt(size.width)),
         .height = .fixed(@floatFromInt(size.height)),
         .direction = .column,
-        .background = .{ .color = style.BG },
+        .background = .{ .color = style.BACKGROUND },
     };
     // Rounded and bordered like the Map Panel where the window manager gives it no frame; it clips its contents to the corners.
     if (window.host.native.drawsOwnFrame()) {
@@ -120,7 +130,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     // The footer spans only the open tab, so the sidebar runs down to the window's bottom edge.
     const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
     _ = try main.open(context);
-    // Outside the scroll pane, so the preview stays in sight while the sections it shows scroll by; Simple Mode has none of them.
+    // Outside the scroll pane, so the previews stay in sight while their settings scroll by; Simple Mode has no previews.
     if (window.kept.form.tab == .appearance and !offered.is_simple and !window.search.needsIndex()) try display.showPinnedPreviews(window, context);
     var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;
@@ -149,7 +159,12 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try footer(window, context);
     try main.close(context);
     try body.close(context);
-    if (window.widgets.takeRequestedTab()) |requested| selectTab(window, context, requested);
+    if (window.widgets.takeRequestedTab()) |requested| {
+        // Else the search would switch straight back from a tab without a match.
+        find_box.close(window);
+        selectTab(window, context, requested);
+    }
+    if (try find_box.show(window, context)) |found| selectTab(window, context, found);
 
     try profile_menu.popups(window, context);
     try backups.show(window, context);
@@ -162,7 +177,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try unsavedPrompt(window, context);
     // Last, so it opens over the Import dialog that queued its switch.
     try switchPrompt(window, context);
-    // An edit made after what shows it was drawn, e.g. + Add Character under its list, appears on the next frame.
+    // If a setting changed after what shows it was drawn, e.g. by + Add Character under its list, the next frame shows it.
     if (window.session.takeEdited()) context.requestRedraw();
 
     try root.close(context);
@@ -178,6 +193,8 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
         .appearance => try display.show(window, context),
         .placement => try placement.show(window, context),
         .map_panel => try map_panel.show(window, context),
+        .intel => try intel.show(window, context),
+        .map_colors => try map_colors.show(window, context),
         .characters => try characters.show(window, context),
         .client_windows => try client_windows.show(window, context),
         .mouse => try mouse.show(window, context),
@@ -205,6 +222,7 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
         try showTab(window, context, tab);
     }
     window.search.endIndex();
+    window.form.indexed = offered;
     try hidden.close(context);
     context.requestRedraw();
 }
@@ -248,7 +266,7 @@ fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
     const item_padding = comptime style.tab_item.padding.?;
     const category_padding = comptime style.tab_category.padding.?;
     const tabs_padding = comptime style.sidebar_tabs.padding.?;
-    const bar_border = 1;
+    const bar_border = comptime style.sidebar.border_width.?.max();
     var widest: f32 = 0;
     for (std.enums.values(Tab)) |tab| {
         if (!offered.has(tab)) continue;
@@ -340,7 +358,6 @@ fn footer(window: *Window, context: *ui.Frame) !void {
         .success => &style.status_success,
         .failure => &style.status_failure,
     } });
-    try context.e(Rect{ .key = .src(@src()), .style = &.{ .width = .grow() } });
     if (window.session.isDirty()) try context.e(.{
         Rect{ .key = .src(@src()), .style = &style.unsaved_chip },
         .{
@@ -422,10 +439,11 @@ fn applyAccent(window: *Window, context: *ui.Frame) void {
     theme.primary = .rgba(r, g, b, 255);
     theme.accented = .rgba(towardWhite(r), towardWhite(g), towardWhite(b), 255);
     const luminance = (0.299 * @as(f32, @floatFromInt(r)) + 0.587 * @as(f32, @floatFromInt(g)) + 0.114 * @as(f32, @floatFromInt(b))) / 255.0;
+    // Past this brightness, dark text reads better on the accent than light text does.
     theme.on_primary = if (luminance > 0.55) style.INK_DARK else style.INK_LIGHT;
 }
 
-/// The hover shade: 15% of the way to white.
+/// The hover shade.
 fn towardWhite(channel: u8) u8 {
-    return channel + @as(u8, @intFromFloat(@round(@as(f32, @floatFromInt(255 - channel)) * 0.15)));
+    return channel + @as(u8, @intFromFloat(@round(@as(f32, @floatFromInt(255 - channel)) * palette.HOVER_LIGHTEN_PERCENT / 100.0)));
 }

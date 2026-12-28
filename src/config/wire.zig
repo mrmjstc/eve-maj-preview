@@ -1,4 +1,4 @@
-//! Generates each settings struct's saved JSON shape, loading, saving, freeing and preview patching from its fields.
+//! Generates each settings struct's saved JSON shape, loading, saving, cloning and freeing from its fields.
 const std = @import("std");
 const key_list = @import("key_list.zig");
 const readable = @import("readable.zig");
@@ -7,6 +7,9 @@ const log = @import("../log.zig");
 
 const KeyList = key_list.KeyList;
 const slog = log.Scoped("config");
+
+/// How every settings file is written.
+const SAVE_OPTIONS: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
 
 /// ARGB color, serialized as an 8-digit hex string, e.g. "0xFF606060".
 pub const Argb = struct {
@@ -52,7 +55,7 @@ pub fn parseHexColor(text: []const u8) !u32 {
     return std.fmt.parseInt(u32, hex_text, 16) catch error.InvalidColorFormat;
 }
 
-/// Generated or hand-written, a type with a `Wire` saves, loads, frees and patches itself.
+/// Generated or hand-written, a type with a `Wire` saves, loads, clones and frees itself.
 pub fn isNested(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasDecl(T, "Wire");
 }
@@ -214,19 +217,19 @@ pub fn Wire(comptime R: type) type {
         var names: [fields.len][]const u8 = undefined;
         var types: [fields.len]type = undefined;
         var attributes: [fields.len]std.lang.Type.Struct.FieldAttributes = undefined;
-        for (fields, 0..) |f, i| {
-            const W = FieldWire(f.type, f.name);
-            const wire_default: W = if (hasWireDefault(R, f.name)) @field(R.wire_defaults, f.name) else if (ListItem(f.type) != null) &.{} else field_default: {
-                const default = f.defaultValue() orelse @compileError(@typeName(R) ++ "." ++ f.name ++ " needs a default value to be saved");
+        for (fields, 0..) |field, i| {
+            const W = FieldWire(field.type, field.name);
+            const wire_default: W = if (hasWireDefault(R, field.name)) @field(R.wire_defaults, field.name) else if (ListItem(field.type) != null) &.{} else field_default: {
+                const default = field.defaultValue() orelse @compileError(@typeName(R) ++ "." ++ field.name ++ " needs a default value to be saved");
                 // deinit frees any non-null optional string, so a literal default would be freed.
-                if (f.type == ?[]const u8) {
-                    if (default != null) @compileError(@typeName(R) ++ "." ++ f.name ++ " must default to null");
+                if (field.type == ?[]const u8) {
+                    if (default != null) @compileError(@typeName(R) ++ "." ++ field.name ++ " must default to null");
                 }
-                break :field_default fieldToWire(f.type, f.name, default);
+                break :field_default fieldToWire(field.type, field.name, default);
             };
-            names[i] = jsonName(f.name);
+            names[i] = jsonName(field.name);
             for (names[0..i], fields[0..i]) |earlier, earlier_field| {
-                if (std.mem.eql(u8, earlier, names[i])) @compileError(@typeName(R) ++ "." ++ f.name ++ " saves under the same name as " ++ earlier_field.name);
+                if (std.mem.eql(u8, earlier, names[i])) @compileError(@typeName(R) ++ "." ++ field.name ++ " saves under the same name as " ++ earlier_field.name);
             }
             types[i] = W;
             attributes[i] = .{ .default_value_ptr = @ptrCast(&wire_default) };
@@ -239,8 +242,8 @@ pub fn Wire(comptime R: type) type {
 pub fn toWire(comptime R: type, value: R) Wire(R) {
     const W = Wire(R);
     var out: W = undefined;
-    inline for (comptime savedFields(R)) |f| {
-        @field(out, jsonName(f.name)) = fieldToWire(f.type, f.name, @field(value, f.name));
+    inline for (comptime savedFields(R)) |field| {
+        @field(out, jsonName(field.name)) = fieldToWire(field.type, field.name, @field(value, field.name));
     }
     return out;
 }
@@ -249,8 +252,8 @@ pub fn toWire(comptime R: type, value: R) Wire(R) {
 pub fn toWireAlloc(comptime R: type, allocator: std.mem.Allocator, value: *const R) !Wire(R) {
     const W = Wire(R);
     var out: W = undefined;
-    inline for (comptime savedFields(R)) |f| {
-        @field(out, jsonName(f.name)) = try fieldToWireAlloc(f.type, f.name, allocator, @field(value, f.name));
+    inline for (comptime savedFields(R)) |field| {
+        @field(out, jsonName(field.name)) = try fieldToWireAlloc(field.type, field.name, allocator, @field(value, field.name));
     }
     return out;
 }
@@ -265,15 +268,15 @@ pub fn fromWire(comptime R: type, saved: Wire(R), allocator: std.mem.Allocator) 
 
 /// `out` must still hold its defaults; on failure it holds only what loaded, so `deinit` frees it.
 pub fn fromWireInto(comptime R: type, saved: Wire(R), allocator: std.mem.Allocator, out: *R) !void {
-    inline for (comptime savedFields(R)) |f| {
-        @field(out, f.name) = try fieldFromWire(f.type, @field(saved, jsonName(f.name)), allocator);
+    inline for (comptime savedFields(R)) |field| {
+        @field(out, field.name) = try fieldFromWire(field.type, @field(saved, jsonName(field.name)), allocator);
     }
 }
 
 /// Skips strings still pointing at their default literal.
 pub fn deinit(comptime R: type, value: *R, allocator: std.mem.Allocator) void {
-    inline for (comptime savedFields(R)) |f| {
-        freeField(f.type, &@field(value, f.name), f.defaultValue(), allocator);
+    inline for (comptime savedFields(R)) |field| {
+        freeField(field.type, &@field(value, field.name), field.defaultValue(), allocator);
     }
 }
 
@@ -306,7 +309,7 @@ pub fn hasPointers(comptime T: type) bool {
         .optional => |o| return hasPointers(o.child),
         .array => |a| return hasPointers(a.child),
         inline .@"struct", .@"union" => |info| {
-            inline for (info.field_types) |F| {
+            for (info.field_types) |F| {
                 if (hasPointers(F)) return true;
             }
             return false;
@@ -336,10 +339,7 @@ pub fn toJsonAlloc(allocator: std.mem.Allocator, settings: anytype) ![]u8 {
     var arena: std.heap.ArenaAllocator = .init(allocator);
     defer arena.deinit();
     const saved = try settings.toWire(arena.allocator());
-    return std.json.Stringify.valueAlloc(allocator, saved, .{
-        .whitespace = .indent_2,
-        .emit_null_optional_fields = false,
-    });
+    return std.json.Stringify.valueAlloc(allocator, saved, SAVE_OPTIONS);
 }
 
 /// Like toJsonAlloc, without the fields named in `left_out`, by their Zig names.
@@ -347,10 +347,7 @@ pub fn toJsonAllocWithout(allocator: std.mem.Allocator, settings: anytype, compt
     var arena: std.heap.ArenaAllocator = .init(allocator);
     defer arena.deinit();
     const saved = try settings.toWire(arena.allocator());
-    return std.json.Stringify.valueAlloc(allocator, Omitting(@TypeOf(saved), left_out){ .saved = saved }, .{
-        .whitespace = .indent_2,
-        .emit_null_optional_fields = false,
-    });
+    return std.json.Stringify.valueAlloc(allocator, Omitting(@TypeOf(saved), left_out){ .saved = saved }, SAVE_OPTIONS);
 }
 
 /// One log call per JSON line, since the logger cuts a line past 2048 bytes short.
@@ -383,7 +380,9 @@ fn Omitting(comptime W: type, comptime left_out: []const []const u8) type {
     return struct {
         saved: W,
 
-        pub fn jsonStringify(self: @This(), json_writer: anytype) !void {
+        const Self = @This();
+
+        pub fn jsonStringify(self: Self, json_writer: anytype) !void {
             try json_writer.beginObject();
             inline for (info.field_names, info.field_types, is_kept) |name, F, keeps| {
                 const value = @field(self.saved, name);
@@ -455,7 +454,7 @@ fn isKeyField(comptime name: []const u8) bool {
 /// A field in `R.wire_defaults` loads with that default when its key is missing, for defaults a runtime field can't hold (e.g. a non-empty list).
 fn hasWireDefault(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "wire_defaults")) return false;
-    inline for (@typeInfo(@TypeOf(R.wire_defaults)).@"struct".field_names) |default| {
+    for (@typeInfo(@TypeOf(R.wire_defaults)).@"struct".field_names) |default| {
         if (!@hasField(R, default)) @compileError(@typeName(R) ++ ".wire_defaults names '" ++ default ++ "', which isn't a field");
     }
     return @hasField(@TypeOf(R.wire_defaults), name);
@@ -484,9 +483,9 @@ fn freeList(comptime T: type, list: *std.ArrayList(T), allocator: std.mem.Alloca
 /// A field named in `R.runtime_fields` (an allocator, an id) only exists while the app runs and isn't saved.
 fn isSaved(comptime R: type, comptime name: []const u8) bool {
     if (!@hasDecl(R, "runtime_fields")) return true;
-    inline for (R.runtime_fields) |runtime| {
+    for (R.runtime_fields) |runtime| {
         if (!@hasField(R, runtime)) @compileError(@typeName(R) ++ ".runtime_fields names '" ++ runtime ++ "', which isn't a field");
-        if (comptime std.mem.eql(u8, runtime, name)) return false;
+        if (std.mem.eql(u8, runtime, name)) return false;
     }
     return true;
 }

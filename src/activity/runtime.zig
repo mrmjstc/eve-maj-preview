@@ -19,7 +19,7 @@ const Config = config_mod.Config;
 const Notifier = notifier_mod.Notifier;
 const slog = log.Scoped("activity");
 
-/// Independent of the overlay refresh, and also the cap when an alert's throttle is 0.
+/// Independent of the overlays' refresh; even an alert with no throttle repeats no faster than this.
 const ALERT_CHECK_INTERVAL_MS: u64 = 1000;
 
 /// What each throttled push in one tick shares.
@@ -204,8 +204,8 @@ fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: sco
 fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const rates = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.computeRates, .{now}, .{ .m3 = 0.0, .isk = 0.0 });
     roster.updateStats(eve_window.window, ActivityStats.setMining, .{ rates.m3, rates.isk });
-    const laser_counts = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.laserCounts, .{now}, .{ .active_count = 0, .fitted_count = 0 });
-    roster.updateStats(eve_window.window, ActivityStats.setLasers, .{ laser_counts.active_count, laser_counts.fitted_count });
+    const trend = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.trend, .{now}, null);
+    roster.updateStats(eve_window.window, ActivityStats.setMiningTrend, .{trend});
 }
 
 fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
@@ -224,6 +224,6 @@ fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windo
 fn pushPing(tracker: *const ping_mod.Tracker, roster: *Roster, windows: []const scout.EveWindow) void {
     for (windows) |eve_window| {
         const ping = tracker.pingOf(eve_window.process_id);
-        roster.updateStats(eve_window.window, ActivityStats.setPing, .{ ping.is_connected, ping.rtt_ms });
+        roster.updateStats(eve_window.window, ActivityStats.setPing, .{ ping.is_connected, ping.round_trip_ms });
     }
 }

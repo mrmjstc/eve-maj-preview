@@ -6,6 +6,7 @@ const universe = @import("../map/universe.zig");
 const nearest = @import("../map/nearest.zig");
 const lines = @import("lines.zig");
 const glob = @import("../util/glob.zig");
+const utf8 = @import("../util/utf8.zig");
 
 const ChatAlert = chat_alerts.ChatAlert;
 const ChatAlertKind = chat_alerts.ChatAlertKind;
@@ -22,7 +23,7 @@ const MAX_NAME_WORDS = 3;
 const RECENT_HIT_CAPACITY = 64;
 /// Case-folded.
 const CLEAR_WORDS = [_][]const u8{ "clear", "clr" };
-/// What separates words when looking for system names; hyphens don't, as they're part of many names, and players often star a system.
+/// What separates words when looking for system names: `*` because players often star one, but not hyphens, which many names have.
 const WORD_BREAKS = " \t,.;:!?()[]\"/*";
 
 pub const Client = struct {
@@ -34,7 +35,7 @@ pub const Client = struct {
 const Keyword = struct {
     /// As typed, for the alert to show; in the rule set's arena.
     text: []const u8,
-    /// See foldCase; in the rule set's arena.
+    /// See utf8.foldCase; in the rule set's arena.
     folded: []const u8,
 };
 
@@ -130,7 +131,7 @@ pub const RuleSet = struct {
     /// Intel in `message` on a followed `channel`, at any distance; `out` holds the systems, and a clear report pins its first even if excluded.
     pub fn intelReport(self: *const RuleSet, channel: []const u8, message: lines.ChatMessage, out: []SystemIndex) IntelReport {
         var folded_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        const folded = foldCase(message.body, &folded_buffer);
+        const folded = utf8.foldCase(message.body, &folded_buffer);
         const is_clear = saysClear(folded);
         var is_followed = false;
         var is_excluded_by_all = true;
@@ -149,7 +150,7 @@ pub const RuleSet = struct {
     /// `clients` are the characters intel is measured from, at most MAX_CLIENTS.
     pub fn firstHit(self: *const RuleSet, channel: []const u8, message: lines.ChatMessage, clients: []const Client) ?Hit {
         var folded_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        const folded = foldCase(message.body, &folded_buffer);
+        const folded = utf8.foldCase(message.body, &folded_buffer);
         var mention_buffer: [MAX_MENTIONS]SystemIndex = undefined;
         const mentions = mentionedSystems(message.body, &mention_buffer);
 
@@ -168,7 +169,7 @@ pub const RuleSet = struct {
     }
 };
 
-/// Only hits go in, so a small ring lasts.
+/// Only alert hits and intel sightings go in, so a small ring lasts.
 pub const RecentHits = struct {
     entries: [RECENT_HIT_CAPACITY]Entry = @splat(.{}),
     next_index: usize = 0,
@@ -241,7 +242,7 @@ fn termIterator(list: []const u8) std.mem.TokenIterator(u8, .scalar) {
 
 fn foldedCopy(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     const copy = try arena.alloc(u8, text.len);
-    return foldCase(text, copy);
+    return utf8.foldCase(text, copy);
 }
 
 fn canMatch(rule: *const Rule) bool {
@@ -320,13 +321,13 @@ fn mentionedSystems(body: []const u8, out: []SystemIndex) []const SystemIndex {
     while (mention_count < out.len) {
         const first = words.next() orelse break;
         const start = words.index - first.len;
-        var system = mentionedSystem(first);
+        var system = universe.mentionedSystem(first);
 
         // The longest name wins, so "Old Man Star" isn't taken for a word of it.
         var ahead = words;
         for (1..MAX_NAME_WORDS) |_| {
             _ = ahead.next() orelse break;
-            if (mentionedSystem(body[start..ahead.index])) |longer| {
+            if (universe.mentionedSystem(body[start..ahead.index])) |longer| {
                 system = longer;
                 words = ahead;
             }
@@ -338,16 +339,6 @@ fn mentionedSystems(body: []const u8, out: []SystemIndex) []const SystemIndex {
         mention_count += 1;
     }
     return out[0..mention_count];
-}
-
-/// A name with a digit or hyphen is unmistakable in any case; one that's an ordinary word ("Pain", "Reset") must be written as it's spelled.
-fn mentionedSystem(text: []const u8) ?SystemIndex {
-    const system = universe.findSystem(text) orelse return null;
-    const name = universe.systemName(system);
-    for (name) |c| {
-        if (c == '-' or std.ascii.isDigit(c)) return system;
-    }
-    return if (std.mem.eql(u8, name, text)) system else null;
 }
 
 /// Both already case-folded.
@@ -366,37 +357,6 @@ fn containsWord(text: []const u8, word: []const u8) bool {
 /// Bytes of a multi-byte character count, so a word's letters in any script stay together.
 fn isWordByte(byte: u8) bool {
     return std.ascii.isAlphanumeric(byte) or byte == '-' or byte == '_' or byte == '\'' or byte >= 0x80;
-}
-
-/// Lowers ASCII and Russian letters, which keep their length in UTF-8; cut to `out`'s length, and the result points into it.
-fn foldCase(text: []const u8, out: []u8) []const u8 {
-    const length = @min(text.len, out.len);
-    @memcpy(out[0..length], text[0..length]);
-    var i: usize = 0;
-    while (i < length) : (i += 1) {
-        const byte = out[i];
-        if (byte < 0x80) {
-            out[i] = std.ascii.toLower(byte);
-        } else if (byte == 0xD0 and i + 1 < length) {
-            const next = out[i + 1];
-            i += 1;
-            switch (next) {
-                // U+0401, Ё.
-                0x81 => {
-                    out[i - 1] = 0xD1;
-                    out[i] = 0x91;
-                },
-                // А to П stay on the 0xD0 lead byte; Р to Я move to 0xD1.
-                0x90...0x9F => out[i] = next + 0x20,
-                0xA0...0xAF => {
-                    out[i - 1] = 0xD1;
-                    out[i] = next - 0x20;
-                },
-                else => {},
-            }
-        }
-    }
-    return out[0..length];
 }
 
 const testing = std.testing;
@@ -647,11 +607,4 @@ test "messageKey ignores which client saw it but not who said what" {
     try testing.expectEqual(messageKey(said("hello")), messageKey(said("hello")));
     try testing.expect(messageKey(said("hello")) != messageKey(said("hello there")));
     try testing.expect(messageKey(.{ .speaker = "A", .body = "x" }) != messageKey(.{ .speaker = "B", .body = "x" }));
-}
-
-test "foldCase lowers ASCII and Russian, including Ё, and leaves other text alone" {
-    var buffer: [64]u8 = undefined;
-    try testing.expectEqualStrings("abc-1", foldCase("AbC-1", &buffer));
-    try testing.expectEqualStrings("привет ёж", foldCase("ПРИВЕТ ЁЖ", &buffer));
-    try testing.expectEqualStrings("ñ", foldCase("ñ", &buffer));
 }

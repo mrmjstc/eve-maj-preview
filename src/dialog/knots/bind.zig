@@ -1,4 +1,4 @@
-//! Form controls bound to one setting each, whose `ref` is always a session.Ref: they read it every frame and write it through `Ref.set`; main thread only.
+//! Form controls: those given a `ref`, a session.Ref, read and write one setting, and the rest return what was typed; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const fonts = @import("../../platform/fonts.zig");
@@ -45,6 +45,14 @@ const FONT_OPTIONS = [_][]const u8{
     "Impact",
     "Comic Sans MS",
 };
+/// A field's own box, dropdown, slider or swatch, whose key boxKey returns.
+const BOX_INDEX = 2;
+/// A box for a value that isn't one setting, e.g. a slider's "85 %".
+const VALUE_BOX_INDEX = 4;
+/// The unit after such a box.
+const VALUE_UNIT_INDEX = 5;
+/// The frame round a box and its unit.
+const UNIT_FRAME_INDEX = 6;
 /// sizeBoxes keys its × as the width field's key indexed by this, clear of the boxes' own parts.
 const SIZE_TIMES_INDEX = 7;
 
@@ -118,7 +126,7 @@ pub const Display = enum {
 };
 
 /// What an optional number control changed: nothing, unset, or a new value.
-pub const Typed = union(enum) { unchanged, cleared, value: f64 };
+pub const Typed = union(enum) { unchanged, cleared, value: i32 };
 
 pub const Bind = struct {
     allocator: std.mem.Allocator,
@@ -127,7 +135,6 @@ pub const Bind = struct {
     /// Borrows the window's.
     widgets: *widgets_mod.Widgets,
 
-    /// Forgets every box's text.
     pub fn deinit(self: *Bind) void {
         var it = self.text_states.valueIterator();
         while (it.next()) |state| state.text.deinit(self.allocator);
@@ -166,7 +173,7 @@ pub const Bind = struct {
     pub fn unitNumberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, unit: []const u8, options: NumberOptions) !void {
         const key = fieldKey(ref, field);
         const shown_unit = shownUnit(ref, field, unit, options);
-        const box = try openUnitField(context, key.indexed(6), key.indexed(2), shown_unit, try numberRoom(context, ref, field, options));
+        const box = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key.indexed(BOX_INDEX), shown_unit, try numberRoom(context, ref, field, options));
         try self.styledNumberBox(context, ref, field, options, &style.unit_field_input);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_unit, .style = &style.muted_text });
         try box.close(context);
@@ -221,7 +228,7 @@ pub const Bind = struct {
     /// textBox with its own box style, e.g. a fixed width in an aligned row.
     pub fn styledTextBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8, box_style: *const ui.Style) !void {
         const F = FieldOf(@TypeOf(ref), field);
-        const edit: Edit = try .begin(self, context, fieldKey(ref, field).indexed(2));
+        const edit: Edit = try .begin(self, context, boxKey(ref, field));
         if (edit.left_holding) |left| {
             if (F == ?[]const u8) {
                 ref.set(field, if (left.len == 0) null else left);
@@ -256,12 +263,12 @@ pub const Bind = struct {
         return committed;
     }
 
-    /// optionalValueBox with `unit` inside the box, e.g. "px"; draws its frame and unit with `key` indices 5 and 6.
-    pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?f64, placeholder: []const u8, unit: []const u8) !Typed {
+    /// optionalValueBox with `unit` inside the box, e.g. "px".
+    pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, unit: []const u8) !Typed {
         const shown_unit = lang.text(unit);
-        const field_rect = try openUnitField(context, key.indexed(6), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
+        const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.optionalValueBox(context, key, value, placeholder, &style.unit_field_input);
-        try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = shown_unit, .style = &style.muted_text });
+        try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = shown_unit, .style = &style.muted_text });
         try field_rect.close(context);
         return typed;
     }
@@ -285,7 +292,7 @@ pub const Bind = struct {
 
     /// A string list typed as comma-separated text; empty entries are dropped.
     pub fn csvBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8) !void {
-        const edit: Edit = try .begin(self, context, fieldKey(ref, field).indexed(2));
+        const edit: Edit = try .begin(self, context, boxKey(ref, field));
         const arena = context.arena();
         if (edit.left_holding) |left| {
             var values: std.ArrayList([]const u8) = .empty;
@@ -304,7 +311,7 @@ pub const Bind = struct {
     pub fn slider(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, options: SliderOptions) !void {
         const Ref = @TypeOf(ref);
         const F = FieldOf(Ref, field);
-        const bounds = comptime rangeOf(@typeInfo(@FieldType(Ref, "target")).pointer.child, field);
+        const bounds = comptime rangeOf(SectionOf(Ref), field);
         const min = options.min orelse if (bounds) |b| b[0] else 0;
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
@@ -315,7 +322,7 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// Reset restores the default; aligned, it's a bare swatch saving RGB only, so alpha comes out opaque.
+    /// In aligned rows it's a bare swatch that always saves an opaque colour; Reset restores the default as it is.
     pub fn colorBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         const opaque_mask: u32 = if (self.widgets.isAligned()) 0xFF000000 else 0;
         const pick = try self.pickColor(context, ref, field, ref.get(field) | opaque_mask, !self.widgets.isAligned()) orelse return;
@@ -332,10 +339,7 @@ pub const Bind = struct {
     /// Just optionalColor's picker, for a row with more in it.
     pub fn optionalColorBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, fallback: u32) !void {
         const change = try self.widgets.optionalColorBox(context, fieldKey(ref, field), ref.get(field), fallback) orelse return;
-        ref.set(field, switch (change) {
-            .cleared => null,
-            .set => |argb| argb,
-        });
+        ref.set(field, change.color());
     }
 
     /// The RGB of an ARGB setting, keeping its alpha, which alphaSlider sets; its Reset restores the default's RGB.
@@ -370,11 +374,13 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// An override's 0-255 slider and %, in `key`'s row: unset shows `inherited` grayed; × unsets it, with `reset_tip` as its tooltip.
+    /// An override's 0-255 slider and %, in `key`'s row.
+    /// `inherited`: shown grayed while `value` is null.
+    /// `reset_tip`: the tooltip on the ×, which clears the override.
     pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
         const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;
         var typed: Typed = .unchanged;
-        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = @round(changed) };
+        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = numberFrom(i32, changed) };
         const tip = Tooltip{ .key = key.indexed(7), .content = lang.text(reset_tip) };
         _ = try tip.open(context);
         const reset_key = widgets_mod.partKey(key, .wrapped);
@@ -385,7 +391,7 @@ pub const Bind = struct {
         return typed;
     }
 
-    /// An enum setting, offered by its tags spelled as words ("TopLeft" reads "Top Left").
+    /// An enum setting, offered by its tags spelled as words (`top_left` reads "Top Left").
     pub fn choice(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);
         try self.dropdown(context, ref, field, true);
@@ -394,14 +400,20 @@ pub const Bind = struct {
 
     /// An enum setting with few options, as a row of buttons; `option_labels` names each tag in declaration order.
     pub fn segmented(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8) !void {
-        const F = FieldOf(@TypeOf(ref), field);
-        const values = comptime std.enums.values(F);
-        comptime std.debug.assert(option_labels.len == values.len);
         const key = fieldKey(ref, field);
         const row = try self.widgets.openBinding(context, key, label);
-        const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
-        if (try self.widgets.segmented(context, key.indexed(2), option_labels, current)) |picked| ref.set(field, values[picked]);
+        try self.segments(context, ref, field, option_labels);
         try row.close(context);
+    }
+
+    /// segmented with a link before its options, both under the label where they don't fit beside it; returns whether the link was clicked.
+    pub fn segmentedWithLink(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8, link_label: []const u8) !bool {
+        const key = fieldKey(ref, field);
+        const row = try self.widgets.openWrappingBinding(context, key, label);
+        const is_clicked = try widgets_mod.link(context, key.indexed(3), lang.text(link_label));
+        try self.segments(context, ref, field, option_labels);
+        try row.close(context);
+        return is_clicked;
     }
 
     /// Several bool settings as one row of buttons, each on or off by itself; `option_labels` names each of `fields` in order.
@@ -411,7 +423,7 @@ pub const Bind = struct {
         const row = try self.widgets.openBinding(context, key, label);
         var selected: [fields.len]bool = undefined;
         inline for (fields, 0..) |field, index| selected[index] = ref.get(field);
-        if (try self.widgets.toggleSegments(context, key.indexed(2), option_labels, &selected)) |clicked| {
+        if (try self.widgets.toggleSegments(context, key.indexed(BOX_INDEX), option_labels, &selected)) |clicked| {
             inline for (fields, 0..) |field, index| {
                 if (index == clicked) ref.set(field, !selected[index]);
             }
@@ -430,7 +442,7 @@ pub const Bind = struct {
         return state.text.items;
     }
 
-    /// Just the box, for a row holding several (e.g. width × height); clearing it unsets an optional setting.
+    /// Just the box, without its row; clearing it unsets an optional setting.
     fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
         try self.styledNumberBox(context, ref, field, options, &style.number_input);
     }
@@ -449,11 +461,9 @@ pub const Bind = struct {
             value.* = @intCast(index);
             if (std.mem.eql(u8, name, current)) selected_index = @intCast(index);
         }
-        const box_key = fieldKey(ref, field).indexed(2);
+        const box_key = boxKey(ref, field);
         self.claimRowClickForSelect(context, box_key);
-        if (context.ui().state.get(.select_input, box_key.hash())) |state| {
-            if (!state.open) state.selected = selected_index;
-        }
+        widgets_mod.syncSelect(context, box_key, selected_index);
         const response = try context.interact(SelectInput(u32){
             .key = box_key,
             .labels = names,
@@ -469,7 +479,7 @@ pub const Bind = struct {
     }
 
     /// For an optional number that isn't one setting, e.g. half a size override; empty is unset.
-    fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?f64, placeholder: []const u8, box_style: *const ui.Style) !Typed {
+    fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, box_style: *const ui.Style) !Typed {
         const edit: Edit = try .begin(self, context, key);
         var typed: Typed = .unchanged;
         if (edit.left_holding) |left| {
@@ -477,15 +487,15 @@ pub const Bind = struct {
             if (trimmed.len == 0) {
                 typed = .cleared;
             } else if (std.fmt.parseFloat(f64, trimmed)) |parsed| {
-                typed = .{ .value = parsed };
+                typed = .{ .value = numberFrom(i32, parsed) };
             } else |err| {
                 logNotANumber(trimmed, err);
             }
         }
-        const shown: ?f64 = switch (typed) {
+        const shown: ?i32 = switch (typed) {
             .unchanged => value,
             .cleared => null,
-            .value => |parsed| parsed,
+            .value => |number_typed| number_typed,
         };
         try edit.follow(if (shown) |figure| try context.arena().print("{d}", .{figure}) else "");
         try edit.draw(context, box_style, lang.text(placeholder));
@@ -495,9 +505,9 @@ pub const Bind = struct {
     fn styledNumberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions, box_style: *const ui.Style) !void {
         const F = FieldOf(@TypeOf(ref), field);
         const is_optional = @typeInfo(F) == .optional;
-        const N = if (is_optional) @typeInfo(F).optional.child else F;
+        const N = NumberOf(F);
         const scale: f64 = if (options.shows_seconds) 1000 else 1;
-        const edit: Edit = try .begin(self, context, fieldKey(ref, field).indexed(2));
+        const edit: Edit = try .begin(self, context, boxKey(ref, field));
         if (edit.left_holding) |left| {
             const trimmed = std.mem.trim(u8, left, " ");
             if (comptime is_optional) {
@@ -516,20 +526,14 @@ pub const Bind = struct {
         try edit.draw(context, box_style, options.placeholder);
     }
 
-    /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur, using `key` indices 4 to 6.
+    /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur.
     fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8, box_style: *const ui.Style) !?f64 {
-        const box_key = key.indexed(4);
-        const field_rect = try openUnitField(context, key.indexed(6), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
+        const box_key = key.indexed(VALUE_BOX_INDEX);
+        const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.valueBox(context, box_key, value, box_style);
-        if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = unit, .style = &style.muted_text });
+        if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = unit, .style = &style.muted_text });
         try field_rect.close(context);
         return typed;
-    }
-
-    /// A 0-255 value's slider and %, `track_style` wide or the row's usual width when null; returns the new value if either changed it.
-    fn percentSliderSized(self: *Bind, context: *ui.Frame, key: ui.Key, value: u8, min: f32, max: f32, track_style: ?*const ui.Style) !?u8 {
-        const changed = try self.sliderControls(context, key, @floatFromInt(value), .{ .min = min, .max = max }, .percent_of_255, track_style, &style.unit_field_input) orelse return null;
-        return @intFromFloat(@round(changed));
     }
 
     /// The swatch for an ARGB setting showing `shown`; offers Reset only when `field` has a default.
@@ -538,7 +542,7 @@ pub const Bind = struct {
         const default = defaultOf(@TypeOf(ref), field);
         var value = color_convert.fromArgb(shown);
         var is_reset = false;
-        const picker_key = fieldKey(ref, field).indexed(2);
+        const picker_key = boxKey(ref, field);
         const is_changed = (try context.interact(ColorPicker{
             .key = picker_key,
             .value = &value,
@@ -554,19 +558,19 @@ pub const Bind = struct {
         return null;
     }
 
-    /// An ARGB setting's alpha slider and % box, keeping its RGB, in a row the caller opened with `key`.
+    /// An ARGB setting's alpha slider and % box, keeping its RGB, in a row the caller opened with `key`; a null `track_style` is the row's usual width.
     fn alphaControls(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, key: ui.Key, track_style: ?*const ui.Style) !void {
         const argb: u32 = ref.get(field);
-        if (try self.percentSliderSized(context, key, @intCast(argb >> 24), 0, 255, track_style)) |alpha| {
-            ref.set(field, (argb & 0x00FFFFFF) | (@as(u32, alpha) << 24));
-        }
+        const changed = try self.sliderControls(context, key, @floatFromInt(argb >> 24), .{ .min = 0, .max = 255 }, .percent_of_255, track_style, &style.unit_field_input) orelse return;
+        const alpha: u32 = @intFromFloat(@round(changed));
+        ref.set(field, (argb & 0x00FFFFFF) | (alpha << 24));
     }
 
     /// The box takes `display`'s units and `box_style`'s look, in the caller's row; returns the new value if either changed it.
     fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style, box_style: *const ui.Style) !?f64 {
         var slider_value = value;
         var changed: ?f64 = null;
-        const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(2), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(2), &slider_value, range);
+        const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(BOX_INDEX), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(BOX_INDEX), &slider_value, range);
         if (moved) changed = @round(slider_value);
         const shown: f64 = switch (display) {
             .value, .percent => @round(slider_value),
@@ -584,6 +588,15 @@ pub const Bind = struct {
         return std.math.clamp(raw, range.min, range.max);
     }
 
+    /// Just segmented's buttons, in the caller's row.
+    fn segments(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime option_labels: []const []const u8) !void {
+        const F = FieldOf(@TypeOf(ref), field);
+        const values = comptime std.enums.values(F);
+        comptime std.debug.assert(option_labels.len == values.len);
+        const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
+        if (try self.widgets.segmented(context, boxKey(ref, field), option_labels, current)) |picked| ref.set(field, values[picked]);
+    }
+
     /// `is_row_only` widens it to widgets.rowSelect's floor.
     fn dropdown(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, is_row_only: bool) !void {
         const F = FieldOf(@TypeOf(ref), field);
@@ -591,13 +604,10 @@ pub const Bind = struct {
         const english_labels = comptime labels.enumLabels(F);
         const option_labels = try context.arena().alloc([]const u8, english_labels.len);
         for (english_labels, option_labels) |english, *shown| shown.* = lang.text(english);
-        const box_key = fieldKey(ref, field).indexed(2);
+        const box_key = boxKey(ref, field);
         self.claimRowClickForSelect(context, box_key);
         const current: u32 = @intCast(std.mem.findScalar(F, values, ref.get(field)) orelse 0);
-        // The dropdown keeps its own selection; while closed it follows the setting, which may have changed elsewhere.
-        if (context.ui().state.get(.select_input, box_key.hash())) |state| {
-            if (!state.open) state.selected = current;
-        }
+        widgets_mod.syncSelect(context, box_key, current);
         const response = try context.interact(SelectInput(F){
             .key = box_key,
             .labels = option_labels,
@@ -616,7 +626,7 @@ pub const Bind = struct {
     }
 
     /// Opens the dropdown keyed `key` when its row's label was clicked; call before drawing it.
-    fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
+    pub fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
         if (!self.widgets.takeRowClick()) return;
         // Drawn every frame, so it has a state by the time its label can be clicked; making one here would skip its initial selection.
         const state = context.ui().state.get(.select_input, key.hash()) orelse return;
@@ -636,9 +646,9 @@ pub const Bind = struct {
     }
 };
 
-/// The key a field's text or number box is drawn with, e.g. to read its caret.
+/// The key a field's own box, dropdown or swatch is drawn with, e.g. to read its caret.
 pub fn boxKey(ref: anytype, comptime field: []const u8) ui.Key {
-    return fieldKey(ref, field).indexed(2);
+    return fieldKey(ref, field).indexed(BOX_INDEX);
 }
 
 pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
@@ -660,9 +670,8 @@ fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit:
 /// A whole-number setting's room fits its widest bound, so a small count's box stays narrow; never more than the usual room.
 fn numberRoom(context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !f32 {
     const F = FieldOf(@TypeOf(ref), field);
-    const N = if (@typeInfo(F) == .optional) @typeInfo(F).optional.child else F;
-    const T = @typeInfo(@FieldType(@TypeOf(ref), "target")).pointer.child;
-    const bounds = comptime rangeOf(T, field) orelse return style.UNIT_FIELD_NUMBER_ROOM;
+    const N = NumberOf(F);
+    const bounds = comptime rangeOf(SectionOf(@TypeOf(ref)), field) orelse return style.UNIT_FIELD_NUMBER_ROOM;
     if (@typeInfo(N) != .int or options.shows_seconds) return style.UNIT_FIELD_NUMBER_ROOM;
     var widest: f32 = 0;
     for (bounds) |bound| widest = @max(widest, try widgets_mod.textWidth(context, try context.arena().print("{d}", .{bound}), &style.unit_field_input));
@@ -673,25 +682,35 @@ fn numberRoom(context: *ui.Frame, ref: anytype, comptime field: []const u8, opti
 fn shownUnit(ref: anytype, comptime field: []const u8, unit: []const u8, options: NumberOptions) []const u8 {
     const singular = options.singular_unit orelse return lang.text(unit);
     const F = FieldOf(@TypeOf(ref), field);
-    const N = if (@typeInfo(F) == .optional) @typeInfo(F).optional.child else F;
+    const N = NumberOf(F);
     const current: ?N = ref.get(field);
     const value = current orelse return lang.text(unit);
     return lang.text(if (numberTo(N, value) == 1) singular else unit);
 }
 
+/// The settings struct a session.Ref edits.
+fn SectionOf(comptime Ref: type) type {
+    return @typeInfo(@FieldType(Ref, "target")).pointer.child;
+}
+
 fn FieldOf(comptime Ref: type, comptime field: []const u8) type {
-    return @FieldType(@typeInfo(@FieldType(Ref, "target")).pointer.child, field);
+    return @FieldType(SectionOf(Ref), field);
+}
+
+/// `F` without its optional.
+fn NumberOf(comptime F: type) type {
+    return if (@typeInfo(F) == .optional) @typeInfo(F).optional.child else F;
 }
 
 /// Null when `field` has no default, so its swatch offers no Reset.
-fn defaultOf(comptime Ref: type, comptime field: []const u8) ?@FieldType(@typeInfo(@FieldType(Ref, "target")).pointer.child, field) {
-    const T = @typeInfo(@FieldType(Ref, "target")).pointer.child;
+fn defaultOf(comptime Ref: type, comptime field: []const u8) ?FieldOf(Ref, field) {
+    const T = SectionOf(Ref);
     return comptime @typeInfo(T).@"struct".field_attrs[std.meta.fieldIndex(T, field).?].defaultValue(@FieldType(T, field));
 }
 
 /// Unique per setting, and per item when the setting is in a list.
 fn fieldKey(ref: anytype, comptime field: []const u8) ui.Key {
-    const T = @typeInfo(@FieldType(@TypeOf(ref), "target")).pointer.child;
+    const T = SectionOf(@TypeOf(ref));
     return ui.Key.str("knots.bind:" ++ @typeName(T) ++ "." ++ field).indexed(ref.index);
 }
 

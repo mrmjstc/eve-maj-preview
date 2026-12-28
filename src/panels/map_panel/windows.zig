@@ -2,7 +2,7 @@
 const win32 = @import("../../platform/windows/win32.zig");
 const event_decoder = @import("../../platform/windows/event_decoder.zig");
 const gdi_overlay = @import("../../platform/windows/gdi_overlay.zig");
-const windows_panel_window = @import("../../platform/windows/panel_window.zig");
+const panel_window = @import("../../platform/windows/panel_window.zig");
 const topmost = @import("../../platform/windows/topmost.zig");
 const map_panel_mod = @import("../map_panel.zig");
 const move_loop = @import("windows/move_loop.zig");
@@ -23,11 +23,11 @@ fn titleBarFrameOutcome(owner: ?*MapPanel, hwnd: win32.HWND, msg: win32.UINT, wP
 }
 
 fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
-    if (msg == win32.WM_NCCALCSIZE) return windows_panel_window.calcClientArea(hwnd, wParam, lParam);
+    if (msg == win32.WM_NCCALCSIZE) return panel_window.calcClientArea(hwnd, wParam, lParam);
     // Being activated lifts it over every topmost window, the settings window included.
     if (msg == win32.WM_ACTIVATE and wParam & 0xFFFF != win32.WA_INACTIVE) topmost.restoreCeiling();
     // Messages sent while the window is created come before it's attached.
-    const owner = windows_panel_window.ownerOf(MapPanel, hwnd);
+    const owner = panel_window.ownerOf(MapPanel, hwnd);
     const frame_outcome = titleBarFrameOutcome(owner, hwnd, msg, wParam, lParam);
     if (frame_outcome.needs_redraw) {
         if (owner) |map_panel| map_panel.redrawAfterInput();
@@ -49,7 +49,7 @@ fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: w
         },
         win32.WM_GETMINMAXINFO => {
             const minimum = window.panel.minimumOuterSize() orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-            win32.lparamToPtr(win32.MINMAXINFO, lParam).ptMinTrackSize = .{ .x = minimum.width, .y = minimum.height };
+            win32.lparamToPointer(win32.MINMAXINFO, lParam).ptMinTrackSize = .{ .x = minimum.width, .y = minimum.height };
             return 0;
         },
         else => {},

@@ -58,7 +58,7 @@ pub const Cards = struct {
         const right = card.box.right - look.INTEL_PADDING_X;
         const header_top = look.centredTop(card.header, text.name_height);
         if (card.hasTabs()) {
-            for (std.enums.values(look.CardTab), card.tabs) |tab, box| {
+            for (std.enums.values(look.CardTab), card.tabs.values) |tab, box| {
                 const is_picked = tab == card.tab;
                 writer.select(if (is_picked) self.semibold_font else text.name_font);
                 const tab_color = if (is_picked or self.state.isHovered(.card_tab, tab)) list_look.NAME else list_look.MUTED;
@@ -97,7 +97,7 @@ pub const Cards = struct {
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
         const header_top = look.centredTop(card.header, text.name_height);
-        for (std.enums.values(wormholes.Hub), card.tabs) |hub, box| {
+        for (std.enums.values(wormholes.Hub), card.tabs.values) |hub, box| {
             const is_picked = hub == self.state.wormhole_hub;
             writer.select(if (is_picked) self.semibold_font else text.name_font);
             const tab_color = if (is_picked or self.state.isHovered(.wormhole_tab, hub)) list_look.NAME else list_look.MUTED;
@@ -150,7 +150,7 @@ pub const Cards = struct {
                 .system = campaign.system,
                 .place = universe.constellationName(universe.systemInfo(campaign.system).constellation),
                 .detail = timer.slice(),
-                .detail_color = look.SOV_TIMER,
+                .detail_color = self.config.map_panel.colors.sov_timer_color,
             });
         }
     }
@@ -181,7 +181,7 @@ pub const Cards = struct {
         if (row.detail.len > 0) writer.draw(row.detail, right - detail_width, top, row.detail_color);
         const system_name = universe.systemName(row.system);
         const is_lit = self.state.focus_system == row.system;
-        writer.draw(system_name, left, top, if (is_lit) list_look.NAME else security.securityTextColor(universe.systemInfo(row.system).security_tenths));
+        writer.draw(system_name, left, top, if (is_lit) list_look.NAME else security.securityTextColor(&self.config.map_panel.colors, universe.systemInfo(row.system).security_tenths));
         const place_left = left + writer.width(system_name) + look.LABEL_SUFFIX_GAP * 2;
         _ = writer.drawFitted(row.place, place_left, top, list_look.MUTED, right - detail_width - look.LEGEND_VALUE_GAP - place_left);
     }
@@ -209,13 +209,13 @@ pub const Cards = struct {
             const age_width = writer.width(age);
             writer.draw(age, right - age_width, second_top, list_look.MUTED);
             const system_name = universe.systemName(kill.system);
-            writer.draw(system_name, left, second_top, security.securityTextColor(universe.systemInfo(kill.system).security_tenths));
+            writer.draw(system_name, left, second_top, security.securityTextColor(&self.config.map_panel.colors, universe.systemInfo(kill.system).security_tenths));
             const victim_left = left + writer.width(system_name) + look.LABEL_SUFFIX_GAP * 2;
             _ = writer.drawFitted(text_mod.killVictimName(scene.kill_names, kill), victim_left, second_top, list_look.MUTED, right - age_width - look.LEGEND_VALUE_GAP - victim_left);
         }
     }
 
-    /// The route's systems, its jumps and its kills.
+    /// A line per route: "Fastest" or the system it goes via, then its jumps and kills.
     pub fn drawRouteCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
         const routes = if (scene.destinations.routes) |*shown| shown else return;
         look.drawClosableCard(bitmap.canvas(), card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);

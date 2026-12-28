@@ -5,6 +5,7 @@ const window_id = @import("../../platform/window_id.zig");
 const window_scan = @import("../../platform/window_scan.zig");
 const status_mod = @import("status.zig");
 const style = @import("style.zig");
+const widgets = @import("widgets.zig");
 const lang = @import("../../lang/lang.zig");
 const log = @import("../../log.zig");
 
@@ -67,8 +68,10 @@ pub fn select(context: *ui.Frame, picker: *const ?Picker, key: ui.Key, index: us
         labels[option] = try arena.print("{s} \u{2014} {s}", .{ open_window.title, open_window.executable });
         values[option] = @intCast(option);
     }
+    const box_key = key.indexed(index);
+    widgets.syncSelect(context, box_key, 0);
     const response = try context.interact(SelectInput(u32){
-        .key = key.indexed(index),
+        .key = box_key,
         .labels = labels,
         .values = values,
         .initial_selected = 0,

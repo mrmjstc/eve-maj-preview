@@ -20,7 +20,7 @@ pub fn openStaging(io: std.Io, parent_dir: Dir) !Dir {
     return parent_dir.createDirPathOpen(io, os_release.STAGING_DIR, .{});
 }
 
-/// Puts the release packed in `archive_name` over the running copy, whose os_release.stagingParent is `parent_dir`; fails only if its exe couldn't replace the running `executable_path`.
+/// Puts the release packed in `archive_name` over the running copy, whose os_release.stagingParent is `parent_dir`; once the exe is replaced, a file that can't be is only logged.
 pub fn apply(io: std.Io, arena: std.mem.Allocator, parent_dir: Dir, staging: Dir, archive_name: []const u8, executable_path: []const u8) !void {
     var unpacked = try unpack(io, staging, archive_name);
     defer unpacked.close(io);

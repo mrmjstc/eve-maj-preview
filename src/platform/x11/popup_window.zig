@@ -19,7 +19,7 @@ pub fn create(connection: *const Connection, position: Point, size: Size, name: 
     const width: c_uint = @intCast(@max(size.width, 1));
     const height: c_uint = @intCast(@max(size.height, 1));
     const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, width, height, 0, xlib.XDefaultDepth(connection.display, screen), xlib.InputOutput, xlib.XDefaultVisual(connection.display, screen), xlib.CWBackPixel | xlib.CWOverrideRedirect | xlib.CWEventMask, &attributes);
-    if (window == xlib.None) return error.CreateWindowFailed;
+    if (window == .none) return error.CreateWindowFailed;
     _ = xlib.XStoreName(connection.display, window, name);
     return window;
 }
@@ -41,7 +41,7 @@ pub fn setOpacity(connection: *const Connection, window: xlib.Window, opacity: u
 
 /// An empty input shape lets clicks through to whatever is beneath.
 pub fn setClickThrough(connection: *const Connection, window: xlib.Window, is_click_through: bool) void {
-    const region = if (is_click_through) xlib.XFixesCreateRegion(connection.display, null, 0) else xlib.None;
-    defer if (region != xlib.None) xlib.XFixesDestroyRegion(connection.display, region);
+    const region = if (is_click_through) xlib.XFixesCreateRegion(connection.display, null, 0) else .none;
+    defer if (region != .none) xlib.XFixesDestroyRegion(connection.display, region);
     xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeInput, 0, 0, region);
 }

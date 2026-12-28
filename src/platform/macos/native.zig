@@ -13,7 +13,7 @@ pub const Image = extern struct {
     row_width: usize,
 
     pub fn fromCanvas(canvas: Canvas) Image {
-        return .{ .pixels = canvas.pixels, .width = canvas.width, .height = canvas.height, .row_width = canvas.width };
+        return .{ .pixels = canvas.pixels.ptr, .width = canvas.width, .height = canvas.height, .row_width = canvas.width };
     }
 
     /// The part of `canvas` inside `part`, or null if none is.
@@ -23,7 +23,7 @@ pub const Image = extern struct {
         const right = @min(@as(usize, @intCast(@max(part.right, 0))), canvas.width);
         const bottom = @min(@as(usize, @intCast(@max(part.bottom, 0))), canvas.height);
         if (left >= right or top >= bottom) return null;
-        return .{ .pixels = canvas.pixels + top * canvas.width + left, .width = right - left, .height = bottom - top, .row_width = canvas.width };
+        return .{ .pixels = canvas.pixels.ptr + top * canvas.width + left, .width = right - left, .height = bottom - top, .row_width = canvas.width };
     }
 };
 

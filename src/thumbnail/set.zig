@@ -11,7 +11,7 @@ const scout = @import("../clients/scout.zig");
 const exclusions_mod = @import("../clients/exclusions.zig");
 const roster_mod = @import("../clients/roster.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
-const drag_overlays_mod = @import("../drag/overlays.zig");
+const overlays = @import("../drag/overlays.zig");
 const spaces = @import("../layout/spaces.zig");
 const placement = @import("../layout/placement.zig");
 const monitors = @import("../layout/monitors.zig");
@@ -20,12 +20,8 @@ const window = @import("window.zig");
 const arrange = @import("arrange.zig");
 const renderer_mod = @import("renderer.zig");
 const look = @import("look.zig");
-const universe = @import("../map/universe.zig");
-const intel_pins = @import("../map/intel_pins.zig");
-const connections = @import("../map/connections.zig");
 const log = @import("../log.zig");
 
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const OwnWindow = window_id.OwnWindow;
 const Roster = roster_mod.Roster;
 const slog = log.Scoped("thumbnail_set");
@@ -53,13 +49,13 @@ pub const ThumbnailSet = struct {
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
     check_marks: *const exclusions_mod.Exclusions,
     renderer: renderer_mod.Renderer,
-    drag_overlays: drag_overlays_mod.DragOverlays,
+    drag_overlays: overlays.DragOverlays,
     /// Set by drag/thumbnail.zig from the press to the drop, so a rebuild drops a drag in progress.
     drag_grab: ?DragGrab = null,
     /// The roster's active window as the thumbnails last showed it; only reconcileThumbnailStates writes it.
     drawn_active: ?window_id.WindowId = null,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild.
-    auto_colors: *AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     /// Borrowed from App, which keeps it across a thumbnail set rebuild; holds the game state the thumbnails draw.
     roster: *const Roster,
     /// Changed only by followViewMode.
@@ -83,7 +79,7 @@ pub const ThumbnailSet = struct {
         store: *config_mod.ProfileStore,
         exclusions: *const exclusions_mod.Exclusions,
         check_marks: *const exclusions_mod.Exclusions,
-        auto_colors: *AutoColorStore,
+        auto_colors: *auto_colors_mod.Store,
         roster: *const Roster,
     };
 
@@ -125,7 +121,7 @@ pub const ThumbnailSet = struct {
         self.drag_overlays.deinit();
         self.renderer.deinit();
 
-        for (self.thumbnails.items) |*thumbnail| self.destroyThumbnail(thumbnail);
+        for (self.thumbnails.items) |*thumbnail| thumbnail.deinit(self.allocator);
         self.thumbnails.deinit(self.allocator);
     }
 
@@ -138,11 +134,21 @@ pub const ThumbnailSet = struct {
         thumbnail_windows.handleNativeEvent(event);
     }
 
-    /// Shows a thumbnail's or the hover zoom's overlay again, after X11 lost it.
-    pub fn presentExposed(self: *ThumbnailSet, own: OwnWindow) void {
-        const thumbnail = self.thumbnailByWindow(own) orelse return self.renderer.hover_zoom.presentExposed(own);
+    /// Draws a thumbnail's or the hover zoom's overlay again, after X11 lost it.
+    pub fn redrawExposed(self: *ThumbnailSet, own: OwnWindow) void {
+        const thumbnail = self.thumbnailByWindow(own) orelse return self.redrawExposedZoom(own);
         // The picture's live preview redraws itself.
-        if (own != thumbnail.windows.picture()) thumbnail.presentOverlay();
+        if (own == thumbnail.windows.picture()) return;
+        thumbnail.render_cache.invalidate();
+        self.renderThumbnailLogged(thumbnail, "exposed");
+    }
+
+    fn redrawExposedZoom(self: *ThumbnailSet, own: OwnWindow) void {
+        const zoom = &self.renderer.hover_zoom;
+        if (!zoom.ownsOverlay(own)) return;
+        const thumbnail = self.thumbnailBySource(zoom.source_window orelse return) orelse return;
+        const settings = thumbnail.render_cache.settings orelse return;
+        zoom.renderOverlay(&self.renderer.tools, thumbnail, settings, self.config);
     }
 
     /// For the once-a-second forced scan: checks one thumbnail in turn, and repairs every one once that one is broken, since a DWM restart drops them all.
@@ -177,7 +183,7 @@ pub const ThumbnailSet = struct {
     }
 
     pub fn showHoverZoom(self: *ThumbnailSet, thumbnail: *const ThumbnailWindow) void {
-        self.renderer.hover_zoom.show(self.allocator, &self.renderer.font_cache, thumbnail, self.config);
+        self.renderer.hover_zoom.show(self.allocator, &self.renderer.tools, thumbnail, self.config);
     }
 
     pub fn hideHoverZoom(self: *ThumbnailSet) void {
@@ -189,10 +195,10 @@ pub const ThumbnailSet = struct {
         return self.renderer.hover_zoom.deferRaise(batch);
     }
 
-    /// Once per drag of either of `dragging`'s pair's windows.
+    /// Once, when a drag starts; `dragging` is either window of the dragged thumbnail.
     pub fn showDragOverlays(self: *ThumbnailSet, dragging: OwnWindow) void {
         const dragged_character = if (self.thumbnailByWindow(dragging)) |thumbnail| thumbnail.character_name else null;
-        self.drag_overlays.show(&self.renderer.font_cache, self.config, dragging, dragged_character);
+        self.drag_overlays.show(&self.renderer.tools.font_cache, self.config, dragging, dragged_character);
     }
 
     pub fn hideDragOverlays(self: *ThumbnailSet) void {
@@ -200,7 +206,7 @@ pub const ThumbnailSet = struct {
     }
 
     /// Cached for the drag by showDragOverlays; null when the ghost outlines aren't shown.
-    pub fn dragGhostGroups(self: *const ThumbnailSet) ?[]const drag_overlays_mod.GhostGroup {
+    pub fn dragGhostGroups(self: *const ThumbnailSet) ?[]const overlays.GhostGroup {
         return self.drag_overlays.ghostGroups();
     }
 
@@ -295,7 +301,7 @@ pub const ThumbnailSet = struct {
         return self.visibility == .visible;
     }
 
-    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; drops a hide by hand.
+    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; a hide the user chose is forgotten.
     pub fn resetVisibility(self: *ThumbnailSet) void {
         self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(self.isEveWindowForeground()));
         for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
@@ -380,16 +386,6 @@ pub const ThumbnailSet = struct {
         return self.roster.contains(foreground);
     }
 
-    /// Call every tick, since pins fade with nothing to announce it.
-    pub fn updateConnections(self: *ThumbnailSet, pins: *const intel_pins.IntelPins, now_ms: u64) void {
-        const system_text = &self.config.thumbnail.system_name_text;
-        const intel: ?connections.IntelView = if (system_text.show_connection_intel) .{ .pins = pins, .shrink_ms = self.config.intel.shrinkMs() } else null;
-        for (self.thumbnails.items) |*thumbnail| {
-            const start = if (system_text.show_connections) universe.findSystem(thumbnail.system_name) else null;
-            if (thumbnail.connections.refresh(start, system_text.connection_jumps, intel, now_ms)) thumbnail.needs_render = true;
-        }
-    }
-
     /// Takes up the roster's changes first; past `max_immediate`, the rest stay dirty for the next tick.
     pub fn renderDirtyThumbnails(self: *ThumbnailSet, max_immediate: ?usize) void {
         self.followRoster();
@@ -455,29 +451,34 @@ pub const ThumbnailSet = struct {
 
     /// Applies `view_mode` in place: a mode without thumbnails drops them all, and populate brings them back for a mode with them.
     pub fn followViewMode(self: *ThumbnailSet, view_mode: types.ViewMode) void {
+        if (self.view_mode == view_mode) return;
         self.view_mode = view_mode;
+        slog.info("Switched to view mode {s}", .{@tagName(view_mode)});
         if (view_mode.showsThumbnails()) return;
-        for (self.thumbnails.items) |*thumbnail| self.destroyThumbnail(thumbnail);
+        for (self.thumbnails.items) |*thumbnail| thumbnail.deinit(self.allocator);
         self.thumbnails.clearRetainingCapacity();
     }
 
     /// Reflows once at the end, since createThumbnail sizes each against the count so far.
     pub fn populate(self: *ThumbnailSet, eve_windows: []const scout.EveWindow) void {
-        if (self.addMissingThumbnails(eve_windows) and arrange.hasCountDependentLayout(self)) self.repositionAllThumbnails();
+        if (!self.addMissingThumbnails(eve_windows)) return;
+        if (arrange.hasCountDependentLayout(self)) self.repositionAllThumbnails();
+        self.showPending();
     }
 
     pub fn update(self: *ThumbnailSet, eve_windows: []const scout.EveWindow, closed_windows: []const scout.ClosedWindow, name_changes: []const scout.NameChange) void {
-        var needs_region_reflow = self.cleanupClosedThumbnails(closed_windows);
+        var needs_reflow = self.cleanupClosedThumbnails(closed_windows);
         self.updateThumbnailStates();
-        needs_region_reflow = self.applyNameChanges(name_changes) or needs_region_reflow;
+        needs_reflow = self.applyNameChanges(name_changes) or needs_reflow;
 
         const created_new = self.addMissingThumbnails(eve_windows);
-        needs_region_reflow = (created_new and arrange.hasCountDependentLayout(self)) or needs_region_reflow;
+        needs_reflow = (created_new and arrange.hasCountDependentLayout(self)) or needs_reflow;
 
         // One reflow for all three triggers above.
-        if (needs_region_reflow) self.repositionAllThumbnails();
+        if (needs_reflow) self.repositionAllThumbnails();
 
         self.renderDirtyThumbnails(null);
+        if (created_new) self.showPending();
     }
 
     pub fn saveThumbnailPosition(self: *ThumbnailSet, own: OwnWindow) void {
@@ -487,7 +488,7 @@ pub const ThumbnailSet = struct {
     }
 
     /// After a group drag: every thumbnail's position, in one profile write.
-    pub fn saveAllThumbnailPositions(self: *ThumbnailSet) void {
+    pub fn saveAllThumbnailPositions(self: *const ThumbnailSet) void {
         var entries: std.ArrayList(config_mod.ProfileStore.CharacterPosition) = .empty;
         defer entries.deinit(self.allocator);
         for (self.thumbnails.items) |*thumbnail| {
@@ -500,25 +501,35 @@ pub const ThumbnailSet = struct {
         self.store.setCharacterPositions(entries.items);
     }
 
-    fn destroyThumbnail(self: *ThumbnailSet, thumbnail: *ThumbnailWindow) void {
-        window.destroy(thumbnail);
-        self.freeThumbnailData(thumbnail.*);
-    }
-
-    /// Frees what it owns in every mode: its strings.
-    fn freeThumbnailData(self: *ThumbnailSet, thumbnail: ThumbnailWindow) void {
-        self.allocator.free(thumbnail.character_name);
-        self.allocator.free(thumbnail.system_name);
-        self.allocator.free(thumbnail.cached_group_badge_label);
-    }
-
     fn removeThumbnailAt(self: *ThumbnailSet, index: usize) void {
         var removed = self.thumbnails.orderedRemove(index);
-        self.destroyThumbnail(&removed);
+        removed.deinit(self.allocator);
+    }
+
+    /// Shows the new thumbnails at once, after they're placed and drawn, so they don't pop in one by one.
+    fn showPending(self: *ThumbnailSet) void {
+        const is_shown_together = self.showPendingTogether();
+        for (self.thumbnails.items) |*thumbnail| {
+            if (!thumbnail.is_show_pending) continue;
+            thumbnail.is_show_pending = false;
+            if (!is_shown_together and thumbnail.isRenderedShown()) thumbnail.show(true);
+        }
+    }
+
+    /// False if the batch failed, which shows none.
+    fn showPendingTogether(self: *const ThumbnailSet) bool {
+        var batch = arrange.beginDefer(self) orelse return false;
+        for (self.thumbnails.items) |*thumbnail| {
+            if (!thumbnail.is_show_pending or !thumbnail.isRenderedShown()) continue;
+            if (!batch.show(&thumbnail.windows)) return false;
+        }
+        if (!self.deferRaiseHoverZoom(&batch)) return false;
+        batch.end();
+        return true;
     }
 
     fn indexOfSource(self: *const ThumbnailSet, source: window_id.WindowId) ?usize {
-        for (self.thumbnails.items, 0..) |thumbnail, i| {
+        for (self.thumbnails.items, 0..) |*thumbnail, i| {
             if (thumbnail.source_window == source) return i;
         }
         return null;
@@ -582,7 +593,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// An evicted system's colour is picked again on return, so thumbnails already there would keep the old one.
+    /// A client entering a system whose colour was evicted picks a new one, which the thumbnails already there then take up.
     fn shareSystemColor(self: *ThumbnailSet, source: *const ThumbnailWindow) void {
         for (self.thumbnails.items) |*other| {
             if (other.cached_system_color == source.cached_system_color) continue;
@@ -628,7 +639,7 @@ pub const ThumbnailSet = struct {
     }
 
     /// The caller supplies the windows and owns the result's strings.
-    fn newThumbnailRecord(self: *ThumbnailSet, eve_window: *const scout.EveWindow, initial_system_name: []const u8, windows: thumbnail_windows.Pair) !ThumbnailWindow {
+    fn newThumbnailRecord(self: *const ThumbnailSet, eve_window: *const scout.EveWindow, initial_system_name: []const u8, windows: thumbnail_windows.Pair) !ThumbnailWindow {
         const strings = try self.dupeThumbnailStrings(eve_window.character_name, initial_system_name);
         var thumbnail: ThumbnailWindow = .{
             .windows = windows,
@@ -636,6 +647,7 @@ pub const ThumbnailSet = struct {
             .character_name = strings.character_name,
             .system_name = strings.system_name,
             .cached_group_badge_label = strings.group_badge_label,
+            .is_show_pending = thumbnail_windows.DRAWS_WHILE_HIDDEN,
             .visibility_state = self.visibility.afterAutoHide(self.focusHide(self.isEveWindowForeground())),
         };
         thumbnail.refreshConfigCache(self.config, self.auto_colors);
@@ -656,7 +668,7 @@ pub const ThumbnailSet = struct {
         const place = try arrange.newPlace(self, name, monitor_bounds, scale);
         const position = place.position;
 
-        var windows: thumbnail_windows.Pair = try .create(self.allocator, .{
+        var windows: thumbnail_windows.Pair = try .init(self.allocator, .{
             .title = name,
             .x = position.x,
             .y = position.y,
@@ -665,20 +677,19 @@ pub const ThumbnailSet = struct {
             .is_click_through = self.config.interaction.click_through,
             .source = eve_window.window,
         });
-        errdefer windows.destroy();
+        errdefer windows.deinit();
         // Its monitor's DPI may not be the one it was placed for, and Windows reports that only when a window moves.
         const size = if (place.is_space_cell) place.size else arrange.handPlacedSize(self, name, geometry.dpiToScale(windows.dpi()));
         if (!std.meta.eql(size, place.size)) windows.resize(size);
 
         var thumbnail = try self.newThumbnailRecord(eve_window, initial_system_name, windows);
-        errdefer self.freeThumbnailData(thumbnail);
+        errdefer thumbnail.freeStrings(self.allocator);
         try thumbnail.applyLivePreview();
         errdefer thumbnail.dropLivePreview();
-        // Before rendering, which can fail after creating the overlay bitmap.
-        errdefer thumbnail.render_cache.deinit();
+        // Before rendering, which can fail after filling the cache.
+        errdefer thumbnail.render_cache.deinit(self.allocator);
         try self.renderThumbnail(&thumbnail);
-        const is_shown = if (thumbnail.render_cache.settings) |settings| settings.shows_thumbnail else false;
-        if (is_shown) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
+        if (!thumbnail.is_show_pending and thumbnail.isRenderedShown()) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
 
         try self.addThumbnail(thumbnail);
 

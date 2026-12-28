@@ -17,7 +17,6 @@ const SliderInput = ui.component.SliderInput;
 const ColorPicker = ui.component.ColorPicker;
 const Checkbox = ui.component.Checkbox;
 const Button = ui.component.Button;
-const TextInput = ui.component.TextInput;
 const Tooltip = ui.component.Tooltip;
 const Dialog = ui.component.Dialog;
 const slog = log.Scoped("dialog_knots");
@@ -66,7 +65,7 @@ pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 pub const Box = @FieldType(ui.State.Measured, "box");
 
 /// What the dialog draws inside a knots component, keyed by partKey.
-pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, lasers, keycap, wrapped, line };
+pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, trend_mark, keycap, wrapped, line };
 
 /// Whose settings a section holds.
 pub const SectionScope = enum { profile, all_profiles };
@@ -289,9 +288,9 @@ pub const RosterAction = enum { none, add, add_open_clients };
 /// What useDetailRows replaced.
 pub const RowSettings = struct { is_aligned: bool, label_style: *const ui.Style };
 
-/// Shown faded rather than hidden, so a preview's text that's turned off can still be clicked to turn it back on.
 pub const TextOptions = struct {
     is_grown: bool = false,
+    /// False fades the text rather than hiding it, so a preview's text that's turned off can still be clicked to turn it back on.
     is_shown: bool = true,
     is_bold: bool = false,
     /// Overrides is_shown's, e.g. for a preview part's text, which the part's own opacity doesn't reach.
@@ -299,20 +298,31 @@ pub const TextOptions = struct {
 };
 
 /// What an optional colour row changed to.
-pub const ColorChange = union(enum) { cleared, set: u32 };
+pub const ColorChange = union(enum) {
+    cleared,
+    set: u32,
+
+    /// As the setting saves it; null when cleared.
+    pub fn color(self: ColorChange) ?u32 {
+        return switch (self) {
+            .cleared => null,
+            .set => |argb| argb,
+        };
+    }
+};
 
 /// A slider's ends, and the step it moves by.
 pub const SliderRange = struct { min: f32, max: f32, step: f32 = 1 };
 
-/// A finished drag: item `from` now goes before what was item `before`.
-pub const Move = struct { from: usize, before: usize };
+/// A finished drag: the item at `from_index` now goes before the one that was at `before_index`.
+pub const Move = struct { from_index: usize, before_index: usize };
 
 /// A settings row is inset for its hover highlight; a modal's sits flush with the text and buttons around it.
 const RowLook = enum { settings, modal };
 
 /// A row being dragged, drawn under the cursor with a gap where it would land.
 const Lifted = struct {
-    from: usize,
+    from_index: usize,
     /// The gap's place among the other rows.
     slot: usize,
     /// Where the row's top is drawn, in window coordinates.
@@ -320,7 +330,7 @@ const Lifted = struct {
     row_height: f32,
 };
 
-/// A reorderable list's drawing order: call next for each row, then end, then draw the row end returns last, with liftedStyle.
+/// Draws a reorderable list: call next for each row, then end; draw the row it returns last, with liftedStyle.
 pub const ReorderList = struct {
     /// Borrows the Widgets that began it.
     widgets: *Widgets,
@@ -331,14 +341,14 @@ pub const ReorderList = struct {
 
     pub fn begin(widgets: *Widgets, context: *ui.Frame, base: ui.Key, count: usize, first_slot: usize) ReorderList {
         const lifted = widgets.reorderLifted(context, base);
-        const is_valid = if (lifted) |row| row.from < count else false;
+        const is_valid = if (lifted) |row| row.from_index < count else false;
         return .{ .widgets = widgets, .lifted = if (is_valid) lifted else null, .first_slot = first_slot };
     }
 
     /// Whether to draw row `index` in its place; false for the lifted row, which is drawn after end.
     pub fn next(self: *ReorderList, context: *ui.Frame, index: usize) !bool {
         const lifted = self.lifted orelse return true;
-        if (index == lifted.from) return false;
+        if (index == lifted.from_index) return false;
         try self.gapIfDue(context, lifted);
         self.slot += 1;
         return true;
@@ -348,7 +358,7 @@ pub const ReorderList = struct {
     pub fn end(self: *const ReorderList, context: *ui.Frame) !?usize {
         const lifted = self.lifted orelse return null;
         try self.gapIfDue(context, lifted);
-        return lifted.from;
+        return lifted.from_index;
     }
 
     /// `row_style` raised and under the cursor, over the rows container keyed `container`; unchanged when no row is lifted.
@@ -364,7 +374,7 @@ pub const ReorderList = struct {
 
     fn gapIfDue(self: *const ReorderList, context: *ui.Frame, lifted: Lifted) !void {
         if (self.slot != @max(lifted.slot, self.first_slot)) return;
-        if (self.widgets.pending.reorder) |*drag| drag.drawn_slot = self.slot;
+        if (self.widgets.pending.reorder) |*drag| drag.drawn_slot_index = self.slot;
         const gap_style = try context.arena().create(ui.Style);
         gap_style.* = style.reorder_gap.with(.{ .height = .fixed(lifted.row_height) });
         try context.e(Rect{ .key = .src(@src()), .style = gap_style });
@@ -383,7 +393,7 @@ const Modes = struct {
     is_undivided: bool = false,
 };
 
-/// A section heading in the open tab, which the sidebar lists to jump to.
+/// A section of the open tab, which the sidebar lists to jump to.
 pub const SectionLink = struct {
     /// The section's key hash, whose measured box says where it sits.
     id: u64,
@@ -410,7 +420,7 @@ const Open = struct {
     section: ?u64 = null,
     /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
     section_row_count: usize = 0,
-    /// For a hintText straight after; null after anything else a hint could be about.
+    /// The row just drawn, if it has a label, for a hintText after it to explain; else null.
     last_labelled_row: ?ui.Key = null,
     /// Settings rows opened and not yet closed; never above 1, since the fields below hold one row's state.
     row_depth: usize = 0,
@@ -448,16 +458,16 @@ const Carried = struct {
 /// A row being dragged to a new place in its list.
 const Reorder = struct {
     list: u64,
-    from: usize,
+    from_index: usize,
     start_y: f64,
     /// From the row's top to the cursor at the press, so the lifted row stays where it was picked up.
     grab_y: f32,
     row_height: f32,
-    insert: usize,
-    /// The gap's slot in this frame's layout, starting at `from`, where the row sits before it lifts.
-    drawn_slot: usize,
+    insert_index: usize,
+    /// The gap's slot in this frame's layout, starting at `from_index`, where the row sits before it lifts.
+    drawn_slot_index: usize,
     /// The gap's slot in the layout the measured boxes come from, a frame behind.
-    measured_slot: usize,
+    measured_slot_index: usize,
     has_moved: bool = false,
 };
 
@@ -528,22 +538,22 @@ pub const Widgets = struct {
 
     /// A card under its heading and intro hint; the caller closes it.
     pub fn openSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .profile, null);
+        return self.openScopedSection(context, title, title, title, hint, section_style, .profile, null);
     }
 
-    /// openSection keyed by `name` rather than its title, for a title two sections on one tab share.
-    pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
+    /// openSection for a title another section shares: keyed by `name`, and listed in the sidebar as `link_title`.
+    pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, link_title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
+        return self.openScopedSection(context, name, title, link_title, hint, section_style, .profile, null);
     }
 
     /// openSection for settings every profile shares, tagged so beside its heading.
     pub fn openSharedSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .all_profiles, null);
+        return self.openScopedSection(context, title, title, title, hint, section_style, .all_profiles, null);
     }
 
     /// openSection or openSharedSection, by `scope`, with `picker` beside its heading when it has one.
     pub fn openPickerSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, scope, picker);
+        return self.openScopedSection(context, title, title, title, hint, section_style, scope, picker);
     }
 
     /// A label-then-controls row; the caller adds the controls and closes it.
@@ -620,7 +630,7 @@ pub const Widgets = struct {
         self.modes.label_style = previous.label_style;
     }
 
-    /// From the next frame, so `name` stays on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none), up to style.ROSTER_MAX_WIDTH.
+    /// Widens every master list, from the next frame, so `name` fits on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none).
     pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: []const u8) !void {
         const frame_padding = comptime style.roster.padding.?;
         const row_padding = comptime style.roster_row.padding.?;
@@ -702,7 +712,7 @@ pub const Widgets = struct {
         return header;
     }
 
-    /// A card under its own heading inside an open section, found by that section's search; an empty `title` leaves it bare.
+    /// A card with its own heading inside an open section, which settings search counts it under; an empty `title` shows no heading.
     pub fn openSubsection(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, hint: []const u8) !Subsection {
         const block = Rect{ .key = key, .style = &style.section_block };
         _ = try block.open(context);
@@ -956,13 +966,13 @@ pub const Widgets = struct {
             const mouse_y = ui_state.input.mouse_pos[1];
             self.pending.reorder = .{
                 .list = base.hash(),
-                .from = index,
+                .from_index = index,
                 .start_y = mouse_y,
                 .grab_y = @as(f32, @floatCast(mouse_y)) - box.y(),
                 .row_height = box.h(),
-                .insert = index,
-                .drawn_slot = index,
-                .measured_slot = index,
+                .insert_index = index,
+                .drawn_slot_index = index,
+                .measured_slot_index = index,
             };
         }
     }
@@ -978,24 +988,24 @@ pub const Widgets = struct {
             if (drag.has_moved) {
                 ui_state.requestCursor(.move);
                 const place: reorder_math.Drag = .{
-                    .from = drag.from,
-                    .measured_slot = drag.measured_slot,
+                    .from_index = drag.from_index,
+                    .measured_slot_index = drag.measured_slot_index,
                     .top = @as(f32, @floatCast(mouse_y)) - drag.grab_y,
                     .row_height = drag.row_height,
                 };
                 if (rowMiddles(context, base, count)) |middles| {
-                    drag.insert = reorder_math.insertIndex(middles, place);
+                    drag.insert_index = reorder_math.insertIndex(middles, place);
                 } else |err| slog.err("Failed to follow a dragged row: {}", .{err});
                 context.requestRedraw();
             }
-            drag.measured_slot = drag.drawn_slot;
+            drag.measured_slot_index = drag.drawn_slot_index;
             return null;
         }
         const finished = drag.*;
         self.pending.reorder = null;
         context.requestRedraw();
-        if (!finished.has_moved or !reorder_math.isMove(finished.from, finished.insert)) return null;
-        return .{ .from = finished.from, .before = finished.insert };
+        if (!finished.has_moved or !reorder_math.isMove(finished.from_index, finished.insert_index)) return null;
+        return .{ .from_index = finished.from_index, .before_index = finished.insert_index };
     }
 
     /// A run of settings that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
@@ -1165,7 +1175,7 @@ pub const Widgets = struct {
         return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
     }
 
-    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
+    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, link_title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
         const key = sectionKey(name);
         const id = key.hash();
         const ui_state = context.ui();
@@ -1173,10 +1183,11 @@ pub const Widgets = struct {
         const shown_title = lang.text(title);
         self.search.captureSection(id);
         self.search.captureText(shown_title);
+        self.search.captureText(lang.text(link_title));
         self.search.captureText(lang.text(hint));
         // A section the search doesn't match is laid out of sight rather than skipped, so its caller needn't know.
         const is_hidden = !self.search.sectionMatches(id);
-        if (self.open.is_listing_sections and !is_hidden) self.carried.sections.add(.{ .id = id, .title = title });
+        if (self.open.is_listing_sections and !is_hidden) self.carried.sections.add(.{ .id = id, .title = link_title });
         // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
         const is_edge_columns = self.open.is_in_filling_tab and section_style == &style.card_columns;
         const is_inset = self.open.is_in_filling_tab and !is_edge_columns;
@@ -1314,8 +1325,8 @@ pub const Widgets = struct {
         if (drag.list != base.hash() or !drag.has_moved) return null;
         const mouse_y: f32 = @floatCast(context.ui().input.mouse_pos[1]);
         return .{
-            .from = drag.from,
-            .slot = reorder_math.landingIndex(drag.from, drag.insert),
+            .from_index = drag.from_index,
+            .slot = reorder_math.landingIndex(drag.from_index, drag.insert_index),
             .top = mouse_y - drag.grab_y,
             .row_height = drag.row_height,
         };
@@ -1476,7 +1487,7 @@ pub fn partKey(key: ui.Key, part: Part) ui.Key {
 
 /// Opened with `title` as its heading, the rest of the dialog dimmed and blurred behind it; the caller fills and closes it.
 pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *const ui.Style, title: []const u8) !Dialog {
-    const dialog: Dialog = .{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
+    const dialog = Dialog{ .is_open = is_open, .key = key, .style = panel_style, .parts = .{ .backdrop = &style.modal_backdrop } };
     _ = try dialog.open(context);
     try context.e(Text{ .selectable = false, .key = partKey(key, .heading), .content = title, .style = &style.heading });
     return dialog;
@@ -1546,6 +1557,12 @@ pub fn rowSelect(context: *ui.Frame, labels: []const []const u8) !*const ui.Styl
     return selectStyle(context, labels, SELECT_MIN_WIDTH, SELECT_MAX_WIDTH);
 }
 
+/// Shows option `selected_index` in the closed dropdown keyed `key`, which otherwise keeps its own choice; call before drawing it.
+pub fn syncSelect(context: *ui.Frame, key: ui.Key, selected_index: u32) void {
+    const state = context.ui().state.get(.select_input, key.hash()) orelse return;
+    if (!state.open) state.selected = selected_index;
+}
+
 /// How wide `text` draws in `text_style`'s font and size, in the window's logical pixels.
 pub fn textWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Style) !f32 {
     const ui_state = context.ui();
@@ -1589,20 +1606,6 @@ pub fn withWidth(context: *ui.Frame, base: *const ui.Style, width: f32) !*const 
     const sized = try context.arena().create(ui.Style);
     sized.* = base.with(.{ .width = .fixed(width) });
     return sized;
-}
-
-/// A search box with a button to clear it, e.g. the header's settings search; `query` is owned by the caller.
-pub fn searchBox(context: *ui.Frame, key: ui.Key, query: *std.ArrayList(u8), placeholder: []const u8) !void {
-    const row = Rect{ .key = key, .style = &style.search_row };
-    _ = try row.open(context);
-    try context.e(TextInput{ .key = key.indexed(1), .buf = query, .allocator = context.ui().allocator, .style = &style.text_input, .placeholder = lang.text(placeholder) });
-    if (query.items.len > 0) {
-        if ((try context.interact(Button{ .key = key.indexed(2), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) {
-            query.clearRetainingCapacity();
-            context.requestRedraw();
-        }
-    }
-    try row.close(context);
 }
 
 /// A master list's row, showing the hand cursor while hovered; the caller closes it.

@@ -56,7 +56,9 @@ pub const VideoMemory = struct {
         var buffer_size: win32.DWORD = 0;
         var item_count: win32.DWORD = 0;
         const size_status = win32.PdhGetFormattedCounterArrayA(vram_query.counter, win32.PDH_FMT_LARGE, &buffer_size, &item_count, null);
-        if (size_status != win32.PDH_MORE_DATA or buffer_size == 0) return;
+        // No process is using video memory, or the display driver doesn't count it.
+        if (size_status == win32.PDH_NO_DATA) return;
+        if (size_status != win32.PDH_MORE_DATA) return error.SizeCounterArrayFailed;
 
         try self.buffer.resize(allocator, buffer_size);
         var out_size = buffer_size;

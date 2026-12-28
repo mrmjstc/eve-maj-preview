@@ -53,7 +53,12 @@ pub fn deliver(findings: *const chatlog.Findings, io: std.Io, targets: Targets) 
             }, now_ms);
         }
         if (sighting.is_message_first) {
-            targets.notifier.listIntel(sighting.system, sighting.message, sighting.is_clear);
+            targets.notifier.listIntel(.{
+                .system = sighting.system,
+                .message = sighting.message,
+                .is_clear = sighting.is_clear,
+                .linked_names = sighting.linked_names,
+            });
         }
     }
 
@@ -64,6 +69,6 @@ pub fn deliver(findings: *const chatlog.Findings, io: std.Io, targets: Targets) 
             continue;
         };
         // The roster takes the backdated time from Scout on its next sync.
-        _ = targets.scout.backdateLogin(window, session_start.started_at, now_seconds);
+        targets.scout.backdateLogin(window, session_start.started_at_seconds, now_seconds);
     }
 }

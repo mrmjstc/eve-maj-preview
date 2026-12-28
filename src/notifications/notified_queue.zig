@@ -7,7 +7,7 @@ const slog = log.Scoped("notified_queue");
 
 pub const NotifiedQueue = struct {
     const Entry = struct {
-        /// Owned, since it outlives ThumbnailWindow.character_name, which is freed on window close.
+        /// Owned, since the entry outlives the client it was copied from.
         character_name: []const u8,
         notified_at: clock.Ticks,
     };

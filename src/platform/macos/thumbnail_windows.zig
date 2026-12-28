@@ -22,10 +22,12 @@ const Rect = geometry.Rect;
 const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 
+pub const DRAWS_WHILE_HIDDEN = true;
+
 pub const Pair = struct {
     window: usize,
 
-    pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
+    pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
         const window = try own_window.create(.{
@@ -40,7 +42,7 @@ pub const Pair = struct {
         return .{ .window = window };
     }
 
-    pub fn destroy(self: *Pair) void {
+    pub fn deinit(self: *Pair) void {
         native.maj_window_destroy(self.window);
     }
 
@@ -142,7 +144,7 @@ pub const Pair = struct {
     }
 };
 
-/// Applies each move at once, as AppKit shows them together at the end of the loop's turn.
+/// Applies each change at once, as AppKit shows them together at the end of the loop's turn.
 pub const Batch = struct {
     pub fn begin(pair_count: usize) ?Batch {
         return if (pair_count == 0) null else .{};
@@ -156,6 +158,11 @@ pub const Batch = struct {
     pub fn raise(_: *Batch, pair: *const Pair) bool {
         native.maj_window_raise(pair.window);
         return true;
+    }
+
+    pub fn show(self: *Batch, pair: *const Pair) bool {
+        pair.show(true);
+        return self.raise(pair);
     }
 
     pub fn end(_: *const Batch) void {}

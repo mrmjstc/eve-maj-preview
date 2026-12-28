@@ -1,4 +1,4 @@
-//! The only writer of the running profile: `live` is what the app shows, including unsaved dialog edits, and `saved` is what's on disk.
+//! Holds the running profile twice and saves it: `live` is what the app shows, including unsaved dialog edits, and `saved` is what's on disk.
 const std = @import("std");
 const config_mod = @import("../config.zig");
 const profiles = @import("profiles.zig");
@@ -44,14 +44,14 @@ pub const ProfileStore = struct {
         self.persist();
     }
 
-    /// update for the Config field `section` names; `patch` mirrors that section, e.g. `.{ .collapsed = true }`.
+    /// Like update, for the Config field that `section` names; `patch` mirrors that section, e.g. `.{ .collapsed = true }`.
     pub fn updateSection(self: *ProfileStore, comptime section: []const u8, patch: anytype) void {
         assign(@FieldType(Config, section), &@field(self.live, section), patch);
         assign(@FieldType(Config, section), &@field(self.saved, section), patch);
         self.persist();
     }
 
-    /// Live only and unsaved, for a drag whose last step is an updateSection; `patch` is as updateSection's.
+    /// Like updateSection, but live only and unsaved, for a drag that ends in an updateSection or a change that follows from a dialog edit.
     pub fn previewSection(self: *ProfileStore, comptime section: []const u8, patch: anytype) void {
         assign(@FieldType(Config, section), &@field(self.live, section), patch);
     }
@@ -62,6 +62,11 @@ pub const ProfileStore = struct {
     pub fn setCharacterPositions(self: *ProfileStore, entries: []const CharacterPosition) void {
         setCharacterPositionsInBoth(&self.live, &self.saved, &self.ids, entries);
         self.persist();
+    }
+
+    /// Adds those not listed yet to the end, in order.
+    pub fn addCharacters(self: *ProfileStore, names: []const []const u8) void {
+        if (addCharactersInBoth(&self.live, &self.saved, &self.ids, names)) self.persist();
     }
 
     /// A null name sets every character's; clearing a missing character is a no-op.
@@ -150,6 +155,19 @@ const GroupToggle = struct {
     /// False for a temporary group, whose membership is never saved.
     should_save: bool,
 };
+
+/// True if any was added, so a login of a listed character doesn't rewrite the profile.
+fn addCharactersInBoth(live: *Config, saved: *Config, ids: *patch_mod.Ids, names: []const []const u8) bool {
+    const count_before = live.characters.items.len + saved.characters.items.len;
+    for (names) |name| {
+        for ([_]*Config{ live, saved }) |config| _ = config.findOrCreateCharacter(name) catch |err| {
+            slog.err("Failed to add '{s}' to profile '{s}': {}", .{ name, config.profile_name, err });
+        };
+    }
+    if (live.characters.items.len + saved.characters.items.len == count_before) return false;
+    giveNewCharactersIds(live, saved, ids);
+    return true;
+}
 
 fn setCharacterPositionsInBoth(live: *Config, saved: *Config, ids: *patch_mod.Ids, entries: []const ProfileStore.CharacterPosition) void {
     for (entries) |entry| {
@@ -376,6 +394,22 @@ test "a window position without a name sets every character's" {
     for ([_]*const Config{ &store.live, &store.saved }) |config| {
         for (config.characters.items) |character| try testing.expectEqual(position, character.window_position);
     }
+}
+
+test "added characters go last in both copies under one id, and listed ones aren't added again" {
+    var store = try testStore(
+        \\{"characters": [{"name": "Alpha"}]}
+    );
+    defer store.deinit();
+
+    try testing.expect(addCharactersInBoth(&store.live, &store.saved, &store.ids, &.{ "Alpha", "Beta" }));
+    try testing.expect(!addCharactersInBoth(&store.live, &store.saved, &store.ids, &.{ "Alpha", "Beta" }));
+    for ([_]*const Config{ &store.live, &store.saved }) |config| {
+        try testing.expectEqual(2, config.characters.items.len);
+        try testing.expectEqualStrings("Beta", config.characters.items[1].name);
+        try testing.expectEqual(store.live.characters.items[1].id, config.characters.items[1].id);
+    }
+    try testing.expect(!store.isDirty());
 }
 
 test "a character created by a position has the same id in both copies" {

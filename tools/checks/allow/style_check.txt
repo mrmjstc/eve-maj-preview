@@ -13,7 +13,6 @@ bool-name platform/linux/session_bus.zig pub fn boolean(self: *Writer, value: bo
 abbreviation platform/windows/win32.zig pt: POINT  # MSG, MSLLHOOKSTRUCT and MonitorFromPoint spell it this way
 abbreviation platform/linux/dbus.zig iter: *DBusMessageIter  # libdbus's own parameter name, kept as §8 keeps a header's names
 # §2 abbreviations that aren't: a slice's length, and a verb.
-abbreviation config/key_list.zig len: u  # KeyList stands in for a slice, whose length is .len
 abbreviation config/thumbnail.zig blank_dims_border: bool  # "dims" is the verb: the fill dims the border colour
 # §2: OKLab's published terms, which STYLE.md allows.
 comparator-pair util/color.zig const a = chroma  # OKLab a
@@ -31,9 +30,9 @@ log-scope main_windows.zig Scoped("main")  # shared with main_linux.zig
 log-scope main_linux.zig Scoped("main")  # shared with main_windows.zig
 log-scope platform/windows/region_window.zig Scoped("region_select")  # shares the region select's scope
 log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the region select's scope
-log-scope panels/map_panel/windows/move_loop.zig Scoped("drag")  # shares panels/drag.zig's scope: both are panel drags
 log-scope platform/windows/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope: both handle forwarded protocol commands
 log-scope platform/x11/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope, as the Windows backend does
+log-scope panels/map_panel/windows/title_bar_frame.zig Scoped("title_bar")  # shares panels/title_bar.zig's scope: it's the same bar's window frame
 
 # §4 exception, the logger's own code: logging its failure would be circular.
 bare-catch log.zig catch  # the logger's own lock, file and rotate paths
@@ -55,7 +54,7 @@ catch-fallback clients/name_book.zig catch return cut(&writer);  # NameBook.reda
 bare-catch dialog/knots/portraits.zig atomic_file.write(allocator, io, path, body) catch return;  # atomic_file.write logs every failure itself
 bare-catch map/stats_feed.zig atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;  # atomic_file.write logs every failure itself
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
-bare-catch protocol/run.zig const command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
+bare-catch protocol/run.zig var command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
 bare-catch dialog/tools/region_select.zig .regular) catch return;  # CachedFont.ensure logs its own failures
 bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure
 bare-catch map/stats_feed.zig session.fetch(  # Session.fetch logs every failure itself
@@ -67,7 +66,6 @@ catch-fallback * http_client.Session.init() catch return  # Session.init logs it
 catch-fallback * session.fetch(  # Session.fetch logs every failure itself
 catch-fallback * session.send(  # Session.send logs every failure itself
 catch-fallback activity/esi_prices.zig }) catch return result;  # the end of a session.fetch call, which logs every failure itself
-catch-fallback hotkeys/x11.zig self.grab(allocator, combined_vk) catch continue;  # Grabber.grab logs its own failure
 catch-fallback platform/x11/clipboard.zig owner.allocator.dupe(  # setText says it doesn't log, and its callers do
 catch-fallback config/files.zig .awake) catch return err;  # the read's own error is returned, for the caller to log
 # §4: a parse miss on a ?T path is the expected "no value", not a failure to log.
@@ -83,26 +81,22 @@ catch-fallback * std.unicode.calcUtf16LeLen(  # text that isn't UTF-8 can't be c
 catch-fallback * std.unicode.utf16LeToUtf8(  # text that isn't UTF-16 can't be converted; the caller is told
 catch-fallback activity/lines.zig std.math.mul(T, amount, 10) catch return null;  # overflow means the digits aren't an amount
 catch-fallback config/import/eve_apm.zig } else |_| {}  # a '%' not followed by hex digits is a plain character
-catch-fallback config/import/eve_o.zig tokens.appendBounded(trimmed) catch return null;  # more keys than any hotkey has
-catch-fallback config/import/importer.zig } else |_| {}  # text that isn't JSON is tried as EVE-APM's INI next
+catch-fallback config/import/eve_o.zig channels.appendBounded(channel) catch return null;  # more numbers than any colour has
 catch-fallback config/readable.zig std.json.parseFromValueLeaky(W  # asks whether the value parses; the caller logs what it drops
 catch-fallback config/wire.zig } else |_| {}  # the test expects the parse to fail
-catch-fallback dialog/knots/tabs/hotkeys.zig std.Uri.parse(  # text that isn't a URL is a normal miss while typing
 catch-fallback platform/freetype/font.zig catch return self.skipByte();  # a stray byte is skipped, not a failure
 catch-fallback platform/virtual_keys.zig std.unicode.Utf8View.init(  # text that isn't UTF-8 names no key
 catch-fallback platform/windows/win32.zig std.unicode.utf8ToUtf16Le(  # win32.zig doesn't log; the caller is told
 catch-fallback update/signature.zig std.fmt.hexToBytes(&digest  # a malformed line holds no digest; the caller reports it missing
 # §4: a path or URL too long for its buffer, built from text that can't be proven to fit.
 catch-fallback platform/linux/file_picker.zig std.mem.printSentinel(  # a PATH folder that long can't be opened either
-catch-fallback platform/linux/process_usage.zig std.mem.printSentinel(  # an fd name from /proc that doesn't fit is skipped
-catch-fallback platform/linux/tcp_connections.zig std.mem.printSentinel(  # an fd name from /proc that doesn't fit is skipped
 catch-fallback platform/windows/win32.zig std.mem.printSentinel(  # win32.zig doesn't log; the caller is told
 # §4 quoting: a name that's a fixed word, never user text, so it can't be empty or padded.
 message-quote hotkeys/windows/hook_bindings.zig slog.err("Failed to install low-level {s} hook: error {d}"  # name is the fixed word "keyboard" or "mouse", read as an adjective, never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to create the {s} window: {}"  # name is a fixed panel name like "Map Panel", never user text
 message-quote panels/panel_lifecycle.zig slog.err("Failed to link the {s} window to its panel: {}"  # name is a fixed panel name like "Map Panel", never user text
-message-quote panels/history_window.zig slog.err("Failed to create {s} window: the panel wasn't started"  # Content.NAME is a fixed panel name, never user text
-message-quote panels/history_window.zig slog.err("Failed to redraw {s} window: {}"  # Content.NAME is a fixed panel name, never user text
+message-quote panels/history_window.zig slog.err("Failed to create {s} window: the panel wasn't started"  # Content.name is a fixed panel name, never user text
+message-quote panels/history_window.zig slog.err("Failed to redraw {s} window: {}"  # Content.name is a fixed panel name, never user text
 
 # §6 receivers that change state the struct owns in a way the check can't see (an aliased capture, a slot or client passed in, an iterator).
 receiver activity/runtime.zig fn reconcile(  # writes the tracker slot it's handed, a field of self
@@ -110,11 +104,11 @@ receiver activity/runtime.zig fn setupSampler(  # writes the tracker slot it's h
 receiver activity/ping.zig pub fn poll(  # updates the echoes it owns
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
 receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
-receiver clients/auto_colors.zig fn loadEntries(  # fills a store the AutoColorStore owns
+receiver platform/font_files.zig fn reuse(  # raises a listed file's use_count through its node
+receiver clients/auto_colors.zig fn loadEntries(  # fills a store the outer Store owns
 receiver util/background.zig pub fn take(self: *Self) ?*Result {  # empties the shared cell's slot through its pointer
 receiver util/background.zig pub fn takeFailure(  # clears the shared cell's failure through its pointer
 receiver util/background.zig pub fn takeAll(self: *Self) ?*Result {  # empties the shared cell's stack through its pointer
-receiver config/import/draft.zig fn put(  # writes into the draft's own object maps
 receiver clients/roster.zig fn rename(  # replaces the name a client in self owns
 receiver clients/roster.zig fn clearSystem(  # frees a system name a client in self owns
 receiver clients/roster.zig fn refreshClientConfig(  # replaces the display name a client in self owns
@@ -124,6 +118,7 @@ receiver performance/cpu_priority.zig pub fn restoreAll(  # writes each process'
 receiver platform/linux/process_usage.zig pub fn read(  # matches Windows' VideoMemory.read, which reuses its buffer
 receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # shares X11's mutating signature
 receiver platform/x11/thumbnail_windows.zig pub fn place(  # matches the Windows batch, which advances its HDWP
+receiver platform/x11/thumbnail_windows.zig pub fn show(self: *Batch  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn raise(  # matches the Windows batch, which advances its HDWP
 receiver platform/windows/folder_watch.zig pub fn hasChanged(  # matches the Linux watch, which reads its events
 receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux watch, which clears its change
@@ -132,19 +127,13 @@ anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file he
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.
 orelse-unreachable dialog/knots/host.zig const host = currentHost() orelse unreachable;  # liveGlobal is only reached through the hooks host.init returns, after it sets g_host
 # §6 exceptions, inline: each needs a comptime value or doesn't compile without it.
-inline-tuple activity/ores.zig inline for (.{ true, false }) |is_exact|  # find takes is_exact at comptime
 inline-fn chatlog/utf16.zig inline fn encode(  # doesn't compile without it: callers use the result as comptime-known
-# §6 exceptions, enum-index: the map chrome's segmented bars are laid out by position through shared slice helpers.
-enum-index panels/map/input.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/look.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/state.zig toggles[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/state.zig metrics[@backingInt(  # positional bar, filled by segmented.placeButtons
-enum-index panels/map/state.zig tabs[@backingInt(  # positional card tabs, filled by layOutTabs
 # §6 exception, enum-from-int: grid arithmetic is the boundary, and row and column are in range by construction.
 enum-from-int dialog/knots/tabs/thumbnails/stage.zig @fromBackingInt(@intCast(row * 3 + column))  # a 3-wide grid position, in range by construction
 # §6 exceptions, enum-from-int: the map index types' fromInt is where an integer becomes an index, in range by its documented precondition.
 enum-from-int map/universe.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 enum-from-int map/layout.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
+enum-from-int map/stats.zig return @fromBackingInt(@intCast(index));  # the indices' one conversion from an integer
 # §6 decl literal: T is a comptime parameter just asked for this very declaration.
 decl-literal config/wire.zig return T.fromWire(saved, allocator);  # reads beside fromWire(T, ...), the file's own function
 

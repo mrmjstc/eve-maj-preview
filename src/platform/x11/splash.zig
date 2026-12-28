@@ -1,5 +1,4 @@
 //! X11's splash: an ARGB override-redirect window, centred on the primary monitor's work area; main thread only.
-const xlib = @import("xlib.zig");
 const argb_window = @import("argb_window.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
@@ -47,9 +46,7 @@ fn createWindow(connection: *const Connection, image: Canvas) !ArgbWindow {
     var window: ArgbWindow = try .init(connection, position, size, "EVE-Maj Preview", .popup);
     errdefer window.deinit(connection);
     popup_window.setClickThrough(connection, window.window, true);
-    _ = xlib.XMapRaised(connection.display, window.window);
-    // An override-redirect window is mapped once the server has the request, and pixels put before then are lost.
-    _ = xlib.XSync(connection.display, 0);
+    window.mapAndWait(connection);
     try presentOn(connection, window, image);
     return window;
 }

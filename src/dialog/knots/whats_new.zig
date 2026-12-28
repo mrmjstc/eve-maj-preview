@@ -17,12 +17,12 @@ const Button = ui.component.Button;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-/// docs/CHANGELOG.md as this version was built with it, so it needs no download.
+/// docs/CHANGELOG.md as it was when this version was built, so nothing has to be downloaded.
 const CHANGELOG = @embedFile("changelog");
 const MODAL_KEY: ui.Key = .str("knots.whats_new");
 const ACTIONS_KEY: ui.Key = .str("knots.whats_new.actions");
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_checked: bool = false,
     is_open: bool = false,

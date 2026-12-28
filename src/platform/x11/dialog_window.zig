@@ -2,6 +2,7 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
@@ -27,8 +28,6 @@ const slog = log.Scoped("dialog_window");
 const APP_NAME = "EVE-Maj Preview";
 /// The window's timer IDs sit here in the main loop, above the app's and the panels' own.
 const TIMER_ID_BASE: usize = 1 << 24;
-/// The panels' palette.WINDOW_RADIUS, in logical pixels.
-const CORNER_RADIUS = 8;
 /// The most device pixels a corner is rounded by, which bounds roundCorners' rectangles.
 const MAX_CORNER_PIXELS = 32;
 
@@ -71,16 +70,17 @@ pub const DialogWindow = struct {
 
     /// `raw_window` is an X window; without `position`, it goes where beginPlacement was given.
     pub fn attach(self: *DialogWindow, raw_window: usize, position: ?geometry.Point, mailbox: ?Mailbox) void {
+        const window: xlib.Window = @fromBackingInt(raw_window);
         g_window = self;
-        self.window = raw_window;
+        self.window = window;
         self.mailbox = mailbox;
-        if (displays.windowRect(raw_window)) |rect| {
+        if (displays.windowRect(window)) |rect| {
             self.roundCorners(rect.size());
         } else slog.warn("Failed to read the configuration window's size to round its corners", .{});
         const point = position orelse self.placement orelse return;
         self.placement = null;
         const connection = connection_mod.current() orelse return;
-        window_manager.moveTo(connection, raw_window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});
+        window_manager.moveTo(connection, window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});
     }
 
     pub fn detach(self: *DialogWindow) void {
@@ -111,7 +111,7 @@ pub const DialogWindow = struct {
             .window = window,
             .message_type = connection.atoms.wm_protocols,
             .format = 32,
-            .data = .{ @intCast(connection.atoms.wm_delete_window), xlib.CurrentTime, 0, 0, 0 },
+            .data = .{ connection.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 },
         } };
         if (xlib.XSendEvent(connection.display, window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close the knots configuration window", .{});
         connection.flush();
@@ -119,7 +119,7 @@ pub const DialogWindow = struct {
 
     pub fn pickerOwner(self: *const DialogWindow) ?WindowId {
         const window = self.window orelse return null;
-        return .fromInt(window);
+        return handles.windowIdOf(window);
     }
 
     pub fn setAlwaysOnTop(self: *const DialogWindow, is_enabled: bool) void {
@@ -193,7 +193,7 @@ pub const DialogWindow = struct {
         if (x_event.type == xlib.ClientMessage) {
             const connection = connection_mod.current() orelse return false;
             const message = &x_event.xclient;
-            if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window) return false;
+            if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window.toLong()) return false;
             return route.handle(route.context, .{ .event = .close_requested });
         }
         const input = captureInput(x_event) orelse return false;
@@ -205,7 +205,7 @@ pub const DialogWindow = struct {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
         self.rounded_size = size;
-        const scaled_radius = geometry.scalePixels(CORNER_RADIUS, geometry.dpiToScale(displays.dpi()));
+        const scaled_radius = geometry.scalePixels(dialog_window.CORNER_RADIUS, geometry.dpiToScale(displays.dpi()));
         const is_square = window_manager.isMaximized(connection, window) or size.width < 2 * scaled_radius or size.height < 2 * scaled_radius;
         const radius: usize = if (is_square) 0 else @intCast(std.math.clamp(scaled_radius, 0, MAX_CORNER_PIXELS));
         self.is_rounded = radius > 0;
@@ -230,15 +230,16 @@ pub const DialogWindow = struct {
     }
 };
 
-/// Main thread only, as is every global here.
+/// Main thread only.
 var g_window: ?*DialogWindow = null;
-/// Null until setLoopWait, which leaves knots polling its own fds alone.
+/// Main thread only; null until setLoopWait, which leaves knots polling its own fds alone.
 var g_loop_wait: ?LoopWait = null;
 
 /// A desktop notification, as an X11 desktop has no message box the app can rely on; logged too.
 pub fn showError(message: [*:0]const u8) void {
     slog.err("Failed to run the configuration window: {s}", .{message});
-    desktop_notification.show(APP_NAME, message);
+    // Kept until it's closed, since it says why something the user asked for didn't happen.
+    desktop_notification.show(APP_NAME, message, .never);
 }
 
 pub fn showStartError(err: anyerror) void {

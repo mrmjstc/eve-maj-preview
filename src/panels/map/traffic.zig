@@ -4,7 +4,6 @@ const types = @import("../../config/types.zig");
 const activity_mod = @import("../../map/activity.zig");
 const activity_feed = @import("../../map/activity_feed.zig");
 const stats_mod = @import("../../map/stats.zig");
-const universe = @import("../../map/universe.zig");
 
 const Activity = activity_mod.Activity;
 const Snapshot = stats_mod.Snapshot;
@@ -61,6 +60,7 @@ pub const Traffic = struct {
 };
 
 const testing = std.testing;
+const universe = @import("../../map/universe.zig");
 
 const JITA_NPC_HOURS = .{
     \\{"kills":{"hours":1,"to":"2026-11-15T10:00:00.000Z"},"systems":[{"id":30000142,"npcKills":40}]}

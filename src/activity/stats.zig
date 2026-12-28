@@ -1,6 +1,15 @@
 //! What the activity trackers last pushed for one client, and whether each reading is shown.
 const std = @import("std");
 
+/// Where a character's mining is heading.
+pub const MiningTrend = enum {
+    /// The lasers mining yield well over their recent average, as after a boost or a laser coming back.
+    up,
+    steady,
+    /// A laser is idle, or every one is overdue.
+    down,
+};
+
 /// What the trackers last pushed; a null rate has too short a span yet (see activity/tracker.zig).
 pub const ActivityStats = struct {
     incoming_dps: ?f32 = null,
@@ -8,10 +17,8 @@ pub const ActivityStats = struct {
     mining_rate: ?f32 = null,
     mining_isk_rate: ?f32 = null,
     bounty_isk_rate: ?f32 = null,
-    /// Mining lasers cycling now, out of `fitted_laser_count`.
-    active_laser_count: u8 = 0,
-    /// Zero until the mining tracker has seen lasers cycle.
-    fitted_laser_count: u8 = 0,
+    /// Shown only beside a mining rate; null while there's too little to go by.
+    mining_trend: ?MiningTrend = null,
     cpu_percent: f32 = 0.0,
     ram_mb: f32 = 0.0,
     vram_mb: f32 = 0.0,
@@ -56,7 +63,7 @@ pub const ActivityStats = struct {
         return if (value > 0) value else null;
     }
 
-    /// Each setter returns whether anything shown changed.
+    /// This and the other setters return true when a value is first reported or changes.
     pub fn setDps(self: *ActivityStats, incoming: ?f32, outgoing: ?f32) bool {
         const changed = !self.has_dps or self.incoming_dps != incoming or self.outgoing_dps != outgoing;
         self.has_dps = true;
@@ -73,10 +80,9 @@ pub const ActivityStats = struct {
         return changed;
     }
 
-    pub fn setLasers(self: *ActivityStats, active_count: u8, fitted_count: u8) bool {
-        const changed = self.active_laser_count != active_count or self.fitted_laser_count != fitted_count;
-        self.active_laser_count = active_count;
-        self.fitted_laser_count = fitted_count;
+    pub fn setMiningTrend(self: *ActivityStats, trend: ?MiningTrend) bool {
+        const changed = self.mining_trend != trend;
+        self.mining_trend = trend;
         return changed;
     }
 
@@ -188,7 +194,7 @@ test "clearLogReadings forgets combat, mining and bounty but keeps resources and
     var stats: ActivityStats = .{};
     _ = stats.setDps(10, 20);
     _ = stats.setMining(3, 900);
-    _ = stats.setLasers(1, 2);
+    _ = stats.setMiningTrend(.down);
     _ = stats.setBounty(1000);
     _ = stats.setResources(5, 1024, 256, true);
     _ = stats.setPing(true, 30);
@@ -196,7 +202,7 @@ test "clearLogReadings forgets combat, mining and bounty but keeps resources and
     try testing.expect(stats.clearLogReadings());
     try testing.expect(!stats.has_dps and !stats.has_mining and !stats.has_bounty);
     try testing.expectEqual(null, stats.incoming_dps);
-    try testing.expectEqual(0, stats.fitted_laser_count);
+    try testing.expectEqual(null, stats.mining_trend);
     try testing.expect(stats.has_resources and stats.has_vram);
     try testing.expectEqual(1024, stats.ram_mb);
     try testing.expect(stats.has_ping);

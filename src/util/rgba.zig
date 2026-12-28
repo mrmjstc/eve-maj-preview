@@ -43,7 +43,7 @@ pub fn toGrey(pixels: []u8) void {
     }
 }
 
-/// Into the BGRA order GDI reads, each colour multiplied by its alpha as UpdateLayeredWindow expects.
+/// Into the BGRA order GDI reads, each colour multiplied by its alpha as a layered window expects.
 pub fn toPremultipliedBgra(pixels: []u8) void {
     std.debug.assert(pixels.len % 4 == 0);
     for (0..pixels.len / 4) |i| {

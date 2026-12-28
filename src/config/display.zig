@@ -15,17 +15,18 @@ pub const Display = struct {
     /// Manual ignores thumbnail_spaces, so every thumbnail is placed by hand.
     placement_mode: types.PlacementMode = .manual,
 
+    /// Null leaves start_x and start_y in desktop coordinates, rather than relative to a monitor.
     monitor_index: ?u32 = null,
     use_monitor_work_area: bool = true,
 
     honor_saved_positions: bool = true,
 
-    const SPACING = .{ 0, 200 };
+    const spacing_range = .{ 0, 200 };
 
     pub const ranges = .{
-        .start_x = ranges_mod.SCREEN_X,
-        .start_y = ranges_mod.SCREEN_Y,
-        .new_thumbnail_spacing = SPACING,
+        .start_x = ranges_mod.SCREEN_POSITION,
+        .start_y = ranges_mod.SCREEN_POSITION,
+        .new_thumbnail_spacing = spacing_range,
         .monitor_index = .{ 0, 9 },
     };
 

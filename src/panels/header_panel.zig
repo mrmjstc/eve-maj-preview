@@ -39,7 +39,7 @@ pub const HeaderInput = struct {
     }
 
     /// Returns whether a part was lit.
-    fn leave(self: *HeaderInput) bool {
+    pub fn leave(self: *HeaderInput) bool {
         self.is_tracking_leave = false;
         const was_lit = self.hovered != null;
         self.hovered = null;

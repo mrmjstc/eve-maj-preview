@@ -3,6 +3,7 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const event_decoder = @import("event_decoder.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const argb_window = @import("argb_window.zig");
 const popup_window = @import("popup_window.zig");
 const displays = @import("displays.zig");
@@ -19,6 +20,7 @@ const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const ArgbWindow = argb_window.ArgbWindow;
+const Connection = connection_mod.Connection;
 const Mailbox = mailbox_mod.Mailbox;
 const ResizeEdge = window_manager.ResizeEdge;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
@@ -79,6 +81,8 @@ pub const PanelWindow = struct {
     /// The last opacity shown, so it's only set again when it changes.
     opacity: u8 = 255,
     is_shown: bool = false,
+    /// Kept under the app's other overlays, as the managed window it stands in for is.
+    is_beneath_overlays: bool = false,
     kind: argb_window.Kind = .popup,
     /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
     settled: ?geometry.Size = null,
@@ -120,7 +124,24 @@ pub const PanelWindow = struct {
         return panel;
     }
 
-    /// Also where the window manager first places it.
+    pub fn clientSize(self: *const PanelWindow) geometry.Size {
+        return .{ .width = self.width, .height = self.height };
+    }
+
+    pub fn setClientSize(self: *PanelWindow, size: geometry.Size) void {
+        self.width = size.width;
+        self.height = size.height;
+    }
+
+    pub fn placedAt(self: *const PanelWindow) geometry.Point {
+        return self.placed;
+    }
+
+    pub fn setPlaced(self: *PanelWindow, place: geometry.Point) void {
+        self.placed = place;
+    }
+
+    /// Also sets where the window manager first places the window, as the same hints carry both.
     pub fn setMinimumSize(self: *const PanelWindow, width: i32, height: i32) void {
         const connection = connection_mod.current() orelse return;
         const hints: xlib.XSizeHints = .{ .flags = xlib.PPosition | xlib.PMinSize, .x = self.placed.x, .y = self.placed.y, .min_width = width, .min_height = height };
@@ -173,7 +194,7 @@ pub const PanelWindow = struct {
             .window = self.window.window,
             .message_type = connection.atoms.wm_protocols,
             .format = 32,
-            .data = .{ @intCast(connection.atoms.wm_delete_window), xlib.CurrentTime, 0, 0, 0 },
+            .data = .{ connection.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 },
         } };
         if (xlib.XSendEvent(connection.display, self.window.window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close a panel", .{});
     }
@@ -190,9 +211,14 @@ pub const PanelWindow = struct {
         try window_manager.activate(connection, self.window.window);
     }
 
+    pub fn bringForward(self: *const PanelWindow) void {
+        const connection = connection_mod.current() orelse return;
+        self.raise(connection);
+    }
+
     /// For the owner's paint event, which X11's panels never send, as handleXEvent shows the frame again itself.
     pub fn paint(self: *const PanelWindow) void {
-        self.represent();
+        self.presentAgain();
     }
 
     pub fn deinit(self: *PanelWindow) void {
@@ -215,10 +241,6 @@ pub const PanelWindow = struct {
     }
 
     pub fn followPosition(self: *PanelWindow, x: i32, y: i32) void {
-        self.dragTo(x, y);
-    }
-
-    pub fn dragTo(self: *PanelWindow, x: i32, y: i32) void {
         self.placed = .{ .x = x, .y = y };
         self.moveTo(x, y);
     }
@@ -242,16 +264,27 @@ pub const PanelWindow = struct {
         }
     }
 
-    /// Does nothing: the thumbnails and the other panels are override-redirect, which window managers keep above their own windows.
-    pub fn followAboveOverlays(self: *const PanelWindow, is_above: bool) void {
-        _ = self;
+    /// Ignores `is_above`: window managers keep the thumbnails and other panels above a managed window, so a popup in its place goes under them too.
+    pub fn followAboveOverlays(self: *PanelWindow, is_above: bool) void {
         _ = is_above;
+        self.is_beneath_overlays = self.kind == .popup;
     }
 
     pub fn raiseTopmost(self: *const PanelWindow) void {
         if (!self.is_topmost) return;
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XRaiseWindow(connection.display, self.window.window);
+        self.raise(connection);
+    }
+
+    /// To the top, or as high as is_beneath_overlays lets it.
+    fn raise(self: *const PanelWindow, connection: *const Connection) void {
+        const lowest = if (self.is_beneath_overlays) ceiling.lowestShown(connection, self.window.window) else null;
+        const sibling = lowest orelse {
+            _ = xlib.XRaiseWindow(connection.display, self.window.window);
+            return;
+        };
+        var changes: xlib.XWindowChanges = .{ .sibling = sibling, .stack_mode = xlib.Below };
+        _ = xlib.XConfigureWindow(connection.display, self.window.window, xlib.CWSibling | xlib.CWStackMode, &changes);
     }
 
     pub fn present(self: *PanelWindow, opacity: u8) void {
@@ -260,18 +293,20 @@ pub const PanelWindow = struct {
             self.opacity = opacity;
             popup_window.setOpacity(connection, self.window.window, opacity);
         }
-        self.represent();
+        self.presentAgain();
         self.show();
     }
 
     pub fn hide(self: *PanelWindow) void {
+        if (self.bitmap) |*bitmap| bitmap.deinit();
+        self.bitmap = null;
         if (!self.is_shown) return;
         self.is_shown = false;
         const connection = connection_mod.current() orelse return;
         _ = xlib.XUnmapWindow(connection.display, self.window.window);
     }
 
-    /// A managed window's own, inside the window manager's.
+    /// For a managed window, without the window manager's frame.
     pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
         return displays.windowRect(self.window.window) orelse {
             slog.warn("Failed to read the panel's position", .{});
@@ -280,7 +315,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn ownWindow(self: *const PanelWindow) window_id.OwnWindow {
-        return .fromInt(self.window.window);
+        return handles.ownWindowOf(self.window.window);
     }
 
     pub fn setClickThrough(self: *const PanelWindow, is_click_through: bool) void {
@@ -289,7 +324,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn windowId(self: *const PanelWindow) window_id.WindowId {
-        return .fromInt(self.window.window);
+        return handles.windowIdOf(self.window.window);
     }
 
     pub fn clientPoint(self: *const PanelWindow, screen: geometry.Point) geometry.Point {
@@ -320,11 +355,15 @@ pub const PanelWindow = struct {
 
     pub fn stopTimer(self: *const PanelWindow, id: usize) void {
         const mailbox = g_mailbox orelse return;
-        mailbox.stopTimer(self.loopTimerId(id) catch return);
+        const timer_id = self.loopTimerId(id) catch |err| {
+            slog.warn("Failed to stop a panel's timer: {}", .{err});
+            return;
+        };
+        mailbox.stopTimer(timer_id);
     }
 
     /// The last frame again, as X keeps no copy of a window's pixels; nothing before the first frame.
-    fn represent(self: *const PanelWindow) void {
+    fn presentAgain(self: *const PanelWindow) void {
         const bitmap = if (self.bitmap) |*drawn| drawn else return;
         const connection = connection_mod.current() orelse return;
         // Debug only, as it's per frame; the last frame stays up until the next one.
@@ -336,10 +375,8 @@ pub const PanelWindow = struct {
         if (self.is_shown) return;
         self.is_shown = true;
         const connection = connection_mod.current() orelse return;
-        switch (self.kind) {
-            .popup => _ = xlib.XMapRaised(connection.display, self.window.window),
-            .managed => _ = xlib.XMapWindow(connection.display, self.window.window),
-        }
+        if (self.kind == .popup) self.raise(connection);
+        _ = xlib.XMapWindow(connection.display, self.window.window);
     }
 
     /// A managed window keeps the size its owner tracks from resized events.
@@ -353,18 +390,19 @@ pub const PanelWindow = struct {
         return OverlayBitmap.ensureSize(&self.bitmap, width, height);
     }
 
-    /// Its slot in the registry, which attachOwner must have filled.
+    /// The event loop's ID for the panel's own timer `id`; attachOwner must have run.
     fn loopTimerId(self: *const PanelWindow, id: usize) !usize {
         if (id >= TIMERS_PER_PANEL) return error.TimerIdTooLarge;
         const slot = slotOf(self.window.window) orelse return error.MissingOwner;
-        return TIMER_ID_BASE + slot * TIMERS_PER_PANEL + id;
+        return loopTimerIdAt(slot, id);
     }
 };
 
-/// Main thread only, as is every global here.
+/// Main thread only.
 var g_classes: [MAX_CLASSES]?Class = @splat(null);
+/// Main thread only.
 var g_entries: [MAX_PANELS]?Entry = @splat(null);
-/// Null until setMailbox, which panel timers need.
+/// Main thread only; null until setMailbox, which panel timers need.
 var g_mailbox: ?Mailbox = null;
 
 /// Records `handle` for the panels of `class_name`, which attachOwner then routes their input to.
@@ -402,7 +440,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
         xlib.ClientMessage => {
             const connection = connection_mod.current() orelse return;
             const message = &event.xclient;
-            if (message.message_type == connection.atoms.wm_protocols and message.data[0] == connection.atoms.wm_delete_window) _ = entry.handler(entry.owner, .close_requested);
+            if (message.message_type == connection.atoms.wm_protocols and message.data[0] == connection.atoms.wm_delete_window.toLong()) _ = entry.handler(entry.owner, .close_requested);
             return;
         },
         xlib.ButtonPress => if (panel.kind == .managed and event.xbutton.button == xlib.Button1) {
@@ -412,17 +450,17 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
     }
     const decoded = event_decoder.fromXEvent(event) orelse return;
     switch (decoded) {
-        .paint => return panel.represent(),
+        .paint => return panel.presentAgain(),
         .resized => |size| if (panel.kind == .managed and (size.width != panel.width or size.height != panel.height)) {
             // A resize by hand ends without a word, so it counts as over once the size has settled.
             panel.startTimer(SETTLE_TIMER_ID, SETTLE_DELAY_MS) catch |err| slog.debug("Failed to wait for a panel's resize to end: {}", .{err});
         },
-        else => {},
+        .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .close_requested, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click => {},
     }
     _ = entry.handler(entry.owner, decoded);
     // X has no WM_SETCURSOR, so the cursor is picked again after each move, unless the move closed the panel.
     if (decoded != .pointer_move or g_entries[slot] == null) return;
-    if (!entry.handler(entry.owner, .set_cursor)) cursor.reset(.fromInt(event.xany.window));
+    if (!entry.handler(entry.owner, .set_cursor)) cursor.reset(handles.windowIdOf(event.xany.window));
 }
 
 /// Whether `delivery` was a panel's timer, which it then hands to its owner.
@@ -445,11 +483,16 @@ pub fn handleTimer(delivery: mailbox_mod.Delivery) bool {
     return true;
 }
 
+pub fn frameInset(_: geometry.Point) i32 {
+    return 0;
+}
+
 pub fn shownBounds(except: window_id.OwnWindow, buffer: []geometry.Rect) []geometry.Rect {
+    const left_out = handles.windowOf(except.windowId());
     var count: usize = 0;
     for (g_entries) |slot| {
         const entry = slot orelse continue;
-        if (entry.window == except.toInt() or !entry.panel.is_shown) continue;
+        if (entry.window == left_out or !entry.panel.is_shown) continue;
         if (count == buffer.len) break;
         buffer[count] = entry.panel.bounds() orelse continue;
         count += 1;
@@ -504,7 +547,15 @@ fn slotOf(window: xlib.Window) ?usize {
     return null;
 }
 
+/// Ends the window's timers too, as DestroyWindow does on Windows; the slot's next panel would get them otherwise.
 fn unregister(window: xlib.Window) void {
     const slot = slotOf(window) orelse return;
     g_entries[slot] = null;
+    const mailbox = g_mailbox orelse return;
+    for (0..TIMERS_PER_PANEL) |id| mailbox.stopTimer(loopTimerIdAt(slot, id));
+}
+
+/// `id` must be below TIMERS_PER_PANEL.
+fn loopTimerIdAt(slot: usize, id: usize) usize {
+    return TIMER_ID_BASE + slot * TIMERS_PER_PANEL + id;
 }

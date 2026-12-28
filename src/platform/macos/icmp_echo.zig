@@ -79,15 +79,15 @@ pub const Echo = struct {
             const received = std.c.recv(self.socket, &reply, reply.len, 0);
             if (received < 0) {
                 if (std.c.errno(received) == .AGAIN) break;
-                return .{ .rtt_ms = null };
+                return .{ .round_trip_ms = null };
             }
             // Other hosts' and programs' replies, and late ones to earlier echoes, are skipped.
             if (isReplyTo(reply[0..@intCast(received)], self.address, self.identifier, self.sequence)) {
-                return .{ .rtt_ms = @intCast(elapsed_us / std.time.us_per_ms) };
+                return .{ .round_trip_ms = @intCast(elapsed_us / std.time.us_per_ms) };
             }
         }
         if (elapsed_us < icmp_echo.TIMEOUT_MS * std.time.us_per_ms) return null;
-        return .{ .rtt_ms = null };
+        return .{ .round_trip_ms = null };
     }
 };
 

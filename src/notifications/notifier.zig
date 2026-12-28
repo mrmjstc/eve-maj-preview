@@ -8,23 +8,21 @@ const intel_mod = @import("../map/intel.zig");
 const dispatch = @import("dispatch.zig");
 const alert_effects_mod = @import("alert_effects.zig");
 const notification_mod = @import("notification.zig");
-const universe = @import("../map/universe.zig");
 const log = @import("../log.zig");
 
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const Roster = roster_mod.Roster;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("notification");
 
-/// App.notifier makes one; a copy is only pointers into App, which outlives it. Main thread only.
+/// Made by App.notifier and safe to copy, as it only points into App, which outlives it; main thread only.
 pub const Notifier = struct {
     allocator: std.mem.Allocator,
     /// Borrowed from App's ProfileStore: the live profile.
     config: *const config_mod.Config,
     /// Borrowed from App.
-    auto_colors: *AutoColorStore,
+    auto_colors: *auto_colors_mod.Store,
     records: dispatch.Records,
-    /// Borrowed from App's NotificationCenter.
+    /// Borrowed from App's Center.
     alert_effects: *alert_effects_mod.AlertEffects,
     /// Borrowed from App.
     roster: *Roster,
@@ -45,9 +43,9 @@ pub const Notifier = struct {
         dispatch.notifyAll(self.context(), self.roster.clients.items, notification);
     }
 
-    /// For the Intel Panel, which lists every report; `message` is copied.
-    pub fn listIntel(self: *const Notifier, system: universe.SystemIndex, message: []const u8, is_clear: bool) void {
-        dispatch.listIntel(self.context(), &self.intel.history, self.roster.clients.items, system, message, is_clear);
+    /// For the Intel Panel, which lists every report.
+    pub fn listIntel(self: *const Notifier, report: dispatch.IntelReport) void {
+        dispatch.listIntel(self.context(), &self.intel.history, self.roster.clients.items, report);
     }
 
     /// Empties the History Panel's list and the Intel Panel's.
@@ -56,8 +54,8 @@ pub const Notifier = struct {
         self.intel.history.clear();
     }
 
-    pub fn showTest(self: *const Notifier, notification_type: notification_mod.Kind, type_config: config_mod.Alert) !void {
-        try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, type_config);
+    pub fn showTest(self: *const Notifier, notification_type: notification_mod.Kind, alert: config_mod.Alert) !void {
+        try dispatch.showTest(self.context(), self.roster.clients.items, notification_type, alert);
     }
 
     /// The dialog's Test Voice: a sample alert spoken with `settings`' voice, which may not be saved yet; ignores the mute.

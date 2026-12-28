@@ -51,13 +51,11 @@ const Place = struct {
 
 pub const TitleBar = struct {
     font: text.CachedFont = panel_window.UNMADE_FONT,
-    /// Straight 0xAARRGGBB; null if it couldn't be unpacked, which the bar survives without.
+    /// Straight 0xAARRGGBB; null if it couldn't be unpacked, and the bar then shows without it.
     mark: ?Mark,
     hovered: ?Button = null,
     /// Held down; the window has the mouse captured until it's let go.
     pressed: ?Button = null,
-    /// A WM_NCMOUSELEAVE is armed, to clear the maximize button's hover.
-    is_tracking_frame_leave: bool = false,
     /// Presses on the bar's background, where a double click maximizes.
     double_click: double_click_mod.DoubleClick = .{},
 
@@ -75,6 +73,12 @@ pub const TitleBar = struct {
 
     pub fn ensureFont(self: *TitleBar, allocator: std.mem.Allocator) !void {
         try self.font.ensure(allocator, "title bar", palette.SEMIBOLD_FACE, FONT_SIZE, .regular);
+    }
+
+    /// For a bar whose window is replaced, as the old one's pointer events stop with it.
+    pub fn forgetPointer(self: *TitleBar) void {
+        self.hovered = null;
+        self.pressed = null;
     }
 
     /// What a frame of the bar depends on besides its title and width.

@@ -77,7 +77,7 @@ pub const EdgeSnap = struct {
 };
 
 /// Each edge of a `width` x `height` window at (`x`, `y`) within `threshold` of the same edge of `bounds` moves onto it.
-pub fn screenEdges(x: i32, y: i32, width: i32, height: i32, threshold: i32, bounds: geometry.Rect) geometry.Point {
+pub fn snappedToScreen(x: i32, y: i32, width: i32, height: i32, threshold: i32, bounds: geometry.Rect) geometry.Point {
     var snapped: geometry.Point = .{ .x = x, .y = y };
     if (@abs(x - bounds.left) < threshold) snapped.x = bounds.left;
     if (@abs(x + width - bounds.right) < threshold) snapped.x = bounds.right - width;
@@ -102,12 +102,12 @@ fn docked(x: i32, y: i32, saved: []const geometry.Rect) geometry.Point {
 }
 
 test "a window within the threshold of a screen edge moves onto it" {
-    try testing.expectEqual(geometry.Point{ .x = 0, .y = 0 }, screenEdges(5, 9, 200, 100, 10, SCREEN));
-    try testing.expectEqual(geometry.Point{ .x = 1720, .y = 980 }, screenEdges(1715, 975, 200, 100, 10, SCREEN));
+    try testing.expectEqual(geometry.Point{ .x = 0, .y = 0 }, snappedToScreen(5, 9, 200, 100, 10, SCREEN));
+    try testing.expectEqual(geometry.Point{ .x = 1720, .y = 980 }, snappedToScreen(1715, 975, 200, 100, 10, SCREEN));
 }
 
 test "a window at or past the threshold from every screen edge stays put" {
-    try testing.expectEqual(geometry.Point{ .x = 10, .y = 500 }, screenEdges(10, 500, 200, 100, 10, SCREEN));
+    try testing.expectEqual(geometry.Point{ .x = 10, .y = 500 }, snappedToScreen(10, 500, 200, 100, 10, SCREEN));
 }
 
 test "docking takes the nearest saved corner within the threshold" {

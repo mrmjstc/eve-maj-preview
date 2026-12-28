@@ -62,17 +62,17 @@ How much CPU each preview tool uses with 20 EVE clients open and log reading (sy
 
 | Tool | Idle | Chat and combat logs updating | Switching clients | Memory |
 |---|---|---|---|---|
-| **EVE-Maj Preview** | **0.53** | **1.07** | **1.91** | **11 MB** |
-| EVE-APM Preview 0.9.9 | 0.88 | 2.53 | 4.21 | 14 MB |
-| EVE-X-Preview 1.7.0.8 | 14.02 | 14.28 | 16.66 | 18 MB |
-| EVE-IW-Preview 0.20.22 | 13.45 | 29.95 | 25.05 | 121 MB |
-| EVE-O Preview 10.1.0.34 | 18.25 | 17.14 | 36.33 | 148 MB |
-| Nicotine 0.6.0 (doesn't read logs) | 23.63 | 23.68 | 24.96 | 65 MB |
-| EVE-MultiPreview 3.1.15 | 8.25 | 60.56 | 46.94 | 146 MB |
+| **EVE-Maj Preview 1.0.12** | **0.40** | **0.89** | **1.66** | **6 MB** |
+| EVE-APM Preview 0.9.9 | 0.92 | 2.63 | 4.07 | 14 MB |
+| EVE-X-Preview 1.7.0.8 | 15.13 | 15.29 | 18.59 | 18 MB |
+| EVE-O Preview 10.1.0.34 | 16.61 | 15.90 | 31.53 | 188 MB |
+| Nicotine 0.6.0 (doesn't read logs) | 22.75 | 22.89 | 24.03 | 66 MB |
+| EVE-IW-Preview 0.20.36 | 13.66 | 31.28 | 28.17 | 121 MB |
+| EVE-MultiPreview 3.1.23 | 7.46 | 53.38 | 41.04 | 156 MB |
 
-CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 1.07 is about 0.1% of one core.
+CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 0.89 is about 0.1% of one core. Nicotine doesn't read logs, so its figure for logs updating is just what it used while the clients were writing theirs.
 
-Measured in a virtual machine running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. The raw data, including runs with log reading off, is in [docs/benchmarks](docs/benchmarks/README.md).
+Measured on 27 December 2026 in virtual machines running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. EVE-Maj Preview was a development build. The raw data, including runs with log reading off, is in [docs/benchmarks/cpu.csv](docs/benchmarks/cpu.csv).
 
 ## Installation
 

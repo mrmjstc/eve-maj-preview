@@ -12,8 +12,8 @@ pub fn find(allocator: std.mem.Allocator, environ_map: *const std.process.Enviro
     return win32.knownFolderPath(allocator, win32.FOLDERID_Documents) catch |err| {
         slog.warn("Failed to resolve the Documents folder, falling back to USERPROFILE\\Documents: {}", .{err});
         const user_profile = environ_map.get("USERPROFILE") orelse {
-            slog.warn("Failed to read USERPROFILE", .{});
-            return error.MissingEnvironmentVariable;
+            slog.warn("Failed to find EVE's log folders: USERPROFILE isn't set", .{});
+            return null;
         };
         return try std.Io.Dir.path.join(allocator, &.{ user_profile, "Documents" });
     };

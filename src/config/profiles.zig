@@ -39,7 +39,7 @@ pub fn fileNameFor(allocator: std.mem.Allocator, display_name: []const u8) ![]u8
     return name;
 }
 
-/// A new default profile; fails with ProfileAlreadyExists rather than overwriting one.
+/// The new profile has the default settings; fails with ProfileAlreadyExists rather than overwriting one.
 pub fn create(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent_color: ?u32) !void {
     try validateName(name);
     files.hideProfileName(name);
@@ -50,6 +50,7 @@ pub fn create(allocator: std.mem.Allocator, io: std.Io, name: []const u8, accent
         error.PathAlreadyExists => return error.ProfileAlreadyExists,
         else => return err,
     };
+    errdefer std.Io.Dir.cwd().deleteFile(io, profile_path) catch |err| slog.warn("Failed to delete the empty profile '{s}': {}", .{ name, err });
     file.close(io);
     try writeDefault(allocator, io, name, accent_color);
 }
@@ -117,16 +118,11 @@ pub fn rename(allocator: std.mem.Allocator, io: std.Io, name: []const u8, new_na
     defer allocator.free(new_path);
 
     const cwd = std.Io.Dir.cwd();
-    // Changing only the case names the same file on Windows, which the check would find.
-    if (!std.ascii.eqlIgnoreCase(name, new_name)) {
-        if (cwd.access(io, new_path, .{})) |_| {
-            return error.ProfileAlreadyExists;
-        } else |err| switch (err) {
-            error.FileNotFound => {},
-            else => return err,
-        }
-    }
-    try cwd.rename(old_path, cwd, new_path, io);
+    // Refuses "main" to "Main" only where they can be two files, as on Linux.
+    cwd.renamePreserve(old_path, cwd, new_path, io) catch |err| switch (err) {
+        error.PathAlreadyExists => return error.ProfileAlreadyExists,
+        else => return err,
+    };
     slog.info("Renamed profile '{s}' to '{s}'", .{ name, new_name });
 }
 
@@ -197,7 +193,7 @@ pub fn listBackups(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]co
     return names;
 }
 
-/// For startup: like loadExisting, but falls back to DEFAULT_PROFILE when the name is invalid or missing.
+/// For startup: like loadExisting, but falls back to DEFAULT_PROFILE when that profile is missing or unusable.
 pub fn load(allocator: std.mem.Allocator, io: std.Io, name: []const u8) !Config {
     files.hideProfileName(name);
     return loadExisting(allocator, io, name) catch |err| switch (err) {
@@ -378,12 +374,9 @@ fn readAccentFrom(allocator: std.mem.Allocator, io: std.Io, file_path: []const u
 }
 
 fn accentFromJson(allocator: std.mem.Allocator, json: []const u8) !?u32 {
-    const parsed = try std.json.parseFromSlice(std.json.Value, allocator, json, .{});
+    const parsed = try std.json.parseFromSlice(struct { accentColor: ?[]const u8 = null }, allocator, json, .{ .ignore_unknown_fields = true });
     defer parsed.deinit();
-    if (parsed.value != .object) return error.InvalidProfile;
-    const accent = parsed.value.object.get("accentColor") orelse return null;
-    if (accent != .string) return error.InvalidColorFormat;
-    return try config_mod.parseHexColor(accent.string);
+    return try config_mod.parseHexColor(parsed.value.accentColor orelse return null);
 }
 
 /// Borrows from `names`.
@@ -470,7 +463,7 @@ test "accentFromJson is null for a profile that doesn't set an accent" {
 }
 
 test "accentFromJson rejects an accent that isn't a hex string" {
-    try testing.expectError(error.InvalidColorFormat, accentFromJson(testing.allocator, "{\"accentColor\":12}"));
+    try testing.expectError(error.UnexpectedToken, accentFromJson(testing.allocator, "{\"accentColor\":12}"));
 }
 
 test "checkDeletable refuses the default profile" {

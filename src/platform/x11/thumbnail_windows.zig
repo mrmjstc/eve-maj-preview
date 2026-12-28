@@ -2,6 +2,7 @@
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const handles = @import("handles.zig");
 const argb_window = @import("argb_window.zig");
 const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
@@ -28,13 +29,15 @@ const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
+pub const DRAWS_WHILE_HIDDEN = false;
+
 const Geometry = struct { x: i32, y: i32, width: i32, height: i32 };
 
 pub const Pair = struct {
     picture: xlib.Window,
     overlay: ArgbWindow,
 
-    pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
+    pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const connection = try currentConnection();
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
@@ -54,7 +57,7 @@ pub const Pair = struct {
         return pair;
     }
 
-    pub fn destroy(self: *Pair) void {
+    pub fn deinit(self: *Pair) void {
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.picture);
         ceiling.forget(connection, self.overlay.window);
@@ -63,11 +66,11 @@ pub const Pair = struct {
     }
 
     pub fn pictureWindow(self: *const Pair) OwnWindow {
-        return .fromInt(self.picture);
+        return handles.ownWindowOf(self.picture);
     }
 
     pub fn owns(self: *const Pair, window: OwnWindow) bool {
-        const x_window = window.toInt();
+        const x_window = handles.windowOf(window.windowId());
         return x_window == self.picture or x_window == self.overlay.window;
     }
 
@@ -183,11 +186,11 @@ pub const Pair = struct {
 
     pub fn monitor(self: *const Pair) ?MonitorId {
         const rect = self.screenRect() orelse return null;
-        return .fromInt((displays.forRect(rect) orelse return null).name);
+        return handles.monitorIdOf((displays.forRect(rect) orelse return null).name);
     }
 
     pub fn pictureId(self: *const Pair) usize {
-        return self.picture;
+        return @backingInt(self.picture);
     }
 
     fn setOnBoth(self: *const Pair, property: xlib.Atom, property_type: xlib.Atom, value: c_ulong) void {
@@ -198,7 +201,7 @@ pub const Pair = struct {
     }
 };
 
-/// Applies each move at once, as X sends every request together when the event loop flushes anyway.
+/// Applies each change at once, as X sends every request together when the event loop flushes anyway.
 pub const Batch = struct {
     pub fn begin(pair_count: usize) ?Batch {
         if (pair_count == 0) return null;
@@ -216,6 +219,12 @@ pub const Batch = struct {
         const connection = connection_mod.current() orelse return false;
         _ = xlib.XRaiseWindow(connection.display, pair.picture);
         _ = xlib.XRaiseWindow(connection.display, pair.overlay.window);
+        return true;
+    }
+
+    pub fn show(self: *Batch, pair: *const Pair) bool {
+        _ = self;
+        pair.show(true);
         return true;
     }
 
@@ -237,7 +246,7 @@ pub fn unregisterHandler() void {
 
 pub fn handleNativeEvent(event: NativeEvent) void {
     const handler = g_handler orelse return;
-    const own: OwnWindow = .fromInt(event.xany.window);
+    const own = handles.ownWindowOf(event.xany.window);
     const decoded = event_decoder.fromXEvent(event) orelse return;
     if (decoded == .paint) {
         handler.exposed(own);
@@ -250,11 +259,11 @@ pub fn handleNativeEvent(event: NativeEvent) void {
 
 pub fn sourceOf(window: OwnWindow) ?WindowId {
     const connection = connection_mod.current() orelse return null;
-    const property = connection.property(window.toInt(), connection.atoms.source_window, xlib.XA_WINDOW) orelse return null;
-    defer property.free();
-    const values = property.longs();
+    var property = connection.property(handles.windowOf(window.windowId()), connection.atoms.source_window, xlib.XA_WINDOW) orelse return null;
+    defer property.deinit();
+    const values = property.windows();
     if (values.len == 0) return null;
-    return .fromInt(values[0]);
+    return handles.windowIdOf(values[0]);
 }
 
 fn currentConnection() !*Connection {
@@ -277,7 +286,7 @@ fn geometryOf(window: xlib.Window) ?Geometry {
     var height: c_uint = 0;
     var border_width: c_uint = 0;
     var depth: c_uint = 0;
-    if (xlib.XGetGeometry(connection.display, window, &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
+    if (xlib.XGetGeometry(connection.display, window.drawable(), &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
     return .{ .x = x, .y = y, .width = @intCast(width), .height = @intCast(height) };
 }
 

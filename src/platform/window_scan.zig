@@ -72,6 +72,7 @@ pub fn className(window: WindowId, buffer: *[MAX_CLASS_NAME_LENGTH:0]u8) ?[]cons
     return impl.className(window, buffer);
 }
 
+/// 0 if it can't be told.
 pub fn processId(window: WindowId) u32 {
     return impl.processId(window);
 }
@@ -81,8 +82,8 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
     return impl.executablePath(process_id, buffer);
 }
 
-/// error.MissingWindowTitle for a window without one.
-pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
+/// Null for a window without one.
+pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
     return impl.title(window, buffer);
 }
 

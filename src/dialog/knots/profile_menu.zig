@@ -67,7 +67,7 @@ const StartFrom = enum { defaults, copy };
 
 const Confirm = enum { delete, reset };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_menu_open: bool = false,
     name_prompt: ?NamePrompt = null,
@@ -80,7 +80,7 @@ pub const State = struct {
     /// The name being typed; owned, freed in deinit.
     name_text: std.ArrayList(u8) = .empty,
     name_color: Color = color_convert.fromArgb(profiles.DEFAULT_ACCENT),
-    /// The backup a restore prompt is for; owned, freed when another prompt opens or in deinit.
+    /// The backup a restore prompt is for; owned, freed when another restore prompt opens or in deinit.
     restore_backup: ?[]u8 = null,
     /// The restored profile's name in the prompt's heading; owned, freed with restore_backup.
     restore_label: ?[]u8 = null,
@@ -293,13 +293,13 @@ fn swatch(context: *ui.Frame, key: ui.Key, argb: u32) !void {
 /// Drawn as knots' select draws its own, so the profile button reads as one of the dropdowns; up while closed, as the menu opens upward.
 fn selectChevron(arena: std.mem.Allocator, points_up: bool) ![]const Canvas.DrawCmd {
     const size: f32 = style.SELECT_CHEVRON_SIZE;
-    const mid = size * 0.5;
+    const middle = size * 0.5;
     const edge_y = size * @as(f32, if (points_up) 0.62 else 0.38);
     const tip_y = size * @as(f32, if (points_up) 0.34 else 0.66);
     const thickness = 1.75;
     const commands = try arena.alloc(Canvas.DrawCmd, 2);
-    commands[0] = .{ .line = .{ .from = .{ size * 0.2, edge_y }, .to = .{ mid, tip_y }, .color = style.TEXT.value, .thickness = thickness } };
-    commands[1] = .{ .line = .{ .from = .{ mid, tip_y }, .to = .{ size * 0.8, edge_y }, .color = style.TEXT.value, .thickness = thickness } };
+    commands[0] = .{ .line = .{ .from = .{ size * 0.2, edge_y }, .to = .{ middle, tip_y }, .color = style.TEXT.value, .thickness = thickness } };
+    commands[1] = .{ .line = .{ .from = .{ middle, tip_y }, .to = .{ size * 0.8, edge_y }, .color = style.TEXT.value, .thickness = thickness } };
     return commands;
 }
 

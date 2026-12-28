@@ -2,7 +2,7 @@
 const std = @import("std");
 const url = @import("../protocol/url.zig");
 
-// Bands 1000 IDs apart; a group cycle combo takes two.
+// Each kind of hotkey has a band of 1000 IDs; a cycle chain takes two IDs, one for each direction.
 pub const HOTKEY_ID_CYCLE_GROUP_BASE: c_int = 0;
 
 /// IDs in the group cycle band, before it runs into the global band.
@@ -55,6 +55,7 @@ pub const GLOBAL_BINDINGS = [_]GlobalBinding{
     .{ .action = .clear_notification_history, .protocol = .clear_notification_history, .field = "hotkey_clear_notification_history", .description = "clear the notification history" },
     .{ .action = .toggle_map_panel, .protocol = .toggle_map_panel, .field = "hotkey_toggle_map_panel", .description = "show/hide the map panel" },
     .{ .action = .toggle_intel_panel, .protocol = .toggle_intel_panel, .field = "hotkey_toggle_intel_panel", .description = "show/hide the intel panel" },
+    .{ .action = .toggle_panel_click_through, .protocol = .toggle_panel_click_through, .field = "hotkey_toggle_panel_click_through", .description = "pause/resume the panels' click-through" },
 };
 
 /// Also re-registered on its own while hotkeys are suspended, so it can resume them.
@@ -125,6 +126,7 @@ pub const HotkeyAction = union(enum) {
     clear_notification_history: void,
     toggle_map_panel: void,
     toggle_intel_panel: void,
+    toggle_panel_click_through: void,
     activate_app: struct {
         app_index: usize,
     },
@@ -160,6 +162,14 @@ pub fn actionFor(comptime action: ActionTag) HotkeyAction {
     return @unionInit(HotkeyAction, @tagName(action), {});
 }
 
+/// The setting that binds a global action; a compile error for any other.
+pub fn fieldFor(comptime action: ActionTag) []const u8 {
+    for (GLOBAL_BINDINGS) |binding| {
+        if (binding.action == action) return binding.field;
+    }
+    @compileError(@tagName(action) ++ " has no global binding");
+}
+
 /// Every GlobalAction maps to exactly one binding; checked at compile time below.
 pub fn fromProtocol(action: url.GlobalAction) HotkeyAction {
     inline for (GLOBAL_BINDINGS) |binding| {
@@ -169,6 +179,8 @@ pub fn fromProtocol(action: url.GlobalAction) HotkeyAction {
 }
 
 comptime {
+    // Every action is compared with every binding, which passes the default 1000.
+    @setEvalBranchQuota(4000);
     for (std.enums.values(url.GlobalAction)) |tag| {
         var match_count: usize = 0;
         for (GLOBAL_BINDINGS) |binding| {

@@ -11,7 +11,10 @@ const STATE_ESTABLISHED = 0x01;
 const SOCKET_LINK_PREFIX = "socket:[";
 /// Past "socket:[" and the longest inode.
 const MAX_LINK_LENGTH = 64;
-const LINE_INODE_FIELD_INDEX = 9;
+/// The columns of /proc/net/tcp the app reads.
+const REMOTE_FIELD_INDEX = 2;
+const STATE_FIELD_INDEX = 3;
+const INODE_FIELD_INDEX = 9;
 
 const Connection = struct {
     remote_address: Ipv4Address,
@@ -57,8 +60,9 @@ pub const Table = struct {
         while (std.c.readdir(dir)) |entry| {
             const name = std.mem.sliceTo(&entry.name, 0);
             if (name[0] == '.') continue;
-            var link_path_buffer: [96]u8 = undefined;
-            const link_path = std.mem.printSentinel(&link_path_buffer, "/proc/{d}/fd/{s}", .{ process_id, name }, 0) catch continue;
+            // Holds the longest name `entry` can.
+            var link_path_buffer: [@sizeOf(@TypeOf(entry.name)) + 32]u8 = undefined;
+            const link_path = std.mem.printSentinel(&link_path_buffer, "/proc/{d}/fd/{s}", .{ process_id, name }, 0) catch unreachable;
             var link_buffer: [MAX_LINK_LENGTH]u8 = undefined;
             const link_length = std.c.readlink(link_path.ptr, &link_buffer, link_buffer.len);
             if (link_length <= 0) continue;
@@ -73,17 +77,17 @@ pub const Table = struct {
 
 /// One of /proc/net/tcp's lines; null for the header, a malformed line, or a connection that isn't established.
 fn parseLine(line: []const u8) ?Connection {
-    var fields: [LINE_INODE_FIELD_INDEX + 1][]const u8 = undefined;
+    var fields: [INODE_FIELD_INDEX + 1][]const u8 = undefined;
     var it = std.mem.tokenizeScalar(u8, line, ' ');
     for (&fields) |*field| field.* = it.next() orelse return null;
-    const state = std.fmt.parseInt(u8, fields[3], 16) catch return null;
+    const state = std.fmt.parseInt(u8, fields[STATE_FIELD_INDEX], 16) catch return null;
     if (state != STATE_ESTABLISHED) return null;
-    const address_text, const port_text = std.mem.cutScalar(u8, fields[2], ':') orelse return null;
+    const address_text, const port_text = std.mem.cutScalar(u8, fields[REMOTE_FIELD_INDEX], ':') orelse return null;
     return .{
         // Printed as the native u32 holding the network-order bytes, so it reads back to the same bytes.
         .remote_address = .fromInt(std.fmt.parseInt(u32, address_text, 16) catch return null),
         .remote_port = std.fmt.parseInt(u16, port_text, 16) catch return null,
-        .inode = std.fmt.parseInt(u64, fields[LINE_INODE_FIELD_INDEX], 10) catch return null,
+        .inode = std.fmt.parseInt(u64, fields[INODE_FIELD_INDEX], 10) catch return null,
     };
 }
 

@@ -5,28 +5,28 @@ const build_options = @import("build_options");
 const win32 = @import("platform/windows/win32.zig");
 const handles = @import("platform/windows/handles.zig");
 const clock = @import("platform/clock.zig");
-const windows_mailbox = @import("platform/windows/mailbox.zig");
+const mailbox = @import("platform/windows/mailbox.zig");
 const gdi_overlay = @import("platform/windows/gdi_overlay.zig");
 const focus_grant = @import("platform/windows/focus_grant.zig");
 const crash = @import("platform/windows/crash.zig");
 const single_instance = @import("platform/windows/single_instance.zig");
 const messages = @import("platform/windows/messages.zig");
+const waking_messages = @import("platform/windows/waking_messages.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
-const waking_messages = @import("control/windows/waking_messages.zig");
 const config = @import("config.zig");
 const hooks = @import("hotkeys/hooks.zig");
 const hook_thread = @import("hotkeys/windows/hook_thread.zig");
 const tts = @import("notifications/tts.zig");
 const sound = @import("notifications/sound.zig");
 const run = @import("protocol/run.zig");
-const url = @import("protocol/url.zig");
 const update = @import("update.zig");
 const swap = @import("update/swap.zig");
 const startup = @import("update/startup.zig");
-const knots_host = @import("dialog/knots/host.zig");
+const host = @import("dialog/knots/host.zig");
 const lang = @import("lang/lang.zig");
 const detached = @import("util/detached.zig");
+const threads = @import("util/threads.zig");
 const events = @import("events.zig");
 const user_folders = @import("log/user_folders.zig");
 const log = @import("log.zig");
@@ -39,6 +39,8 @@ const INSTANCE_WAIT_INTERVAL_MS = 100;
 /// Far past the replaced version's exit, which waits at most App's DETACHED_EXIT_WAIT_MS for its threads.
 const REPLACED_EXIT_WAIT_MS = 30_000;
 const PUMP_INTERVAL_MS = 15;
+/// Windows commits this much of each stack up front, and grows it as it's used; the least std.Thread takes.
+const THREAD_STACK_SIZE = 64 * 1024;
 
 /// Every level is compiled in, so log.setLevel decides what's written.
 pub const std_options: std.Options = .{ .log_level = .debug, .logFn = log.stdLogFn };
@@ -66,8 +68,9 @@ pub fn main(init: std.process.Init) void {
 }
 
 fn mainImpl(init: std.process.Init) !void {
-    // Release builds swap the leak-checking default for one that reuses freed memory, so a long session doesn't creep up.
-    const allocator = if (builtin.mode == .debug) init.gpa else std.heap.smp_allocator;
+    threads.setStackSize(THREAD_STACK_SIZE);
+    // Release builds swap the leak-checking default for malloc, as smp_allocator commits memory for each CPU thread it moves through.
+    const allocator = if (builtin.mode == .debug) init.gpa else std.heap.c_allocator;
     tts.setup(init.io, allocator);
     sound.setup(init.io, allocator);
     config.setEnvironMap(init.environ_map);
@@ -87,7 +90,7 @@ fn mainImpl(init: std.process.Init) !void {
         return single_instance.forwardToRunningInstance(protocol_url);
     }
 
-    const instance_mutex = try claimSingleInstance(init.io, parsed.is_after_update) orelse return;
+    const instance_mutex = try claimSingleInstance(init.io, &parsed) orelse return;
     defer _ = win32.CloseHandle(instance_mutex);
     swap.sweepLeftovers(init.io);
 
@@ -105,7 +108,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
 
-    // Before the App, whose deinit unregisters the hotkey manager's hooks through this thread.
+    // Started before the App, whose deinit unregisters the hotkey hooks through the hook thread.
     hooks.setAllocator(allocator);
     hook_thread.start();
     defer {
@@ -122,8 +125,8 @@ fn mainImpl(init: std.process.Init) !void {
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
     defer app.deinit();
-    app.dialog = knots_host.init(app.dialogContext(), app_mod.DIALOG_HOST);
-    defer knots_host.deinit();
+    app.dialog = host.init(app.dialogContext(), app_mod.DIALOG_HOST);
+    defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
@@ -140,7 +143,8 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) knots_host.open();
+    if (parsed.window) |window| run.open(&app, window);
+    if (is_first_run and parsed.window != .config) host.open();
 
     var msg: win32.MSG = undefined;
     while (win32.GetMessageA(&msg, null, 0, 0) != 0) {
@@ -154,9 +158,9 @@ fn mainImpl(init: std.process.Init) !void {
     }
 }
 
-/// The instance mutex, which the caller closes at exit; null when another instance runs, now asked to open its configuration window.
-/// `is_after_update`: the other instance is the one this copy replaced, so this waits for it to exit instead.
-fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
+/// The instance mutex, which the caller closes at exit; null once another running instance has been asked to open the window `parsed` names.
+/// `parsed`: after an update, the other instance is the one this copy replaced, so this waits for it to exit instead.
+fn claimSingleInstance(io: std.Io, parsed: *const arguments.Arguments) !?win32.HANDLE {
     const mutex_name = std.unicode.utf8ToUtf16LeStringLiteral("Global\\EVE-Maj-Preview-SingleInstance");
     const instance_mutex = win32.CreateMutexW(null, win32.TRUE, mutex_name) orelse {
         slog.err("Failed to create instance mutex", .{});
@@ -164,14 +168,14 @@ fn claimSingleInstance(io: std.Io, is_after_update: bool) !?win32.HANDLE {
     };
     // Read straight after CreateMutexW, which sets it.
     if (win32.GetLastError() != win32.ERROR_ALREADY_EXISTS) return instance_mutex;
-    if (is_after_update) return waitForReplacedInstance(instance_mutex);
+    if (parsed.is_after_update) return waitForReplacedInstance(instance_mutex);
     _ = win32.CloseHandle(instance_mutex);
 
     const hwnd = waitForInstanceWindow(io) orelse {
         slog.info("Another instance of EVE-Maj Preview is already running", .{});
         return error.AlreadyRunning;
     };
-    try single_instance.send(hwnd, url.OPEN_CONFIG_URL);
+    try single_instance.send(hwnd, parsed.forwardedUrl());
     return null;
 }
 
@@ -256,7 +260,7 @@ fn setCwdToExecutableDir() bool {
 
 fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     const app = app_mod.g_app orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
-    if (windows_mailbox.deliveryOf(msg, wParam, lParam)) |delivery| {
+    if (mailbox.deliveryOf(msg, wParam, lParam)) |delivery| {
         if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
         return 0;
     }
@@ -279,7 +283,7 @@ fn timerWindowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lPar
         win32.WM_COPYDATA => {
             // Sent, so the message loop never sees it.
             app.wake();
-            const copy_data = win32.lparamToPtr(win32.COPYDATASTRUCT, lParam);
+            const copy_data = win32.lparamToPointer(win32.COPYDATASTRUCT, lParam);
             const text = single_instance.receivedUrl(copy_data) orelse {
                 slog.warn("Failed to read a forwarded command: unknown message kind {}", .{copy_data.dwData});
                 return 0;

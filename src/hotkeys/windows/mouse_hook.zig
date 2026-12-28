@@ -53,7 +53,7 @@ fn onButtonDown(button: Button) bool {
     return is_swallowed;
 }
 
-/// Whether to swallow it: only a swallowed press's, so the newly focused client never sees a button-up without its down.
+/// Whether to swallow it: only when its press was swallowed, so the newly focused client never sees a button-up without its down.
 fn onButtonUp(button: Button) bool {
     const was_swallowed = g_swallowed_presses.get(button);
     g_swallowed_presses.set(button, false);
@@ -69,7 +69,7 @@ fn onWheel(info: *const win32.MSLLHOOKSTRUCT) bool {
 fn lowLevelMouseProc(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     // A negative nCode must go straight to CallNextHookEx, untouched.
     if (nCode == win32.HC_ACTION) {
-        const info = win32.lparamToPtr(win32.MSLLHOOKSTRUCT, lParam);
+        const info = win32.lparamToPointer(win32.MSLLHOOKSTRUCT, lParam);
         const is_swallowed = switch (wParam) {
             win32.WM_MBUTTONDOWN => onButtonDown(.middle),
             win32.WM_MBUTTONUP => onButtonUp(.middle),

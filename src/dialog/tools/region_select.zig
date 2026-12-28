@@ -1,6 +1,5 @@
 //! The full-screen overlay for dragging out, or adjusting, a screen region for the config dialog.
 const std = @import("std");
-const ui = @import("ui");
 const input_state = @import("../../platform/input_state.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const clock = @import("../../platform/clock.zig");
@@ -15,13 +14,14 @@ const monitors = @import("../../layout/monitors.zig");
 const color = @import("../../util/color.zig");
 const region_math = @import("region_math.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
-const style = @import("../knots/style.zig");
 const palette = @import("../../palette.zig");
-const color_convert = @import("../knots/color_convert.zig");
 const log = @import("../../log.zig");
 
 const Rect = geometry.Rect;
+const Button = region_math.Button;
 const Cursor = region_window.Cursor;
+const Field = region_math.Field;
+const Handle = region_math.Handle;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Pen = text_mod.Pen;
 const WindowEvent = window_event.WindowEvent;
@@ -35,7 +35,7 @@ const MIN_DRAG_PX: i32 = 10;
 const DIM_COLOR: u32 = 0x60000000;
 const CLEAR_COLOR: u32 = 0x00000000;
 const DEFAULT_BORDER_COLOR: u32 = 0xFF3399FF;
-/// Alpha 0 would make the interior click-through, so a click inside a cut-out region would hit the window below.
+/// On Windows, alpha 0 is click-through, so a click inside a cut-out region would hit the window below.
 const HIT_TESTABLE_CLEAR_COLOR: u32 = 0x01000000;
 /// Other regions show through the dim a little, outlined in dashes, so a new one can be drawn beside them.
 const OTHER_REGION_FILL: u32 = 0x38000000;
@@ -43,7 +43,6 @@ const OTHER_REGION_BORDER: u32 = 0xC0FFFFFF;
 const OTHER_REGION_DASH: usize = 6;
 /// Regions past this aren't shown.
 pub const MAX_OTHER_REGIONS = 32;
-const HANDLE_HIT_PX: u32 = 6;
 const HANDLE_SIZE: i32 = 8;
 const HANDLE_COLOR: u32 = 0xFFFFFFFF;
 const LABEL_PADDING_X: usize = 10;
@@ -58,13 +57,10 @@ pub const FIELD_PREFIX_SIZE = 16;
 
 // Save/Cancel and the size fields draw like the dialog's primary_button, outline_button and text_input: sizes are dialog px scaled by monitor DPI.
 const BUTTON_WIDTH: i32 = 80;
-const BUTTON_HEIGHT: i32 = 28;
 const BUTTON_GAP: i32 = 8;
 const BUTTON_CHAR_WIDTH: i32 = 8;
 const BUTTON_TEXT_PADDING: i32 = 12;
 const BUTTON_MARGIN: i32 = 8;
-/// The dialog theme's radius, which its buttons and boxes use.
-const BUTTON_RADIUS: i32 = 6;
 const TEXT_FONT_PX: i32 = 12;
 /// Save's face, like the dialog's primary buttons.
 const STRONG_FACE = fonts.UI_SEMIBOLD_FACE;
@@ -73,13 +69,9 @@ const HINT_LINE_GAP: i32 = 4;
 // Same per-line padding the thumbnail overlay gives its text runs.
 const HINT_LINE_PADDING_X: i32 = 5;
 const HINT_LINE_PADDING_Y: i32 = 2;
-/// Matches the dialog's accented colour, which form.zig makes 15% toward white.
-const BUTTON_LIGHTEN_PERCENT = 15;
 const EMPTY_RECT: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
-const Handle = enum { none, move, left, right, top, bottom, top_left, top_right, bottom_left, bottom_right };
 const Outline = enum { solid, dashed };
-const Button = enum { save, cancel };
 
 const ControlFace = struct {
     fill: u32,
@@ -87,13 +79,6 @@ const ControlFace = struct {
     text_color: u32,
     radius: usize,
     border_px: usize,
-};
-const Field = enum { width, height };
-
-/// The size fields sit in a row above Save/Cancel, each the width of the button below it.
-const Controls = struct {
-    fields: std.EnumArray(Field, Rect),
-    buttons: std.EnumArray(Button, Rect),
 };
 
 pub const Labels = struct {
@@ -208,7 +193,8 @@ pub const Overlay = struct {
         }
 
         try self.window.open(virtual_screen, .{ .context = self, .handle = handleWindowEvent });
-        self.ensureBitmap(virtual_screen.width(), virtual_screen.height());
+        errdefer self.window.hide();
+        _ = try OverlayBitmap.ensureSize(&self.bitmap, virtual_screen.width(), virtual_screen.height());
         self.session.last_redraw = .now();
         self.redraw();
         self.window.reveal();
@@ -239,13 +225,6 @@ pub const Overlay = struct {
             pen.draw(font, line, left + HINT_PADDING + HINT_LINE_PADDING_X, line_top + HINT_LINE_PADDING_Y, self.session.label_color);
             line_top += size.height + HINT_LINE_GAP;
         }
-    }
-
-    fn ensureBitmap(self: *Overlay, width: i32, height: i32) void {
-        _ = OverlayBitmap.ensureSize(&self.bitmap, width, height) catch |err| {
-            slog.err("Failed to allocate region-select overlay bitmap: {}", .{err});
-            return;
-        };
     }
 
     fn normalizedSelection(self: *const Overlay) Rect {
@@ -317,31 +296,6 @@ pub const Overlay = struct {
         pen.draw(font, text, text_x, text_y, self.session.label_color);
     }
 
-    fn hitTestEditRect(self: *const Overlay, point: geometry.Point) Handle {
-        const rect = self.session.edit_rect;
-        const slop: i32 = @intCast(HANDLE_HIT_PX);
-        if (point.x < rect.left - slop or point.x > rect.right + slop or point.y < rect.top - slop or point.y > rect.bottom + slop) return .none;
-
-        const distance_left = @abs(point.x - rect.left);
-        const distance_right = @abs(point.x - rect.right);
-        const distance_top = @abs(point.y - rect.top);
-        const distance_bottom = @abs(point.y - rect.bottom);
-        const is_near_left = distance_left <= HANDLE_HIT_PX and distance_left <= distance_right;
-        const is_near_right = distance_right <= HANDLE_HIT_PX and distance_right < distance_left;
-        const is_near_top = distance_top <= HANDLE_HIT_PX and distance_top <= distance_bottom;
-        const is_near_bottom = distance_bottom <= HANDLE_HIT_PX and distance_bottom < distance_top;
-
-        if (is_near_top and is_near_left) return .top_left;
-        if (is_near_top and is_near_right) return .top_right;
-        if (is_near_bottom and is_near_left) return .bottom_left;
-        if (is_near_bottom and is_near_right) return .bottom_right;
-        if (is_near_left) return .left;
-        if (is_near_right) return .right;
-        if (is_near_top) return .top;
-        if (is_near_bottom) return .bottom;
-        return .move;
-    }
-
     /// Points are read from the cursor on the screen, as the overlay spans every monitor; false for an event left to the OS.
     fn handleEvent(self: *Overlay, event: WindowEvent) bool {
         switch (event) {
@@ -355,7 +309,7 @@ pub const Overlay = struct {
                     else if (self.buttonAt(point) != null or self.session.pressed_button != null)
                         .hand
                     else
-                        cursorForHandle(self.hitTestEditRect(point));
+                        cursorForHandle(region_math.handleAt(self.session.edit_rect, point));
                     return self.window.setCursor(cursor);
                 }
                 // A crosshair, so the whole screen reads as somewhere to drag.
@@ -377,7 +331,7 @@ pub const Overlay = struct {
                         return true;
                     }
                     self.commitField();
-                    const handle = self.hitTestEditRect(point);
+                    const handle = region_math.handleAt(self.session.edit_rect, point);
                     if (handle == .none) {
                         self.redraw();
                         return true;
@@ -425,15 +379,12 @@ pub const Overlay = struct {
                         return true;
                     }
                     if (self.session.edit_handle == .none) return true;
-                    self.session.edit_handle = .none;
-                    self.window.releasePointer();
+                    self.endDrag();
                     self.redraw();
                     return true;
                 }
                 if (!self.session.is_dragging) return true;
-                // Cleared first so the capture_lost from releasing the capture doesn't read as a cancel.
-                self.session.is_dragging = false;
-                self.window.releasePointer();
+                self.endDrag();
                 const selection = self.normalizedSelection();
                 if (!isBigEnough(selection)) {
                     self.finish(false);
@@ -444,7 +395,7 @@ pub const Overlay = struct {
                 return true;
             },
             .right_press => {
-                if (self.session.is_dragging or self.session.edit_handle != .none) self.window.releasePointer();
+                self.endDrag();
                 self.finish(true);
                 return true;
             },
@@ -456,21 +407,21 @@ pub const Overlay = struct {
                     return true;
                 }
                 if (key == vk.VK_ESCAPE) {
-                    if (self.session.is_dragging or self.session.edit_handle != .none) self.window.releasePointer();
+                    self.endDrag();
                     self.finish(true);
                 } else if (key == vk.VK_RETURN and self.session.is_edit_mode) {
-                    if (self.session.edit_handle != .none) self.window.releasePointer();
+                    self.endDrag();
                     self.finish(false);
                 }
                 return true;
             },
             .capture_lost => {
-                // Capture stolen by something else mid-drag (e.g. alt-tab): treat as a cancel so the overlay never gets stuck.
                 if (self.session.is_edit_mode) {
                     // The edited rect stays put; only the active drag or button press ends.
                     self.session.edit_handle = .none;
                     self.session.pressed_button = null;
                 } else if (self.session.is_dragging) {
+                    // Something else took the mouse mid-drag, e.g. Alt+Tab, so cancel rather than leave the overlay stuck.
                     self.finish(true);
                 }
                 return true;
@@ -480,33 +431,12 @@ pub const Overlay = struct {
     }
 
     fn applyEditDrag(self: *Overlay, point: geometry.Point) void {
-        const delta_x = point.x - self.session.edit_grab.x;
-        const delta_y = point.y - self.session.edit_grab.y;
-        const bounds = self.session.bounds;
-        var rect = self.session.edit_grab_rect;
-
-        if (self.session.edit_handle == .move) {
-            const width = rect.width();
-            const height = rect.height();
-            var left = rect.left + delta_x;
-            var top = rect.top + delta_y;
-            left += region_math.snapSpanOffset(left, left + width, .x, self.otherRegions(), bounds, region_math.SNAP_DISTANCE_PX);
-            top += region_math.snapSpanOffset(top, top + height, .y, self.otherRegions(), bounds, region_math.SNAP_DISTANCE_PX);
-            rect.left = std.math.clamp(left, bounds.left, bounds.right - width);
-            rect.top = std.math.clamp(top, bounds.top, bounds.bottom - height);
-            rect.right = rect.left + width;
-            rect.bottom = rect.top + height;
-        } else {
-            const moves_left = self.session.edit_handle == .left or self.session.edit_handle == .top_left or self.session.edit_handle == .bottom_left;
-            const moves_right = self.session.edit_handle == .right or self.session.edit_handle == .top_right or self.session.edit_handle == .bottom_right;
-            const moves_top = self.session.edit_handle == .top or self.session.edit_handle == .top_left or self.session.edit_handle == .top_right;
-            const moves_bottom = self.session.edit_handle == .bottom or self.session.edit_handle == .bottom_left or self.session.edit_handle == .bottom_right;
-            if (moves_left) rect.left = std.math.clamp(self.snapEdge(rect.left + delta_x, .x), bounds.left, rect.right - MIN_DRAG_PX);
-            if (moves_right) rect.right = std.math.clamp(self.snapEdge(rect.right + delta_x, .x), rect.left + MIN_DRAG_PX, bounds.right);
-            if (moves_top) rect.top = std.math.clamp(self.snapEdge(rect.top + delta_y, .y), bounds.top, rect.bottom - MIN_DRAG_PX);
-            if (moves_bottom) rect.bottom = std.math.clamp(self.snapEdge(rect.bottom + delta_y, .y), rect.top + MIN_DRAG_PX, bounds.bottom);
-        }
-        self.session.edit_rect = rect;
+        const grab = self.session.edit_grab;
+        self.session.edit_rect = region_math.dragged(self.session.edit_grab_rect, self.session.edit_handle, .{ .x = point.x - grab.x, .y = point.y - grab.y }, .{
+            .others = self.otherRegions(),
+            .bounds = self.session.bounds,
+            .min_length = MIN_DRAG_PX,
+        });
     }
 
     fn otherRegions(self: *const Overlay) []const Rect {
@@ -545,12 +475,12 @@ pub const Overlay = struct {
         }
     }
 
-    fn scaled(self: *const Overlay, css_px: i32) i32 {
-        return geometry.scalePixels(css_px, self.session.ui_scale);
+    fn scaled(self: *const Overlay, dialog_px: i32) i32 {
+        return geometry.scalePixels(dialog_px, self.session.ui_scale);
     }
 
     /// Estimated wide enough for the longer translated label, CJK glyphs counting double, since hit testing lays out without a font to measure with.
-    fn buttonWidthCss(self: *const Overlay) i32 {
+    fn buttonWidth(self: *const Overlay) i32 {
         var widest: i32 = 0;
         for ([_][]const u8{ labelText(&self.session.labels.save), labelText(&self.session.labels.cancel) }) |label| {
             var units: i32 = 0;
@@ -563,31 +493,13 @@ pub const Overlay = struct {
         return @max(BUTTON_WIDTH, widest * BUTTON_CHAR_WIDTH + 2 * BUTTON_TEXT_PADDING);
     }
 
-    /// Width/Height over Save/Cancel, right-aligned under the region; flips above it, or inside its bottom edge, when there's no room below.
-    fn controlRects(self: *const Overlay, region: Rect) Controls {
-        const width = self.scaled(self.buttonWidthCss());
-        const height = self.scaled(BUTTON_HEIGHT);
-        const gap = self.scaled(BUTTON_GAP);
-        const margin = self.scaled(BUTTON_MARGIN);
-        const group_width = width * 2 + gap;
-        const group_height = height * 2 + gap;
-
-        const x = @max(self.session.bounds.left + margin, @min(region.right - margin - group_width, self.session.bounds.right - margin - group_width));
-        var y = region.bottom + margin;
-        if (y + group_height > self.session.bounds.bottom) y = region.top - margin - group_height;
-        if (y < self.session.bounds.top) y = @max(self.session.bounds.top, region.bottom - margin - group_height);
-        const button_y = y + height + gap;
-
-        return .{
-            .fields = .init(.{
-                .width = .fromSized(.{ .left = x, .top = y, .width = width, .height = height }),
-                .height = .fromSized(.{ .left = x + width + gap, .top = y, .width = width, .height = height }),
-            }),
-            .buttons = .init(.{
-                .save = .fromSized(.{ .left = x, .top = button_y, .width = width, .height = height }),
-                .cancel = .fromSized(.{ .left = x + width + gap, .top = button_y, .width = width, .height = height }),
-            }),
-        };
+    fn controlRects(self: *const Overlay, region: Rect) region_math.Controls {
+        return region_math.controlRects(region, self.session.bounds, .{
+            .width = self.scaled(self.buttonWidth()),
+            .height = self.scaled(palette.CONTROL_HEIGHT),
+            .gap = self.scaled(BUTTON_GAP),
+            .margin = self.scaled(BUTTON_MARGIN),
+        });
     }
 
     fn buttonAt(self: *const Overlay, point: geometry.Point) ?Button {
@@ -659,7 +571,7 @@ pub const Overlay = struct {
         return true;
     }
 
-    /// Logs its own failures, after which the overlay shows no text.
+    /// Logs its own failures; without text_font the overlay shows no text, and without strong_font Save uses text_font.
     fn ensureTextFonts(self: *Overlay) void {
         const height_px = self.scaled(TEXT_FONT_PX);
         self.text_font.ensure(self.allocator, "region overlay", fonts.UI_FACE, height_px, .regular) catch return;
@@ -673,15 +585,15 @@ pub const Overlay = struct {
         } orelse return;
         const is_hovered = self.session.hovered_button == button or self.session.pressed_button == button;
         const accent = self.session.border_color;
-        // Transparent in the dialog, over its footer.
-        const fill = paletteArgb(if (is_hovered) style.SURFACE else style.CHROME);
+        // The dialog's own buttons have no fill and sit on its footer, so this is the footer's colour.
+        const fill = if (is_hovered) palette.SURFACE else palette.CHROME;
 
         const face = switch (button) {
             .save => blk: {
-                const ink = if (is_hovered) color.lighten(accent, BUTTON_LIGHTEN_PERCENT) else accent;
+                const ink = if (is_hovered) color.lighten(accent, palette.HOVER_LIGHTEN_PERCENT) else accent;
                 break :blk self.controlFace(fill, ink, ink);
             },
-            .cancel => self.controlFace(fill, if (is_hovered) accent else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT)),
+            .cancel => self.controlFace(fill, if (is_hovered) accent else palette.BORDER_STRONG, palette.TEXT),
         };
         drawControlFace(bitmap, pen, self.toLocal(rect), label, font, face);
     }
@@ -692,7 +604,7 @@ pub const Overlay = struct {
             .fill = fill,
             .border = border,
             .text_color = text_color,
-            .radius = @intCast(self.scaled(BUTTON_RADIUS)),
+            .radius = @intCast(self.scaled(palette.RADIUS)),
             .border_px = @intCast(@max(1, self.scaled(1))),
         };
     }
@@ -720,7 +632,7 @@ pub const Overlay = struct {
         else
             std.mem.print(&text_buffer, "{s} {d}{s}", .{ prefix, length, caret }) catch unreachable;
 
-        const face = self.controlFace(paletteArgb(style.SURFACE), if (is_focused) self.session.border_color else paletteArgb(style.BORDER_STRONG), paletteArgb(style.TEXT));
+        const face = self.controlFace(palette.SURFACE, if (is_focused) self.session.border_color else palette.BORDER_STRONG, palette.TEXT);
         drawControlFace(bitmap, pen, self.toLocal(rect), text, font, face);
     }
 
@@ -746,7 +658,7 @@ pub const Overlay = struct {
         const pen = bitmap.pen();
 
         bitmap.fill(DIM_COLOR);
-        for (self.session.other_regions[0..self.session.other_region_count]) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
+        for (self.otherRegions()) |other| self.drawRegion(bitmap, other, OTHER_REGION_FILL, OTHER_REGION_BORDER, .dashed);
 
         if (self.session.is_edit_mode) {
             self.drawRegion(bitmap, self.session.edit_rect, HIT_TESTABLE_CLEAR_COLOR, self.session.border_color, .solid);
@@ -772,6 +684,14 @@ pub const Overlay = struct {
         if (now.elapsedSince(self.session.last_redraw) < REDRAW_THROTTLE_MS) return;
         self.session.last_redraw = now;
         self.redraw();
+    }
+
+    /// Clears the drag before releasing the pointer, so the capture_lost sent by the release doesn't read as a cancel.
+    fn endDrag(self: *Overlay) void {
+        if (!self.session.is_dragging and self.session.edit_handle == .none) return;
+        self.session.is_dragging = false;
+        self.session.edit_handle = .none;
+        self.window.releasePointer();
     }
 
     fn finish(self: *Overlay, is_cancelled: bool) void {
@@ -844,11 +764,6 @@ fn drawControlFace(bitmap: *const OverlayBitmap, pen: *const Pen, rect: Rect, la
     const text_x = rect.left + @divTrunc(@max(0, rect.width() - text_size.width), 2);
     const text_y = rect.top + @divTrunc(@max(0, rect.height() - text_size.height), 2);
     pen.draw(font, label, text_x, text_y, face.text_color);
-}
-
-/// A dialog palette colour as an ARGB pixel; converted as drawn, since the sRGB maths isn't known to fold at comptime.
-fn paletteArgb(palette_color: ui.Color) u32 {
-    return color_convert.toArgb(palette_color);
 }
 
 fn cursorPosition() ?geometry.Point {

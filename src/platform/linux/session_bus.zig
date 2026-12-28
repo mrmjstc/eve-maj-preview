@@ -223,14 +223,14 @@ pub const Reader = struct {
         return reader;
     }
 
-    pub fn argType(self: *Reader) c_int {
+    pub fn argumentType(self: *Reader) c_int {
         if (self.is_empty) return dbus.DBUS_TYPE_INVALID;
         return dbus.dbus_message_iter_get_arg_type(&self.iterator);
     }
 
     /// A string or object path; borrows from the message.
     pub fn string(self: *Reader) ?[:0]const u8 {
-        const argument_type = self.argType();
+        const argument_type = self.argumentType();
         if (argument_type != dbus.DBUS_TYPE_STRING and argument_type != dbus.DBUS_TYPE_OBJECT_PATH) return null;
         var text: [*:0]const u8 = undefined;
         dbus.dbus_message_iter_get_basic(&self.iterator, @ptrCast(&text));
@@ -239,7 +239,7 @@ pub const Reader = struct {
     }
 
     pub fn int32(self: *Reader) ?i32 {
-        if (self.argType() != dbus.DBUS_TYPE_INT32) return null;
+        if (self.argumentType() != dbus.DBUS_TYPE_INT32) return null;
         var value: i32 = 0;
         dbus.dbus_message_iter_get_basic(&self.iterator, @ptrCast(&value));
         _ = dbus.dbus_message_iter_next(&self.iterator);
@@ -247,7 +247,7 @@ pub const Reader = struct {
     }
 
     pub fn uint32(self: *Reader) ?u32 {
-        if (self.argType() != dbus.DBUS_TYPE_UINT32) return null;
+        if (self.argumentType() != dbus.DBUS_TYPE_UINT32) return null;
         var value: u32 = 0;
         dbus.dbus_message_iter_get_basic(&self.iterator, @ptrCast(&value));
         _ = dbus.dbus_message_iter_next(&self.iterator);
@@ -256,7 +256,7 @@ pub const Reader = struct {
 
     /// Into the array, struct, dict entry or variant here, then past it; null for a value that's none of those.
     pub fn enter(self: *Reader) ?Reader {
-        switch (self.argType()) {
+        switch (self.argumentType()) {
             dbus.DBUS_TYPE_ARRAY, dbus.DBUS_TYPE_STRUCT, dbus.DBUS_TYPE_DICT_ENTRY, dbus.DBUS_TYPE_VARIANT => {},
             else => return null,
         }

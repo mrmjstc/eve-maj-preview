@@ -38,7 +38,7 @@ pub const LogFinder = struct {
     character_ids: ?*CharacterIds,
     chatlog_watcher: ?FolderWatch,
     gamelog_watcher: ?FolderWatch,
-    /// A watch started late; rearm skips it once, so a log made during its catch-up rescan stays signalled.
+    /// Set when the watch starts late; rearm then skips it once, so a log made during its catch-up rescan stays signalled.
     is_chatlog_watch_new: bool = false,
     /// See is_chatlog_watch_new.
     is_gamelog_watch_new: bool = false,
@@ -106,7 +106,7 @@ pub const LogFinder = struct {
     }
 
     /// Every channel but Local, from this session on, so a channel left long ago isn't followed; the caller owns the list and each log.
-    pub fn findChannels(self: *const LogFinder, character_name: []const u8, session_start: i64) std.ArrayList(ChannelLog) {
+    pub fn findChannels(self: *const LogFinder, character_name: []const u8, session_start_seconds: i64) std.ArrayList(ChannelLog) {
         var logs: std.ArrayList(ChannelLog) = .empty;
         const id = self.cachedId(character_name) orelse return logs;
         defer self.allocator.free(id);
@@ -124,8 +124,8 @@ pub const LogFinder = struct {
             if (std.mem.eql(u8, file.channel, lines.LOCAL_CHANNEL)) continue;
             const file_id = lines.characterIdFromFileName(name) orelse continue;
             if (!std.mem.eql(u8, file_id, id)) continue;
-            const started_at = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
-            if (started_at < session_start) continue;
+            const started_at_seconds = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
+            if (started_at_seconds < session_start_seconds) continue;
             log_choice.keepNewest(self.allocator, &logs, self.chatlog_dir, file.channel, file.timestamp, name) catch |err| {
                 slog.warn("Failed to remember the log of channel '{s}': {}", .{ file.channel, err });
             };
@@ -145,7 +145,7 @@ pub const LogFinder = struct {
     /// Lists only this ID's files, then keeps the newest.
     fn findById(self: *const LogFinder, dir: []const u8, is_chatlog: bool, id: []const u8) ?[]u8 {
         var pattern_buffer: [64]u8 = undefined;
-        const pattern = std.mem.print(&pattern_buffer, "{s}*_{s}.txt", .{ if (is_chatlog) "Local_" else "", id }) catch |err| {
+        const pattern = std.mem.print(&pattern_buffer, "{s}*_{s}.txt", .{ if (is_chatlog) lines.LOCAL_FILE_PREFIX else "", id }) catch |err| {
             slog.warn("Failed to build log search for character ID '{s}': {}", .{ id, err });
             return null;
         };
@@ -157,7 +157,7 @@ pub const LogFinder = struct {
         var files = MatchingFiles.open(self.allocator, self.io, dir, pattern) orelse return null;
         defer files.close();
         while (files.next()) |name| {
-            if (!is_chatlog and std.mem.startsWith(u8, name, "Local_")) continue;
+            if (!is_chatlog and std.mem.startsWith(u8, name, lines.LOCAL_FILE_PREFIX)) continue;
             const file_id = lines.characterIdFromFileName(name) orelse continue;
             if (!std.mem.eql(u8, file_id, id)) continue;
             const timestamp = lines.logFileTimestamp(name, is_chatlog);
@@ -175,10 +175,10 @@ pub const LogFinder = struct {
         var newest: log_choice.NewestNames(MAX_HEADER_CHECKS) = .{};
         defer newest.deinit(self.allocator);
 
-        var files = MatchingFiles.open(self.allocator, self.io, dir, if (is_chatlog) "Local_*.txt" else "*.txt") orelse return null;
+        var files = MatchingFiles.open(self.allocator, self.io, dir, if (is_chatlog) lines.LOCAL_FILE_PREFIX ++ "*.txt" else "*.txt") orelse return null;
         defer files.close();
         while (files.next()) |name| {
-            if (!is_chatlog and std.mem.startsWith(u8, name, "Local_")) continue;
+            if (!is_chatlog and std.mem.startsWith(u8, name, lines.LOCAL_FILE_PREFIX)) continue;
             // A client launch writes an ID-less gamelog with no listener, so it can never match.
             if (!is_chatlog and lines.characterIdFromFileName(name) == null) continue;
             const timestamp = lines.logFileTimestamp(name, is_chatlog);

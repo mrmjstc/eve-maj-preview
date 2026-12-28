@@ -1,4 +1,4 @@
-//! The configuration window's General tab: log monitoring, app-wide preferences, streaming, startup, updates and protocol links, then, in Advanced Mode, logging; Simple Mode keeps preferences, streaming, startup and updates; main thread only.
+//! The configuration window's General tab: log monitoring and the settings for the app itself, fewer of them in Simple Mode; main thread only.
 const ui = @import("ui");
 const run_on_startup = @import("../../../platform/run_on_startup.zig");
 const screen_capture = @import("../../../platform/screen_capture.zig");

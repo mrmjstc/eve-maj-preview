@@ -48,7 +48,7 @@ pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]cons
 /// The caller pairs it with CoUninitialize.
 fn initDialogCom() !void {
     const hr = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
-    if (hr < 0 and hr != win32.S_FALSE) return error.ComInitFailed;
+    if (hr < 0) return error.ComInitFailed;
 }
 
 /// Caller releases it.
@@ -61,11 +61,14 @@ fn createFileOpenDialog() !*win32.IFileOpenDialog {
 
 /// Caller frees; null if cancelled.
 fn showAndGetPath(allocator: std.mem.Allocator, dialog: *win32.IFileOpenDialog, owner: ?win32.HWND) !?[]const u8 {
-    if (dialog.show(owner) < 0) return null;
-    const result_item = dialog.chosenItem() orelse return null;
+    const hr = dialog.show(owner);
+    if (hr == win32.HRESULT_CANCELLED) return null;
+    if (hr < 0) return error.PickerFailed;
+    const result_item = dialog.chosenItem() orelse return error.PickerFailed;
     defer result_item.release();
 
-    const path_wide = result_item.displayName(win32.SIGDN_FILESYSPATH) orelse return null;
+    // Null for a place with no path of its own, such as a library.
+    const path_wide = result_item.displayName(win32.SIGDN_FILESYSPATH) orelse return error.MissingPath;
     defer win32.CoTaskMemFree(path_wide);
     return try std.unicode.utf16LeToUtf8Alloc(allocator, std.mem.span(path_wide));
 }

@@ -61,10 +61,10 @@ fn drawLegendSection(bitmap: *const OverlayBitmap, writer: *Writer, legend: *con
     y += text.small_height + look.LEGEND_HEADING_GAP;
 
     writer.select(text.name_font);
-    if (legend.ramp.len > 0) {
+    if (legend.ramp_count > 0) {
         const low_width = writer.width(legend.ramp_low.slice());
         writer.draw(legend.ramp_low.slice(), left, y, look.CARD_MUTED);
-        look.drawRamp(canvas, left + low_width + look.LEGEND_SWATCH_GAP, y, text.name_height, legend.ramp);
+        look.drawRamp(canvas, left + low_width + look.LEGEND_SWATCH_GAP, y, text.name_height, legend.rampSlice());
         writer.draw(legend.ramp_high.slice(), left + low_width + 2 * look.LEGEND_SWATCH_GAP + look.LEGEND_RAMP_WIDTH, y, look.CARD_MUTED);
         y += row_height;
     }
@@ -89,7 +89,7 @@ fn legendWidth(writer: *Writer, legend: *const text_mod.Legend, text: panel_chro
     var width = writer.spacedWidth(headingText(&heading_buffer, legend), look.LEGEND_HEADING_SPACING);
 
     writer.select(text.name_font);
-    if (legend.ramp.len > 0) {
+    if (legend.ramp_count > 0) {
         const ramp_width = writer.width(legend.ramp_low.slice()) + writer.width(legend.ramp_high.slice()) + look.LEGEND_RAMP_WIDTH + 2 * look.LEGEND_SWATCH_GAP;
         width = @max(width, ramp_width);
     }
@@ -102,7 +102,7 @@ fn legendWidth(writer: *Writer, legend: *const text_mod.Legend, text: panel_chro
 }
 
 fn legendHeight(legend: *const text_mod.Legend, text: panel_chrome.Text, row_height: i32) i32 {
-    const line_count: i32 = @as(i32, @intFromBool(legend.ramp.len > 0)) + @as(i32, @intCast(legend.row_count));
+    const line_count: i32 = @as(i32, @intFromBool(legend.ramp_count > 0)) + @as(i32, @intCast(legend.row_count));
     const lines_height = if (line_count > 0) line_count * row_height - look.LEGEND_ROW_GAP else 0;
     return 2 * look.LEGEND_PADDING_Y + text.small_height + look.LEGEND_HEADING_GAP + lines_height;
 }

@@ -59,10 +59,10 @@ const Bindings = struct {
     focus: Focus = .{},
     presses: press_rules.KeyPresses = .{},
     /// Whether each button's current press was swallowed, by its number, so its release follows it.
-    swallowed_buttons: std.bit_set.Static(BUTTON_COUNT) = .empty,
+    swallowed_buttons: std.bit_set.Static(button_count) = .empty,
 
     /// Past the last button a hotkey can bind.
-    const BUTTON_COUNT = 5;
+    const button_count = 5;
 
     fn apply(self: *Bindings, change: Change) !void {
         switch (change) {

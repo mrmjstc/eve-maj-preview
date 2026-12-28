@@ -1,4 +1,4 @@
-//! Keeps the settings window above the app's own topmost windows while it's open with Always on Top, and a panel set to stay above the thumbnails and other panels above those, as they raise themselves.
+//! Keeps the app's topmost windows in order: the settings window first, then the panel kept in front, then the thumbnails and other panels.
 const win32 = @import("win32.zig");
 
 /// The settings window while it's open and Always on Top; main thread only.
@@ -11,9 +11,13 @@ pub fn setCeiling(hwnd: ?win32.HWND) void {
     g_ceiling = hwnd;
 }
 
-/// Null once the panel closes or stops being kept there.
-pub fn setFront(hwnd: ?win32.HWND) void {
+pub fn setFront(hwnd: win32.HWND) void {
     g_front = hwnd;
+}
+
+/// Call once the panel closes or stops being kept in front; does nothing if another panel has taken its place.
+pub fn dropFront(hwnd: win32.HWND) void {
+    if (g_front == hwnd) g_front = null;
 }
 
 /// Call after a window meant to be seen over everything but the settings window, such as a menu, went to the top of the topmost band.

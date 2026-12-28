@@ -26,6 +26,8 @@ const Restart = struct {
     eve_windows: []const scout.EveWindow = &.{},
     /// Whether the replaced hotkey manager was paused for the dialog recording a hotkey.
     is_recording_hotkey: bool = false,
+    /// Whether the user had suspended hotkeys, which only they resume.
+    are_hotkeys_suspended: bool = false,
 };
 
 /// Takes ownership of `replacement`, which becomes the running store.
@@ -85,6 +87,7 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
         .destroy_hotkey_manager => {
             const manager = app.rebuilt.hotkey_manager orelse return;
             restart.is_recording_hotkey = manager.is_dialog_suspended;
+            restart.are_hotkeys_suspended = manager.are_hotkeys_suspended;
             app.destroyHotkeyManager();
             slog.debug("Cleaned up hotkey manager", .{});
         },
@@ -145,12 +148,9 @@ fn runStep(app: *App, step: restart_plan.Step, restart: *Restart) !void {
         .setup_trackers => app.trackers.setup(&app.store.saved, app.rebuilt.chatlog_monitor),
         .apply_monitor_profile => if (app.rebuilt.chatlog_monitor) |monitor| monitor.applyProfile(&app.store.saved),
         .start_monitor => if (app.rebuilt.chatlog_monitor) |monitor| startChatlogWorker(monitor),
-        .add_monitor_characters => if (app.rebuilt.chatlog_monitor) |monitor| {
-            addChatlogCharacters(monitor, restart.eve_windows);
-            slog.info("Started chatlog monitoring", .{});
-        },
+        .add_monitor_characters => if (app.rebuilt.chatlog_monitor) |monitor| addChatlogCharacters(monitor, restart.eve_windows),
         .create_hotkey_manager => {
-            createHotkeyManager(app, restart.mailbox, restart.is_recording_hotkey) catch |err| {
+            createHotkeyManager(app, restart) catch |err| {
                 slog.err("Failed to create hotkey manager: {}", .{err});
                 return err;
             };
@@ -209,23 +209,21 @@ fn rescanWindows(app: *App) []const scout.EveWindow {
     return app.scout.eveWindows();
 }
 
-/// A hotkey registration failure is logged, not fatal.
-fn createHotkeyManager(app: *App, main_mailbox: Mailbox, is_recording_hotkey: bool) !void {
+fn createHotkeyManager(app: *App, restart: *const Restart) !void {
     // Before anything can fail, so group cycling always matches the saved groups.
     app.cycle.reset(app.allocator, app.store.saved.hotkey_groups.items.len);
     const manager = try app.allocator.create(HotkeyManager);
     manager.* = .init(app.allocator, .{
         .store = &app.store,
         .global_settings = &app.global_settings,
-        .mailbox = main_mailbox,
+        .mailbox = restart.mailbox,
     });
+    manager.are_hotkeys_suspended = restart.are_hotkeys_suspended;
     // Stays paused, so the dialog's resume releases the Win key capture it armed and registers the hotkeys.
-    manager.is_dialog_suspended = is_recording_hotkey;
+    manager.is_dialog_suspended = restart.is_recording_hotkey;
     app.rebuilt.hotkey_manager = manager;
 
-    if (!is_recording_hotkey) manager.registerHotkeys() catch |err| {
-        slog.warn("Failed to register hotkeys, continuing without hotkey support: {}", .{err});
-    };
+    if (!restart.is_recording_hotkey) manager.registerHotkeys();
     manager.syncFocusFilter(app.scout.eveWindows());
     // No focus event follows a reload while the same client stays in front.
     focus.resyncCycles(app);
@@ -242,6 +240,8 @@ fn addChatlogCharacters(monitor: *chatlog.Monitor, windows: []const scout.EveWin
 
 fn startChatlogWorker(monitor: *chatlog.Monitor) void {
     monitor.startWorkerThread() catch |err| {
-        slog.warn("Failed to start chatlog worker thread: {}", .{err});
+        slog.err("Failed to start the chatlog worker thread, so no logs are read: {}", .{err});
+        return;
     };
+    slog.info("Started chatlog monitoring", .{});
 }

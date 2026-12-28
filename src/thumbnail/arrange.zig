@@ -1,7 +1,7 @@
 //! Placing, sizing and restyling the thumbnail windows from the running profile.
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const geometry = @import("../util/geometry.zig");
-const config_mod = @import("../config.zig");
+const config = @import("../config.zig");
 const set = @import("set.zig");
 const window = @import("window.zig");
 const placement = @import("../layout/placement.zig");
@@ -15,7 +15,7 @@ const Size = geometry.Size;
 const slog = log.Scoped("arrange");
 
 pub const Place = struct {
-    position: config_mod.Position,
+    position: config.Position,
     size: Size,
     /// A space's cell keeps its size on any monitor.
     is_space_cell: bool,
@@ -71,7 +71,7 @@ pub fn resizeIfNeeded(thumbnail_set: *ThumbnailSet, thumbnail: *ThumbnailWindow,
     thumbnail.resize(target);
 }
 
-/// For the dialog's live preview, before the reflow and refreshVisuals.
+/// Run after the config changes, before the reflow and refreshVisuals.
 pub fn refreshConfigCaches(thumbnail_set: *ThumbnailSet) void {
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
         thumbnail.refreshConfigCache(thumbnail_set.config, thumbnail_set.auto_colors);
@@ -81,7 +81,7 @@ pub fn refreshConfigCaches(thumbnail_set: *ThumbnailSet) void {
     }
 }
 
-/// Ignores needs_render; for the dialog's live preview, after refreshConfigCaches.
+/// Ignores needs_render; run it after refreshConfigCaches.
 pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
     // So a live auto-hide toggle reacts now, not on the next focus change.
     const any_eve_has_focus = thumbnail_set.isEveWindowForeground();
@@ -110,7 +110,6 @@ pub fn beginDefer(thumbnail_set: *const ThumbnailSet) ?thumbnail_windows.Batch {
     return .begin(thumbnail_set.thumbnails.items.len);
 }
 
-/// Never writes start_x/start_y, which can be live-dragged in the running app.
 pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     const names = characterNames(thumbnail_set) catch |err| {
         slog.err("Failed to list the thumbnails to reposition: {}", .{err});

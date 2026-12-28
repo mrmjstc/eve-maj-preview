@@ -22,16 +22,10 @@ pub fn decodeInto(units: []u16, out: []u8, data: []const u8) ?[]u8 {
 
     const written = std.unicode.utf16LeToUtf8(out, packed_units) catch blk: {
         replaceUnpairedSurrogates(packed_units);
-        break :blk std.unicode.utf16LeToUtf8(out, packed_units) catch return null;
+        // Every surrogate is paired now, so this is the same UTF-8 without an error that can't happen.
+        break :blk std.unicode.wtf16LeToWtf8(out, packed_units);
     };
     return out[0..written];
-}
-
-/// Borrows from `out`.
-pub fn decode(allocator: std.mem.Allocator, units: *std.ArrayList(u16), out: *std.ArrayList(u8), data: []const u8) !?[]u8 {
-    try units.resize(allocator, data.len / 2);
-    try out.resize(allocator, (data.len / 2) * 3);
-    return decodeInto(units.items, out.items, data);
 }
 
 /// Without decoding; `data` must start on a character boundary.

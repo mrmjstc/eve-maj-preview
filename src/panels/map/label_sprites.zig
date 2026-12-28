@@ -3,7 +3,6 @@ const std = @import("std");
 const panel_window = @import("../../platform/panel_window.zig");
 const text = @import("../../platform/text.zig");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
-const look = @import("look.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const layout = @import("../../map/layout.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -63,7 +62,6 @@ pub const LabelSprites = struct {
 
     /// Drops every name once the font or `signature`, what it was made from, changes.
     pub fn useFont(self: *LabelSprites, font: Font, signature: u64) void {
-        // Only the signature is compared, as a font is a struct and can't be.
         self.font = font;
         if (self.font_signature == signature) return;
         self.clear();
@@ -72,13 +70,13 @@ pub const LabelSprites = struct {
     }
 
     /// Blends `name` and its halo in as drawHaloText would, at its top left `x`,`y`; logs its own failures.
-    pub fn draw(self: *LabelSprites, canvas: pixel_buffer.Canvas, name: []const u8, x: i32, y: i32, color: u32) !void {
+    pub fn draw(self: *LabelSprites, canvas: pixel_buffer.Canvas, name: []const u8, x: i32, y: i32, color: u32, halo_color: u32) !void {
         const shown = name[0..@min(name.len, panel_chrome.MAX_TEXT_LENGTH - 1)];
         const sprite = self.sprites.get(shown) orelse try self.add(shown);
         const left = x - MARGIN;
         const top = y - MARGIN;
         const width: i32 = @intCast(sprite.width);
-        pixel_buffer.fillCoverage(canvas, left, top, sprite.plane(.halo), width, look.BACKGROUND | 0xFF00_0000);
+        pixel_buffer.fillCoverage(canvas, left, top, sprite.plane(.halo), width, halo_color | 0xFF00_0000);
         pixel_buffer.fillCoverage(canvas, left, top, sprite.plane(.text), width, color | 0xFF00_0000);
     }
 

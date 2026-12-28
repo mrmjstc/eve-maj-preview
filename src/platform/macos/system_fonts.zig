@@ -25,7 +25,7 @@ const Match = extern struct {
 
 extern fn services_find_font(name: [*]const u8, name_length: usize, is_bold: bool, is_italic: bool, font: *Match) c_int;
 
-pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.FontWeight) !?FontFile {
+pub fn find(allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight) !?FontFile {
     var match: Match = undefined;
     switch (services_find_font(name.ptr, name.len, weight.isBold(), weight.isItalic(), &match)) {
         0 => return null,

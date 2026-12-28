@@ -1,4 +1,4 @@
-//! The History Panel's look, shared by the panel and the config dialog's preview: its sizes, category chips, row text, and which entries share a row; no I/O.
+//! The History Panel's sizes, category chips and row text, and the row merging it shares with the intel lists; no I/O.
 const std = @import("std");
 const window_id = @import("../platform/window_id.zig");
 const geometry = @import("../util/geometry.zig");
@@ -21,7 +21,7 @@ pub const NAME_MAX_PERCENT = 50;
 /// Fits mergedText's and clientsText's longest results, for any usize.
 pub const COUNT_TEXT_MAX = 28;
 /// Fits every character a merged row can name, ", " apart.
-const NAMES_TEXT_MAX = history.CAPACITY * 16;
+const NAMES_TEXT_MAX = history.CAPACITY * (history.CHARACTER_NAME_MAX + ", ".len);
 /// A row's sides.
 pub const PADDING_X: i32 = palette.PADDING_X;
 /// The square behind a row's category glyph.
@@ -64,11 +64,6 @@ const CHIP_COUNT_PERCENT = 75;
 /// The chips, left to right.
 pub const CATEGORY_ORDER = [_]notification.Category{ .fleet, .mining, .combat, .navigation, .chat, .general };
 pub const CATEGORY_COUNT = CATEGORY_ORDER.len;
-
-/// The panel's sizes for the current settings, in pixels; its width and height are the configured ones.
-pub const Metrics = struct {
-    row_height: i32,
-};
 
 /// Where the category chips sit.
 pub const ChipLayout = struct {
@@ -122,8 +117,8 @@ pub const Names = struct {
 };
 
 /// Rows grow with the font as the client list's do.
-pub fn metrics(history_settings: *const panels.HistoryPanel) Metrics {
-    return .{ .row_height = list_look.rowHeight(history_settings.font_size) };
+pub fn rowHeight(history_settings: *const panels.HistoryPanel) i32 {
+    return list_look.rowHeight(history_settings.font_size);
 }
 
 /// A chip's width round its label and count, each `*_width` wide.
@@ -215,7 +210,7 @@ pub fn messageColor(notifications: *const notifications_mod.Notifications, notif
     return notifications.alertFor(notification_type).text_color orelse notifications.color;
 }
 
-/// A merged row's count; UTF-8, so drawn with the wide text calls.
+/// A merged row's count.
 pub fn mergedText(buffer: *[COUNT_TEXT_MAX]u8, count: usize) []const u8 {
     return std.mem.print(buffer, "\u{00D7}{d}", .{count}) catch unreachable;
 }
@@ -249,7 +244,7 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
     var shown_count: usize = 0;
     for (entries, 0..) |*entry, i| {
         if (options.filter) |filter| {
-            if (!showsCategory(filter, notification.notificationCategory(entry.notification_type))) continue;
+            if (!showsCategory(filter, notification.categoryOf(entry.notification_type))) continue;
         }
 
         if (options.merges and shown_count > 0) {
@@ -272,7 +267,7 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
     return shown_count;
 }
 
-/// The distinct characters of `row`'s entries; any that won't fit the buffer are left out.
+/// The distinct characters of `row`'s entries, of which there may be history.CAPACITY at most.
 pub fn mergedNames(entries: []const history.Entry, row: Row) Names {
     var names: Names = .{};
     const first = &entries[row.first_index];
@@ -281,7 +276,6 @@ pub fn mergedNames(entries: []const history.Entry, row: Row) Names {
         const name = entry.characterName();
         if (containsName(names.text(), name)) continue;
         const separator = if (names.length == 0) "" else ", ";
-        if (names.length + separator.len + name.len > names.buffer.len) break;
         @memcpy(names.buffer[names.length..][0..separator.len], separator);
         names.length += separator.len;
         @memcpy(names.buffer[names.length..][0..name.len], name);
@@ -303,7 +297,7 @@ fn containsName(names: []const u8, name: []const u8) bool {
 
 const testing = std.testing;
 
-/// Never passed to Win32.
+/// Its window ID is made up.
 fn testEntry(notification_type: notification.Kind, character_name: []const u8, text: []const u8, timestamp_ms: u64) history.Entry {
     var entry: history.Entry = .{ .source_window = .fromInt(1), .notification_type = notification_type, .timestamp = .{ .ms = timestamp_ms } };
     @memcpy(entry.character_name_buffer[0..character_name.len], character_name);
@@ -351,6 +345,17 @@ test "a merged row names each character once, newest first" {
     const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = 3, .first_index = 0, .last_index = 2 });
     try testing.expectEqualStrings("Alpha, Beta", names.text());
     try testing.expectEqual(2, names.count);
+}
+
+test "a merged row names and counts every character, however long their names" {
+    var entries: [history.CAPACITY]history.Entry = undefined;
+    for (&entries, 0..) |*entry, i| {
+        var name: [history.CHARACTER_NAME_MAX]u8 = @splat('x');
+        name[0] = @intCast('0' + i);
+        entry.* = testEntry(.taking_damage, &name, "Under fire", 1_000);
+    }
+    const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = entries.len, .first_index = 0, .last_index = entries.len - 1 });
+    try testing.expectEqual(history.CAPACITY, names.count);
 }
 
 test "layOutChips keeps chips on one line while they fit, then wraps" {

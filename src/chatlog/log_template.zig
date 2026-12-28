@@ -50,15 +50,15 @@ pub const Pattern = struct {
     literals: []const []const u8,
     slots: []const Slot,
 
-    pub const MAX_SLOTS = 6;
+    pub const max_slots = 6;
 
     /// Tries each place a short separator occurs, so a name holding it can't end the match early.
     pub fn match(self: *const Pattern, text: []const u8) ?Captures {
-        std.debug.assert(self.literals.len == self.slots.len + 1 and self.slots.len <= MAX_SLOTS);
+        std.debug.assert(self.literals.len == self.slots.len + 1 and self.slots.len <= max_slots);
         const line = std.mem.trim(u8, text, " \t\r\n");
         if (!std.mem.startsWith(u8, line, self.literals[0])) return null;
         if (self.slots.len == 0) return .{};
-        var spans: [MAX_SLOTS]Span = undefined;
+        var spans: [max_slots]Span = undefined;
         if (!self.matchSlot(line, self.literals[0].len, 0, &spans)) return null;
 
         var captures: Captures = .{};
@@ -82,7 +82,7 @@ pub const Pattern = struct {
         return captures;
     }
 
-    fn matchSlot(self: *const Pattern, line: []const u8, start: usize, slot_index: usize, spans: *[MAX_SLOTS]Span) bool {
+    fn matchSlot(self: *const Pattern, line: []const u8, start: usize, slot_index: usize, spans: *[max_slots]Span) bool {
         const literal = self.literals[slot_index + 1];
         const is_last = slot_index + 1 == self.slots.len;
         if (is_last and literal.len == 0) {
@@ -106,8 +106,8 @@ pub fn resolveSystemName(name: []const u8) []const u8 {
     const untagged = withoutEdgeTags(name);
     if (std.mem.startsWith(u8, untagged, HINT_OPEN)) {
         const hinted = untagged[HINT_OPEN.len..];
-        const quote = std.mem.findScalar(u8, hinted, '"') orelse return untagged;
-        if (quote > 0) return hinted[0..quote];
+        const quote_index = std.mem.findScalar(u8, hinted, '"') orelse return untagged;
+        if (quote_index > 0) return hinted[0..quote_index];
     }
     var bare = untagged;
     if (std.mem.endsWith(u8, bare, LOCALIZED_MARK)) bare = std.mem.trimEnd(u8, bare[0 .. bare.len - LOCALIZED_MARK.len], " ");
@@ -154,13 +154,13 @@ fn trimmedCapture(text: []const u8) ?[]const u8 {
 fn withoutEdgeTags(text: []const u8) []const u8 {
     var rest = std.mem.trim(u8, text, " ");
     while (std.mem.startsWith(u8, rest, "<") and !std.mem.startsWith(u8, rest, HINT_OPEN)) {
-        const close = std.mem.findScalar(u8, rest, '>') orelse break;
-        rest = std.mem.trimStart(u8, rest[close + 1 ..], " ");
+        const close_index = std.mem.findScalar(u8, rest, '>') orelse break;
+        rest = std.mem.trimStart(u8, rest[close_index + 1 ..], " ");
     }
     while (std.mem.endsWith(u8, rest, ">")) {
-        const open = std.mem.findScalarLast(u8, rest, '<') orelse break;
-        if (open == 0) break;
-        rest = std.mem.trimEnd(u8, rest[0..open], " ");
+        const open_index = std.mem.findScalarLast(u8, rest, '<') orelse break;
+        if (open_index == 0) break;
+        rest = std.mem.trimEnd(u8, rest[0..open_index], " ");
     }
     return rest;
 }

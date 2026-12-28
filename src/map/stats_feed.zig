@@ -1,4 +1,4 @@
-//! Fetches the Map Panel's ESI figures, faction warfare and sov campaigns, EVE-Scout's storms and wormhole hubs, and alliances' logo colours on background threads, and hands each to the main thread.
+//! Fetches what the Map Panel shows from ESI and EVE-Scout, and alliances' logo colours, on background threads.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const image = @import("../platform/image.zig");
@@ -148,7 +148,7 @@ fn fetchLogoColor(session: *const http_client.Session, allocator: std.mem.Alloca
     const url = try std.mem.print(&url_buffer, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
     const body = try session.fetch(allocator, url, .{});
     defer allocator.free(body);
-    const decoded = try image.decodeRgba(allocator, body);
+    var decoded = try image.decodeRgba(allocator, body);
     defer decoded.deinit(allocator);
     return holder_colors.logoColor(decoded.pixels) orelse holder_colors.NO_COLOR;
 }
@@ -195,6 +195,7 @@ fn fetchSnapshot(allocator: std.mem.Allocator) !*Snapshot {
     fetchInto(&session, snapshot, "/universe/system_kills", Snapshot.applyKills);
     fetchInto(&session, snapshot, "/universe/system_jumps", Snapshot.applyJumps);
     fetchInto(&session, snapshot, "/sovereignty/map", Snapshot.applySovereignty);
+    fetchInto(&session, snapshot, "/sovereignty/structures", Snapshot.applyHubs);
     fetchInto(&session, snapshot, "/incursions", Snapshot.applyIncursions);
     fetchInto(&session, snapshot, "/sovereignty/campaigns", Snapshot.applyCampaigns);
     fetchInto(&session, snapshot, "/fw/systems", Snapshot.applyWarfare);

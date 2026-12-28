@@ -4,7 +4,7 @@ const shell = @import("../platform/shell.zig");
 const window_id = @import("../platform/window_id.zig");
 const window_scan = @import("../platform/window_scan.zig");
 const config = @import("../config.zig");
-const global_config = @import("../config/global.zig");
+const global = @import("../config/global.zig");
 const cycle_order = @import("cycle_order.zig");
 const strings = @import("../util/strings.zig");
 const log = @import("../log.zig");
@@ -20,17 +20,17 @@ const FindByExecutableContext = struct {
 /// Clears `last_non_eve_foreground` if the window it names has since closed.
 pub fn returnToLastApp(last_non_eve_foreground: *?WindowId) void {
     const target = last_non_eve_foreground.* orelse {
-        slog.debug("Return to last app hotkey pressed - no previous non-EVE window recorded", .{});
+        slog.debug("Return to last app requested - no previous non-EVE window recorded", .{});
         return;
     };
 
     if (!target.exists()) {
-        slog.debug("Return to last app hotkey pressed - previous window no longer exists", .{});
+        slog.debug("Return to last app requested - previous window no longer exists", .{});
         last_non_eve_foreground.* = null;
         return;
     }
 
-    slog.info("Return to last app hotkey pressed", .{});
+    slog.info("Return to last app requested", .{});
     focusWindow(target);
 }
 
@@ -63,11 +63,11 @@ pub fn cycleApps(global_settings: *const config.Global, is_forward: bool) void {
             if (std.ascii.eqlIgnoreCase(apps[current_index].executable_name, name)) continue;
         }
         const target = findWindowByExecutable(name) orelse continue;
-        slog.info("Cycle apps hotkey pressed ({s}): {s}", .{ cycle_order.directionName(is_forward), name });
+        slog.info("Cycle apps requested ({s}): {s}", .{ cycle_order.directionName(is_forward), name });
         focusWindow(target);
         return;
     }
-    slog.debug("Cycle apps hotkey pressed - no other app in the App Hotkeys list is running", .{});
+    slog.debug("Cycle apps requested - no other app in the App Hotkeys list is running", .{});
 }
 
 pub fn openUrl(global_settings: *const config.Global, url_index: usize) void {
@@ -113,7 +113,7 @@ fn focusWindow(target: WindowId) void {
 }
 
 /// The first App Hotkeys entry for the foreground window's executable, or null when it's none of them.
-fn foregroundAppIndex(apps: []const global_config.AppHotkey) ?usize {
+fn foregroundAppIndex(apps: []const global.AppHotkey) ?usize {
     const foreground = WindowId.foreground() orelse return null;
     var executable_path_buffer: [window_scan.MAX_PATH_LENGTH:0]u8 = undefined;
     const executable_name = window_scan.executableName(foreground, &executable_path_buffer) orelse return null;

@@ -8,7 +8,7 @@ const log = @import("../log.zig");
 
 /// At launch and after each Save.
 pub fn apply(allocator: std.mem.Allocator, io: std.Io, settings: *const config.Global) void {
-    // Before the level, whose first setting writes out the lines held until then.
+    // Set before the level, as the first setLevel writes out the lines held until then.
     if (settings.logNameKey()) |key| log.setNameKey(key);
     log.setHidesNames(settings.hide_names_in_logs);
     log.setLevel(settings.log_level);

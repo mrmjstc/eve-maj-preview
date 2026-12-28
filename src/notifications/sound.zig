@@ -20,7 +20,7 @@ const Command = struct {
     volume_percent: u8,
     is_minor: bool,
 
-    pub fn deinit(self: Command, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Command, allocator: std.mem.Allocator) void {
         allocator.free(self.path);
     }
 
@@ -42,8 +42,9 @@ const Player = struct {
     }
 
     pub fn run(self: *Player, command: Command, allocator: std.mem.Allocator) void {
-        self.sound_player.play(g_worker.io, allocator, command.path, command.volume_percent) catch |err| {
-            slog.warn("Failed to play sound alert '{s}': {}", .{ command.path, err });
+        self.sound_player.play(g_worker.io, allocator, command.path, command.volume_percent, &g_worker.should_exit) catch |err| switch (err) {
+            error.Canceled => slog.debug("Cut off sound alert '{s}', as the app is quitting", .{command.path}),
+            else => slog.warn("Failed to play sound alert '{s}': {}", .{ command.path, err }),
         };
     }
 
@@ -97,7 +98,7 @@ pub fn stopIfIdle() void {
     g_worker.stopIfIdle();
 }
 
-/// Call once during app shutdown.
+/// Call once during app shutdown; cuts off a sound still playing.
 pub fn shutdown() void {
     g_worker.shutdown();
 }

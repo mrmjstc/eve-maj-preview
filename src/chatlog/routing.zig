@@ -33,7 +33,7 @@ pub const Heard = struct {
 pub const SystemReport = struct {
     /// A gate jump or conduit, rather than an undock or Local naming where the character already was.
     is_jump: bool,
-    /// Gate jumps only: an undock and Local report the same arrival, and would alert twice.
+    /// Gate jumps only: a conduit or an undock alerts through its own log line, and Local repeats the arrival.
     notifies: bool,
 };
 

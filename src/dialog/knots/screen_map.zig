@@ -56,7 +56,7 @@ pub const ScreenMap = struct {
         for (screens, screen_boxes, screen_sizes) |screen, *screen_box, *size| {
             screen_box.* = map.frame.box(screen);
             size.* = screen.size();
-            try map.addBox(arena, screen_box.*, style.BG.value, style.BORDER.value);
+            try map.addBox(arena, screen_box.*, style.BACKGROUND.value, style.BORDER.value);
         }
         map.screen_boxes = screen_boxes;
         map.screen_sizes = screen_sizes;

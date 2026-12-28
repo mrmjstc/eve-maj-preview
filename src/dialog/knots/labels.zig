@@ -41,6 +41,7 @@ const HOTKEY_LABELS: std.StaticStringMap(HotkeyLabel) = .initComptime(.{
     .{ "hotkey_toggle_notification_history", HotkeyLabel{ .text = "Toggle Alert History" } },
     .{ "hotkey_toggle_map_panel", HotkeyLabel{ .text = "Toggle Map" } },
     .{ "hotkey_toggle_intel_panel", HotkeyLabel{ .text = "Toggle Intel Panel" } },
+    .{ "hotkey_toggle_panel_click_through", HotkeyLabel{ .text = "Toggle Panel Click Through" } },
     .{ "hotkey_clear_notification_history", HotkeyLabel{ .text = "Clear Alert History" } },
     .{ "hotkey_previous_excluded", HotkeyLabel{ .text = "Excluded Characters", .half = .back } },
     .{ "hotkey_next_excluded", HotkeyLabel{ .text = "Excluded Characters", .half = .forward } },
@@ -88,16 +89,16 @@ pub fn enumLabels(comptime E: type) [std.enums.values(E).len][]const u8 {
 fn spellOut(comptime tag: []const u8) []const u8 {
     comptime {
         var out: []const u8 = &.{std.ascii.toUpper(tag[0])};
-        for (tag[1..], 1..) |c, i| {
+        for (tag[1..], 1..) |byte, i| {
             const previous = tag[i - 1];
             const starts_word = std.ascii.isLower(previous) or
                 (std.ascii.isUpper(previous) and i + 1 < tag.len and std.ascii.isLower(tag[i + 1]));
-            if (c == '_') {
+            if (byte == '_') {
                 out = out ++ " ";
-            } else if (std.ascii.isUpper(c) and starts_word) {
-                out = out ++ " " ++ &[_]u8{c};
+            } else if (std.ascii.isUpper(byte) and starts_word) {
+                out = out ++ " " ++ &[_]u8{byte};
             } else {
-                out = out ++ &[_]u8{c};
+                out = out ++ &[_]u8{byte};
             }
         }
         return out;

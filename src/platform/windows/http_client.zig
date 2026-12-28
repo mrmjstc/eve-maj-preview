@@ -76,25 +76,25 @@ pub const Transport = struct {
 
     /// Sets `win32_error` when a WinHTTP call fails, since the handle cleanup that follows would overwrite GetLastError.
     fn sendUnlogged(self: *const Transport, allocator: std.mem.Allocator, url: []const u8, options: FetchOptions, sink: ?ChunkSink, win32_error: *DWORD) !Response {
-        const wide_url = try std.unicode.utf8ToUtf16LeAllocZ(allocator, url);
-        defer allocator.free(wide_url);
+        const terminated_url = try std.unicode.utf8ToUtf16LeAllocZ(allocator, url);
+        defer allocator.free(terminated_url);
 
         var parts: win32.URL_COMPONENTS = .{
             .dwHostNameLength = POINT_INTO_INPUT,
             .dwUrlPathLength = POINT_INTO_INPUT,
             .dwExtraInfoLength = POINT_INTO_INPUT,
         };
-        if (!win32.toBool(win32.WinHttpCrackUrl(wide_url.ptr, @intCast(wide_url.len), 0, &parts))) return winHttpFailure(win32_error, error.InvalidUrl);
+        if (!win32.toBool(win32.WinHttpCrackUrl(terminated_url.ptr, @intCast(terminated_url.len), 0, &parts))) return winHttpFailure(win32_error, error.InvalidUrl);
         const host_pointer = parts.lpszHostName orelse return error.InvalidUrl;
-        const host = try allocator.dupeSentinel(WCHAR, host_pointer[0..parts.dwHostNameLength], 0);
-        defer allocator.free(host);
+        const terminated_host = try allocator.dupeSentinel(WCHAR, host_pointer[0..parts.dwHostNameLength], 0);
+        defer allocator.free(terminated_host);
 
         // The path and query sit next to each other in the URL, so one copy covers both.
         const path: []const WCHAR = if (parts.lpszUrlPath) |path_pointer| path_pointer[0 .. parts.dwUrlPathLength + parts.dwExtraInfoLength] else &.{};
-        const object = try allocator.dupeSentinel(WCHAR, if (path.len > 0) path else std.unicode.utf8ToUtf16LeStringLiteral("/"), 0);
-        defer allocator.free(object);
+        const terminated_object = try allocator.dupeSentinel(WCHAR, if (path.len > 0) path else std.unicode.utf8ToUtf16LeStringLiteral("/"), 0);
+        defer allocator.free(terminated_object);
 
-        const connection = win32.WinHttpConnect(self.handle, host, parts.nPort, 0) orelse return winHttpFailure(win32_error, error.ConnectFailed);
+        const connection = win32.WinHttpConnect(self.handle, terminated_host, parts.nPort, 0) orelse return winHttpFailure(win32_error, error.ConnectFailed);
         defer _ = win32.WinHttpCloseHandle(connection);
 
         const verb: [*:0]const WCHAR = switch (options.verb orelse if (options.payload != null) Verb.post else Verb.get) {
@@ -103,7 +103,7 @@ pub const Transport = struct {
             .put => std.unicode.utf8ToUtf16LeStringLiteral("PUT"),
         };
         // Session.send has already refused any URL but https.
-        const request = win32.WinHttpOpenRequest(connection, verb, object, null, null, null, win32.WINHTTP_FLAG_SECURE) orelse return winHttpFailure(win32_error, error.OpenRequestFailed);
+        const request = win32.WinHttpOpenRequest(connection, verb, terminated_object, null, null, null, win32.WINHTTP_FLAG_SECURE) orelse return winHttpFailure(win32_error, error.OpenRequestFailed);
         defer _ = win32.WinHttpCloseHandle(request);
 
         if (options.receive_timeout_ms) |timeout_ms| {
@@ -184,6 +184,6 @@ fn finalUrl(allocator: std.mem.Allocator, request: HINTERNET, win32_error: *DWOR
     var buffer: [MAX_URL_LENGTH]WCHAR = undefined;
     var size_bytes: DWORD = @sizeOf(@TypeOf(buffer));
     if (!win32.toBool(win32.WinHttpQueryOption(request, win32.WINHTTP_OPTION_URL, &buffer, &size_bytes))) return winHttpFailure(win32_error, error.QueryUrlFailed);
-    const wide_url = std.mem.sliceTo(buffer[0 .. size_bytes / @sizeOf(WCHAR)], 0);
-    return std.unicode.utf16LeToUtf8AllocZ(allocator, wide_url);
+    const terminated_url = std.mem.sliceTo(buffer[0 .. size_bytes / @sizeOf(WCHAR)], 0);
+    return std.unicode.utf16LeToUtf8AllocZ(allocator, terminated_url);
 }

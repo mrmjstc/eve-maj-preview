@@ -95,7 +95,7 @@ pub const Verifier = struct {
         };
     }
 
-    /// Corrects a window once it stops moving between two polls; correcting mid-move would re-grab focus each time and make clients jump.
+    /// Corrects a window once it sits still between two polls, or on its last check; doing so mid-move would re-grab focus and make clients jump.
     fn verify(self: *Verifier, config: *const config_mod.Config) void {
         const now: clock.Ticks = .now();
         var i: usize = 0;

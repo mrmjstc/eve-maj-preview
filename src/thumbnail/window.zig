@@ -11,10 +11,8 @@ const overlay = @import("overlay.zig");
 const stack = @import("../notifications/stack.zig");
 const scout = @import("../clients/scout.zig");
 const auto_colors_mod = @import("../clients/auto_colors.zig");
-const connections_mod = @import("../map/connections.zig");
 const log = @import("../log.zig");
 
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const LivePreview = live_preview_mod.LivePreview;
 const Size = geometry.Size;
 const ThumbnailState = config_mod.ThumbnailState;
@@ -29,15 +27,15 @@ pub const ThumbnailWindow = struct {
     live_preview: ?LivePreview = null,
     /// The roster client it shows.
     source_window: window_id.WindowId,
-    /// Owned; ThumbnailSet frees it when it removes or renames the thumbnail.
+    /// Owned; freed by freeStrings, or by replaceText on a rename.
     character_name: []const u8,
     /// Owned; the roster client's system as last drawn, which ThumbnailSet replaces when it differs.
     system_name: []const u8,
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
-    /// Empty while system_name_text.show_connections is off, or system_name isn't on the gate map; only ThumbnailSet.updateConnections writes it.
-    connections: connections_mod.Connections = .{},
     needs_render: bool = false,
+    /// New, and kept hidden until ThumbnailSet shows it with the others.
+    is_show_pending: bool = false,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
     is_dragged: bool = false,
     /// Only ThumbnailSet.setHovered writes it.
@@ -62,8 +60,24 @@ pub const ThumbnailWindow = struct {
     /// Owned; the badge-enabled groups this character is in, comma-joined ("1, 3"), or "" for none.
     cached_group_badge_label: []const u8,
 
-    /// Sole writer of the config-derived cached_* fields, all but the group badge label.
-    pub fn refreshConfigCache(self: *ThumbnailWindow, config: *const config_mod.Config, auto_colors: *AutoColorStore) void {
+    /// `allocator`: the one its strings and render cache were made with.
+    pub fn deinit(self: *ThumbnailWindow, allocator: std.mem.Allocator) void {
+        self.render_cache.deinit(allocator);
+        // The live preview goes before the window it draws into.
+        if (self.live_preview) |*preview| preview.deinit();
+        self.windows.deinit();
+        self.freeStrings(allocator);
+    }
+
+    /// Part of deinit, on its own for a thumbnail whose creation fails partway.
+    pub fn freeStrings(self: *const ThumbnailWindow, allocator: std.mem.Allocator) void {
+        allocator.free(self.character_name);
+        allocator.free(self.system_name);
+        allocator.free(self.cached_group_badge_label);
+    }
+
+    /// Covers every config-derived cached_* field but the group badge label.
+    pub fn refreshConfigCache(self: *ThumbnailWindow, config: *const config_mod.Config, auto_colors: *auto_colors_mod.Store) void {
         self.cached_system_color = systemColor(config, auto_colors, self.system_name);
         const is_logged_in = !scout.isGenericCharacterName(self.character_name);
         self.cached_character_color = if (is_logged_in) auto_colors.characterNameColor(config, self.character_name) else null;
@@ -146,8 +160,16 @@ pub const ThumbnailWindow = struct {
         return self.containsPoint(cursor);
     }
 
+    /// Doesn't show one with is_show_pending set, which ThumbnailSet shows itself.
     pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
+        if (is_shown and self.is_show_pending) return;
         self.windows.show(is_shown);
+    }
+
+    /// Whether its last render meant it to be on screen.
+    pub fn isRenderedShown(self: *const ThumbnailWindow) bool {
+        const settings = self.render_cache.settings orelse return false;
+        return settings.shows_thumbnail;
     }
 
     pub fn moveTo(self: *const ThumbnailWindow, x: i32, y: i32, size: ?Size) void {
@@ -157,14 +179,14 @@ pub const ThumbnailWindow = struct {
     /// Updates the live preview's rect at once, since the batch won't; false once the batch has failed.
     pub fn deferPlace(self: *ThumbnailWindow, batch: *thumbnail_windows.Batch, x: i32, y: i32, size: ?Size) bool {
         if (!batch.place(&self.windows, x, y, size)) return false;
-        if (size) |s| self.setThumbnailRect(s);
+        if (size) |s| self.resizeLivePreview(s);
         return true;
     }
 
     /// The overlay follows on its next render.
     pub fn resize(self: *ThumbnailWindow, size: Size) void {
         self.windows.resize(size);
-        self.setThumbnailRect(size);
+        self.resizeLivePreview(size);
     }
 
     /// Starts or stops the live preview to match cached_shows_live_preview.
@@ -173,16 +195,16 @@ pub const ThumbnailWindow = struct {
         if (self.live_preview != null) return;
 
         const size = self.windows.clientSize() orelse return error.GetClientRectFailed;
-        self.live_preview = try .start(self.windows.picture(), self.source_window, size);
+        self.live_preview = try .init(self.windows.picture(), self.source_window, size);
         // Black from the next repaint, not now, so the fill shows until the preview's first frame.
         self.windows.setBackground(0);
     }
 
     pub fn dropLivePreview(self: *ThumbnailWindow) void {
-        const preview = self.live_preview orelse return;
+        const preview = if (self.live_preview) |*running| running else return;
         // Under the preview first, so black never shows between it going and the fill being painted.
         self.windows.repaint(self.cached_blank_color);
-        preview.stop();
+        preview.deinit();
         self.live_preview = null;
     }
 
@@ -206,26 +228,13 @@ pub const ThumbnailWindow = struct {
         slog.info("Started the live preview of '{s}' again", .{self.character_name});
     }
 
-    /// Shows the overlay as last rendered again, after X11 lost it; nothing before the first render.
-    pub fn presentOverlay(self: *const ThumbnailWindow) void {
-        const bitmap = if (self.render_cache.bitmap) |*rendered| rendered else return;
-        self.windows.present(bitmap, if (self.render_cache.settings) |settings| settings.overlay_alpha else 255);
-    }
-
-    fn setThumbnailRect(self: *ThumbnailWindow, size: Size) void {
+    fn resizeLivePreview(self: *ThumbnailWindow, size: Size) void {
         if (self.live_preview) |*preview| preview.resize(size);
     }
 };
 
-/// Render cache bitmap first, and the live preview before the window it draws into.
-pub fn destroy(thumbnail: *ThumbnailWindow) void {
-    thumbnail.render_cache.deinit();
-    if (thumbnail.live_preview) |preview| preview.stop();
-    thumbnail.windows.destroy();
-}
-
 /// The configured colour while `system_name` is empty, i.e. unknown.
-pub fn systemColor(config: *const config_mod.Config, auto_colors: *AutoColorStore, system_name: []const u8) u32 {
+pub fn systemColor(config: *const config_mod.Config, auto_colors: *auto_colors_mod.Store, system_name: []const u8) u32 {
     if (system_name.len == 0) return config.shownColors().system_name_color;
     return auto_colors.systemNameColor(config, system_name);
 }

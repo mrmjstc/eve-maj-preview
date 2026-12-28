@@ -1,4 +1,4 @@
-//! The configuration window's title bar: the brand it's dragged by, the window's own buttons, and the settings search, hidden for now; main thread only.
+//! The configuration window's title bar: the brand it's dragged by and the window's own buttons; main thread only.
 const ui = @import("ui");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
@@ -15,7 +15,6 @@ const Window = window_mod.Window;
 const BAR_KEY: ui.Key = .str("knots.header");
 const CAPTION_KEY: ui.Key = .str("knots.header.caption");
 const NATIVE_CONTROLS_KEY: ui.Key = .str("knots.header.native");
-const SEARCH_KEY: ui.Key = .str("knots.search");
 
 const CaptionButton = enum { minimize, maximize, close };
 
@@ -24,7 +23,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     ui_state.popup_top_inset = style.HEADER_HEIGHT;
     const bar = Rect{ .key = BAR_KEY, .interactive = true, .style = &style.header };
     const bar_id = try bar.open(context);
-    // Windows drags by any of it that isn't a control, and chrome keeps it usable while a prompt is open.
+    // Windows drags the window by any part of the bar that isn't a control, and the chrome scope keeps the bar usable while a prompt is open.
     try ui_state.beginInputScope(bar_id, .chrome);
     try ui_state.markHitRegion(bar_id, .caption);
     // macOS draws the window's own buttons over the bar's left end.
@@ -35,7 +34,6 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
     try brand(window, context);
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
-    // The settings search is hidden for now; searchBox draws it here.
     if (native_controls_width == 0) try captionButtons(window, context);
     ui_state.endInputScope(bar_id);
     try bar.close(context);
@@ -49,18 +47,6 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     try lockup.close(context);
 }
 
-fn searchBox(window: *Window, context: *ui.Frame) !void {
-    if (window.search.isActive() and !window.search.needsIndex()) {
-        const match_count = window.search.matchCount();
-        const text = if (match_count == 0) lang.text("No matches") else try lang.format(context.arena(), if (match_count == 1) "{n} section" else "{n} sections", .{ .n = match_count });
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = text, .style = if (match_count == 0) &style.search_count_none else &style.search_count_some });
-    }
-    const box = Rect{ .key = .src(@src()), .style = &style.search_container };
-    _ = try box.open(context);
-    try widgets.searchBox(context, SEARCH_KEY, &window.search.query_text, "Search settings...");
-    try box.close(context);
-}
-
 fn captionButtons(window: *Window, context: *ui.Frame) !void {
     if (try captionButton(context, .minimize, .window_minimize, "Minimize")) context.minimizeWindow();
     if (context.displayMode() == .maximized) {
@@ -68,7 +54,7 @@ fn captionButtons(window: *Window, context: *ui.Frame) !void {
     } else if (try captionButton(context, .maximize, .window_maximize, "Maximize")) {
         context.setDisplayMode(.maximized);
     }
-    // Through WM_CLOSE, so unsaved changes are asked about.
+    // Goes through the OS like any other close, so unsaved changes are asked about.
     if (try captionButton(context, .close, .window_close, "Close")) window.host.requestClose();
 }
 

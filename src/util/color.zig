@@ -17,13 +17,13 @@ const Candidate = struct { rgb: u32, lab: Oklab };
 
 const DistinctPalette = struct {
     candidates: [MAX_DISTINCT_CANDIDATES]Candidate,
-    count: usize,
+    candidate_count: usize,
 };
 
 /// Names mapped to colors that stay fixed once assigned, least recently seen first; persistence is the owner's job (see `is_dirty`).
 pub const AutoColors = struct {
-    const MAX_ENTRIES = 64;
-    pub const MAX_AVOIDED = 32;
+    const max_entries = 64;
+    pub const max_avoided = 32;
 
     pub const Entry = struct {
         /// Owned; freed on eviction or in deinit.
@@ -55,7 +55,7 @@ pub const AutoColors = struct {
         return null;
     }
 
-    /// The name's existing color, or a new one: the palette color farthest from `avoid` (at most `MAX_AVOIDED` used) and every entry already assigned.
+    /// The name's existing color, or a new one: the palette color farthest from `avoid` (at most `max_avoided` used) and every entry already assigned.
     pub fn colorFor(self: *AutoColors, allocator: std.mem.Allocator, name: []const u8, avoid: []const u32) u32 {
         for (self.entries.items, 0..) |entry, i| {
             if (!std.ascii.eqlIgnoreCase(entry.name, name)) continue;
@@ -65,8 +65,8 @@ pub const AutoColors = struct {
             return seen.color;
         }
 
-        var taken: [MAX_AVOIDED + MAX_ENTRIES]u32 = undefined;
-        const avoided = avoid[0..@min(avoid.len, MAX_AVOIDED)];
+        var taken: [max_avoided + max_entries]u32 = undefined;
+        const avoided = avoid[0..@min(avoid.len, max_avoided)];
         @memcpy(taken[0..avoided.len], avoided);
         var taken_count = avoided.len;
         for (self.entries.items) |entry| {
@@ -81,7 +81,7 @@ pub const AutoColors = struct {
     }
 
     fn record(self: *AutoColors, allocator: std.mem.Allocator, name: []const u8, color: u32) void {
-        while (self.entries.items.len >= MAX_ENTRIES) {
+        while (self.entries.items.len >= max_entries) {
             const evicted = self.entries.orderedRemove(0);
             allocator.free(evicted.name);
         }
@@ -96,7 +96,7 @@ pub fn withAlpha(rgb: u32, alpha: u8) u32 {
     return (@as(u32, alpha) << 24) | (rgb & 0x00FF_FFFF);
 }
 
-/// For layered windows, which are presented premultiplied; valid only when drawing onto an already-transparent buffer.
+/// For transparent overlays, which are presented premultiplied; the result replaces the pixel under it rather than blending with it.
 pub fn premultiplyAlpha(color: u32) u32 {
     const alpha = (color >> 24) & 0xFF;
     if (alpha == 255) return color;
@@ -171,9 +171,27 @@ pub fn oklchToRgb(lightness: f32, chroma: f32, hue_degrees: f32) ?u32 {
     return (linearToSrgbByte(red) << 16) | (linearToSrgbByte(green) << 8) | linearToSrgbByte(blue);
 }
 
+pub fn srgbByteToLinear(byte: u32) f32 {
+    const encoded = @as(f32, @floatFromInt(byte & 0xFF)) / 255.0;
+    return if (encoded <= 0.04045) encoded / 12.92 else std.math.pow(f32, (encoded + 0.055) / 1.055, 2.4);
+}
+
+pub fn linearToSrgbByte(linear: f32) u32 {
+    const clamped = std.math.clamp(linear, 0.0, 1.0);
+    const encoded = if (clamped <= 0.0031308) clamped * 12.92 else 1.055 * std.math.pow(f32, clamped, 1.0 / 2.4) - 0.055;
+    return @intFromFloat(@round(encoded * 255.0));
+}
+
+pub fn oklabDistance(first: Oklab, second: Oklab) f32 {
+    const delta_l = first.l - second.l;
+    const delta_a = first.a - second.a;
+    const delta_b = first.b - second.b;
+    return @sqrt(delta_l * delta_l + delta_a * delta_a + delta_b * delta_b);
+}
+
 /// The palette colour (0xRRGGBB) farthest in OKLab from all of `taken`; `seed_string` picks the start and breaks ties, so it's deterministic.
 fn pickDistinctColor(seed_string: []const u8, taken: []const u32) u32 {
-    const candidates = DISTINCT_PALETTE.candidates[0..DISTINCT_PALETTE.count];
+    const candidates = DISTINCT_PALETTE.candidates[0..DISTINCT_PALETTE.candidate_count];
     const count = candidates.len;
 
     var taken_labs: [MAX_DISTINCT_TAKEN]Oklab = undefined;
@@ -200,36 +218,18 @@ fn pickDistinctColor(seed_string: []const u8, taken: []const u32) u32 {
 /// Comptime only: drops the hue/lightness/chroma steps that fall outside sRGB.
 fn buildDistinctPalette() DistinctPalette {
     @setEvalBranchQuota(1_000_000);
-    var palette: DistinctPalette = .{ .candidates = undefined, .count = 0 };
+    var palette: DistinctPalette = .{ .candidates = undefined, .candidate_count = 0 };
     for (0..DISTINCT_HUE_STEPS) |hue_step| {
         const hue = @as(f32, @floatFromInt(hue_step)) * (360.0 / @as(f32, DISTINCT_HUE_STEPS));
         for (DISTINCT_LIGHTNESS) |lightness| {
             for (DISTINCT_CHROMA) |chroma| {
                 const rgb = oklchToRgb(lightness, chroma, hue) orelse continue;
-                palette.candidates[palette.count] = .{ .rgb = rgb, .lab = rgbToOklab(rgb) };
-                palette.count += 1;
+                palette.candidates[palette.candidate_count] = .{ .rgb = rgb, .lab = rgbToOklab(rgb) };
+                palette.candidate_count += 1;
             }
         }
     }
     return palette;
-}
-
-fn srgbByteToLinear(byte: u32) f32 {
-    const encoded = @as(f32, @floatFromInt(byte & 0xFF)) / 255.0;
-    return if (encoded <= 0.04045) encoded / 12.92 else std.math.pow(f32, (encoded + 0.055) / 1.055, 2.4);
-}
-
-fn linearToSrgbByte(linear: f32) u32 {
-    const clamped = std.math.clamp(linear, 0.0, 1.0);
-    const encoded = if (clamped <= 0.0031308) clamped * 12.92 else 1.055 * std.math.pow(f32, clamped, 1.0 / 2.4) - 0.055;
-    return @intFromFloat(@round(encoded * 255.0));
-}
-
-fn oklabDistance(x: Oklab, y: Oklab) f32 {
-    const delta_l = x.l - y.l;
-    const delta_a = x.a - y.a;
-    const delta_b = x.b - y.b;
-    return @sqrt(delta_l * delta_l + delta_a * delta_a + delta_b * delta_b);
 }
 
 const testing = std.testing;
@@ -313,15 +313,15 @@ test "AutoColors.existingColor neither assigns a color nor reorders" {
     try testing.expect(!colors.is_dirty);
 }
 
-test "AutoColors evicts the least recently seen name past MAX_ENTRIES" {
+test "AutoColors evicts the least recently seen name past max_entries" {
     var colors: AutoColors = .{};
     defer colors.deinit(testing.allocator);
 
     var name_buffer: [16]u8 = undefined;
-    for (0..AutoColors.MAX_ENTRIES + 1) |i| {
+    for (0..AutoColors.max_entries + 1) |i| {
         const name = std.mem.print(&name_buffer, "Pilot {d}", .{i}) catch unreachable;
         _ = colors.colorFor(testing.allocator, name, &.{});
     }
-    try testing.expectEqual(AutoColors.MAX_ENTRIES, colors.entries.items.len);
+    try testing.expectEqual(AutoColors.max_entries, colors.entries.items.len);
     try testing.expectEqualStrings("Pilot 1", colors.entries.items[0].name);
 }

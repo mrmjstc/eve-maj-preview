@@ -22,27 +22,24 @@ pub const Change = union(enum) {
 };
 
 pub const ShownRows = struct {
-    /// Each row's hash as last shown, one per row of the frames it compares; owned, freed in deinit.
-    hashes: []u64,
+    /// Each row's hash as last shown, one per row of the last frame compared; owned, freed in deinit.
+    hashes: []u64 = &.{},
     width: usize = 0,
     /// False until a frame is shown, so the first goes whole.
     is_known: bool = false,
 
-    /// For frames `height` rows tall.
-    pub fn init(allocator: std.mem.Allocator, height: usize) !ShownRows {
-        return .{ .hashes = try allocator.alloc(u64, height) };
-    }
-
-    /// `allocator` is the one init was given.
+    /// `allocator` is the one change was given.
     pub fn deinit(self: *ShownRows, allocator: std.mem.Allocator) void {
         allocator.free(self.hashes);
     }
 
-    /// What of `frame` to send, which is then counted as shown; a frame of another height than init's goes whole.
-    pub fn change(self: *ShownRows, frame: Canvas) Change {
+    /// What of `frame` to send, which is then counted as shown; `allocator` makes the hashes, again for each new height.
+    pub fn change(self: *ShownRows, allocator: std.mem.Allocator, frame: Canvas) !Change {
         if (frame.height != self.hashes.len) {
+            const hashes = try allocator.alloc(u64, frame.height);
+            allocator.free(self.hashes);
+            self.hashes = hashes;
             self.forget();
-            return .whole;
         }
         const is_known = self.is_known and self.width == frame.width;
         var first_changed: ?usize = null;
@@ -79,33 +76,34 @@ fn canvasOf(pixels: *[WIDTH * HEIGHT]u32) Canvas {
 
 test "the first frame goes whole, and an unchanged one sends nothing" {
     var pixels: [WIDTH * HEIGHT]u32 = @splat(0);
-    var shown: ShownRows = try .init(testing.allocator, HEIGHT);
+    var shown: ShownRows = .{};
     defer shown.deinit(testing.allocator);
-    try testing.expectEqual(Change.whole, shown.change(canvasOf(&pixels)));
-    try testing.expectEqual(Change.none, shown.change(canvasOf(&pixels)));
+    try testing.expectEqual(Change.whole, try shown.change(testing.allocator, canvasOf(&pixels)));
+    try testing.expectEqual(Change.none, try shown.change(testing.allocator, canvasOf(&pixels)));
 }
 
 test "changed rows go as one band from the first to the last" {
     var pixels: [WIDTH * HEIGHT]u32 = @splat(0);
-    var shown: ShownRows = try .init(testing.allocator, HEIGHT);
+    var shown: ShownRows = .{};
     defer shown.deinit(testing.allocator);
-    _ = shown.change(canvasOf(&pixels));
+    _ = try shown.change(testing.allocator, canvasOf(&pixels));
     pixels[1 * WIDTH + 2] = 0xFF00_0000;
     pixels[3 * WIDTH] = 0xFF00_0000;
-    try testing.expectEqual(Change{ .rows = .{ .top = 1, .bottom = 4 } }, shown.change(canvasOf(&pixels)));
-    try testing.expectEqual(Change.none, shown.change(canvasOf(&pixels)));
+    try testing.expectEqual(Change{ .rows = .{ .top = 1, .bottom = 4 } }, try shown.change(testing.allocator, canvasOf(&pixels)));
+    try testing.expectEqual(Change.none, try shown.change(testing.allocator, canvasOf(&pixels)));
 }
 
 test "another size, or a forgotten frame, goes whole" {
     var pixels: [WIDTH * HEIGHT]u32 = @splat(0);
-    var shown: ShownRows = try .init(testing.allocator, HEIGHT);
+    var shown: ShownRows = .{};
     defer shown.deinit(testing.allocator);
-    _ = shown.change(canvasOf(&pixels));
+    _ = try shown.change(testing.allocator, canvasOf(&pixels));
     const shorter: Canvas = .{ .pixels = &pixels, .width = WIDTH, .height = HEIGHT - 1 };
-    try testing.expectEqual(Change.whole, shown.change(shorter));
+    try testing.expectEqual(Change.whole, try shown.change(testing.allocator, shorter));
+    try testing.expectEqual(Change.none, try shown.change(testing.allocator, shorter));
     const narrower: Canvas = .{ .pixels = &pixels, .width = WIDTH - 1, .height = HEIGHT };
-    try testing.expectEqual(Change.whole, shown.change(narrower));
-    try testing.expectEqual(Change.none, shown.change(narrower));
+    try testing.expectEqual(Change.whole, try shown.change(testing.allocator, narrower));
+    try testing.expectEqual(Change.none, try shown.change(testing.allocator, narrower));
     shown.forget();
-    try testing.expectEqual(Change.whole, shown.change(narrower));
+    try testing.expectEqual(Change.whole, try shown.change(testing.allocator, narrower));
 }

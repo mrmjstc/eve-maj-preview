@@ -2,8 +2,10 @@
 const std = @import("std");
 const clock = @import("../clock.zig");
 const mailbox_mod = @import("../mailbox.zig");
+const log = @import("../../log.zig");
 
 const Delivery = mailbox_mod.Delivery;
+const slog = log.Scoped("event_loop");
 
 /// Enough for the app's own timers.
 pub const MAX_TIMERS = 16;
@@ -82,8 +84,14 @@ pub const EventLoop = struct {
         const bytes = std.mem.sliceAsBytes(&records);
         while (true) {
             const read_count = std.c.read(self.read_fd, bytes.ptr, bytes.len);
-            // Empty, as the pipe doesn't block, or failed; the next poll tries again either way.
-            if (read_count <= 0) return;
+            if (read_count <= 0) {
+                switch (std.c.errno(read_count)) {
+                    // Empty, as the pipe doesn't block, or interrupted, which the next poll tries again.
+                    .SUCCESS, .AGAIN, .INTR => {},
+                    else => |err| slog.err("Failed to read what other threads posted: {}", .{err}),
+                }
+                return;
+            }
             const record_count = @as(usize, @intCast(read_count)) / @sizeOf(Record);
             for (records[0..record_count]) |record| {
                 const kind = std.math.cast(u32, record.kind) orelse continue;

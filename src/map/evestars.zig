@@ -1,4 +1,4 @@
-//! Eve Stars' route API: its addresses, and what its answers mean to the Map Panel; no I/O.
+//! Eve Stars' route API: its addresses, and what its answers mean to the panels; no I/O.
 const std = @import("std");
 const types = @import("../config/types.zig");
 const universe = @import("universe.zig");
@@ -16,7 +16,7 @@ const BASE_URL = SITE_URL ++ "/api/v1";
 /// More groups and characters than this go unlisted.
 pub const MAX_TARGETS = 64;
 /// Room for a send's result and the Ansiblex warning.
-const NOTICE_MAX_LINES = 2;
+pub const NOTICE_MAX_LINES = 2;
 pub const ANSIBLEX_ZONE_COUNT = 5;
 
 pub const CHARACTERS_URL = BASE_URL ++ "/characters";
@@ -74,7 +74,7 @@ pub const Route = struct {
     jumps: u32 = 0,
     /// Ships and capsules lost in the last hour in the systems it enters.
     kills_last_hour: u32 = 0,
-    /// The system an alternative is pinned through, which sending it passes on; null for the fastest.
+    /// The system an alternative goes through, sent with it to get the same route; null for the fastest.
     via: ?SystemIndex = null,
 
     pub fn slice(self: *const Route) []const SystemIndex {
@@ -107,13 +107,16 @@ pub const AvoidedPlace = struct {
     /// CCP's id, which PUT /avoid takes whatever the kind.
     id: u32,
     kind: Kind,
-    /// Which one, for a constellation the map knows.
-    constellation: ?universe.ConstellationIndex = null,
-    /// Which one, for a region the map knows.
-    region: ?RegionIndex = null,
 
-    /// `other` for a kind Eve Stars has added since, which is kept so a change doesn't drop it.
-    pub const Kind = enum { system, constellation, region, other };
+    pub const Kind = union(enum) {
+        system,
+        /// Null for one the map doesn't know.
+        constellation: ?universe.ConstellationIndex,
+        /// Null for one the map doesn't know.
+        region: ?RegionIndex,
+        /// A kind Eve Stars has added since, kept so a change doesn't drop it.
+        other,
+    };
 };
 
 /// How a system stands on the avoid list.
@@ -151,11 +154,10 @@ pub const AvoidList = struct {
     pub fn areaName(self: *const AvoidList, system: SystemIndex) ?[]const u8 {
         const info = universe.systemInfo(system);
         for (self.slice()) |place| {
-            if (place.region) |region| {
-                if (region == info.region) return universe.regionName(region);
-            }
-            if (place.constellation) |constellation| {
-                if (constellation == info.constellation) return universe.constellationName(constellation);
+            switch (place.kind) {
+                .region => |region| if (region == info.region) return universe.regionName(info.region),
+                .constellation => |constellation| if (constellation == info.constellation) return universe.constellationName(info.constellation),
+                .system, .other => {},
             }
         }
         return null;
@@ -199,22 +201,30 @@ pub const Target = struct {
     id: u64,
     name: Text,
     kind: Kind,
-    /// How many of a group's characters could take the route; 1 for a character.
-    character_count: usize = 1,
     can_send: bool = true,
     /// Why it can't be sent to.
     why: Text = .{},
-    /// A character's system; null for a group, or a character Eve Stars gives no location for.
-    location: ?SystemIndex = null,
-    /// A group's characters, by index into Targets.items.
-    members: Members = .empty,
 
-    pub const Kind = enum { group, character };
-    pub const Members = std.bit_set.Static(MAX_TARGETS);
+    pub const Kind = union(enum) { group: Group, character: Character };
 
-    /// Counted one by one for "All", since a group's members can be in other groups too.
-    pub fn isSendableCharacter(self: *const Target) bool {
-        return self.kind == .character and self.can_send;
+    pub const Group = struct {
+        /// How many of its characters could take the route.
+        reachable_count: usize,
+        /// By index into Targets.items.
+        members: std.bit_set.Static(MAX_TARGETS) = .empty,
+    };
+
+    pub const Character = struct {
+        /// Null when Eve Stars gives none.
+        location: ?SystemIndex = null,
+    };
+
+    /// Null for a group, or a character that can't be sent to; "All" counts these, as one character can be in several groups.
+    pub fn sendableCharacter(self: *const Target) ?Character {
+        return switch (self.kind) {
+            .group => null,
+            .character => |character| if (self.can_send) character else null,
+        };
     }
 };
 
@@ -238,13 +248,16 @@ pub const Targets = struct {
     pub fn sendableCharacterCount(self: *const Targets) usize {
         var count: usize = 0;
         for (self.slice()) |*target| {
-            if (target.isSendableCharacter()) count += 1;
+            if (target.sendableCharacter() != null) count += 1;
         }
         return count;
     }
 
     fn add(self: *Targets, target: Target) void {
-        if (self.count == MAX_TARGETS) return;
+        if (self.count == MAX_TARGETS) {
+            slog.warn("Failed to list every destination: more than {d}", .{MAX_TARGETS});
+            return;
+        }
         self.items[self.count] = target;
         self.count += 1;
     }
@@ -331,7 +344,7 @@ pub const Bridges = struct {
     }
 };
 
-/// Leaves out `from`, so each character starts where it is, and goes to every target in one call; caller frees.
+/// One URL for every target, without `from` so each character's route starts where it is; caller frees.
 pub fn sendUrl(allocator: std.mem.Allocator, system_id: u32, target_ids: []const u64, options: *const RouteOptions) ![]u8 {
     var url: std.Io.Writer.Allocating = .init(allocator);
     defer url.deinit();
@@ -342,7 +355,7 @@ pub fn sendUrl(allocator: std.mem.Allocator, system_id: u32, target_ids: []const
     try writeRouteOptions(&url.writer, options);
     if (options.sets_every_waypoint) try url.writer.writeAll("&waypoints=every");
     if (options.via_id) |via_id| try url.writer.print("&via={d}", .{via_id});
-    return allocator.dupe(u8, url.written());
+    return url.toOwnedSlice();
 }
 
 /// Plans from `from_id` to `to_id` with the fastest's MAX_ROUTES - 1 others, and sets nothing; caller frees.
@@ -351,7 +364,7 @@ pub fn routeUrl(allocator: std.mem.Allocator, from_id: u32, to_id: u32, options:
     defer url.deinit();
     try url.writer.print(BASE_URL ++ "/route?from={d}&to={d}&others={d}", .{ from_id, to_id, MAX_ROUTES - 1 });
     try writeRouteOptions(&url.writer, options);
-    return allocator.dupe(u8, url.written());
+    return url.toOwnedSlice();
 }
 
 /// `body` is GET /route's answer, leaving any system the map doesn't have out of its route; `arena` is scratch.
@@ -383,7 +396,7 @@ pub fn avoidBody(allocator: std.mem.Allocator, list: *const AvoidList) ![]u8 {
         try body.writer.print("{s}{d}", .{ if (index == 0) "" else ",", place.id });
     }
     try body.writer.writeAll("]}");
-    return allocator.dupe(u8, body.written());
+    return body.toOwnedSlice();
 }
 
 /// `body` is GET or PUT /avoid's answer, keeping a place the map doesn't have though it marks no system; `arena` is scratch.
@@ -391,14 +404,16 @@ pub fn parseAvoid(arena: std.mem.Allocator, body: []const u8) !AvoidList {
     const answer = try parseAnswer(AvoidAnswer, arena, body);
     var list: AvoidList = .{};
     for (answer.avoid) |row| {
-        var place: AvoidedPlace = .{ .id = row.id, .kind = std.meta.stringToEnum(AvoidedPlace.Kind, row.kind) orelse .other };
-        switch (place.kind) {
-            .system => if (universe.findSystemById(row.id)) |system| list.listed.set(system.toInt()),
-            .constellation => place.constellation = findConstellation(row.name),
-            .region => place.region = universe.findRegionById(row.id),
-            .other => {},
+        const kind: AvoidedPlace.Kind = switch (std.meta.stringToEnum(std.meta.Tag(AvoidedPlace.Kind), row.kind) orelse .other) {
+            .system => .system,
+            .constellation => .{ .constellation = findConstellation(row.name) },
+            .region => .{ .region = universe.findRegionById(row.id) },
+            .other => .other,
+        };
+        if (kind == .system) {
+            if (universe.findSystemById(row.id)) |system| list.listed.set(system.toInt());
         }
-        list.add(place);
+        list.add(.{ .id = row.id, .kind = kind });
     }
     markAreas(&list);
     return list;
@@ -418,8 +433,7 @@ pub fn parseTargets(arena: std.mem.Allocator, body: []const u8) !Targets {
         targets.add(.{
             .id = row.id,
             .name = .print("{s}", .{row.name}),
-            .kind = .group,
-            .character_count = reachable_count,
+            .kind = .{ .group = .{ .reachable_count = reachable_count } },
             .can_send = reachable_count > 0,
             .why = .print(NO_ONE_ONLINE, .{}),
         });
@@ -430,15 +444,14 @@ pub fn parseTargets(arena: std.mem.Allocator, body: []const u8) !Targets {
         targets.add(.{
             .id = row.id,
             .name = .print("{s}", .{row.name}),
-            .kind = .character,
+            .kind = .{ .character = .{ .location = if (row.location) |location| systemOf(location) else null } },
             .can_send = row.canSend,
             .why = .print("{s}", .{row.why orelse ""}),
-            .location = if (row.location) |location| systemOf(location) else null,
         });
     }
     for (targets.items[0..group_count], answer.groups[0..group_count]) |*group, row| {
         for (targets.items[group_count..targets.count], group_count..) |*character, index| {
-            if (std.mem.findScalar(u64, row.characters, character.id) != null) group.members.set(index);
+            if (std.mem.findScalar(u64, row.characters, character.id) != null) group.kind.group.members.set(index);
         }
     }
     return targets;
@@ -473,7 +486,7 @@ pub fn parseSend(arena: std.mem.Allocator, body: []const u8) !SendOutcome {
         if (row.set or std.mem.eql(u8, row.code, ALREADY_THERE_CODE)) {
             set_count += 1;
         } else {
-            // Logged rather than shown, as a few misses are normal and they swamped the map.
+            // Logged rather than shown, as a few misses are normal and would swamp the map.
             slog.info("Eve Stars didn't set '{s}' for '{s}': {s}", .{ answer.to.name, row.character.name, row.said });
         }
     }
@@ -510,7 +523,7 @@ fn errorAnswerOf(arena: std.mem.Allocator, body: []const u8) ErrorAnswer {
     };
 }
 
-/// Eve Stars names constellations, which the map knows only by name; searched linearly, as this runs once per answer.
+/// By name, as Eve Stars gives them; searched linearly, as this runs only when an avoid list arrives.
 fn findConstellation(name: []const u8) ?universe.ConstellationIndex {
     for (0..universe.SYSTEM_COUNT) |index| {
         const constellation = universe.systemInfo(.fromInt(index)).constellation;
@@ -521,10 +534,13 @@ fn findConstellation(name: []const u8) ?universe.ConstellationIndex {
 
 fn markAreas(list: *AvoidList) void {
     for (list.slice()) |place| {
-        if (place.constellation == null and place.region == null) continue;
         for (0..universe.SYSTEM_COUNT) |index| {
             const info = universe.systemInfo(.fromInt(index));
-            const is_inside = if (place.region) |region| region == info.region else if (place.constellation) |constellation| constellation == info.constellation else false;
+            const is_inside = switch (place.kind) {
+                .region => |region| region == info.region,
+                .constellation => |constellation| constellation == info.constellation,
+                .system, .other => break,
+            };
             if (is_inside) list.in_area.set(index);
         }
     }
@@ -535,7 +551,7 @@ fn systemOf(place: Place) ?SystemIndex {
     return universe.findSystemById(std.math.cast(u32, place.id) orelse return null);
 }
 
-/// What a plan and a send share: the security, the gates, and the account's saved avoid list, which Eve Stars leaves the route's own ends out of.
+/// The options a plan and a send share; Eve Stars ignores the saved avoid list for the route's own ends.
 fn writeRouteOptions(writer: *std.Io.Writer, options: *const RouteOptions) !void {
     try writer.print("&security={s}&bridges={s}", .{
         securityParameter(options.preference),
@@ -688,7 +704,7 @@ test "parseAvoid marks named systems apart from those inside an avoided area, an
     try testing.expectEqual(Avoidance.in_area, list.avoidanceOf(universe.findSystem("Jita").?));
     try testing.expectEqual(Avoidance.none, list.avoidanceOf(universe.findSystem("Amarr").?));
     try testing.expectEqualStrings("The Forge", list.areaName(universe.findSystem("Jita").?).?);
-    try testing.expectEqual(AvoidedPlace.Kind.other, list.slice()[2].kind);
+    try testing.expect(list.slice()[2].kind == .other);
 }
 
 test "parseAvoid finds a constellation by its name" {
@@ -749,10 +765,9 @@ test "parseTargets lists groups first, drops offline characters and carries why 
     const targets = try parseTargets(arena.allocator(), body);
     try testing.expectEqual(4, targets.count);
     const items = targets.slice();
-    try testing.expectEqual(Target.Kind.group, items[0].kind);
-    try testing.expectEqual(1, items[0].character_count);
+    try testing.expectEqual(1, items[0].kind.group.reachable_count);
     try testing.expect(items[0].can_send);
-    try testing.expectEqual(0, items[1].character_count);
+    try testing.expectEqual(0, items[1].kind.group.reachable_count);
     try testing.expect(!items[1].can_send);
     try testing.expectEqualStrings(NO_ONE_ONLINE, items[1].why.slice());
     try testing.expectEqualStrings("Alpha", items[2].name.slice());
@@ -775,10 +790,11 @@ test "parseTargets keeps each character's system and each group's online members
     ;
     const targets = try parseTargets(arena.allocator(), body);
     const items = targets.slice();
-    try testing.expectEqual(universe.findSystem("Jita"), items[1].location);
-    try testing.expectEqual(null, items[2].location);
-    try testing.expectEqual(2, items[0].members.count());
-    try testing.expect(items[0].members.isSet(1) and items[0].members.isSet(2));
+    try testing.expectEqual(universe.findSystem("Jita"), items[1].kind.character.location);
+    try testing.expectEqual(null, items[2].kind.character.location);
+    const members = &items[0].kind.group.members;
+    try testing.expectEqual(2, members.count());
+    try testing.expect(members.isSet(1) and members.isSet(2));
 }
 
 test "parseSend sums up a partial send in one line, and only nobody set counts as failing" {

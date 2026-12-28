@@ -39,7 +39,7 @@ pub fn dpi(monitor: MonitorId) u32 {
 
 pub fn list(buffer: *[monitor_id.MAX_COUNT]MonitorId) []MonitorId {
     var context: ListContext = .{ .buffer = buffer };
-    if (!win32.toBool(win32.EnumDisplayMonitors(null, null, listProc, win32.ptrToLparam(&context)))) {
+    if (!win32.toBool(win32.EnumDisplayMonitors(null, null, listProc, win32.pointerToLparam(&context)))) {
         slog.warn("Failed to enumerate monitors", .{});
     }
     return buffer[0..context.count];
@@ -58,7 +58,7 @@ pub fn systemDpi() u32 {
 }
 
 fn listProc(monitor: win32.HMONITOR, _: ?win32.HDC, _: ?*geometry.Rect, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-    const context = win32.lparamToPtr(ListContext, lParam);
+    const context = win32.lparamToPointer(ListContext, lParam);
     if (context.count == context.buffer.len) return win32.TRUE;
     context.buffer[context.count] = handles.monitorIdOf(monitor);
     context.count += 1;

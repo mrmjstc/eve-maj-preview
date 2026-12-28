@@ -1,6 +1,7 @@
 //! The configuration window's look: colours, sizes and every component's style.
 const std = @import("std");
 const ui = @import("ui");
+const dialog_window = @import("../../platform/dialog_window.zig");
 const fonts = @import("../../platform/fonts.zig");
 const palette = @import("../../palette.zig");
 const color_convert = @import("color_convert.zig");
@@ -9,12 +10,12 @@ const glyphs = @import("glyphs.zig");
 const Color = ui.Color;
 const Style = ui.Style;
 
-// These and the theme come from palette, so the dialog and the GDI panels can't drift apart.
+// These and the theme come from palette, so the settings window and the panels can't drift apart.
 /// The window's frame (sidebar, header, footer, title bar): the darkest layer.
 pub const CHROME = color_convert.fromArgb(palette.CHROME);
 /// The content area behind the cards.
-pub const BG = color_convert.fromArgb(palette.BG);
-/// Cards, modals and popovers: a step lighter than BG, so they stand out by shade rather than outline.
+pub const BACKGROUND = color_convert.fromArgb(palette.BACKGROUND);
+/// Cards, modals and popovers: a step lighter than BACKGROUND, so they stand out by shade rather than outline.
 pub const PANEL = color_convert.fromArgb(palette.PANEL);
 pub const SURFACE = color_convert.fromArgb(palette.SURFACE);
 /// A lit row: between PANEL and SURFACE, so the controls on it still stand out.
@@ -70,15 +71,15 @@ pub const theme: ui.Theme = blk: {
     result.on_info = INK_DARK;
     result.on_warning = INK_DARK;
     result.on_error = WHITE;
-    result.bg = BG;
+    result.bg = BACKGROUND;
     result.elevated = PANEL;
     result.muted = SURFACE;
-    result.inverted = BG;
+    result.inverted = BACKGROUND;
     result.text = TEXT;
     result.highlighted = TEXT;
     result.toned = BORDER_STRONG;
     result.dimmed = MUTED;
-    result.scrollbar_track_color = BG;
+    result.scrollbar_track_color = BACKGROUND;
     result.scrollbar_thumb_color = BORDER;
     result.scrollbar_thumb_hover_color = BORDER_STRONG;
     break :blk result;
@@ -95,9 +96,10 @@ const RADIUS = 6;
 /// A tag's, swatch's or small mark's corners.
 const SMALL_RADIUS = 3;
 /// The window's own corners, where it draws its frame.
-pub const WINDOW_RADIUS = 8;
+pub const WINDOW_RADIUS = dialog_window.CORNER_RADIUS;
+const ABOVE_MODAL = ui.Layer.fromIndex(ui.Layer.modal.z + 1);
 
-// The GDI panels' palette restates these in its own types, so they're checked rather than shared.
+// palette.zig restates these in the panels' own types, so they're checked rather than shared.
 comptime {
     std.debug.assert(CONTROL_HEIGHT == palette.CONTROL_HEIGHT);
     std.debug.assert(RADIUS == palette.RADIUS);
@@ -220,7 +222,7 @@ pub const tab_section: Style = .{
 pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = MUTED } };
 pub const tab_section_label_lit: Style = .{ .font_size = .sm, .foreground = .{ .color = TEXT } };
 
-/// Pads the column's top and bottom, not the pane's, so the pane's height compares straight against it.
+/// The top and bottom padding is on the column, not the pane, so their heights can be compared directly.
 pub const content_scroll: ScrollPane = .{
     .pane = &content_scroll_pane,
     .scrolling = &content_scroll_pane,
@@ -235,7 +237,7 @@ const content_scroll_pane: Style = .{
 };
 /// The tab's content when the tab fills it itself; with no right margin, card_columns' detail pane can put its scrollbar where content_scroll's is.
 pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(CONTENT_MARGIN, 0, CONTENT_MARGIN, CONTENT_MARGIN) };
-/// What content_fill's other sections and notices keep in from its right edge, as card_columns' detail pane does itself.
+/// The right margin of content_fill's other sections and notices; card_columns' detail pane keeps its own.
 pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(0, CONTENT_MARGIN, 0, 0) };
 /// card_columns' heading in content_fill, kept in like fill_tab_inset.
 pub const section_intro_inset: Style = section_intro.with(.{ .padding = fill_tab_inset.padding });
@@ -251,7 +253,7 @@ pub const roster: Style = .{
     .overflow = .hidden,
     .gap = 2,
     .padding = .all(4),
-    .background = .{ .color = BG },
+    .background = .{ .color = BACKGROUND },
     .radius = .md,
 };
 /// widgets.openRoster's rows, scrolling above its footer.
@@ -402,11 +404,11 @@ pub const text_input_aligned: Style = text_input.with(.{ .width = .fixed(ALIGNED
 pub const text_input_with_button: Style = .{ .width = .fixed(ALIGNED_CONTROL_WIDTH), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Wider than text_input_aligned, since a folder path is the longest value a row holds.
 pub const path_input: Style = text_input.with(.{ .width = .fixed(320) });
-/// A row label's tooltip: wider than knots' 260, and on PANEL like every menu and tooltip, set here since `.elevated` darkens inside a popover.
+/// A row label's tooltip, wider than knots' 260; on PANEL, as `.elevated` darkens inside a popover.
 pub const row_tooltip: Style = .{
     .width = .{ .kind = .fit, .max = 360 },
-    // Above the modal layer, like color_popup, or a disabled group's veil in a modal covers it.
-    .layer = ui.Layer.fromIndex(ui.Layer.modal.z + 1),
+    // Otherwise a disabled group's veil in a modal covers it.
+    .layer = ABOVE_MODAL,
     .background = .{ .color = PANEL },
     .border_color = .{ .color = BORDER_STRONG },
     .foreground = .{ .color = TEXT },
@@ -623,7 +625,7 @@ pub const color_picker: Style = .{
 };
 pub const color_swatch: Style = .{ .width = .fixed(20), .height = .fixed(20) };
 /// color_picker_swatch's colour, filling it inside its 1px border, with the corners nested in its own.
-pub const color_swatch_fill: Style = .{ .width = .fixed(CONTROL_HEIGHT - 2), .height = .fixed(CONTROL_HEIGHT - 2), .radius = .{ .fixed = 5 } };
+pub const color_swatch_fill: Style = .{ .width = .fixed(CONTROL_HEIGHT - 2), .height = .fixed(CONTROL_HEIGHT - 2), .radius = .{ .fixed = RADIUS - 1 } };
 /// A picker drawn as just its swatch, centred, without the hex its popup still shows.
 pub const color_picker_swatch: Style = color_picker.with(.{
     .width = .fixed(CONTROL_HEIGHT),
@@ -631,10 +633,10 @@ pub const color_picker_swatch: Style = color_picker.with(.{
     .padding = .all(0),
     .justify = .center,
 });
-/// Above the modal layer, so a picker inside a prompt opens over it rather than under it.
-pub const color_popup: Style = .{ .layer = ui.Layer.fromIndex(ui.Layer.modal.z + 1) };
-/// Likewise for a dropdown's option list.
-pub const select_popup: Style = .{ .layer = ui.Layer.fromIndex(ui.Layer.modal.z + 1) };
+/// So a picker inside a prompt opens over it rather than under it.
+pub const color_popup: Style = .{ .layer = ABOVE_MODAL };
+/// So a dropdown inside a prompt opens over it rather than under it.
+pub const select_popup: Style = .{ .layer = ABOVE_MODAL };
 
 pub const footer: Style = .{
     .width = .grow(),
@@ -769,7 +771,7 @@ pub const menu_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .f
 /// Under a field whose value can't be used, saying why.
 pub const field_error: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// The accents offered beside the rainbow picker when naming a profile; the first is Config's default.
-pub const ACCENT_PRESETS = [_]u32{ 0xFFD9A441, 0xFF5EC9C9, 0xFF7FB3D9, 0xFFA988D1, 0xFF5EC98F, 0xFFD3673F, 0xFFD97AA0 };
+pub const ACCENT_PRESETS = [_]u32{ palette.ACCENT, 0xFF5EC9C9, 0xFF7FB3D9, 0xFFA988D1, 0xFF5EC98F, 0xFFD3673F, 0xFFD97AA0 };
 pub const accent_choices: Style = .{ .direction = .row, .@"align" = .center, .gap = 6 };
 const ACCENT_RING_SIZE = 24;
 const ACCENT_SWATCH_SIZE = 16;
@@ -825,9 +827,10 @@ pub const danger_button: Style = plain_button.with(.{
 
 pub const modal_actions: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .justify = .end };
 
-pub const status_info: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
-pub const status_success: Style = .{ .foreground = .{ .color = SUCCESS } };
-pub const status_failure: Style = .{ .foreground = .{ .color = ERROR } };
+/// Wraps in the room the footer's buttons leave, so a long message can't push them out of the window.
+pub const status_info: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT_SECONDARY } };
+pub const status_success: Style = status_info.with(.{ .foreground = .{ .color = SUCCESS } });
+pub const status_failure: Style = status_info.with(.{ .foreground = .{ .color = ERROR } });
 
 /// The footer's unsaved-changes dot and label: unboxed, so it reads as status rather than a button.
 pub const unsaved_chip: Style = .{
@@ -946,7 +949,7 @@ pub const group_veil: Style = .{
 };
 /// group_veil over subsections, whose gaps show the tab's background rather than a card.
 pub const group_veil_background: Style = group_veil.with(.{
-    .background = .{ .color = .{ .value = .{ BG.value[0], BG.value[1], BG.value[2], GROUP_VEIL_ALPHA } } },
+    .background = .{ .color = .{ .value = .{ BACKGROUND.value[0], BACKGROUND.value[1], BACKGROUND.value[2], GROUP_VEIL_ALPHA } } },
 });
 
 /// A remove button waiting for its second click.
@@ -1071,7 +1074,7 @@ pub const part_row: Style = .{
 };
 pub const part_row_selected: Style = part_row.with(.{ .background = .{ .color = SURFACE_ALT } });
 pub const part_row_lit: Style = part_row.with(.{ .background = .{ .color = SURFACE } });
-/// After roster_row; part_row_lit lights the whole row instead.
+/// Styled like roster_row, but part_row_lit lights the whole row instead.
 pub const part_row_button: Style = .{
     .width = .grow(),
     .height = .fixed(CONTROL_HEIGHT),
@@ -1110,8 +1113,8 @@ pub const bench_inspector: Style = .{
     .padding = .init(10, SECTION_EDGE - ROW_INSET, 12, SECTION_EDGE - ROW_INSET),
 };
 
-/// A thumbnail space's colour in the roster; the roster sets its colour.
 pub const SPACE_DOT_SIZE = 10;
+/// Marks a thumbnail space in the roster, which sets its colour.
 pub const space_dot: Style = .{ .width = .fixed(SPACE_DOT_SIZE), .height = .fixed(SPACE_DOT_SIZE), .radius = .{ .fixed = SMALL_RADIUS } };
 pub const space_fixed_name_text: Style = .{ .foreground = .{ .color = TEXT } };
 /// Marks a built-in space, or a section shared by every profile; a radius of half its height makes it a pill.
@@ -1205,7 +1208,7 @@ pub const event_dot_off: Style = event_dot_on.with(.{
     .border_color = .{ .color = BORDER_STRONG },
 });
 pub const EVENT_DOT_SIZE = 6;
-/// A roster row's glyph after its name, e.g. an event's speech marker: the size of its square.
+/// The square a roster row's trailing glyph is drawn in, e.g. an event's speech marker.
 pub const ROSTER_MARKER_SIZE = 10;
 pub const roster_marker: Style = .{ .width = .fixed(ROSTER_MARKER_SIZE), .height = .fixed(ROSTER_MARKER_SIZE) };
 pub const inline_label: Style = .{ .foreground = .{ .color = TEXT } };
@@ -1247,8 +1250,6 @@ const TABLE_INSET = 6;
 /// Between the two ore columns, in the header and every row alike so they line up.
 const TABLE_COLUMN_GAP = 24;
 
-/// widgets.searchBox's box and clear button.
-pub const search_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 4 };
 /// Several labelled controls on one line.
 pub const inline_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Small buttons that insert a {placeholder}, at the right edge like an aligned row's controls.
@@ -1365,10 +1366,29 @@ pub const section_hidden: Style = .{
     .height = .fixed(0),
     .overflow = .hidden,
 };
-/// The settings search at the header's right: room for a 180px box, the gap and its clear button.
-pub const search_container: Style = .{ .width = .fixed(180 + search_row.gap.? + CONTROL_HEIGHT) };
-pub const search_count_none: Style = .{ .foreground = .{ .color = ERROR } };
-pub const search_count_some: Style = .{ .foreground = .accent };
+
+pub const FIND_BOX_WIDTH = 320;
+/// How far the settings search's box sits from the title bar and the window's edge, so its right side lines up with the cards'.
+pub const FIND_BOX_MARGIN = CONTENT_MARGIN;
+/// The settings search's box, drawn around find_input as unit_field is around its number; find_box.zig sets its place.
+pub const find_box: Style = .{
+    .position = .absolute,
+    // Over the tab and its suggestions, under every prompt.
+    .layer = .popup,
+    .width = .fixed(FIND_BOX_WIDTH),
+    .direction = .row,
+    .@"align" = .center,
+    .gap = 6,
+    .padding = .init(3, 3, 3, 10),
+    .background = .{ .color = SURFACE },
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER_STRONG },
+    .radius = .md,
+};
+pub const find_box_focused: Style = find_box.with(.{ .border_color = .accent });
+pub const find_input: Style = text_input.with(.{ .padding = .xy(2, 4), .background = .transparent, .border_width = .zero });
+pub const find_count: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
+pub const find_count_none: Style = find_count.with(.{ .foreground = .{ .color = ERROR } });
 
 pub const SUGGEST_LIST_PADDING = 2;
 pub const SUGGEST_LIST_BORDER = 1;

@@ -1,5 +1,6 @@
 //! The Map Panel's search: what's typed and selected, what it finds, and the result picked; no I/O.
 const std = @import("std");
+const map_colors = @import("../../config/map_colors.zig");
 const list_look = @import("../list_look.zig");
 const popup_look = @import("../popup_look.zig");
 const search = @import("../../map/search.zig");
@@ -8,6 +9,7 @@ const security_mod = @import("../../map/security.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 
 const FixedText = fixed_text.FixedText;
+const MapColors = map_colors.MapColors;
 const PopupRow = popup_look.PopupRow;
 
 /// One row per hit, or the status line while there are none.
@@ -73,23 +75,23 @@ pub const Search = struct {
         return self.buffer[range.start..range.end];
     }
 
-    /// Whether the query changed: `character` is WM_CHAR's, and names are ASCII, so anything else is ignored, as is what would overrun the box.
-    pub fn typeCharacter(self: *Search, character: usize) bool {
+    /// `character` is WM_CHAR's; only Backspace and characters a name can hold count.
+    pub fn typeCharacter(self: *Search, character: usize) void {
         if (character == BACKSPACE) {
             if (!self.deleteSelection() and self.cursor > 0) {
                 self.anchor = self.cursor - 1;
                 _ = self.deleteSelection();
             }
             self.refreshHits();
-            return true;
+            return;
         }
-        if (!isNameCharacter(character)) return false;
+        if (!isNameCharacter(character)) return;
         const byte: u8 = @intCast(character);
-        return self.insert(&.{byte});
+        self.insert(&.{byte});
     }
 
-    /// Whether the query changed: `text` replaces the selection, less what names can't hold and what would overrun the box.
-    pub fn insert(self: *Search, text: []const u8) bool {
+    /// `text` replaces the selection, less what names can't hold and what would overrun the box.
+    pub fn insert(self: *Search, text: []const u8) void {
         var changed = self.deleteSelection();
         for (text) |character| {
             if (!isNameCharacter(character) or self.length == self.buffer.len) continue;
@@ -101,18 +103,16 @@ pub const Search = struct {
         }
         self.anchor = self.cursor;
         if (changed) self.refreshHits();
-        return changed;
     }
 
-    /// Whether the query changed, as Delete does.
-    pub fn deleteForward(self: *Search) bool {
+    /// As Delete does.
+    pub fn deleteForward(self: *Search) void {
         if (!self.deleteSelection()) {
-            if (self.cursor == self.length) return false;
+            if (self.cursor == self.length) return;
             self.anchor = self.cursor + 1;
             _ = self.deleteSelection();
         }
         self.refreshHits();
-        return true;
     }
 
     pub fn move(self: *Search, motion: Motion, extent: Extent) void {
@@ -161,14 +161,14 @@ pub const Search = struct {
     }
 
     /// `buffer` holds what's returned.
-    pub fn fill(self: *const Search, buffer: *[MAX_ROWS]PopupRow) []const PopupRow {
+    pub fn fill(self: *const Search, colors: *const MapColors, buffer: *[MAX_ROWS]PopupRow) []const PopupRow {
         const hits = self.hits.slice();
         if (hits.len == 0) {
             buffer[0] = .{ .text = .print("{s}", .{if (self.length == 0) "Type a name" else "Nothing found"}), .color = list_look.MUTED };
             return buffer[0..1];
         }
         for (hits, buffer[0..hits.len]) |hit, *row| {
-            const label = hitLabel(hit);
+            const label = hitLabel(colors, hit);
             row.* = .{ .text = label.text, .accent = label.security };
         }
         return buffer[0..hits.len];
@@ -225,7 +225,7 @@ const HitLabel = struct {
     security: ?popup_look.Accent = null,
 };
 
-fn hitLabel(hit: search.Hit) HitLabel {
+fn hitLabel(colors: *const MapColors, hit: search.Hit) HitLabel {
     const system = switch (hit) {
         .region => |region| return .{ .text = .print("{s}" ++ popup_look.POPUP_PART_GAP ++ "Region", .{universe.regionName(region)}) },
         .system => |system| system,
@@ -237,7 +237,7 @@ fn hitLabel(hit: search.Hit) HitLabel {
     const start = name.len + popup_look.POPUP_PART_GAP.len;
     return .{
         .text = .print("{s}" ++ popup_look.POPUP_PART_GAP ++ "{s}" ++ popup_look.POPUP_PART_GAP ++ "{s}", .{ name, security_text, universe.regionName(info.region) }),
-        .security = .{ .start = start, .end = start + security_text.len, .color = security_mod.securityTextColor(info.security_tenths) },
+        .security = .{ .start = start, .end = start + security_text.len, .color = security_mod.securityTextColor(colors, info.security_tenths) },
     };
 }
 
@@ -247,8 +247,10 @@ fn isNameCharacter(character: usize) bool {
 
 const testing = std.testing;
 
+const DEFAULT_COLORS: MapColors = .{};
+
 fn typeText(shown: *Search, text: []const u8) void {
-    for (text) |character| _ = shown.typeCharacter(character);
+    for (text) |character| shown.typeCharacter(character);
 }
 
 test "typing finds what starts with the query, and Backspace takes a letter off" {
@@ -256,22 +258,22 @@ test "typing finds what starts with the query, and Backspace takes a letter off"
     typeText(&shown, "Jit");
     try testing.expectEqualStrings("Jit", shown.query());
     try testing.expect(shown.hits.count > 0);
-    try testing.expect(shown.typeCharacter(BACKSPACE));
+    shown.typeCharacter(BACKSPACE);
     try testing.expectEqualStrings("Ji", shown.query());
 }
 
 test "Backspace on an empty query leaves it empty" {
     var shown: Search = .{};
-    try testing.expect(shown.typeCharacter(BACKSPACE));
+    shown.typeCharacter(BACKSPACE);
     try testing.expectEqual(0, shown.length);
 }
 
 test "characters names can't hold are ignored, as is typing past the box" {
     var shown: Search = .{};
-    try testing.expect(!shown.typeCharacter(0x0D));
-    try testing.expect(!shown.typeCharacter(0xE9));
-    for (0..search.MAX_QUERY_LENGTH) |_| _ = shown.typeCharacter('a');
-    try testing.expect(!shown.typeCharacter('a'));
+    shown.typeCharacter(0x0D);
+    shown.typeCharacter(0xE9);
+    try testing.expectEqual(0, shown.length);
+    for (0..search.MAX_QUERY_LENGTH + 1) |_| shown.typeCharacter('a');
     try testing.expectEqual(search.MAX_QUERY_LENGTH, shown.length);
 }
 
@@ -283,7 +285,7 @@ test "typing replaces the selection, and Backspace deletes it whole" {
     typeText(&shown, "Ji");
     try testing.expectEqualStrings("Ji", shown.query());
     shown.move(.home, .extend);
-    _ = shown.typeCharacter(BACKSPACE);
+    shown.typeCharacter(BACKSPACE);
     try testing.expectEqualStrings("", shown.query());
 }
 
@@ -293,18 +295,20 @@ test "typing and Delete work at the cursor, mid-query" {
     shown.placeCursor(1, .move);
     typeText(&shown, "i");
     try testing.expectEqualStrings("Jita", shown.query());
-    try testing.expect(shown.deleteForward());
+    shown.deleteForward();
     try testing.expectEqualStrings("Jia", shown.query());
     shown.move(.end, .move);
-    try testing.expect(!shown.deleteForward());
+    shown.deleteForward();
+    try testing.expectEqualStrings("Jia", shown.query());
 }
 
 test "a paste keeps what names can hold and stops at the box's end" {
     var shown: Search = .{};
-    try testing.expect(shown.insert("Jita\r\n"));
+    shown.insert("Jita\r\n");
     try testing.expectEqualStrings("Jita", shown.query());
-    try testing.expect(!shown.insert("\t\n"));
-    for (0..search.MAX_QUERY_LENGTH) |_| _ = shown.insert("ab");
+    shown.insert("\t\n");
+    try testing.expectEqualStrings("Jita", shown.query());
+    for (0..search.MAX_QUERY_LENGTH) |_| shown.insert("ab");
     try testing.expectEqual(search.MAX_QUERY_LENGTH, shown.length);
 }
 
@@ -346,9 +350,9 @@ test "the picked result stays among the hits, and typing goes back to the first"
 test "with no hits there's one unlit status line, and nothing to pick" {
     var shown: Search = .{};
     var buffer: [MAX_ROWS]PopupRow = undefined;
-    try testing.expectEqualStrings("Type a name", shown.fill(&buffer)[0].text.slice());
+    try testing.expectEqualStrings("Type a name", shown.fill(&DEFAULT_COLORS, &buffer)[0].text.slice());
     typeText(&shown, "zzzzzz");
-    const rows = shown.fill(&buffer);
+    const rows = shown.fill(&DEFAULT_COLORS, &buffer);
     try testing.expectEqual(1, rows.len);
     try testing.expectEqualStrings("Nothing found", rows[0].text.slice());
     try testing.expectEqual(null, shown.litRow());
@@ -356,18 +360,18 @@ test "with no hits there's one unlit status line, and nothing to pick" {
 }
 
 test "a search result names the system, its security and its region" {
-    try testing.expectEqualStrings("Jita  0.9  The Forge", hitLabel(.{ .system = universe.findSystem("Jita").? }).text.slice());
+    try testing.expectEqualStrings("Jita  0.9  The Forge", hitLabel(&DEFAULT_COLORS, .{ .system = universe.findSystem("Jita").? }).text.slice());
 }
 
 test "a search result's accent covers its security alone" {
-    const hit = hitLabel(.{ .system = universe.findSystem("Jita").? });
+    const hit = hitLabel(&DEFAULT_COLORS, .{ .system = universe.findSystem("Jita").? });
     const accent = hit.security.?;
     try testing.expectEqualStrings("0.9", hit.text.slice()[accent.start..accent.end]);
-    try testing.expectEqual(security_mod.securityColor(9), accent.color);
+    try testing.expectEqual(DEFAULT_COLORS.security09_color, accent.color);
 }
 
 test "a region's search result says it's a region" {
-    const hit = hitLabel(.{ .region = .fromInt(0) });
+    const hit = hitLabel(&DEFAULT_COLORS, .{ .region = .fromInt(0) });
     try testing.expect(std.mem.endsWith(u8, hit.text.slice(), "  Region"));
     try testing.expect(hit.security == null);
 }

@@ -9,7 +9,7 @@ const log = @import("../../../log.zig");
 
 const Point = geometry.Point;
 const ThumbnailSet = set.ThumbnailSet;
-const slog = log.Scoped("drag");
+const slog = log.Scoped("panels_drag");
 
 /// From the press on the title bar until Windows' move loop ends; main thread only.
 pub const PanelDrag = struct {
@@ -82,7 +82,7 @@ pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSe
         win32.WM_NCLBUTTONDOWN => {
             const dragging = panel_drag orelse return null;
             // Not handled: Windows still runs its move loop from it.
-            if (wParam == @as(win32.WPARAM, @intCast(win32.HTCAPTION))) dragging.press_cursor = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
+            if (win32.hitTestResult(wParam) == win32.HTCAPTION) dragging.press_cursor = .{ .x = win32.lparamX(lParam), .y = win32.lparamY(lParam) };
             return null;
         },
         win32.WM_ENTERSIZEMOVE => {
@@ -92,7 +92,7 @@ pub fn handleMessage(panel_drag: ?*PanelDrag, thumbnail_set: ?*const ThumbnailSe
         },
         win32.WM_MOVING => {
             const dragging = panel_drag orelse return null;
-            dragging.place(thumbnail_set, hwnd, win32.lparamToPtr(geometry.Rect, lParam));
+            dragging.place(thumbnail_set, hwnd, win32.lparamToPointer(geometry.Rect, lParam));
             return win32.TRUE;
         },
         win32.WM_ERASEBKGND => return win32.TRUE,

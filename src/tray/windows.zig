@@ -1,4 +1,4 @@
-//! Windows' notification-area icon, through Shell_NotifyIconA, and its right-click menu as a Win32 popup menu.
+//! Windows' notification-area icon, through Shell_NotifyIconW, and its right-click menu as a Win32 popup menu.
 const std = @import("std");
 const win32 = @import("../platform/windows/win32.zig");
 const clock = @import("../platform/clock.zig");
@@ -6,7 +6,7 @@ const focus_grant = @import("../platform/windows/focus_grant.zig");
 const messages = @import("../platform/windows/messages.zig");
 const geometry = @import("../util/geometry.zig");
 const app_mod = @import("../app.zig");
-const knots_host = @import("../dialog/knots/host.zig");
+const host = @import("../dialog/knots/host.zig");
 const menu_mod = @import("menu.zig");
 const log = @import("../log.zig");
 
@@ -16,12 +16,14 @@ const slog = log.Scoped("tray");
 
 pub const Owner = win32.HWND;
 
+pub const CAN_NOTIFY = true;
+
 /// How often a missing icon is added again, in case Explorer's TaskbarCreated never arrives.
 const RETRY_INTERVAL_MS: u64 = 5000;
 
 pub const Icon = struct {
     hwnd: win32.HWND,
-    icon_data: win32.NOTIFYICONDATAA,
+    icon_data: win32.NOTIFYICONDATAW,
     owns_icon: bool,
     commands: menu_mod.Commands,
     /// False until the notification area takes the icon, which it can't at logon or while Explorer restarts.
@@ -33,12 +35,12 @@ pub const Icon = struct {
     pub fn init(allocator: std.mem.Allocator, hwnd: Owner) !Icon {
         var tray: Icon = .{
             .hwnd = hwnd,
-            .icon_data = std.mem.zeroes(win32.NOTIFYICONDATAA),
+            .icon_data = std.mem.zeroes(win32.NOTIFYICONDATAW),
             .owns_icon = false,
             .commands = .init(allocator),
         };
 
-        tray.icon_data.cbSize = @sizeOf(win32.NOTIFYICONDATAA);
+        tray.icon_data.cbSize = @sizeOf(win32.NOTIFYICONDATAW);
         tray.icon_data.hWnd = hwnd;
         tray.icon_data.uID = 1;
         tray.icon_data.uFlags = win32.NIF_MESSAGE | win32.NIF_ICON | win32.NIF_TIP;
@@ -59,7 +61,7 @@ pub const Icon = struct {
             _ = win32.DestroyIcon(tray.icon_data.hIcon);
         };
 
-        const tip = "EVE-Maj Preview";
+        const tip = std.unicode.utf8ToUtf16LeStringLiteral("EVE-Maj Preview");
         @memcpy(tray.icon_data.szTip[0..tip.len], tip);
         tray.icon_data.szTip[tip.len] = 0;
 
@@ -74,7 +76,7 @@ pub const Icon = struct {
     }
 
     pub fn deinit(self: *Icon) void {
-        if (self.is_shown) _ = win32.Shell_NotifyIconA(win32.NIM_DELETE, &self.icon_data);
+        if (self.is_shown) _ = win32.Shell_NotifyIconW(win32.NIM_DELETE, &self.icon_data);
         if (self.owns_icon) _ = win32.DestroyIcon(self.icon_data.hIcon);
         self.commands.deinit();
         slog.debug("System tray icon removed", .{});
@@ -98,11 +100,33 @@ pub const Icon = struct {
         if (self.is_shown) slog.info("Added the system tray icon", .{});
     }
 
+    pub fn isShown(self: *const Icon) bool {
+        return self.is_shown;
+    }
+
+    /// Leaves the text out of `icon_data`, or adding the icon again for a restarted Explorer would show the notification again.
+    pub fn notify(self: *const Icon, title: []const u8, body: []const u8) void {
+        var data = self.icon_data;
+        data.uFlags = win32.NIF_INFO;
+        if (!win32.copyWideText(&data.szInfoTitle, title) or !win32.copyWideText(&data.szInfo, body)) {
+            slog.warn("Failed to show the notification '{s}': its text is invalid or too long", .{title});
+            return;
+        }
+        // Shared, so Windows owns it.
+        if (win32.LoadImageA(win32.GetModuleHandleA(null), @ptrFromInt(win32.APP_ICON_ID), win32.IMAGE_ICON, 0, 0, win32.LR_DEFAULTSIZE | win32.LR_SHARED)) |icon| {
+            data.hBalloonIcon = @ptrCast(icon);
+            data.dwInfoFlags = win32.NIIF_USER | win32.NIIF_LARGE_ICON;
+        } else {
+            slog.warn("Failed to load the app icon for a notification, showing it without one", .{});
+        }
+        if (!win32.toBool(win32.Shell_NotifyIconW(win32.NIM_MODIFY, &data))) slog.warn("Failed to show the notification '{s}'", .{title});
+    }
+
     /// NIM_MODIFY catches an add Explorer reported as failed but kept, which happens while it's busy at logon.
     fn show(self: *Icon) void {
         self.last_show_attempt = .now();
-        self.is_shown = win32.toBool(win32.Shell_NotifyIconA(win32.NIM_ADD, &self.icon_data)) or
-            win32.toBool(win32.Shell_NotifyIconA(win32.NIM_MODIFY, &self.icon_data));
+        self.is_shown = win32.toBool(win32.Shell_NotifyIconW(win32.NIM_ADD, &self.icon_data)) or
+            win32.toBool(win32.Shell_NotifyIconW(win32.NIM_MODIFY, &self.icon_data));
     }
 
     fn listenForTaskbarCreated(self: *Icon) void {
@@ -122,7 +146,10 @@ pub const Icon = struct {
             self.showContextMenu(app);
         } else if (lParam == win32.WM_LBUTTONDBLCLK) {
             slog.info("Opening configuration dialog from system tray double-click", .{});
-            knots_host.open();
+            host.open();
+        } else if (lParam == win32.NIN_BALLOONUSERCLICK) {
+            slog.info("Opening configuration dialog from a clicked notification", .{});
+            host.open();
         }
     }
 

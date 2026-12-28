@@ -1,4 +1,4 @@
-//! Profile actions, run between frames since each can replace the documents, reload the app or change the profile folder, and the profile list, names and colours they keep current; main thread only.
+//! Profile actions, run between frames since they can replace the documents or reload the app, and the profile list they refresh; main thread only.
 const std = @import("std");
 const config = @import("../../config.zig");
 const config_profiles = @import("../../config/profiles.zig");
@@ -52,7 +52,7 @@ pub const Action = enum {
 /// What happens to unsaved changes before an action that switches profiles.
 pub const Unsaved = enum { save, discard };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     action: ?Action = null,
     /// The profile file name the pending action is about; owned, freed by runPending or clearPending.
@@ -152,7 +152,7 @@ pub fn runPending(window: *Window) void {
     const action = window.profiles.action orelse return;
     const name = window.profiles.name orelse return;
     const unsaved = window.profiles.unsaved;
-    if (unsaved == null and switchesProfile(action) and window.session.isDirty()) {
+    if (unsaved == null and asksAboutUnsavedChanges(action) and window.session.isDirty()) {
         window.profiles.is_awaiting_choice = true;
         return;
     }
@@ -339,14 +339,14 @@ fn undoRename(window: *Window, new_name: []const u8, old_name: []const u8) void 
 }
 
 /// A switch drops unsaved changes unless the prompt saves them.
-fn switchesProfile(action: Action) bool {
+fn asksAboutUnsavedChanges(action: Action) bool {
     return switch (action) {
         .switch_to, .create, .copy, .rename, .restore, .replace_with_backup, .import_new => true,
         .delete, .reset, .back_up, .delete_backup, .import_running => false,
     };
 }
 
-/// Whole sentences, since a translation can't put a verb into someone else's.
+/// Whole sentences, since a verb translated on its own may not fit the rest of its sentence.
 fn failureText(action: Action) []const u8 {
     return switch (action) {
         .switch_to => "Failed to switch to profile '{name}': {err}",

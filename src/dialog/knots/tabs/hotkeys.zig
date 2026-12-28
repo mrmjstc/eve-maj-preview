@@ -1,4 +1,4 @@
-//! The configuration window's Hotkeys tab: how hotkeys behave, then cycling and every other fixed binding by what it does, profile switching, and app and URL hotkeys, or a few basics in Simple Mode; main thread only.
+//! The configuration window's Hotkeys tab: every fixed hotkey and how hotkeys behave, plus the profile switching, app and URL ones; Simple Mode shows only a few. Main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const global_mod = @import("../../../config/global.zig");
@@ -33,7 +33,7 @@ const SPECIAL_CYCLING_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_previous_notified", .next = "hotkey_cycle_notified", .hint = "Characters with a recent alert. Set how recent on the Alert Options tab." } },
     .{ .binding = .{ .field = "hotkey_toggle_exclusion", .hint = "Acts on the EVE window you're in, not the thumbnail under the mouse." } },
 };
-/// Close All comes first, with its own switches under it, so it's drawn apart from these.
+/// Apart from WINDOW_ACTION_ROWS, as Close All's own switches are drawn between them.
 const CLOSE_ALL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_close_all", .hint = "Closes every EVE client, except those set below." } },
 };
@@ -56,6 +56,7 @@ const PANEL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_clear_notification_history", .hint = "Empties the alert history." } },
     .{ .binding = .{ .field = "hotkey_toggle_map_panel", .hint = "Shows or hides the map." } },
     .{ .binding = .{ .field = "hotkey_toggle_intel_panel", .hint = "Shows or hides the intel panel." } },
+    .{ .binding = .{ .field = "hotkey_toggle_panel_click_through", .hint = "Lets you use the panels set to Click Through, then lets clicks through them again." } },
 };
 const SIMPLE_SUSPEND_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_suspend", .hint = "This hotkey keeps working while the others are off." } },
@@ -171,7 +172,7 @@ const DraftUrlHotkey = struct {
     /// Borrows the window whose draft it edits.
     window: *Window,
     index: usize,
-    /// Borrows a comptime preset, or is empty.
+    /// Borrows a comptime preset.
     url: []const u8,
 
     pub fn get(_: DraftUrlHotkey, comptime _: []const u8) KeyList {
@@ -182,11 +183,11 @@ const DraftUrlHotkey = struct {
         if (value.isEmpty()) return;
         const added = self.window.session.global().append("url_hotkeys", .{}) orelse return;
         added.set("hotkey", value);
-        if (self.url.len > 0) added.set("url", self.url);
+        added.set("url", self.url);
     }
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     picker: ?window_picker.Picker = null,
     /// The URL hotkey Add URL Hotkey just added, kept while blank until its box has had focus.
@@ -394,7 +395,7 @@ fn boundEntries(entries: anytype) usize {
     return count;
 }
 
-/// Its row and `hint`, left out while only bound hotkeys show and it has no key; `ref` has session.Ref's get and set for `field`.
+/// The row of the hotkey `field`, with `hint`; left out while only bound hotkeys show and it has no key. `ref` has session.Ref's get and set for `field`.
 fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime hint: []const u8) !void {
     if (window.hotkeys.is_bound_only and !isSet(ref, field)) return;
     const label = comptime labels.hotkeyLabel(field);
@@ -487,7 +488,7 @@ fn picker(window: *Window, context: *ui.Frame, entry: session.Ref(global_mod.App
     window_picker.close(&window.hotkeys.picker);
 }
 
-/// Like app_hotkeys, ending in the presets.
+/// Like appHotkeys, ending in the presets.
 fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     var index: usize = 0;
@@ -509,8 +510,8 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     if (window.hotkeys.is_bound_only) return;
     // The presets wait, filled in, until they're bound, so they're offered without being saved.
     const count = global.target.url_hotkeys.items.len;
-    if (!hasUrlHotkey(window, isDotlan)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.dotlan"), count, DOTLAN_URL);
-    if (!hasUrlHotkey(window, isAdashboard)) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.adashboard"), count + 1, ADASHBOARD_URL);
+    if (!hasUrlHotkey(window, "evemaps.dotlan.net")) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.dotlan"), count, DOTLAN_URL);
+    if (!hasUrlHotkey(window, "adashboard.info")) try draftUrlRow(window, context, .str("knots.hotkeys.url.draft.adashboard"), count + 1, ADASHBOARD_URL);
     const add = Rect{ .key = .src(@src()), .style = &style.button_row_end };
     _ = try add.open(context);
     if (try widgets.glyphButton(context, .str("knots.hotkeys.url.add"), .add, "Add URL Hotkey", &style.add_button, false)) {
@@ -519,9 +520,9 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
     try add.close(context);
 }
 
-fn hasUrlHotkey(window: *Window, comptime matches: fn ([]const u8) bool) bool {
+fn hasUrlHotkey(window: *Window, site: []const u8) bool {
     for (window.session.global().target.url_hotkeys.items) |entry| {
-        if (matches(entry.url)) return true;
+        if (std.ascii.findIgnoreCase(entry.url, site) != null) return true;
     }
     return false;
 }
@@ -532,31 +533,15 @@ fn draftUrlRow(window: *Window, context: *ui.Frame, key: ui.Key, index: usize, u
     _ = try row.open(context);
     if (try window.bind.stringBox(context, key.indexed(1), url, "https://example.com", &style.text_input)) |typed| {
         if (std.mem.trim(u8, typed, " ").len > 0) {
-            const added = window.session.global().append("url_hotkeys", .{}) orelse return;
-            added.set("url", typed);
+            if (window.session.global().append("url_hotkeys", .{})) |added| added.set("url", typed);
         }
     }
     try window.hotkey.field(context, DraftUrlHotkey{ .window = window, .index = index, .url = url }, "hotkey");
     try row.close(context);
 }
 
-fn isDotlan(url: []const u8) bool {
-    return std.ascii.findIgnoreCase(url, "evemaps.dotlan.net") != null;
-}
-
-/// Whether it has no text and no key, once its box isn't being typed in; `entry` is a hotkey's session.Ref.
+/// Whether the hotkey `entry`, a session.Ref, has no text and no key; never while its box is being typed in.
 fn isBlank(context: *ui.Frame, entry: anytype, comptime text_field: []const u8) bool {
     if (context.ui().focused(bind.boxKey(entry, text_field).hash())) return false;
     return std.mem.trim(u8, entry.get(text_field), " ").len == 0 and entry.get("hotkey").isEmpty();
-}
-
-fn isAdashboard(url: []const u8) bool {
-    // Text that isn't a URL yet, e.g. half typed, just isn't aDashboard's.
-    const uri = std.Uri.parse(std.mem.trim(u8, url, " ")) catch return false;
-    const host = uri.host orelse return false;
-    const name = switch (host) {
-        .raw => |raw| raw,
-        .percent_encoded => |encoded| encoded,
-    };
-    return std.ascii.eqlIgnoreCase(name, "adashboard.info");
 }

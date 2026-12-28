@@ -13,7 +13,7 @@ pub const LivePreview = struct {
     destination: OwnWindow,
 
     /// The picture follows once the system has started the stream.
-    pub fn start(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
+    pub fn init(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
         if (!native.maj_capture_start(destination.toInt(), source.toInt(), size.width, size.height)) return error.ScreenRecordingNotAllowed;
         return .{ .destination = destination };
     }
@@ -22,7 +22,7 @@ pub const LivePreview = struct {
         native.maj_capture_resize(self.destination.toInt(), size.width, size.height);
     }
 
-    pub fn stop(self: *const LivePreview) void {
+    pub fn deinit(self: *LivePreview) void {
         native.maj_capture_stop(self.destination.toInt());
     }
 

@@ -6,6 +6,7 @@ const input_state = @import("../../platform/input_state.zig");
 const key_capture = @import("../../platform/key_capture.zig");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
+const bindings = @import("../../hotkeys/bindings.zig");
 const plan = @import("../../hotkeys/plan.zig");
 const session_mod = @import("session.zig");
 const labels = @import("labels.zig");
@@ -31,23 +32,6 @@ const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
 /// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".
 const MANUAL_TEXT_SIZE = 128;
-/// How writeHolders names each of a hotkey group's keys.
-const GROUP_KEY_LABELS = [_]struct { field: []const u8, label: []const u8 }{
-    .{ .field = "forward_key", .label = "Group '{name}' (forward)" },
-    .{ .field = "backward_key", .label = "Group '{name}' (back)" },
-    .{ .field = "assign_key", .label = "Group '{name}' (assign)" },
-    .{ .field = "minimize_key", .label = "Group '{name}' (minimize)" },
-    .{ .field = "close_key", .label = "Group '{name}' (close)" },
-};
-
-comptime {
-    var key_count = 0;
-    for (@typeInfo(config.HotkeyGroup).@"struct".field_types) |F| {
-        if (F == KeyList) key_count += 1;
-    }
-    std.debug.assert(key_count == GROUP_KEY_LABELS.len);
-}
-
 /// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
 const Recording = struct {
     id: u64,
@@ -171,7 +155,7 @@ pub const Recorder = struct {
         }
 
         // A click on the row's label does what the + does.
-        if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.len < key_list.MAX_KEYS) self.startRecording(context, id, null);
+        if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.count < key_list.MAX_KEYS) self.startRecording(context, id, null);
 
         const is_row_lit = self.widgets.isRowLit();
         const width = self.widgets.hotkeyWidth();
@@ -184,7 +168,7 @@ pub const Recorder = struct {
             try self.manualBox(context, edit, ref, field_name, key, width);
         } else {
             var removed: ?usize = null;
-            const shows_remove = is_row_lit or hasComboFocus(context, key, current.len);
+            const shows_remove = is_row_lit or hasComboFocus(context, key, current.count);
             for (current.slice(), 0..) |combo, index| {
                 if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
                 const combo_key = key.indexed(COMBO_KEY_BASE + index);
@@ -199,12 +183,12 @@ pub const Recorder = struct {
                 }
             }
             if (self.isRecordingSlot(id, null)) {
-                if (current.len > 0) try orText(context, key.indexed(OR_KEY_BASE), keycaps);
+                if (!current.isEmpty()) try orText(context, key.indexed(OR_KEY_BASE), keycaps);
                 try self.recordingLabel(context, key.indexed(6), keycaps);
             }
             // The same + throughout, so the row doesn't change under the pointer; a second click cancels.
-            if (current.len < key_list.MAX_KEYS) {
-                if (try self.addKeyButton(context, key.indexed(7), if (current.len == 0) SET_KEY else ADD_KEY, is_row_lit or self.isRecordingField(id))) {
+            if (current.count < key_list.MAX_KEYS) {
+                if (try self.addKeyButton(context, key.indexed(7), if (current.isEmpty()) SET_KEY else ADD_KEY, is_row_lit or self.isRecordingField(id))) {
                     if (self.isRecordingField(id)) self.cancelRecording(context) else self.startRecording(context, id, null);
                 }
             }
@@ -245,7 +229,7 @@ pub const Recorder = struct {
         if (recording.captured == null) self.capture(vk.extractVk(combo), vk.extractModifiers(combo));
     }
 
-    /// Cancels a recording, since it suspends every hotkey and the hook swallows keys system-wide; a combo already captured is still applied.
+    /// Cancels a recording, which suspends every hotkey and, on Windows, takes Win and Alt+Tab from every app; a combo already captured is still applied.
     pub fn onFocusLost(self: *Recorder) void {
         const recording = self.recording orelse return;
         if (recording.captured != null) return;
@@ -256,8 +240,8 @@ pub const Recorder = struct {
     /// Lit while hovered or focused, like a settings row; its remove badge shows then and whenever `shows_remove`, and Delete on its caps removes it too.
     fn comboControl(self: *Recorder, context: *ui.Frame, key: ui.Key, combo: u32, keycaps: *const style.Keycaps, shows_remove: bool) !ComboAction {
         const ui_state = context.ui();
-        const caps_key = key.indexed(1);
-        const remove_key = key.indexed(2);
+        const caps_key = capsKey(key);
+        const remove_key = removeKey(key);
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, remove_key.hash());
         const mouse: [2]f32 = .{ @floatCast(ui_state.input.mouse_pos[0]), @floatCast(ui_state.input.mouse_pos[1]) };
@@ -307,7 +291,7 @@ pub const Recorder = struct {
             width += try comboWidth(context, combo, keycaps);
             part_count += 1;
         }
-        if (keys.len < key_list.MAX_KEYS) {
+        if (keys.count < key_list.MAX_KEYS) {
             width += comptime style.hotkey_add_gap.padding.?.left() + style.CONTROL_HEIGHT;
             part_count += 1;
         }
@@ -338,7 +322,7 @@ pub const Recorder = struct {
         try label.close(context);
     }
 
-    /// Records a hotkey's first combo or another, which `tip_text` names; quiet until `is_lit`.
+    /// Returns whether the + was clicked; it's drawn quiet until `is_lit`.
     fn addKeyButton(self: *Recorder, context: *ui.Frame, key: ui.Key, tip_text: []const u8, is_lit: bool) !bool {
         const shown = lang.text(tip_text);
         const tip = Tooltip{ .key = key, .content = shown, .style = &style.hotkey_add_gap };
@@ -431,7 +415,7 @@ pub const Recorder = struct {
         self.stopRecording();
         self.endManual();
         self.recording = .{ .id = id, .slot = slot };
-        // The low-level hooks swallow matched keys system-wide, so the window would never see a bound key otherwise.
+        // A bound key is taken system-wide before any window sees it, so recording would never get one otherwise.
         self.session.run(.suspend_hotkeys_for_recording);
         context.requestRedraw();
     }
@@ -461,38 +445,17 @@ pub const Recorder = struct {
 
 /// plan.conflicts in the edited documents; allocated in `arena`.
 pub fn findConflicts(session: *session_mod.Session, arena: std.mem.Allocator) ![]const u32 {
-    const profile = session.profile().target;
-    return plan.conflicts(arena, .{
-        .characters = profile.characters.items,
-        .groups = profile.hotkey_groups.items,
-        .hotkeys = &profile.hotkeys,
-        .global = session.global().target,
-    });
+    return plan.conflicts(arena, planSettings(session));
 }
 
-/// Every binding in the edited documents holding `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
+/// Every hotkey the edited documents register for `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
 pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, writer: *std.Io.Writer, combo: u32) !void {
+    const settings = planSettings(session);
+    var planned = try plan.build(arena, settings);
+    defer planned.deinit();
     var names: std.ArrayList([]const u8) = .empty;
-    const profile = session.profile().target;
-    const global = session.global().target;
-    try addFixedHolders(arena, &names, &profile.hotkeys, combo);
-    for (profile.characters.items) |character| {
-        if (holds(character.hotkey, combo)) try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = character.name }));
-    }
-    for (profile.hotkey_groups.items) |group| {
-        inline for (GROUP_KEY_LABELS) |group_key| {
-            if (holds(@field(group, group_key.field), combo)) try names.append(arena, try lang.format(arena, group_key.label, .{ .name = group.name }));
-        }
-    }
-    try addFixedHolders(arena, &names, global, combo);
-    for (global.profile_switch_hotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(entry.target_profile) }));
-    }
-    for (global.app_hotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = entry.executable_name }));
-    }
-    for (global.url_hotkeys.items) |entry| {
-        if (holds(entry.hotkey, combo)) try names.append(arena, try lang.format(arena, "URL '{url}'", .{ .url = entry.url }));
+    for (planned.entries.items) |entry| {
+        if (std.mem.findScalar(u32, entry.keys.slice(), combo) != null) try addHolders(arena, &names, settings, entry.action);
     }
     for (names.items, 0..) |name, index| {
         if (index > 0) try writer.writeAll(", ");
@@ -520,13 +483,36 @@ pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
     try holder.close(context);
 }
 
-/// `settings` points to a struct whose KeyList fields are all labels.hotkeyLabel's fixed bindings.
-fn addFixedHolders(arena: std.mem.Allocator, names: *std.ArrayList([]const u8), settings: anytype, combo: u32) !void {
-    const info = @typeInfo(@TypeOf(settings.*)).@"struct";
-    inline for (info.field_names, info.field_types) |name, F| {
-        if (comptime F == KeyList) {
-            if (holds(@field(settings, name), combo)) try names.append(arena, try fixedName(arena, comptime labels.hotkeyLabel(name)));
-        }
+fn planSettings(session: *session_mod.Session) plan.Settings {
+    const profile = session.profile().target;
+    return .{
+        .characters = profile.characters.items,
+        .groups = profile.hotkey_groups.items,
+        .hotkeys = &profile.hotkeys,
+        .global = session.global().target,
+    };
+}
+
+/// One name, or one for each character or group sharing the hotkey.
+fn addHolders(arena: std.mem.Allocator, names: *std.ArrayList([]const u8), settings: plan.Settings, action: bindings.HotkeyAction) !void {
+    switch (action) {
+        .activate_character => |sharers| for (sharers.character_indices) |index| {
+            try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = settings.characters[index].name }));
+        },
+        .cycle_group => |chain| for (chain.group_indices) |index| {
+            const label = if (chain.is_forward) "Group '{name}' (forward)" else "Group '{name}' (back)";
+            try names.append(arena, try lang.format(arena, label, .{ .name = settings.groups[index].name }));
+        },
+        .assign_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (assign)", .{ .name = settings.groups[target.group_index].name })),
+        .minimize_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (minimize)", .{ .name = settings.groups[target.group_index].name })),
+        .close_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (close)", .{ .name = settings.groups[target.group_index].name })),
+        .switch_to_profile => |target| {
+            const profile_name = settings.global.profile_switch_hotkeys.items[target.profile_index].target_profile;
+            try names.append(arena, try lang.format(arena, "Switch to: {name}", .{ .name = config.profileDisplayName(profile_name) }));
+        },
+        .activate_app => |target| try names.append(arena, try lang.format(arena, "App '{name}'", .{ .name = settings.global.app_hotkeys.items[target.app_index].executable_name })),
+        .open_url => |target| try names.append(arena, try lang.format(arena, "URL '{url}'", .{ .url = settings.global.url_hotkeys.items[target.url_index].url })),
+        inline else => |_, tag| try names.append(arena, try fixedName(arena, comptime labels.hotkeyLabel(bindings.fieldFor(tag)))),
     }
 }
 
@@ -540,8 +526,12 @@ fn fixedName(arena: std.mem.Allocator, label: labels.HotkeyLabel) ![]const u8 {
     };
 }
 
-fn holds(keys: KeyList, combo: u32) bool {
-    return std.mem.findScalar(u32, keys.slice(), combo) != null;
+fn capsKey(combo_key: ui.Key) ui.Key {
+    return combo_key.indexed(1);
+}
+
+fn removeKey(combo_key: ui.Key) ui.Key {
+    return combo_key.indexed(2);
 }
 
 /// Whether any of the field's `count` combos, keyed under `key` as field draws them, has keyboard focus.
@@ -549,7 +539,7 @@ fn hasComboFocus(context: *ui.Frame, key: ui.Key, count: usize) bool {
     const ui_state = context.ui();
     for (0..count) |index| {
         const combo_key = key.indexed(COMBO_KEY_BASE + index);
-        if (ui_state.focused(combo_key.indexed(1).hash()) or ui_state.focused(combo_key.indexed(2).hash())) return true;
+        if (ui_state.focused(capsKey(combo_key).hash()) or ui_state.focused(removeKey(combo_key).hash())) return true;
     }
     return false;
 }
@@ -608,7 +598,7 @@ fn orText(context: *ui.Frame, key: ui.Key, keycaps: *const style.Keycaps) !void 
 fn applyCapture(keys: *KeyList, slot: ?usize, combo: u32) void {
     if (slot) |index| {
         // The list may have shrunk while recording, e.g. on a profile switch; the key is then added instead.
-        if (index < keys.len) return keys.replace(index, combo);
+        if (index < keys.count) return keys.replace(index, combo);
     }
     if (!keys.append(combo)) slog.warn("Failed to add hotkey: a hotkey holds at most {d} keys", .{key_list.MAX_KEYS});
 }

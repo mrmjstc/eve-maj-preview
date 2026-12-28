@@ -1,15 +1,29 @@
-//! Where a few regions' systems, gates and name labels go inside a pixel area, on CCP's flattened map; no I/O.
+//! Where the systems, gates, name labels and lines of a few regions, or of the map around one system, go inside a pixel area; no I/O.
 const std = @import("std");
 const geometry = @import("../util/geometry.zig");
+const dividers_mod = @import("dividers.zig");
+const evestars = @import("evestars.zig");
+const jump_range = @import("jump_range.zig");
+const jump_tree = @import("jump_tree.zig");
+const packing = @import("packing.zig");
+const range_view = @import("range_view.zig");
+const system_map_mod = @import("system_map.zig");
 const universe = @import("universe.zig");
 const wormholes = @import("wormholes.zig");
 
+const Dividers = dividers_mod.Dividers;
+const JumpTree = jump_tree.JumpTree;
+const MapPoint = universe.MapPoint;
+const Reach = jump_range.Reach;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
+const SystemMap = system_map_mod.SystemMap;
 const Rect = geometry.Rect;
 
-/// The most regions shown at once, as names stop fitting past it.
-pub const MAX_REGIONS = 4;
+pub const MAX_REGIONS = packing.MAX_REGIONS;
+pub const MAX_RINGS = range_view.MAX_RINGS;
+pub const MAX_JUMP_ROWS = jump_tree.MAX_ROWS;
+
 /// The most gates inside any region; a test holds every region to it.
 const MAX_REGION_EDGES = 300;
 /// The most gates out of any region; a test holds every region to it.
@@ -32,25 +46,59 @@ pub const MAX_NODES = universe.MAX_REGION_SYSTEMS * MAX_REGIONS + MAX_BORDER_SYS
 /// A gate between two regions shown is an edge rather than an exit.
 pub const MAX_EDGES = (MAX_REGION_EDGES + MAX_REGION_EXITS) * MAX_REGIONS + MAX_BORDER_EDGES;
 pub const MAX_EXITS = MAX_REGION_EXITS * MAX_REGIONS;
+comptime {
+    std.debug.assert(range_view.MAX_SYSTEMS < MAX_NODES);
+    std.debug.assert(jump_tree.MAX_SYSTEMS <= MAX_NODES);
+}
 /// Wormhole and Ansiblex stubs shown at once; past both hubs' forty-odd wormholes and the gates out of a coalition's busiest regions.
 pub const MAX_PORTALS = 96;
-/// Between regions shown together, in CCP's map units, where a gate inside a region is about 65 long.
+/// Between regions kept apart, in CCP's map units, where a gate inside a region is about 65 long.
 const REGION_GAP: f32 = 160;
 /// How far a border system first sits from the system whose gate leads to it, in CCP's map units.
 const BORDER_REACH: f32 = 100;
 /// Between a region's border systems and the regions and border systems placed before them.
 const BORDER_GAP: f32 = 60;
-/// Packing stops sooner, once no two regions overlap.
-const PACK_ROUNDS = 64;
-/// Kept between a gate between regions and any other system it would run past, in pixels.
+/// Pushing regions or border pieces apart stops sooner, once nothing overlaps.
+const PUSH_ROUNDS = 64;
+/// How many directions around its gates a border piece is tried in, starting straight out.
+const BORDER_WAYS = 8;
+/// Kept between a gate or Ansiblex arc and any system it doesn't join, in pixels at full fit; zooming in only widens it.
 const BEND_CLEARANCE: f32 = 8;
+/// Between one bend tried and the next, as in Edge.bends.
+const BEND_STEP: f32 = 0.02;
+/// How many steps a line may bend from its resting shape, as further would loop far out of its way.
+const MAX_BEND_STEPS = 30;
+/// An Ansiblex arc's bends with nothing in its way, in steps, so it stands off the gates' straight lines.
+const BRIDGE_BEND_STEPS = 10;
 /// A bent gate is drawn as this many straight pieces.
 pub const CURVE_SEGMENTS = 16;
 /// Between a region's systems and its name.
 const REGION_LABEL_GAP = 4;
+/// Dividers keep clear of points along each gate, at most this far apart in CCP's map units; well under the gap between regions.
+const DIVIDER_SITE_SPACING: f32 = 50;
+/// About how long each straight piece of a divider is drawn, in pixels; short enough to look curved.
+const DIVIDER_PIECE_LENGTH: f32 = 8;
+/// Names keep clear of a divider by boxes about this long, in pixels; short enough to follow a slope.
+const DIVIDER_BOX_LENGTH: f32 = 24;
+/// Between a divider's middle and the names beside it.
+const DIVIDER_LABEL_GAP = 3;
+/// More than the dividers across the widest screens need; names can lie over any stretch past these.
+const MAX_DIVIDER_BOXES = 512;
+/// How many places around each side of a ring its distance is tried at, starting from the top.
+const RING_LABEL_SPOTS = 24;
+/// Between a ring's line and its distance.
+const RING_LABEL_GAP = 3;
+/// Added between Jump Tree's systems and their names, as a jump range's mark would touch a name beside it.
+const TREE_LABEL_ROOM = 3;
+/// From the area's sides to the numbers of Jump Tree's rows.
+const ROW_LABEL_INSET = 12;
+/// How far a row's number moves in at a time to clear what covers its end, in pixels.
+const ROW_LABEL_STEP = 8;
 /// How many lines out from a region's side its name is tried, to clear the names of the systems along it.
 const REGION_LABEL_STEPS = 3;
-/// Best first: over the region, then under it, then inside its top and bottom.
+/// Four sides at every step out and two places inside, each at every alignment.
+const REGION_LABEL_SPOT_COUNT = (4 * REGION_LABEL_STEPS + 2) * std.enums.values(RegionLabelSpot.Alignment).len;
+/// Best first: over the region, then under it, then beside it, then inside its top and bottom.
 const REGION_LABEL_SPOTS = regionLabelSpots();
 /// Around the systems, for their labels and exits.
 const MARGIN = 30;
@@ -68,9 +116,9 @@ const CHIP_PADDING_Y = 2;
 /// How close the cursor must come to a system or an exit, in pixels.
 const HIT_RADIUS = 9;
 /// The most boxes floating over the map that names keep clear of: its cards, bars and controls.
-pub const MAX_COVERED = 13;
-const TAKEN_CAPACITY = MAX_COVERED + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
-/// What covering a system, a name or a card costs a region's name, against one for each gate it crosses, so it crosses any number of gates first.
+pub const MAX_COVERED = 14;
+const TAKEN_CAPACITY = MAX_COVERED + MAX_DIVIDER_BOXES + MAX_RINGS + MAX_JUMP_ROWS * 2 + MAX_NODES * 2 + (MAX_EXITS + MAX_PORTALS) * 2;
+/// The cost of a region's name covering a system, name or card, or leaving its side of the dividers; crossing a gate costs 1, so it crosses gates first.
 const COVERING_COST = 1000;
 pub const MAX_ZOOM: f32 = 8;
 /// In Layout.node_index, for a system with no node.
@@ -210,9 +258,6 @@ pub const Regions = struct {
     }
 };
 
-/// A place on CCP's flattened map, in its units.
-pub const MapPoint = struct { x: i32, y: i32 };
-
 /// What a gate's two systems share.
 pub const GateKind = enum { within_constellation, within_region, between_regions };
 
@@ -223,9 +268,6 @@ pub const Node = struct {
     /// Null when no spot was free, which leaves the name to the hover tooltip.
     label: ?Rect = null,
 };
-
-/// A pixel on the area.
-pub const PixelPoint = struct { x: i32, y: i32 };
 
 /// How a system's name sits, where it differs from the rest: on more lines, or further off for a mark around the system.
 pub const LabelShape = struct {
@@ -244,6 +286,12 @@ pub const LabelSizes = struct {
     exits: []const i32 = &.{},
     /// In `portals` order.
     portals: []const i32 = &.{},
+    /// In `rings` order.
+    rings: []const i32 = &.{},
+    /// In `jump_rows` order.
+    jump_rows: []const i32 = &.{},
+    /// Their line's height, as they're larger than the names.
+    jump_row_height: i32 = 0,
 };
 
 /// The boxes names must keep clear of, inside the area they must keep to.
@@ -264,14 +312,12 @@ pub const Claims = struct {
 
     /// Takes the first free spot around `x`,`y` at `clearance` from it; null when none is free or inside `area`.
     pub fn claim(self: *Claims, x: i32, y: i32, width: i32, line_height: i32, clearance: i32) ?Rect {
-        const half_width = @divTrunc(width, 2);
-        const half_height = @divTrunc(line_height, 2);
-        const spots = [_]Rect{
-            .fromSized(.{ .left = x - half_width, .top = y + clearance, .width = width, .height = line_height }),
-            .fromSized(.{ .left = x - half_width, .top = y - clearance - line_height, .width = width, .height = line_height }),
-            .fromSized(.{ .left = x + clearance + EXIT_LABEL_GAP, .top = y - half_height, .width = width, .height = line_height }),
-            .fromSized(.{ .left = x - clearance - EXIT_LABEL_GAP - width, .top = y - half_height, .width = width, .height = line_height }),
-        };
+        const spots: LabelSpots = .around(x, y, width, line_height, clearance);
+        return self.claimFirst(&.{ spots.below, spots.above, spots.right, spots.left });
+    }
+
+    /// Takes the first of `spots` that's free and inside `area`; null when none is.
+    fn claimFirst(self: *Claims, spots: []const Rect) ?Rect {
         for (spots) |spot| {
             const padded: Rect = .{ .left = spot.left - LABEL_SIDE_GAP, .top = spot.top, .right = spot.right + LABEL_SIDE_GAP, .bottom = spot.bottom };
             if (!self.area.contains(spot) or padded.overlapsAny(self.taken())) continue;
@@ -282,6 +328,25 @@ pub const Claims = struct {
     }
 };
 
+/// The four places a name can go beside a point.
+const LabelSpots = struct {
+    below: Rect,
+    above: Rect,
+    right: Rect,
+    left: Rect,
+
+    fn around(x: i32, y: i32, width: i32, line_height: i32, clearance: i32) LabelSpots {
+        const centered_left = x - @divTrunc(width, 2);
+        const centered_top = y - @divTrunc(line_height, 2);
+        return .{
+            .below = .fromSized(.{ .left = centered_left, .top = y + clearance, .width = width, .height = line_height }),
+            .above = .fromSized(.{ .left = centered_left, .top = y - clearance - line_height, .width = width, .height = line_height }),
+            .right = .fromSized(.{ .left = x + clearance + EXIT_LABEL_GAP, .top = centered_top, .width = width, .height = line_height }),
+            .left = .fromSized(.{ .left = x - clearance - EXIT_LABEL_GAP - width, .top = centered_top, .width = width, .height = line_height }),
+        };
+    }
+};
+
 /// A place to try a region's name, against the box around its systems.
 const RegionLabelSpot = struct {
     side: Side,
@@ -289,22 +354,32 @@ const RegionLabelSpot = struct {
     /// Lines further out than the side itself.
     step: i32 = 0,
 
-    const Side = enum { above, below, inside_top, inside_bottom };
+    const Side = enum { above, below, left, right, inside_top, inside_bottom };
     const Alignment = enum { center, start, end };
 
     fn place(self: RegionLabelSpot, around: Rect, width: i32, line_height: i32) Rect {
-        const left = switch (self.alignment) {
-            .center => @divTrunc(around.left + around.right - width, 2),
-            .start => around.left,
-            .end => around.right - width,
+        const left = switch (self.side) {
+            .left => around.left - REGION_LABEL_GAP - self.step * line_height - width,
+            .right => around.right + REGION_LABEL_GAP + self.step * line_height,
+            .above, .below, .inside_top, .inside_bottom => self.aligned(around.left, around.right, width),
         };
         const top = switch (self.side) {
             .above => around.top - REGION_LABEL_GAP - (self.step + 1) * line_height,
             .below => around.bottom + REGION_LABEL_GAP + self.step * line_height,
+            .left, .right => self.aligned(around.top, around.bottom, line_height),
             .inside_top => around.top + REGION_LABEL_GAP,
             .inside_bottom => around.bottom - REGION_LABEL_GAP - line_height,
         };
         return .fromSized(.{ .left = left, .top = top, .width = width, .height = line_height });
+    }
+
+    /// Where a name `length` long starts along the side from `start` to `end`.
+    fn aligned(self: RegionLabelSpot, start: i32, end: i32, length: i32) i32 {
+        return switch (self.alignment) {
+            .center => @divTrunc(start + end - length, 2),
+            .start => start,
+            .end => end - length,
+        };
     }
 };
 
@@ -337,8 +412,16 @@ pub const Edge = struct {
     first_index: NodeIndex,
     second_index: NodeIndex,
     kind: GateKind,
-    /// How far its curve's control point sits off its middle, in pixels to the left going first to second; 0 for straight.
-    bend: f32 = 0,
+    /// How far its first and second ends pull its curve to the left going first to second, as shares of its length; alike for an even bow, 0 for straight.
+    bends: [2]f32 = @splat(0),
+};
+
+/// An Ansiblex gate between two systems shown, drawn as an arc.
+pub const Bridge = struct {
+    first_index: NodeIndex,
+    second_index: NodeIndex,
+    /// As Edge.bends.
+    bends: [2]f32,
 };
 
 /// A gate to a region not shown, drawn as a short stub pointing at the system it leads to.
@@ -383,17 +466,117 @@ pub const Portal = struct {
     label: ?Rect = null,
 };
 
+/// A circle around Range View's middle.
+pub const Ring = struct {
+    /// How far from the middle it is.
+    light_years: f32,
+    /// Whether it's the ship's range, rather than a step on the way out.
+    is_range: bool,
+    x: i32,
+    y: i32,
+    /// In pixels.
+    radius: f32,
+    /// Beside its line; null when no spot was free.
+    label: ?Rect = null,
+};
+
+/// A band across Jump Tree, holding the systems `jumps` out from its origin.
+pub const JumpRow = struct {
+    jumps: usize,
+    /// In pixels.
+    top: i32,
+    /// In pixels, where the next row starts.
+    bottom: i32,
+    /// Its number near its left and right ends; null where no spot was free.
+    labels: [2]?Rect = @splat(null),
+};
+
+/// Orders places for a system's name by how many of its own gates run through them.
+const OwnGates = struct {
+    /// Borrowed for the sort.
+    layout: *const Layout,
+    index: NodeIndex,
+
+    fn crossLess(self: OwnGates, first: Rect, second: Rect) bool {
+        return self.crossings(first) < self.crossings(second);
+    }
+
+    fn crossings(self: OwnGates, box: Rect) usize {
+        const node = &self.layout.nodes[self.index.toInt()];
+        var count: usize = 0;
+        var links = universe.neighbours(node.system);
+        while (links.next()) |neighbour| {
+            const other = &self.layout.nodes[(self.layout.nodeOf(neighbour) orelse continue).toInt()];
+            count += @intFromBool(segmentCrosses(box, .{ .x = node.x, .y = node.y }, .{ .x = other.x, .y = other.y }));
+        }
+        return count;
+    }
+};
+
 /// A system with a way to `target`, for setPortals.
 pub const PortalEnd = struct {
     system: SystemIndex,
     target: PortalTarget,
 };
 
-/// A few regions side by side, or a few systems around one; gathered again when the regions change, placed again when the area or view does.
+/// The straight pieces the dividers are drawn as, one after another, in sub-pixels.
+pub const DividerPieces = struct {
+    /// Borrowed; outlives the pieces.
+    layout: *const Layout,
+    pieces_per_span: usize,
+    line_index: usize = 0,
+    /// Within the line.
+    piece_index: usize = 0,
+
+    pub const Piece = struct {
+        from: [2]f32,
+        to: [2]f32,
+        /// Straight on from its line's end, far past the panel's edge.
+        is_run_off: bool = false,
+        /// 1 between the regions, falling to 0 past them, for lines that fade out there.
+        presence: f32,
+    };
+
+    pub fn next(self: *DividerPieces) ?Piece {
+        const dividers = &self.layout.dividers;
+        while (self.line_index < dividers.line_count) {
+            const line = dividers.lines[self.line_index];
+            const curve_count = line.spanCount() * self.pieces_per_span;
+            const index = self.piece_index;
+            self.piece_index += 1;
+            const fit = self.layout.fit;
+            if (index < curve_count) {
+                const start = self.progressAt(index);
+                const end = self.progressAt(index + 1);
+                return .{ .from = fit.placeOf(dividers.placeAt(line, start)), .to = fit.placeOf(dividers.placeAt(line, end)), .presence = line.presenceAt((start + end) / 2) };
+            }
+            // After its curve, each end that runs off the map.
+            if (index < curve_count + 2) {
+                const run = dividers.runOff(line, index - curve_count) orelse continue;
+                return .{ .from = fit.placeOf(run[0]), .to = fit.placeOf(run[1]), .is_run_off = true, .presence = 0 };
+            }
+            self.line_index += 1;
+            self.piece_index = 0;
+        }
+        return null;
+    }
+
+    fn progressAt(self: *const DividerPieces, piece_index: usize) f32 {
+        return @as(f32, @floatFromInt(piece_index)) / @as(f32, @floatFromInt(self.pieces_per_span));
+    }
+};
+
+/// A few regions together, or a system map; gathered again when what it holds changes, placed again when the area, view or `has_dividers` does.
 pub const Layout = struct {
     regions: Regions = .{},
-    /// Only `build` honours it: the systems past `regions` it names show too, beside the gates leading in.
+    /// Its systems show in place of `regions`, as one group with no borders, exits or dividers.
+    system_map: ?SystemMap = null,
+    /// The systems past `regions` it names show too, beside the gates leading in.
     border: Border = .{},
+    /// Whether the regions fit into each other's empty space, rather than each keeping its box REGION_GAP from the others'.
+    is_compact: bool = true,
+    /// Whether lines divide the regions; `dividers` is out of date while they don't.
+    has_dividers: bool = false,
     /// The region of each of `regions`, then of each piece of border systems joined by their own gates, nearest first; a region can have several pieces.
     groups: [MAX_GROUPS]RegionIndex = undefined,
     group_count: usize = 0,
@@ -404,7 +587,7 @@ pub const Layout = struct {
     /// Each group's name, by its place in `groups`; null until placeRegionLabels, while one group shows, or with no room.
     region_labels: [MAX_GROUPS]?Rect = @splat(null),
     area: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
-    /// Only `build` honours it, and a system zoomed off the area stays in `nodes`, with no label.
+    /// A system zoomed off the area stays in `nodes`, with no label.
     view: View = .{},
     nodes: [MAX_NODES]Node = undefined,
     node_count: usize = 0,
@@ -414,44 +597,70 @@ pub const Layout = struct {
     edge_count: usize = 0,
     exits: [MAX_EXITS]Exit = undefined,
     exit_count: usize = 0,
-    /// The regions `nodes`, `edges` and `exits` were gathered for, which a pan or zoom keeps; null after buildAround.
-    gathered: ?Regions = null,
+    /// Range View's, from the middle out.
+    rings: [MAX_RINGS]Ring = undefined,
+    ring_count: usize = 0,
+    /// Jump Tree's, from the origin's down.
+    jump_rows: [MAX_JUMP_ROWS]JumpRow = undefined,
+    jump_row_count: usize = 0,
+    /// Whether `nodes`, `edges` and `exits` hold those of `regions` or `system_map`, which a pan or zoom keeps; false before the first build.
+    has_gathered: bool = false,
+    /// The system map they were gathered for.
+    gathered_map: ?SystemMap = null,
     /// The border they were gathered for.
     gathered_border: Border = .{},
-    /// Each node's point on CCP's map, shifted by its group's offset, in `nodes` order.
+    /// The `is_compact` they were gathered for.
+    was_compact: bool = true,
+    /// The pixels to one of CCP's map units at full fit, which the gates and bridges were last bent for; 0 before that.
+    fitted_scale: f32 = 0,
+    /// Each node's point on CCP's map, shifted by its group's offset, or its place on `system_map`, in `nodes` order.
     points: [MAX_NODES]MapPoint = undefined,
     /// Each node's place in `groups`, in `nodes` order.
     node_groups: [MAX_NODES]u8 = undefined,
-    /// Around every node's point.
+    /// What fills the area at full fit: every node's point, and the rest of `system_map`'s circle or rows.
     bounds: Bounds = .{},
     /// Around each group's points, by its place in `groups`.
     region_bounds: [MAX_GROUPS]Bounds = @splat(.{}),
+    /// From CCP's map, with each group's offset, to pixels; set by build.
+    fit: Fit = undefined,
+    /// Between `regions`, on CCP's map with each group's offset.
+    dividers: Dividers = .{},
+    /// Whether `dividers` are those of the systems gathered.
+    has_traced_dividers: bool = false,
+    /// Which of `regions` each group shares a side of the dividers with, by its place in `groups`; set with `dividers`.
+    group_slots: [MAX_GROUPS]u8 = undefined,
     /// Which way each exit points on CCP's map, as a unit step, by its place in `exits`.
     exit_steps: [MAX_EXITS]Vector = undefined,
-    /// Set by setPortals, and dropped when the regions change.
+    /// Set by setPortals, and dropped when the systems are gathered again.
     portals: [MAX_PORTALS]Portal = undefined,
     portal_count: usize = 0,
-    /// Which way each portal points on CCP's map, as a unit step, by its place in `portals`.
+    /// Which way each portal points, as a unit step, by its place in `portals`.
     portal_steps: [MAX_PORTALS]Vector = undefined,
-    /// Those in `regions` before the border systems, each most connected first, for placeLabels.
+    /// Set by setBridges, and dropped when the systems are gathered again.
+    bridges: [evestars.MAX_BRIDGES]Bridge = undefined,
+    bridge_count: usize = 0,
+    /// Those in `regions` before the border systems, each most connected first, for placeLabels; `system_map`'s origin goes before all.
     label_order: [MAX_NODES]NodeIndex = undefined,
     /// Each system's place in `nodes`, or NO_NODE; a lookup, as the panel asks for it per client and mark each frame.
     node_index: [universe.SYSTEM_COUNT]u16 = @splat(NO_NODE),
 
-    /// `regions` holds at least one; labels stay unplaced until placeLabels, and gates past the limits are left out, which a test rules out for today's map.
+    /// `regions` holds at least one; labels stay unplaced until placeLabels.
     pub fn build(self: *Layout, regions: Regions, area: Rect) void {
-        if (!self.hasGathered(regions)) self.gather(regions);
-        self.region_labels = @splat(null);
+        const is_gathered = self.isGatheredFor(regions, area);
         self.area = area;
+        if (!is_gathered) self.gather(regions);
+        self.region_labels = @splat(null);
 
-        var fit = self.bounds.fitTo(area);
-        fit.view = self.view;
-        self.placeNodes(fit);
-        for (self.region_bounds[0..self.group_count], self.region_areas[0..self.group_count]) |shown, *region_area| region_area.* = fit.boxOf(shown);
-        // Only the long gates between regions run past other systems; a region's own diagram keeps clear of them.
-        for (self.edges[0..self.edge_count]) |*edge| edge.bend = if (edge.kind == .between_regions) self.bendAround(edge.first_index, edge.second_index) else 0;
+        self.fit = self.bounds.fitTo(area);
+        self.fit.view = self.view;
+        self.placeNodes();
+        for (self.region_bounds[0..self.group_count], self.region_areas[0..self.group_count]) |shown, *region_area| region_area.* = self.fit.boxOf(shown);
+        if (self.fit.scale != self.fitted_scale) self.bendLines(self.fit.scale);
+        if (self.has_dividers and !self.has_traced_dividers) self.traceDividers();
         self.placeExits();
         self.placePortals();
+        self.placeRings();
+        self.placeJumpRows();
     }
 
     /// Replaces the portals with `ends`, leaving out those not shown; drops their labels until placeLabels.
@@ -463,12 +672,31 @@ pub const Layout = struct {
             if (self.hasPortal(from, end.target)) continue;
             self.portal_steps[self.portal_count] = switch (end.target) {
                 .hub => self.freestStep(from),
-                .system => |system| stepToward(universe.systemInfo(end.system), universe.systemInfo(system)),
+                // CCP's directions mean nothing among a tree's rows.
+                .system => |system| if (self.shownTree() != null) self.freestStep(from) else stepToward(universe.systemInfo(end.system), universe.systemInfo(system)),
             };
             self.portals[self.portal_count] = .{ .from_index = from, .target = end.target };
             self.portal_count += 1;
         }
         self.placePortals();
+    }
+
+    /// Replaces the bridges with `bridges`, at most evestars.MAX_BRIDGES, leaving out those with an end not shown.
+    pub fn setBridges(self: *Layout, bridges: []const evestars.Bridge) void {
+        var count: usize = 0;
+        for (bridges) |bridge| {
+            const from = self.nodeOf(bridge.from) orelse continue;
+            const to = self.nodeOf(bridge.to) orelse continue;
+            // Always in the same order, so one gate each way makes a single arc.
+            const first: NodeIndex = .fromInt(@min(from.toInt(), to.toInt()));
+            const second: NodeIndex = .fromInt(@max(from.toInt(), to.toInt()));
+            const slot = &self.bridges[count];
+            // Kept, as the panel sets the same ones every frame.
+            const is_held = count < self.bridge_count and slot.first_index == first and slot.second_index == second;
+            if (!is_held) slot.* = .{ .first_index = first, .second_index = second, .bends = self.bridgeBends(first, second) };
+            count += 1;
+        }
+        self.bridge_count = count;
     }
 
     fn hasPortal(self: *const Layout, from: NodeIndex, target: PortalTarget) bool {
@@ -478,7 +706,7 @@ pub const Layout = struct {
         return false;
     }
 
-    /// On CCP's map, the middle of the widest gap between the ways the node at `from`'s gates and portals leave it; up with none.
+    /// The middle of the widest gap between the ways the node at `from`'s gates and portals leave it on the map; up with none.
     fn freestStep(self: *const Layout, from: NodeIndex) Vector {
         var angles: [MAX_LINKS + MAX_PORTALS]f32 = undefined;
         var count: usize = 0;
@@ -488,10 +716,14 @@ pub const Layout = struct {
         while (links.next()) |neighbour| {
             if (count == MAX_LINKS) break;
             const other = universe.systemInfo(neighbour);
-            const delta_x: f32 = @floatFromInt(@as(i32, other.x) - info.x);
-            const delta_y: f32 = @floatFromInt(@as(i32, other.y) - info.y);
-            if (delta_x == 0 and delta_y == 0) continue;
-            angles[count] = std.math.atan2(delta_y, delta_x);
+            var delta: Vector = .{ @floatFromInt(@as(i32, other.x) - info.x), @floatFromInt(@as(i32, other.y) - info.y) };
+            if (self.system_map != null) {
+                // Gates further out than it shows aren't drawn.
+                const shown = self.nodeOf(neighbour) orelse continue;
+                delta = vectorOfPoint(self.points[shown.toInt()]) - vectorOfPoint(self.points[from.toInt()]);
+            }
+            if (lengthOf(delta) == 0) continue;
+            angles[count] = std.math.atan2(delta[1], delta[0]);
             count += 1;
         }
         for (self.portals[0..self.portal_count], self.portal_steps[0..self.portal_count]) |portal, step| {
@@ -538,44 +770,20 @@ pub const Layout = struct {
         }
     }
 
-    /// Lays out only the gates among `systems`, which mustn't be empty: those in the first system's region become nodes, in order, and the rest become exits.
-    pub fn buildAround(self: *Layout, systems: []const SystemIndex, area: Rect) void {
-        self.clearNodes();
-        self.gathered = null;
-        self.regions = .one(universe.systemInfo(systems[0]).region);
-        self.groups[0] = self.regions.items[0];
-        self.group_count = 1;
-        self.offsets = @splat(.{ .x = 0, .y = 0 });
-        self.region_labels = @splat(null);
-        self.area = area;
-        self.bounds = .{};
-        self.region_bounds = @splat(.{});
-
-        for (systems) |system| {
-            if (self.regions.contains(universe.systemInfo(system).region)) self.addNode(system, 0);
-        }
-        self.border_start = self.node_count;
-        const fit = self.bounds.fitTo(area);
-        self.placeNodes(fit);
-        self.region_areas[0] = fit.boxOf(self.bounds);
-        for (0..self.node_count) |index| {
-            var links = universe.neighbours(self.nodes[index].system);
-            while (links.next()) |neighbour| {
-                if (isListed(systems, neighbour)) self.addGate(.fromInt(index), neighbour);
-            }
-        }
-        self.placeExits();
-        self.sortLabelOrder();
-    }
-
     /// Greedily, the most connected systems first, then exits and portals, `clearance` from their systems, inside `label_area`.
     /// `covered`: what floats over the map; only the first MAX_COVERED count.
     pub fn placeLabels(self: *Layout, label_area: Rect, covered: []const Rect, sizes: LabelSizes, line_height: i32, clearance: i32) void {
         var taken: [TAKEN_CAPACITY]Rect = undefined;
         var claims: Claims = .{ .area = label_area, .boxes = &taken };
         takeCovered(&claims, covered);
+        self.takeDividers(&claims);
         self.takeMarkers(&claims);
-        self.labelNodes(&claims, self.label_order[0..self.node_count], sizes, line_height, clearance);
+        // A system map's origin, then its rings or rows, as the rest say little without them.
+        const leading_count: usize = @intFromBool(self.system_map != null);
+        self.labelNodes(&claims, self.label_order[0..leading_count], sizes, line_height, clearance);
+        self.labelRings(&claims, sizes.rings, line_height);
+        self.labelJumpRows(&claims, sizes.jump_rows, sizes.jump_row_height);
+        self.labelNodes(&claims, self.label_order[leading_count..self.node_count], sizes, line_height, clearance);
         self.labelExits(&claims, sizes.exits, line_height);
         for (self.portals[0..self.portal_count], sizes.portals[0..self.portal_count]) |*portal, width| {
             portal.label = claims.claim(portal.x, portal.y, width, line_height, NODE_CLEARANCE);
@@ -600,26 +808,38 @@ pub const Layout = struct {
         for (self.portals[0..self.portal_count]) |portal| {
             claims.add(chipBox(portal.label orelse continue));
         }
-        for (self.region_areas[0..self.group_count], widths[0..self.group_count], self.region_labels[0..self.group_count]) |around, width, *region_label| {
-            region_label.* = self.leastCrowdedSpot(label_area, around, width, line_height, claims.taken());
+        for (widths[0..self.group_count], self.region_labels[0..self.group_count], 0..) |width, *region_label, group| {
+            region_label.* = self.leastCrowdedSpot(label_area, group, width, line_height, claims.taken());
             claims.add(region_label.* orelse continue);
         }
     }
 
     /// Null when no spot lies inside `label_area`.
-    fn leastCrowdedSpot(self: *const Layout, label_area: Rect, around: Rect, width: i32, line_height: i32, taken: []const Rect) ?Rect {
+    fn leastCrowdedSpot(self: *const Layout, label_area: Rect, group: usize, width: i32, line_height: i32, taken: []const Rect) ?Rect {
         var best: ?Rect = null;
         var best_crowding: usize = std.math.maxInt(usize);
         for (REGION_LABEL_SPOTS) |spot| {
-            const box = spot.place(around, width, line_height);
+            const box = spot.place(self.region_areas[group], width, line_height);
             if (!label_area.contains(box)) continue;
-            const crowding = self.crowdingAt(box, taken, best_crowding);
+            var crowding = self.crowdingAt(box, taken, best_crowding);
+            if (crowding < best_crowding and self.has_dividers and !self.isOnOwnSide(box, group)) crowding += COVERING_COST;
             if (crowding >= best_crowding) continue;
             best = box;
             best_crowding = crowding;
             if (crowding == 0) break;
         }
         return best;
+    }
+
+    /// Whether `box` lies wholly on `group`'s side of the dividers.
+    fn isOnOwnSide(self: *const Layout, box: Rect, group: usize) bool {
+        const nearest = self.nearestNode(box.center()) orelse return true;
+        if (self.group_slots[self.node_groups[nearest.toInt()]] != self.group_slots[group]) return false;
+        var pieces = self.dividerPieces();
+        while (pieces.next()) |piece| {
+            if (segmentCrosses(box, pixelAt(piece.from), pixelAt(piece.to))) return false;
+        }
+        return true;
     }
 
     /// What `box` touches, each of `taken` at COVERING_COST and each gate at one, counted up to `limit`, past which it can't win.
@@ -637,8 +857,9 @@ pub const Layout = struct {
             if (count >= limit) return count;
             const first = self.nodes[edge.first_index.toInt()];
             const second = self.nodes[edge.second_index.toInt()];
-            // A curve strays at most half its bend off the line, and a pixel more in rounding.
-            const stray: i32 = @as(i32, @intFromFloat(@ceil(@abs(edge.bend) / 2))) + 1;
+            const along = vectorOf(second) - vectorOf(first);
+            // A curve strays at most half its larger bend off the line, and a pixel more in rounding.
+            const stray: i32 = @as(i32, @intFromFloat(@ceil(@max(@abs(edge.bends[0]), @abs(edge.bends[1])) * lengthOf(along) / 2))) + 1;
             const reach: Rect = .{
                 .left = @min(first.x, second.x) - stray,
                 .top = @min(first.y, second.y) - stray,
@@ -646,7 +867,7 @@ pub const Layout = struct {
                 .bottom = @max(first.y, second.y) + stray,
             };
             if (!box.overlaps(reach)) continue;
-            var point_buffer: [CURVE_SEGMENTS + 1]PixelPoint = undefined;
+            var point_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
             const points = self.edgePoints(edge, &point_buffer);
             for (points[0 .. points.len - 1], points[1..]) |from, to| {
                 if (!segmentCrosses(box, from, to)) continue;
@@ -655,15 +876,6 @@ pub const Layout = struct {
             }
         }
         return count;
-    }
-
-    /// Like placeLabels within the map's fit area, first come first served in `order`; a node left out gets no label.
-    pub fn placeLabelsInOrder(self: *Layout, order: []const NodeIndex, node_widths: []const i32, exit_widths: []const i32, line_height: i32) void {
-        var taken: [TAKEN_CAPACITY]Rect = undefined;
-        var claims: Claims = .{ .area = self.area, .boxes = &taken };
-        self.takeMarkers(&claims);
-        self.labelNodes(&claims, order, .{ .nodes = node_widths }, line_height, NODE_CLEARANCE);
-        self.labelExits(&claims, exit_widths, line_height);
     }
 
     /// The nearest system within reach of the cursor.
@@ -706,17 +918,19 @@ pub const Layout = struct {
             const label = region_label orelse continue;
             if (label.containsPoint(.{ .x = x, .y = y })) return region;
         }
-        var nearest: ?RegionIndex = null;
+        const nearest = self.nearestNode(.{ .x = x, .y = y }) orelse return null;
+        return universe.systemInfo(self.nodes[nearest.toInt()].system).region;
+    }
+
+    /// However far off; null with no systems.
+    fn nearestNode(self: *const Layout, point: geometry.Point) ?NodeIndex {
+        var nearest: ?NodeIndex = null;
         var nearest_distance: i64 = std.math.maxInt(i64);
-        for (self.nodes[0..self.node_count]) |node| {
-            // Wide, as a zoomed-in map puts far systems well off the area.
-            const delta_x: i64 = node.x - x;
-            const delta_y: i64 = node.y - y;
-            const distance = delta_x * delta_x + delta_y * delta_y;
-            if (distance < nearest_distance) {
-                nearest_distance = distance;
-                nearest = universe.systemInfo(node.system).region;
-            }
+        for (self.nodes[0..self.node_count], 0..) |node, index| {
+            const distance = distanceSquared(point.x, point.y, node.x, node.y);
+            if (distance >= nearest_distance) continue;
+            nearest_distance = distance;
+            nearest = .fromInt(index);
         }
         return nearest;
     }
@@ -734,42 +948,106 @@ pub const Layout = struct {
     }
 
     /// The gate between two nodes, either way round; searched linearly, as a route asks this once a jump.
-    pub fn edgeBetween(self: *const Layout, first: NodeIndex, second: NodeIndex) ?Edge {
+    fn edgeBetween(self: *const Layout, first: NodeIndex, second: NodeIndex) ?Edge {
         for (self.edges[0..self.edge_count]) |edge| {
             if ((edge.first_index == first and edge.second_index == second) or (edge.first_index == second and edge.second_index == first)) return edge;
         }
         return null;
     }
 
-    fn hasGathered(self: *const Layout, regions: Regions) bool {
-        const gathered = self.gathered orelse return false;
-        return self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, gathered.slice(), regions.slice());
+    /// Either way round; searched linearly, as edgeBetween is.
+    fn bridgeBetween(self: *const Layout, first: NodeIndex, second: NodeIndex) ?Bridge {
+        for (self.bridges[0..self.bridge_count]) |bridge| {
+            if ((bridge.first_index == first and bridge.second_index == second) or (bridge.first_index == second and bridge.second_index == first)) return bridge;
+        }
+        return null;
     }
 
-    /// The systems and gates among `regions` and their border systems, and where each system sits on CCP's map, none of which a pan or zoom changes.
+    fn isGatheredFor(self: *const Layout, regions: Regions, area: Rect) bool {
+        if (!self.has_gathered) return false;
+        if (self.system_map) |*wanted| {
+            const gathered = if (self.gathered_map) |*shown| shown else return false;
+            if (!gathered.eql(wanted)) return false;
+            // Jump Tree fills its area, so another shape spaces it out anew.
+            return self.shownTree() == null or std.meta.eql(self.area.size(), area.size());
+        }
+        return self.gathered_map == null and self.was_compact == self.is_compact and self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, self.regions.slice(), regions.slice());
+    }
+
+    /// The systems and gates on `system_map`, or among `regions` and their border systems, and each system's place, none of which a pan or zoom changes.
     fn gather(self: *Layout, regions: Regions) void {
         self.clearNodes();
         self.regions = regions;
-        self.gathered = regions;
+        self.has_gathered = true;
+        self.gathered_map = self.system_map;
         self.gathered_border = self.border;
-        @memcpy(self.groups[0..regions.count], regions.slice());
-        self.group_count = regions.count;
+        self.was_compact = self.is_compact;
+        self.fitted_scale = 0;
+        self.has_traced_dividers = false;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
-        self.offsets[0..MAX_REGIONS].* = packRegions(regions.slice());
         self.bounds = .{};
         self.region_bounds = @splat(.{});
-        for (0..universe.SYSTEM_COUNT) |index| {
-            const system: SystemIndex = .fromInt(index);
-            const slot = regions.indexOf(universe.systemInfo(system).region) orelse continue;
-            self.addNode(system, slot);
-        }
-        self.border_start = self.node_count;
-        self.gatherBorder();
+        if (self.system_map) |*shown| self.gatherSystemMap(shown) else self.gatherRegions();
         for (0..self.node_count) |index| {
             var links = universe.neighbours(self.nodes[index].system);
             while (links.next()) |neighbour| self.addGate(.fromInt(index), neighbour);
         }
         self.sortLabelOrder();
+    }
+
+    fn gatherRegions(self: *Layout) void {
+        const regions = self.regions.slice();
+        @memcpy(self.groups[0..regions.len], regions);
+        self.group_count = regions.len;
+        self.offsets[0..MAX_REGIONS].* = if (self.is_compact) packing.regionOffsets(regions) else spacedOffsets(regions);
+        for (0..universe.SYSTEM_COUNT) |index| {
+            const system: SystemIndex = .fromInt(index);
+            const slot = self.regions.indexOf(universe.systemInfo(system).region) orelse continue;
+            self.addNode(system, slot);
+        }
+        self.border_start = self.node_count;
+        self.gatherBorder();
+    }
+
+    fn gatherSystemMap(self: *Layout, shown: *const SystemMap) void {
+        self.groups[0] = universe.systemInfo(shown.origin()).region;
+        self.group_count = 1;
+        switch (shown.*) {
+            .range => |*reach| self.gatherReach(reach),
+            .tree => |*tree| self.gatherTree(tree),
+        }
+        self.border_start = self.node_count;
+    }
+
+    fn gatherReach(self: *Layout, reach: *const Reach) void {
+        var buffer: [range_view.MAX_SYSTEMS + 1]range_view.Place = undefined;
+        for (range_view.place(reach, &buffer)) |placed| self.addNodeAt(placed.system, placed.point, 0);
+        // The whole circle fits, with its middle in the area's, however few systems it holds.
+        const edge: i32 = @intFromFloat(@round(jump_range.rangeLightYears(reach.ship) * range_view.UNITS_PER_LIGHT_YEAR));
+        self.bounds.include(.{ .x = -edge, .y = -edge });
+        self.bounds.include(.{ .x = edge, .y = edge });
+    }
+
+    fn gatherTree(self: *Layout, tree: *const JumpTree) void {
+        const room = self.area.size();
+        var buffer: [jump_tree.MAX_SYSTEMS]MapPoint = undefined;
+        for (tree.slice(), jump_tree.place(tree, room, &buffer)) |system, point| self.addNodeAt(system, point, 0);
+        // It's laid out in the area's own pixels, so the bounds that fit exactly are the area less the margin fitTo keeps.
+        self.bounds = .{};
+        self.bounds.include(.{ .x = MARGIN * jump_tree.UNITS_PER_PIXEL, .y = MARGIN * jump_tree.UNITS_PER_PIXEL });
+        self.bounds.include(.{ .x = (room.width - MARGIN) * jump_tree.UNITS_PER_PIXEL, .y = (room.height - MARGIN) * jump_tree.UNITS_PER_PIXEL });
+    }
+
+    /// Null while Jump Tree is closed.
+    fn shownTree(self: *const Layout) ?*const JumpTree {
+        const shown = if (self.system_map) |*shown| shown else return null;
+        return if (shown.* == .tree) &shown.tree else null;
+    }
+
+    /// Null while Range View is closed.
+    fn shownReach(self: *const Layout) ?*const Reach {
+        const shown = if (self.system_map) |*shown| shown else return null;
+        return if (shown.* == .range) &shown.range else null;
     }
 
     /// The systems `border` names, nearest first until the limits, in pieces joined by their region's own gates, each placed in turn.
@@ -871,7 +1149,7 @@ pub const Layout = struct {
             while (links.next()) |neighbour| {
                 const from = (self.nodeOf(neighbour) orelse continue).toInt();
                 const from_point = vectorOfPoint(self.points[from]);
-                // Outward from the middle of the gate's region, as CCP's way between regions points at their places in New Eden instead.
+                // Outward from the middle of the gate's region, since CCP's own directions between regions follow New Eden's layout, not this map's.
                 const from_group = self.node_groups[from];
                 // A piece reached through another heads away from all the regions, as from that piece's middle it can point back over them.
                 const middle = if (from_group < self.regions.count) self.region_bounds[from_group].center() else shown.center();
@@ -883,24 +1161,40 @@ pub const Layout = struct {
         }
         // Its nearest system was reached from a nearer one, which is already placed.
         std.debug.assert(crossing_count > 0);
-        var offset = offset_sum / @as(Vector, @splat(@floatFromInt(crossing_count)));
+        const start = offset_sum / @as(Vector, @splat(@floatFromInt(crossing_count)));
         const unit = unitOr(direction, .{ 0, -1 });
 
-        // Pushed only along `unit`, so it leaves every system and piece behind in the end.
-        for (0..PACK_ROUNDS) |_| {
-            var has_overlap = false;
-            for (self.points[0..self.node_count]) |point| {
-                if (pushClear(own_bounds, &offset, .{ .min_x = point.x, .min_y = point.y, .max_x = point.x, .max_y = point.y }, unit)) has_overlap = true;
-            }
-            for (self.region_bounds[self.regions.count..group]) |placed| {
-                if (pushClear(own_bounds, &offset, placed, unit)) has_overlap = true;
-            }
-            if (!has_overlap) break;
+        // Straight out of one of several compact regions can lead over the next, so each other way out is tried too.
+        const way_count: usize = if (self.is_compact and self.regions.count > 1) BORDER_WAYS else 1;
+        var offset = start;
+        var shortest = std.math.inf(f32);
+        for (0..way_count) |way| {
+            const cleared = self.clearedOffset(own_bounds, start, turned(unit, 2 * std.math.pi * @as(f32, @floatFromInt(way)) / BORDER_WAYS), group);
+            const distance = lengthOf(cleared - start);
+            if (distance >= shortest) continue;
+            offset = cleared;
+            shortest = distance;
         }
 
         const rounded = @round(offset);
         self.offsets[group] = .{ .x = @intFromFloat(rounded[0]), .y = @intFromFloat(rounded[1]) };
         for (members) |system| self.addNode(system, group);
+    }
+
+    /// `start` pushed along `unit` until `bounds`, moved by it, clears every system and piece placed before `group`.
+    fn clearedOffset(self: *const Layout, bounds: Bounds, start: Vector, unit: Vector, group: usize) Vector {
+        var offset = start;
+        for (0..PUSH_ROUNDS) |_| {
+            var has_overlap = false;
+            for (self.points[0..self.node_count]) |point| {
+                if (pushClear(bounds, &offset, .{ .min_x = point.x, .min_y = point.y, .max_x = point.x, .max_y = point.y }, unit)) has_overlap = true;
+            }
+            for (self.region_bounds[self.regions.count..group]) |placed| {
+                if (pushClear(bounds, &offset, placed, unit)) has_overlap = true;
+            }
+            if (!has_overlap) break;
+        }
+        return offset;
     }
 
     fn clearNodes(self: *Layout) void {
@@ -909,16 +1203,20 @@ pub const Layout = struct {
         self.edge_count = 0;
         self.exit_count = 0;
         self.portal_count = 0;
+        self.bridge_count = 0;
     }
 
-    /// At its place on CCP's map moved by `group`'s offset, inside `bounds` and the group's; a system listed twice keeps its first place for nodeOf.
+    /// At its place on CCP's map moved by `group`'s offset, widening `bounds` and the group's to hold it.
     fn addNode(self: *Layout, system: SystemIndex, group: usize) void {
         const info = universe.systemInfo(system);
         const offset = self.offsets[group];
-        const point: MapPoint = .{ .x = @as(i32, info.x) + offset.x, .y = @as(i32, info.y) + offset.y };
+        self.addNodeAt(system, .{ .x = @as(i32, info.x) + offset.x, .y = @as(i32, info.y) + offset.y }, group);
+    }
+
+    fn addNodeAt(self: *Layout, system: SystemIndex, point: MapPoint, group: usize) void {
         self.bounds.include(point);
         self.region_bounds[group].include(point);
-        if (self.node_index[system.toInt()] == NO_NODE) self.node_index[system.toInt()] = @intCast(self.node_count);
+        self.node_index[system.toInt()] = @intCast(self.node_count);
         self.nodes[self.node_count] = .{ .system = system, .x = 0, .y = 0 };
         self.points[self.node_count] = point;
         self.node_groups[self.node_count] = @intCast(group);
@@ -932,15 +1230,72 @@ pub const Layout = struct {
     }
 
     /// Clears their labels, which no longer fit where they moved to.
-    fn placeNodes(self: *Layout, fit: Fit) void {
+    fn placeNodes(self: *Layout) void {
         for (self.nodes[0..self.node_count], self.points[0..self.node_count]) |*node, point| {
-            node.x = fit.pixelX(point.x);
-            node.y = fit.pixelY(point.y);
+            const pixel = self.fit.pixelOf(point);
+            node.x = pixel.x;
+            node.y = pixel.y;
             node.label = null;
         }
     }
 
-    /// Each a short step from its system, aimed on CCP's map rather than in pixels, so it still points the right way with no other system to scale by.
+    /// Between `regions`, keeping clear of their systems and gates, and of the border systems beside each.
+    fn traceDividers(self: *Layout) void {
+        self.has_traced_dividers = true;
+        // A system map has nothing to divide, and its larger map units would make finding that out slow.
+        if (self.system_map != null) return self.dividers.trace(&.{});
+        self.placeGroupsInSlots();
+        var sites: [dividers_mod.MAX_SITES]dividers_mod.Site = undefined;
+        comptime std.debug.assert(MAX_NODES <= dividers_mod.MAX_SITES);
+        var count: usize = 0;
+        for (self.points[0..self.node_count], self.node_groups[0..self.node_count]) |point, group| {
+            sites[count] = .{ .place = vectorOfPoint(point), .slot = self.group_slots[group] };
+            count += 1;
+        }
+        for (self.edges[0..self.edge_count]) |edge| {
+            if (edge.kind == .between_regions) continue;
+            const first = sites[edge.first_index.toInt()];
+            const along = sites[edge.second_index.toInt()].place - first.place;
+            const part_count = @ceil(lengthOf(along) / DIVIDER_SITE_SPACING);
+            var part: f32 = 1;
+            while (part < part_count and count < sites.len) : (part += 1) {
+                sites[count] = .{ .place = first.place + along * @as(Vector, @splat(part / part_count)), .slot = first.slot };
+                count += 1;
+            }
+        }
+        self.dividers.trace(sites[0..count]);
+    }
+
+    /// Puts each of `regions` on its own side of the dividers, and each border piece on the side of the region nearest it.
+    fn placeGroupsInSlots(self: *Layout) void {
+        for (self.group_slots[0..self.regions.count], 0..) |*slot, region_slot| slot.* = @intCast(region_slot);
+        var nearest: [MAX_GROUPS]i64 = @splat(std.math.maxInt(i64));
+        for (self.points[self.border_start..self.node_count], self.node_groups[self.border_start..self.node_count]) |point, group| {
+            for (self.points[0..self.border_start], self.node_groups[0..self.border_start]) |other, region_slot| {
+                const distance = distanceSquared(point.x, point.y, other.x, other.y);
+                if (distance >= nearest[group]) continue;
+                nearest[group] = distance;
+                self.group_slots[group] = region_slot;
+            }
+        }
+    }
+
+    /// Empty without dividers.
+    pub fn dividerPieces(self: *const Layout) DividerPieces {
+        return self.dividerPiecesOf(DIVIDER_PIECE_LENGTH);
+    }
+
+    /// `length`: about how long to make each, in pixels.
+    fn dividerPiecesOf(self: *const Layout, length: f32) DividerPieces {
+        const span_length = dividers_mod.POINT_SPACING * self.fit.scale * self.view.zoom;
+        return .{
+            .layout = self,
+            .pieces_per_span = @intFromFloat(@max(1, @ceil(span_length / length))),
+            .line_index = if (self.has_dividers) 0 else self.dividers.line_count,
+        };
+    }
+
+    /// Each a short step from its system, aimed on CCP's map rather than in pixels.
     fn placeExits(self: *Layout) void {
         for (self.exits[0..self.exit_count], self.exit_steps[0..self.exit_count]) |*exit, step| {
             const node = self.nodes[exit.from_index.toInt()];
@@ -950,10 +1305,104 @@ pub const Layout = struct {
         }
     }
 
+    /// Clears their labels, as placeNodes does.
+    fn placeRings(self: *Layout) void {
+        self.ring_count = 0;
+        const reach = self.shownReach() orelse return;
+        const middle = self.fit.pixelOf(.{ .x = 0, .y = 0 });
+        while (range_view.ringDistance(reach.ship, self.ring_count)) |light_years| {
+            self.rings[self.ring_count] = .{
+                .light_years = light_years,
+                .is_range = light_years == jump_range.rangeLightYears(reach.ship),
+                .x = middle.x,
+                .y = middle.y,
+                .radius = light_years * range_view.UNITS_PER_LIGHT_YEAR * self.fit.scale * self.view.zoom,
+            };
+            self.ring_count += 1;
+        }
+    }
+
+    /// Clears their labels, as placeNodes does.
+    fn placeJumpRows(self: *Layout) void {
+        self.jump_row_count = 0;
+        const tree = self.shownTree() orelse return;
+        const height = self.area.height();
+        for (self.jump_rows[0..tree.row_count], 0..) |*row, index| {
+            row.* = .{
+                .jumps = index,
+                .top = self.fit.pixelOf(.{ .x = 0, .y = jump_tree.rowTop(tree, height, index) }).y,
+                .bottom = self.fit.pixelOf(.{ .x = 0, .y = jump_tree.rowTop(tree, height, index + 1) }).y,
+            };
+        }
+        self.jump_row_count = tree.row_count;
+    }
+
     fn takeMarkers(self: *const Layout, claims: *Claims) void {
         for (self.nodes[0..self.node_count]) |node| claims.add(markerBox(node.x, node.y));
         for (self.exits[0..self.exit_count]) |exit| claims.add(markerBox(exit.x, exit.y));
         for (self.portals[0..self.portal_count]) |portal| claims.add(markerBox(portal.x, portal.y));
+    }
+
+    /// Leaves out where they run off, far from any system.
+    fn takeDividers(self: *const Layout, claims: *Claims) void {
+        var count: usize = 0;
+        var pieces = self.dividerPiecesOf(DIVIDER_BOX_LENGTH);
+        while (pieces.next()) |piece| {
+            if (piece.is_run_off) continue;
+            const from = pixelAt(piece.from);
+            const to = pixelAt(piece.to);
+            const box: Rect = .{
+                .left = @min(from.x, to.x) - DIVIDER_LABEL_GAP,
+                .top = @min(from.y, to.y) - DIVIDER_LABEL_GAP,
+                .right = @max(from.x, to.x) + DIVIDER_LABEL_GAP,
+                .bottom = @max(from.y, to.y) + DIVIDER_LABEL_GAP,
+            };
+            if (!claims.area.overlaps(box)) continue;
+            if (count == MAX_DIVIDER_BOXES) return;
+            claims.add(box);
+            count += 1;
+        }
+    }
+
+    /// Just inside each line, else just outside it, as near the top as there's room.
+    fn labelRings(self: *Layout, claims: *Claims, widths: []const i32, line_height: i32) void {
+        for (self.rings[0..self.ring_count], widths[0..self.ring_count]) |*ring, width| {
+            const half_size: Vector = .{ @floatFromInt(@divTrunc(width, 2)), @floatFromInt(@divTrunc(line_height, 2)) };
+            const label = for (0..2 * RING_LABEL_SPOTS) |spot| {
+                const step = turned(.{ 0, -1 }, 2 * std.math.pi * @as(f32, @floatFromInt(spot % RING_LABEL_SPOTS)) / RING_LABEL_SPOTS);
+                const offset = @reduce(.Add, @abs(step) * half_size) + RING_LABEL_GAP;
+                const reach = if (spot < RING_LABEL_SPOTS) ring.radius - offset else ring.radius + offset;
+                const middle = pixelAt(vectorOfPoint(.{ .x = ring.x, .y = ring.y }) + step * @as(Vector, @splat(reach)));
+                const box: Rect = .fromSized(.{ .left = middle.x - @divTrunc(width, 2), .top = middle.y - @divTrunc(line_height, 2), .width = width, .height = line_height });
+                if (claims.area.contains(box) and !chipBox(box).overlapsAny(claims.taken())) break box;
+            } else continue;
+            ring.label = label;
+            claims.add(chipBox(label));
+        }
+    }
+
+    /// Halfway down what shows of each row, as near both its ends as what covers them leaves room, but never past its middle.
+    fn labelJumpRows(self: *Layout, claims: *Claims, widths: []const i32, line_height: i32) void {
+        const area = claims.area;
+        const middle = area.center().x;
+        for (self.jump_rows[0..self.jump_row_count], widths[0..self.jump_row_count]) |*row, width| {
+            const top = @max(row.top, area.top);
+            const bottom = @min(row.bottom, area.bottom);
+            if (bottom - top < line_height) continue;
+            const label_top = top + @divTrunc(bottom - top - line_height, 2);
+            const furthest_in = middle - area.left - width;
+            for (&row.labels, 0..) |*label, end| {
+                var inset: i32 = ROW_LABEL_INSET;
+                while (inset <= furthest_in) : (inset += ROW_LABEL_STEP) {
+                    const left = if (end == 0) area.left + inset else area.right - inset - width;
+                    const box: Rect = .fromSized(.{ .left = left, .top = label_top, .width = width, .height = line_height });
+                    if (chipBox(box).overlapsAny(claims.taken())) continue;
+                    label.* = box;
+                    claims.add(chipBox(box));
+                    break;
+                }
+            }
+        }
     }
 
     fn labelNodes(self: *Layout, claims: *Claims, order: []const NodeIndex, sizes: LabelSizes, line_height: i32, clearance: i32) void {
@@ -961,7 +1410,17 @@ pub const Layout = struct {
             const index = node_index.toInt();
             const node = &self.nodes[index];
             const shape: LabelShape = if (sizes.node_shapes.len == 0) .{} else sizes.node_shapes[index];
-            node.label = claims.claim(node.x, node.y, sizes.nodes[index], line_height * shape.line_count, @max(clearance, shape.clearance));
+            const height = line_height * shape.line_count;
+            const room = @max(clearance, shape.clearance);
+            if (self.shownTree() == null) {
+                node.label = claims.claim(node.x, node.y, sizes.nodes[index], height, room);
+                continue;
+            }
+            // Its gates mostly run up and down, through a name above or below.
+            const around: LabelSpots = .around(node.x, node.y, sizes.nodes[index], height, room + TREE_LABEL_ROOM);
+            var spots = [_]Rect{ around.right, around.left, around.below, around.above };
+            std.mem.sort(Rect, &spots, OwnGates{ .layout = self, .index = node_index }, OwnGates.crossLess);
+            node.label = claims.claimFirst(&spots);
         }
     }
 
@@ -976,8 +1435,8 @@ pub const Layout = struct {
         const info = universe.systemInfo(system);
         const other = universe.systemInfo(neighbour);
         const second = self.nodeOf(neighbour) orelse {
-            // A border system's other gates lead further out, which isn't asked for.
-            if (!self.isBorder(index)) self.addExit(index, neighbour, info, other);
+            // Out of a border system or a system map, they lead further out than was asked for.
+            if (self.system_map == null and !self.isBorder(index)) self.addExit(index, neighbour, info, other);
             return;
         };
         // Each gate is seen from both ends, so only the lower system's end adds it.
@@ -987,67 +1446,112 @@ pub const Layout = struct {
         self.edge_count += 1;
     }
 
-    /// The least bend, as Edge.bend, that keeps the line between two nodes BEND_CLEARANCE off every other system; one near either end is passed regardless.
-    fn bendAround(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex) f32 {
-        const from = vectorOf(self.nodes[first_index.toInt()]);
-        const along = vectorOf(self.nodes[second_index.toInt()]) - from;
-        const length = @sqrt(@reduce(.Add, along * along));
-        if (length == 0) return 0;
-        const unit = along / @as(Vector, @splat(length));
-        const left: Vector = .{ unit[1], -unit[0] };
+    /// On CCP's map rather than in pixels, so a line keeps its shape at every zoom.
+    fn bendLines(self: *Layout, scale: f32) void {
+        self.fitted_scale = scale;
+        for (self.edges[0..self.edge_count]) |*edge| edge.bends = self.bendsAround(edge.first_index, edge.second_index, BEND_CLEARANCE / scale, 0);
+        for (self.bridges[0..self.bridge_count]) |*bridge| bridge.bends = self.bridgeBends(bridge.first_index, bridge.second_index);
+    }
 
-        // A bend puts the curve 2·bend·progress·(1-progress) off the line, so each system in the way rules out one span of bends.
-        var blocked: [MAX_NODES][2]f32 = undefined;
-        var blocked_count: usize = 0;
-        for (self.nodes[0..self.node_count], 0..) |node, index| {
-            if (index == first_index.toInt() or index == second_index.toInt()) continue;
-            const offset = vectorOf(node) - from;
-            const side = @reduce(.Add, offset * left);
-            if (@abs(side) >= BEND_CLEARANCE) continue;
-            const past = @reduce(.Add, offset * unit);
-            if (past < BEND_CLEARANCE or length - past < BEND_CLEARANCE) continue;
-            const progress = past / length;
-            const spread = 2 * progress * (1 - progress);
-            blocked[blocked_count] = .{ (side - BEND_CLEARANCE) / spread, (side + BEND_CLEARANCE) / spread };
-            blocked_count += 1;
-        }
+    fn bridgeBends(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex) [2]f32 {
+        return self.bendsAround(first_index, second_index, BEND_CLEARANCE / self.fitted_scale, BRIDGE_BEND_STEPS);
+    }
 
-        // The least bend outside every span is straight, or one of their ends.
-        var best: f32 = 0;
-        var best_size = std.math.inf(f32);
-        for (0..blocked_count * 2 + 1) |candidate_index| {
-            const candidate = if (candidate_index == 0) 0 else blocked[(candidate_index - 1) / 2][(candidate_index - 1) % 2];
-            if (@abs(candidate) >= best_size or isBlocked(blocked[0..blocked_count], candidate)) continue;
-            best = candidate;
-            best_size = @abs(candidate);
+    /// The bends nearest an even bow of `resting_steps`, on either side, that stay `clearance` map units off other systems, or come closest to it.
+    fn bendsAround(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, clearance: f32, resting_steps: i32) [2]f32 {
+        var buffer: [MAX_NODES]Obstacle = undefined;
+        const length = lengthOf(vectorOfPoint(self.points[second_index.toInt()]) - vectorOfPoint(self.points[first_index.toInt()]));
+        if (length == 0) return @splat(0);
+        const furthest = BEND_STEP * @as(f32, @floatFromInt(resting_steps + MAX_BEND_STEPS));
+        const obstacles = self.obstaclesBeside(first_index, second_index, clearance, furthest, &buffer);
+        const wanted = clearance / length;
+        // A straight line has no other side to bow to.
+        const sides: []const i32 = if (resting_steps == 0) &.{1} else &.{ 1, -1 };
+        var best = bendsOf(resting_steps, resting_steps);
+        var best_room = roomBeside(obstacles, best, 0);
+        var size: i32 = 0;
+        while (size <= MAX_BEND_STEPS and best_room < wanted) : (size += 1) {
+            var first = -size;
+            while (first <= size) : (first += 1) {
+                var second = -size;
+                while (second <= size) : (second += 1) {
+                    // Ends pulling apart count as bending more, as an S looks more bent than a bow.
+                    if (@max(@abs(first), @abs(second), @abs(first - second)) != size) continue;
+                    for (sides) |side| {
+                        const bends = bendsOf(side * (resting_steps + first), side * (resting_steps + second));
+                        const room = @min(wanted, roomBeside(obstacles, bends, best_room));
+                        if (room <= best_room) continue;
+                        best = bends;
+                        best_room = room;
+                    }
+                }
+            }
         }
         return best;
     }
 
-    /// Along `edge` as straight pieces joining the points, curved by its bend; `buffer` holds what's returned.
-    pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]PixelPoint) []const PixelPoint {
-        const first = self.nodes[edge.first_index.toInt()];
-        const second = self.nodes[edge.second_index.toInt()];
+    /// The systems a line bent up to `furthest` could meet, over `clearance` map units from its ends, which must be apart.
+    fn obstaclesBeside(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, clearance: f32, furthest: f32, buffer: *[MAX_NODES]Obstacle) []const Obstacle {
+        const from = vectorOfPoint(self.points[first_index.toInt()]);
+        const to = vectorOfPoint(self.points[second_index.toInt()]);
+        const length = lengthOf(to - from);
+        const unit = (to - from) / @as(Vector, @splat(length));
+        const left: Vector = .{ unit[1], -unit[0] };
+        const reach = furthest / 2 * length + clearance;
+        var count: usize = 0;
+        for (self.points[0..self.node_count], 0..) |map_point, index| {
+            if (index == first_index.toInt() or index == second_index.toInt()) continue;
+            const point = vectorOfPoint(map_point);
+            const progress = @reduce(.Add, (point - from) * unit) / length;
+            const side = @reduce(.Add, (point - from) * left);
+            if (progress <= 0 or progress >= 1 or @abs(side) >= reach) continue;
+            // No bend avoids one this close to an end.
+            if (lengthOf(point - from) < clearance or lengthOf(point - to) < clearance) continue;
+            buffer[count] = .{ .progress = progress, .side = side / length };
+            count += 1;
+        }
+        return buffer[0..count];
+    }
+
+    /// Along `edge` as straight pieces joining the points, curved by its bends; `buffer` holds what's returned.
+    pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        return self.curvePoints(edge.first_index, edge.second_index, edge.bends, buffer);
+    }
+
+    /// As edgePoints, along a route's jump between two nodes: by the gate joining them, else the bridge, else straight.
+    pub fn jumpPoints(self: *const Layout, from: NodeIndex, to: NodeIndex, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        if (self.edgeBetween(from, to)) |edge| return self.edgePoints(edge, buffer);
+        const bridge = self.bridgeBetween(from, to) orelse return self.curvePoints(from, to, @splat(0), buffer);
+        return self.curvePoints(bridge.first_index, bridge.second_index, bridge.bends, buffer);
+    }
+
+    /// As edgePoints, along a line with `bends`.
+    fn curvePoints(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, bends: [2]f32, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        const first = self.nodes[first_index.toInt()];
+        const second = self.nodes[second_index.toInt()];
         buffer[0] = .{ .x = first.x, .y = first.y };
-        if (edge.bend == 0) {
+        if (bends[0] == 0 and bends[1] == 0) {
             buffer[1] = .{ .x = second.x, .y = second.y };
             return buffer[0..2];
         }
         for (buffer[1..], 1..) |*point, step| {
-            const place = self.edgePlace(edge, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
-            point.* = .{ .x = @intFromFloat(@round(place[0])), .y = @intFromFloat(@round(place[1])) };
+            const place = self.curvePlace(first_index, second_index, bends, @as(f32, @floatFromInt(step)) / CURVE_SEGMENTS);
+            point.* = pixelAt(place);
         }
         return buffer;
     }
 
-    /// Where `edge` is `progress` of the way along, from 0 to 1, in sub-pixels; bowed to its left by `bend`.
-    pub fn edgePlace(self: *const Layout, edge: Edge, progress: f32) [2]f32 {
-        const from = vectorOf(self.nodes[edge.first_index.toInt()]);
-        const along = vectorOf(self.nodes[edge.second_index.toInt()]) - from;
-        const length = @sqrt(@reduce(.Add, along * along));
-        if (length == 0) return from;
-        const left: Vector = .{ along[1] / length, -along[0] / length };
-        return from + along * @as(Vector, @splat(progress)) + left * @as(Vector, @splat(2 * edge.bend * progress * (1 - progress)));
+    /// Where `bridge` is `progress` of the way along, from 0 to 1, in sub-pixels.
+    pub fn bridgePlace(self: *const Layout, bridge: Bridge, progress: f32) [2]f32 {
+        return self.curvePlace(bridge.first_index, bridge.second_index, bridge.bends, progress);
+    }
+
+    /// Where a line with `bends`, as in Edge.bends, is `progress` of the way along, from 0 to 1, in sub-pixels.
+    fn curvePlace(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, bends: [2]f32, progress: f32) [2]f32 {
+        const from = vectorOf(self.nodes[first_index.toInt()]);
+        const along = vectorOf(self.nodes[second_index.toInt()]) - from;
+        const left: Vector = .{ along[1], -along[0] };
+        return from + along * @as(Vector, @splat(progress)) + left * @as(Vector, @splat(strayAt(bends, progress)));
     }
 
     /// Placed by placeExits.
@@ -1058,8 +1562,15 @@ pub const Layout = struct {
         self.exit_count += 1;
     }
 
+    /// Whether the node at `index` is `system_map`'s origin.
+    fn isOrigin(self: *const Layout, index: NodeIndex) bool {
+        const shown = if (self.system_map) |*shown| shown else return false;
+        return self.nodes[index.toInt()].system == shown.origin();
+    }
+
     fn moreConnected(self: *const Layout, first: NodeIndex, second: NodeIndex) bool {
         if (self.isBorder(first) != self.isBorder(second)) return self.isBorder(second);
+        if (self.isOrigin(first) != self.isOrigin(second)) return self.isOrigin(first);
         const first_count = gateCount(self.nodes[first.toInt()].system);
         const second_count = gateCount(self.nodes[second.toInt()].system);
         if (first_count != second_count) return first_count > second_count;
@@ -1067,8 +1578,16 @@ pub const Layout = struct {
     }
 };
 
-/// Two coordinates, for packing regions and bending gates.
+/// A place or direction, on CCP's map or in pixels.
 const Vector = @Vector(2, f32);
+
+/// A system a gate or bridge could run past, in shares of the length between its ends.
+const Obstacle = struct {
+    /// Along the straight line between them, from 0 to 1.
+    progress: f32,
+    /// To the left of that line.
+    side: f32,
+};
 
 /// The extent of systems on CCP's map.
 const Bounds = struct {
@@ -1096,16 +1615,24 @@ const Bounds = struct {
         return .{ .min_x = self.min_x + shift_x, .min_y = self.min_y + shift_y, .max_x = self.max_x + shift_x, .max_y = self.max_y + shift_y };
     }
 
+    fn width(self: Bounds) i32 {
+        return self.max_x - self.min_x;
+    }
+
+    fn height(self: Bounds) i32 {
+        return self.max_y - self.min_y;
+    }
+
     fn size(self: Bounds) Vector {
-        return .{ @floatFromInt(self.max_x - self.min_x), @floatFromInt(self.max_y - self.min_y) };
+        return .{ @floatFromInt(self.width()), @floatFromInt(self.height()) };
     }
 
     /// Keeps the map's proportions, centred; a lone system sits in the middle.
     fn fitTo(self: Bounds, area: Rect) Fit {
         const room_x: f32 = @floatFromInt(@max(1, area.width() - 2 * MARGIN));
         const room_y: f32 = @floatFromInt(@max(1, area.height() - 2 * MARGIN));
-        const span_x: f32 = @floatFromInt(self.max_x - self.min_x);
-        const span_y: f32 = @floatFromInt(self.max_y - self.min_y);
+        const span_x: f32 = @floatFromInt(self.width());
+        const span_y: f32 = @floatFromInt(self.height());
         const scale_x = if (span_x > 0) room_x / span_x else std.math.inf(f32);
         const scale_y = if (span_y > 0) room_y / span_y else std.math.inf(f32);
         const smaller = @min(scale_x, scale_y);
@@ -1133,23 +1660,23 @@ const Fit = struct {
     center_y: f32,
     view: View = .{},
 
-    fn pixelX(self: Fit, x: i32) i32 {
-        const fitted = self.left + @as(f32, @floatFromInt(x - self.origin_x)) * self.scale;
-        return @intFromFloat(@round(self.center_x + (fitted - self.center_x) * self.view.zoom + self.view.pan_x));
+    /// In sub-pixels.
+    fn placeOf(self: Fit, place: Vector) Vector {
+        const center: Vector = .{ self.center_x, self.center_y };
+        const from_origin = place - vectorOfPoint(.{ .x = self.origin_x, .y = self.origin_y });
+        const corner: Vector = .{ self.left, self.top };
+        const fitted = corner + from_origin * @as(Vector, @splat(self.scale));
+        return center + (fitted - center) * @as(Vector, @splat(self.view.zoom)) + Vector{ self.view.pan_x, self.view.pan_y };
     }
 
-    fn pixelY(self: Fit, y: i32) i32 {
-        const fitted = self.top + @as(f32, @floatFromInt(y - self.origin_y)) * self.scale;
-        return @intFromFloat(@round(self.center_y + (fitted - self.center_y) * self.view.zoom + self.view.pan_y));
+    fn pixelOf(self: Fit, point: MapPoint) geometry.Point {
+        return pixelAt(self.placeOf(vectorOfPoint(point)));
     }
 
     fn boxOf(self: Fit, bounds: Bounds) Rect {
-        return .{
-            .left = self.pixelX(bounds.min_x),
-            .top = self.pixelY(bounds.min_y),
-            .right = self.pixelX(bounds.max_x),
-            .bottom = self.pixelY(bounds.max_y),
-        };
+        const top_left = self.pixelOf(.{ .x = bounds.min_x, .y = bounds.min_y });
+        const bottom_right = self.pixelOf(.{ .x = bounds.max_x, .y = bounds.max_y });
+        return .{ .left = top_left.x, .top = top_left.y, .right = bottom_right.x, .bottom = bottom_right.y };
     }
 };
 
@@ -1163,8 +1690,8 @@ pub fn chipBox(label: Rect) Rect {
     };
 }
 
-/// Each region's move, by place in `regions`, to sit REGION_GAP apart the ways they lie in New Eden; CCP's own places are far apart.
-fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
+/// How far to move each region, by place in `regions`, so they sit REGION_GAP apart in the directions they lie in New Eden.
+fn spacedOffsets(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
     var bounds: [MAX_REGIONS]Bounds = @splat(.{});
     for (0..universe.SYSTEM_COUNT) |index| {
         const info = universe.systemInfo(.fromInt(index));
@@ -1181,7 +1708,7 @@ fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
 
     // Stacked to start, then pushed apart pair by pair along the line between their real places.
     var places: [MAX_REGIONS]Vector = @splat(middle);
-    for (0..PACK_ROUNDS) |_| {
+    for (0..PUSH_ROUNDS) |_| {
         var has_overlap = false;
         for (0..regions.len) |first| {
             for (first + 1..regions.len) |second| {
@@ -1206,8 +1733,7 @@ fn packRegions(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
 fn separation(first: Bounds, second: Bounds, apart: Vector, direction: Vector, gap: f32) ?Vector {
     const needed = (first.size() + second.size()) * @as(Vector, @splat(0.5)) + @as(Vector, @splat(gap));
     if (@abs(apart[0]) >= needed[0] or @abs(apart[1]) >= needed[1]) return null;
-    const length = @sqrt(@reduce(.Add, direction * direction));
-    const unit: Vector = if (length > 0) direction / @as(Vector, @splat(length)) else .{ 1, 0 };
+    const unit = unitOr(direction, .{ 1, 0 });
     var distance = std.math.inf(f32);
     inline for (0..2) |axis| {
         if (unit[axis] != 0) distance = @min(distance, (needed[axis] - apart[axis] * std.math.sign(unit[axis])) / @abs(unit[axis]));
@@ -1223,6 +1749,11 @@ fn pushClear(bounds: Bounds, offset: *Vector, placed: Bounds, unit: Vector) bool
     return true;
 }
 
+/// By `angle` radians, clockwise on screen.
+fn turned(vector: Vector, angle: f32) Vector {
+    return .{ vector[0] * @cos(angle) - vector[1] * @sin(angle), vector[0] * @sin(angle) + vector[1] * @cos(angle) };
+}
+
 fn centerOf(low: i32, high: i32) f32 {
     return @as(f32, @floatFromInt(low + high)) / 2;
 }
@@ -1236,11 +1767,11 @@ fn takeCovered(claims: *Claims, covered: []const Rect) void {
     for (covered[0..@min(covered.len, MAX_COVERED)]) |box| claims.add(box);
 }
 
-fn regionLabelSpots() [(2 * REGION_LABEL_STEPS + 2) * 3]RegionLabelSpot {
+fn regionLabelSpots() [REGION_LABEL_SPOT_COUNT]RegionLabelSpot {
     const alignments = std.enums.values(RegionLabelSpot.Alignment);
-    var spots: [(2 * REGION_LABEL_STEPS + 2) * 3]RegionLabelSpot = undefined;
+    var spots: [REGION_LABEL_SPOT_COUNT]RegionLabelSpot = undefined;
     var count: usize = 0;
-    for ([_]RegionLabelSpot.Side{ .above, .below }) |side| {
+    for ([_]RegionLabelSpot.Side{ .above, .below, .left, .right }) |side| {
         for (0..REGION_LABEL_STEPS) |step| {
             for (alignments) |alignment| {
                 spots[count] = .{ .side = side, .alignment = alignment, .step = @intCast(step) };
@@ -1258,7 +1789,7 @@ fn regionLabelSpots() [(2 * REGION_LABEL_STEPS + 2) * 3]RegionLabelSpot {
 }
 
 /// Whether the segment touches `box`, by Liang-Barsky clipping.
-fn segmentCrosses(box: Rect, from: PixelPoint, to: PixelPoint) bool {
+fn segmentCrosses(box: Rect, from: geometry.Point, to: geometry.Point) bool {
     const delta_x: f32 = @floatFromInt(to.x - from.x);
     const delta_y: f32 = @floatFromInt(to.y - from.y);
     // Each pair is how fast the segment heads out past one edge, and how far inside that edge it starts.
@@ -1284,12 +1815,16 @@ fn segmentCrosses(box: Rect, from: PixelPoint, to: PixelPoint) bool {
     return true;
 }
 
-/// Strictly inside one of `spans`, so a bend at an end still clears its system.
-fn isBlocked(spans: []const [2]f32, bend: f32) bool {
-    for (spans) |span| {
-        if (bend > span[0] and bend < span[1]) return true;
+/// The least distance from a line with `bends` to any of `obstacles`, as a share of its length; stops looking once that's `enough` or less.
+fn roomBeside(obstacles: []const Obstacle, bends: [2]f32, enough: f32) f32 {
+    var room = std.math.inf(f32);
+    for (obstacles) |obstacle| {
+        // Measured square to the straight line, so a sloping stretch of curve passes nearer than that.
+        const slope = slopeAt(bends, obstacle.progress);
+        room = @min(room, @abs(obstacle.side - strayAt(bends, obstacle.progress)) / @sqrt(1 + slope * slope));
+        if (room <= enough) return room;
     }
-    return false;
+    return room;
 }
 
 fn vectorOf(node: Node) Vector {
@@ -1300,17 +1835,33 @@ fn vectorOfPoint(point: MapPoint) Vector {
     return .{ @floatFromInt(point.x), @floatFromInt(point.y) };
 }
 
-/// `vector` scaled to one long, or `fallback` when it has no length.
-fn unitOr(vector: Vector, fallback: Vector) Vector {
-    const length = @sqrt(@reduce(.Add, vector * vector));
-    return if (length > 0) vector / @as(Vector, @splat(length)) else fallback;
+/// The nearest whole pixel to a place in sub-pixels.
+fn pixelAt(place: [2]f32) geometry.Point {
+    return .{ .x = @intFromFloat(@round(place[0])), .y = @intFromFloat(@round(place[1])) };
 }
 
-fn isListed(systems: []const SystemIndex, system: SystemIndex) bool {
-    for (systems) |listed| {
-        if (listed == system) return true;
-    }
-    return false;
+fn lengthOf(vector: Vector) f32 {
+    return @sqrt(@reduce(.Add, vector * vector));
+}
+
+fn bendsOf(first_steps: i32, second_steps: i32) [2]f32 {
+    return .{ BEND_STEP * @as(f32, @floatFromInt(first_steps)), BEND_STEP * @as(f32, @floatFromInt(second_steps)) };
+}
+
+/// How far left a line's curve is of the straight one `progress` of the way along, as a share of its length.
+fn strayAt(bends: [2]f32, progress: f32) f32 {
+    return 2 * progress * (1 - progress) * std.math.lerp(bends[0], bends[1], progress);
+}
+
+/// How fast strayAt changes with `progress`.
+fn slopeAt(bends: [2]f32, progress: f32) f32 {
+    return 2 * (1 - 2 * progress) * std.math.lerp(bends[0], bends[1], progress) + 2 * progress * (1 - progress) * (bends[1] - bends[0]);
+}
+
+/// `vector` scaled to one long, or `fallback` when it has no length.
+fn unitOr(vector: Vector, fallback: Vector) Vector {
+    const length = lengthOf(vector);
+    return if (length > 0) vector / @as(Vector, @splat(length)) else fallback;
 }
 
 fn gateCount(system: SystemIndex) usize {
@@ -1323,7 +1874,7 @@ fn gateCount(system: SystemIndex) usize {
 /// The index of the item in `items` nearest `x`,`y`, within HIT_RADIUS; `T` has `x` and `y` fields.
 fn nearestInReach(comptime T: type, items: []const T, x: i32, y: i32) ?usize {
     var nearest: ?usize = null;
-    var nearest_distance: i32 = HIT_RADIUS * HIT_RADIUS + 1;
+    var nearest_distance: i64 = HIT_RADIUS * HIT_RADIUS + 1;
     for (items, 0..) |item, index| {
         const distance = distanceSquared(x, y, item.x, item.y);
         if (distance < nearest_distance) {
@@ -1334,26 +1885,30 @@ fn nearestInReach(comptime T: type, items: []const T, x: i32, y: i32) ?usize {
     return nearest;
 }
 
-fn distanceSquared(from_x: i32, from_y: i32, to_x: i32, to_y: i32) i32 {
-    const delta_x = from_x - to_x;
-    const delta_y = from_y - to_y;
+/// Wide, as a zoomed-in map puts far systems well off the area.
+fn distanceSquared(from_x: i32, from_y: i32, to_x: i32, to_y: i32) i64 {
+    const delta_x: i64 = from_x - to_x;
+    const delta_y: i64 = from_y - to_y;
     return delta_x * delta_x + delta_y * delta_y;
 }
 
 /// A unit step from `info` toward `other` on CCP's map; up when they share a place.
 fn stepToward(info: universe.SystemInfo, other: universe.SystemInfo) Vector {
-    const delta_x: f32 = @floatFromInt(@as(i32, other.x) - info.x);
-    const delta_y: f32 = @floatFromInt(@as(i32, other.y) - info.y);
-    const length = @sqrt(delta_x * delta_x + delta_y * delta_y);
-    return if (length > 0) .{ delta_x / length, delta_y / length } else .{ 0, -1 };
+    return unitOr(.{ @floatFromInt(@as(i32, other.x) - info.x), @floatFromInt(@as(i32, other.y) - info.y) }, .{ 0, -1 });
 }
 
 const testing = std.testing;
 
 const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
+/// Spreads a region's systems too far apart to crowd each other's labels.
+const ROOMY_AREA: Rect = .{ .left = 0, .top = 0, .right = 6000, .bottom = 6000 };
 /// About a 10 px font's width for an average name.
 const TEST_LABEL_WIDTH = 36;
 const TEST_LINE_HEIGHT = 12;
+const TEST_NODE_WIDTHS: [MAX_NODES]i32 = @splat(TEST_LABEL_WIDTH);
+const TEST_ROW_WIDTHS: [MAX_JUMP_ROWS]i32 = @splat(10);
+const TEST_TREE_SIZES: LabelSizes = .{ .nodes = &TEST_NODE_WIDTHS, .jump_rows = &TEST_ROW_WIDTHS, .jump_row_height = 18 };
+const TEST_EXIT_WIDTHS: [MAX_EXITS]i32 = @splat(TEST_LABEL_WIDTH);
 
 /// `moving` is BORDER_GAP clear of `placed` on one axis at least.
 fn isClearOf(moving: Bounds, placed: Bounds) bool {
@@ -1366,6 +1921,59 @@ fn regionNamed(name: []const u8) !RegionIndex {
         if (std.mem.eql(u8, universe.regionName(region), name)) return region;
     }
     return error.TestExpectedRegion;
+}
+
+fn rangeLayout(name: []const u8, ship: jump_range.Ship) !Layout {
+    var layout: Layout = .{ .system_map = .{ .range = .measure(universe.findSystem(name) orelse return error.TestExpectedSystem, ship) } };
+    layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
+    return layout;
+}
+
+fn treeLayout(name: []const u8, jumps: u8) !Layout {
+    var layout: Layout = .{ .system_map = .{ .tree = .measure(universe.findSystem(name) orelse return error.TestExpectedSystem, jumps) } };
+    layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
+    return layout;
+}
+
+/// A gate from 0,0 to `length`,0 on CCP's map with `others` around it, as its first two systems.
+fn layoutWithGate(length: i32, others: []const MapPoint) Layout {
+    var layout: Layout = .{};
+    layout.points[0] = .{ .x = 0, .y = 0 };
+    layout.points[1] = .{ .x = length, .y = 0 };
+    @memcpy(layout.points[2..][0..others.len], others);
+    layout.node_count = 2 + others.len;
+    return layout;
+}
+
+/// Whether two segments cross, each passing between the other's ends.
+fn segmentsCross(first_start: Vector, first_end: Vector, second_start: Vector, second_end: Vector) bool {
+    return isLeftOf(first_start, first_end, second_start) != isLeftOf(first_start, first_end, second_end) and
+        isLeftOf(second_start, second_end, first_start) != isLeftOf(second_start, second_end, first_end);
+}
+
+fn isLeftOf(start: Vector, end: Vector, point: Vector) bool {
+    const along = end - start;
+    const apart = point - start;
+    return along[0] * apart[1] < along[1] * apart[0];
+}
+
+/// In pixels, from the gate as drawn to the nearest system it doesn't join.
+fn distanceToNearest(layout: *const Layout, edge: Edge) f32 {
+    var point_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
+    const points = layout.edgePoints(edge, &point_buffer);
+    var nearest = std.math.inf(f32);
+    for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        if (index == edge.first_index.toInt() or index == edge.second_index.toInt()) continue;
+        for (points[0 .. points.len - 1], points[1..]) |start, end| {
+            const from = vectorOfPoint(.{ .x = start.x, .y = start.y });
+            const along = vectorOfPoint(.{ .x = end.x, .y = end.y }) - from;
+            const offset = vectorOf(node) - from;
+            const squared = @reduce(.Add, along * along);
+            const progress = if (squared == 0) 0 else std.math.clamp(@reduce(.Add, offset * along) / squared, 0, 1);
+            nearest = @min(nearest, lengthOf(offset - along * @as(Vector, @splat(progress))));
+        }
+    }
+    return nearest;
 }
 
 test "every region's systems and gates fit their arrays, and stay inside the area" {
@@ -1451,14 +2059,14 @@ test "an exit names the region its gate leads to" {
     try testing.expect(has_exit);
 }
 
-test "a lone region keeps CCP's place" {
-    const offsets = packRegions(&.{try regionNamed("The Forge")});
+test "a lone region keeps CCP's place when regions are kept apart" {
+    const offsets = spacedOffsets(&.{try regionNamed("The Forge")});
     try testing.expectEqual(MapPoint{ .x = 0, .y = 0 }, offsets[0]);
 }
 
-test "regions shown together clear each other by the gap, on the sides they lie in New Eden" {
+test "regions kept apart clear each other by the gap, on the sides they lie in New Eden" {
     const regions = [_]RegionIndex{ try regionNamed("Delve"), try regionNamed("Fountain"), try regionNamed("Querious"), try regionNamed("Period Basis") };
-    const offsets = packRegions(&regions);
+    const offsets = spacedOffsets(&regions);
     var bounds: [regions.len]Bounds = @splat(.{});
     for (0..universe.SYSTEM_COUNT) |index| {
         const info = universe.systemInfo(.fromInt(index));
@@ -1478,6 +2086,109 @@ test "regions shown together clear each other by the gap, on the sides they lie 
             try testing.expectEqual(std.math.sign(real_sides[axis]), std.math.sign(apart_sides[axis]));
         }
     }
+}
+
+test "changing whether regions are compact gathers again, and compact ones are drawn larger" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    try testing.expect(regions.add(try regionNamed("Fountain")));
+    try testing.expect(regions.add(try regionNamed("Querious")));
+    var layout: Layout = .{ .is_compact = false };
+    layout.build(regions, TEST_AREA);
+    const spaced_scale = layout.fitted_scale;
+    layout.is_compact = true;
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.fitted_scale > spaced_scale);
+    layout.is_compact = false;
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(spaced_scale, layout.fitted_scale);
+}
+
+test "dividers keep clear of the regions either side, crossing none of their own gates, whether or not they're compact" {
+    const sets = [_][]const []const u8{
+        &.{ "Scalding Pass", "Insmother", "Immensea", "Detorid" },
+        &.{ "The Forge", "Lonetrek", "The Citadel", "Domain" },
+        &.{ "Delve", "Querious" },
+    };
+    for (sets) |names| {
+        var regions: Regions = .one(try regionNamed(names[0]));
+        for (names[1..]) |name| _ = regions.add(try regionNamed(name));
+        for ([_]bool{ true, false }) |is_compact| {
+            var layout: Layout = .{ .is_compact = is_compact, .has_dividers = true };
+            layout.build(regions, ROOMY_AREA);
+            try testing.expect(layout.dividers.line_count > 0);
+            var pieces = layout.dividerPieces();
+            while (pieces.next()) |piece| {
+                for (layout.nodes[0..layout.node_count]) |node| {
+                    try testing.expect(geometry.distanceToSegment(vectorOf(node), piece.from, piece.to) > 40 * layout.fitted_scale);
+                }
+                for (layout.edges[0..layout.edge_count]) |edge| {
+                    if (edge.kind == .between_regions) continue;
+                    const first = vectorOf(layout.nodes[edge.first_index.toInt()]);
+                    const second = vectorOf(layout.nodes[edge.second_index.toInt()]);
+                    try testing.expect(!segmentsCross(first, second, piece.from, piece.to));
+                }
+            }
+        }
+    }
+}
+
+test "a border piece is on the side of the region it sits beside, and dividers keep clear of it" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    _ = regions.add(try regionNamed("Fountain"));
+    _ = regions.add(try regionNamed("Querious"));
+    var layout: Layout = .{ .has_dividers = true, .border = .{ .jumps = 2 } };
+    layout.build(regions, ROOMY_AREA);
+    try testing.expect(layout.group_count > regions.count);
+    for (layout.group_slots[0..layout.group_count]) |slot| try testing.expect(slot < regions.count);
+    var pieces = layout.dividerPieces();
+    while (pieces.next()) |piece| {
+        for (layout.nodes[0..layout.node_count]) |node| {
+            try testing.expect(geometry.distanceToSegment(vectorOf(node), piece.from, piece.to) > 10 * layout.fitted_scale);
+        }
+    }
+}
+
+test "dividers keep their shape as the map zooms, and one region or the setting off has none" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    var lone_pieces = layout.dividerPieces();
+    try testing.expectEqual(null, lone_pieces.next());
+
+    _ = regions.add(try regionNamed("Querious"));
+    layout.build(regions, TEST_AREA);
+    const traced = layout.dividers;
+    layout.view = .{ .zoom = 4, .pan_x = 50 };
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqualSlices(Vector, traced.points[0..traced.point_count], layout.dividers.points[0..layout.dividers.point_count]);
+    layout.has_dividers = false;
+    var hidden_pieces = layout.dividerPieces();
+    try testing.expectEqual(null, hidden_pieces.next());
+}
+
+test "with dividers, no system's name lies over one" {
+    var regions: Regions = .one(try regionNamed("Scalding Pass"));
+    for ([_][]const u8{ "Insmother", "Immensea", "Detorid" }) |name| _ = regions.add(try regionNamed(name));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    var label_count: usize = 0;
+    for (layout.nodes[0..layout.node_count]) |node| {
+        const label = node.label orelse continue;
+        label_count += 1;
+        var pieces = layout.dividerPieces();
+        while (pieces.next()) |piece| try testing.expect(!segmentCrosses(label, pixelAt(piece.from), pixelAt(piece.to)));
+    }
+    try testing.expect(label_count > 0);
+}
+
+test "with dividers, each region's name lies on its own side of them" {
+    var regions: Regions = .one(try regionNamed("Scalding Pass"));
+    for ([_][]const u8{ "Insmother", "Immensea", "Detorid" }) |name| _ = regions.add(try regionNamed(name));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    layout.placeRegionLabels(TEST_AREA, &.{}, &@as([MAX_GROUPS]i32, @splat(90)), 20);
+    for (layout.region_labels[0..layout.group_count], 0..) |label, group| try testing.expect(layout.isOnOwnSide(label.?, group));
 }
 
 test "a gate between two regions shown is an edge rather than an exit" {
@@ -1556,7 +2267,23 @@ test "a region's border systems sit near the gates into them, rather than where 
     for (layout.edges[0..layout.edge_count]) |edge| {
         if (edge.kind != .between_regions) continue;
         const apart = vectorOfPoint(layout.points[edge.first_index.toInt()]) - vectorOfPoint(layout.points[edge.second_index.toInt()]);
-        try testing.expect(@sqrt(@reduce(.Add, apart * apart)) < 3 * BORDER_REACH);
+        try testing.expect(lengthOf(apart) < 3 * BORDER_REACH);
+        crossing_count += 1;
+    }
+    try testing.expect(crossing_count > 0);
+}
+
+test "a border piece between several regions sits beside its gate rather than past the next region" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    try testing.expect(regions.add(try regionNamed("Fountain")));
+    try testing.expect(regions.add(try regionNamed("Querious")));
+    var layout: Layout = .{ .border = .{ .jumps = 2 } };
+    layout.build(regions, TEST_AREA);
+    var crossing_count: usize = 0;
+    for (layout.edges[0..layout.edge_count]) |edge| {
+        if (layout.isBorder(edge.first_index) == layout.isBorder(edge.second_index)) continue;
+        const apart = vectorOfPoint(layout.points[edge.first_index.toInt()]) - vectorOfPoint(layout.points[edge.second_index.toInt()]);
+        try testing.expect(lengthOf(apart) < 4 * BORDER_REACH);
         crossing_count += 1;
     }
     try testing.expect(crossing_count > 0);
@@ -1635,52 +2362,135 @@ test "a peered system that isn't just past the regions shows nothing, and unpeer
 }
 
 test "a lone region with border systems names every group" {
-    const widths: [MAX_NODES]i32 = @splat(TEST_LABEL_WIDTH);
-    const exit_widths: [MAX_EXITS]i32 = @splat(TEST_LABEL_WIDTH);
     const region_widths: [MAX_GROUPS]i32 = @splat(60);
     var layout: Layout = .{ .border = .{ .jumps = 1 } };
     layout.build(.one(try regionNamed("Delve")), TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .exits = &exit_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
     layout.placeRegionLabels(TEST_AREA, &.{}, &region_widths, TEST_LINE_HEIGHT);
     try testing.expect(layout.group_count > 1);
     for (layout.region_labels[0..layout.group_count]) |region_label| try testing.expect(region_label != null);
 }
 
 test "a gate with nothing in its way stays straight" {
-    var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
-    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 40 };
-    layout.node_count = 3;
-    try testing.expectEqual(0, layout.bendAround(.fromInt(0), .fromInt(1)));
+    const layout = layoutWithGate(100, &.{.{ .x = 50, .y = 40 }});
+    try testing.expectEqual([2]f32{ 0, 0 }, layout.bendsAround(.fromInt(0), .fromInt(1), 8, 0));
 }
 
-test "a gate bends around a system in its way, to the nearer side and by no more than it must" {
-    var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
-    // Just below the line, so passing above it bends least.
-    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 2 };
-    layout.node_count = 3;
-    const bend = layout.bendAround(.fromInt(0), .fromInt(1));
-    try testing.expectEqual(12, bend);
-
-    var point_buffer: [CURVE_SEGMENTS + 1]PixelPoint = undefined;
-    const points = layout.edgePoints(.{ .first_index = .fromInt(0), .second_index = .fromInt(1), .kind = .between_regions, .bend = bend }, &point_buffer);
-    try testing.expectEqual(PixelPoint{ .x = 0, .y = 0 }, points[0]);
-    try testing.expectEqual(PixelPoint{ .x = 100, .y = 0 }, points[points.len - 1]);
-    try testing.expectEqual(PixelPoint{ .x = 50, .y = -6 }, points[CURVE_SEGMENTS / 2]);
+test "a gate bends around a system in its way, by no more than it must" {
+    const layout = layoutWithGate(100, &.{.{ .x = 50, .y = 0 }});
+    const bends = layout.bendsAround(.fromInt(0), .fromInt(1), 8, 0);
+    // The curve's middle is half its bend off the line, so 0.16 of 100 puts it 8 away.
+    try testing.expect(@abs(strayAt(bends, 0.5)) * 100 >= 7.99);
+    try testing.expect(@max(@abs(bends[0]), @abs(bends[1])) <= 0.16 + 2 * BEND_STEP);
 }
 
-test "a gate goes round the side that bends least when systems crowd the other" {
+test "a gate bent around one system keeps off another that was clear of its straight line" {
+    // The two at the sides are clear of the line, but each is where a bow round the middle one would go.
+    const others = [_]MapPoint{ .{ .x = 100, .y = 0 }, .{ .x = 100, .y = 12 }, .{ .x = 100, .y = -12 } };
+    const layout = layoutWithGate(200, &others);
+    const bends = layout.bendsAround(.fromInt(0), .fromInt(1), 8, 0);
+    for (others) |other| {
+        const side: f32 = @floatFromInt(-other.y);
+        try testing.expect(@abs(strayAt(bends, 0.5) * 200 - side) >= 7.99);
+    }
+}
+
+test "no gate between two neighbouring regions runs through a system it doesn't join" {
+    const area: Rect = .{ .left = 0, .top = 0, .right = 1040, .bottom = 840 };
     var layout: Layout = .{};
-    layout.nodes[0] = .{ .system = .fromInt(0), .x = 0, .y = 0 };
-    layout.nodes[1] = .{ .system = .fromInt(1), .x = 100, .y = 0 };
-    layout.nodes[2] = .{ .system = .fromInt(2), .x = 50, .y = 0 };
-    layout.nodes[3] = .{ .system = .fromInt(3), .x = 50, .y = -6 };
-    layout.node_count = 4;
-    // Up has to clear the one above as well, a bend of 28, so down's 16 wins.
-    try testing.expectEqual(-16, layout.bendAround(.fromInt(0), .fromInt(1)));
+    var is_checked: [universe.REGION_COUNT][universe.REGION_COUNT]bool = @splat(@splat(false));
+    for (0..universe.SYSTEM_COUNT) |system_index| {
+        const system: SystemIndex = .fromInt(system_index);
+        const region = universe.systemInfo(system).region;
+        var links = universe.neighbours(system);
+        while (links.next()) |neighbour| {
+            const other = universe.systemInfo(neighbour).region;
+            if (other.toInt() <= region.toInt() or is_checked[region.toInt()][other.toInt()]) continue;
+            is_checked[region.toInt()][other.toInt()] = true;
+            var regions: Regions = .one(region);
+            try testing.expect(regions.add(other));
+            for ([_]bool{ true, false }) |is_compact| {
+                layout.is_compact = is_compact;
+                layout.build(regions, area);
+                for (layout.edges[0..layout.edge_count]) |edge| try testing.expect(distanceToNearest(&layout, edge) > 3.5);
+            }
+        }
+    }
+}
+
+test "an Ansiblex arc with nothing in its way keeps its usual bow" {
+    const layout = layoutWithGate(100, &.{.{ .x = 50, .y = 40 }});
+    try testing.expectEqual(bendsOf(BRIDGE_BEND_STEPS, BRIDGE_BEND_STEPS), layout.bendsAround(.fromInt(0), .fromInt(1), 8, BRIDGE_BEND_STEPS));
+}
+
+test "an Ansiblex arc bows the other way when that's the least change that clears a system" {
+    // The usual bow's middle would run through the first, and one bent a little more through the second.
+    const layout = layoutWithGate(100, &.{ .{ .x = 50, .y = -10 }, .{ .x = 50, .y = -20 } });
+    const bends = layout.bendsAround(.fromInt(0), .fromInt(1), 8, BRIDGE_BEND_STEPS);
+    try testing.expectEqual(bendsOf(-BRIDGE_BEND_STEPS, -BRIDGE_BEND_STEPS), bends);
+}
+
+test "one Ansiblex gate each way makes a single arc, and one with an end not shown makes none" {
+    const jita = universe.findSystem("Jita").?;
+    const obe = universe.findSystem("Obe").?;
+    const amarr = universe.findSystem("Amarr").?;
+    var layout: Layout = .{};
+    layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
+    layout.setBridges(&.{ .{ .from = jita, .to = obe }, .{ .from = jita, .to = amarr }, .{ .from = obe, .to = jita } });
+    try testing.expectEqual(2, layout.bridge_count);
+    try testing.expectEqual(layout.bridges[0], layout.bridges[1]);
+    layout.build(.one(try regionNamed("Domain")), TEST_AREA);
+    try testing.expectEqual(0, layout.bridge_count);
+}
+
+test "a route's jump follows an Ansiblex arc either way round, and runs straight with none" {
+    var layout: Layout = .{};
+    layout.build(.one(try regionNamed("Insmother")), TEST_AREA);
+    const from = universe.findSystem("RERZ-L").?;
+    const to = universe.findSystem("1TG7-W").?;
+    const from_index = layout.nodeOf(from).?;
+    const to_index = layout.nodeOf(to).?;
+    var there_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
+    var back_buffer: [CURVE_SEGMENTS + 1]geometry.Point = undefined;
+    try testing.expectEqual(2, layout.jumpPoints(from_index, to_index, &there_buffer).len);
+
+    layout.setBridges(&.{.{ .from = from, .to = to }});
+    const there = layout.jumpPoints(from_index, to_index, &there_buffer);
+    try testing.expectEqualSlices(geometry.Point, there, layout.jumpPoints(to_index, from_index, &back_buffer));
+    try testing.expectEqual(CURVE_SEGMENTS + 1, there.len);
+    const middle = layout.bridgePlace(layout.bridges[0], 0.5);
+    try testing.expectApproxEqAbs(middle[0], @as(f32, @floatFromInt(there[CURVE_SEGMENTS / 2].x)), 0.5);
+    try testing.expectApproxEqAbs(middle[1], @as(f32, @floatFromInt(there[CURVE_SEGMENTS / 2].y)), 0.5);
+}
+
+test "an Ansiblex arc bends again when the map's fit changes" {
+    var layout: Layout = .{};
+    const regions: Regions = .one(try regionNamed("Insmother"));
+    const bridges = [_]evestars.Bridge{.{ .from = universe.findSystem("RERZ-L").?, .to = universe.findSystem("1TG7-W").? }};
+    layout.build(regions, TEST_AREA);
+    layout.setBridges(&bridges);
+    const small_bends = layout.bridges[0].bends;
+    layout.build(regions, ROOMY_AREA);
+    var fresh: Layout = .{};
+    fresh.build(regions, ROOMY_AREA);
+    fresh.setBridges(&bridges);
+    try testing.expectEqual(fresh.bridges[0], layout.bridges[0]);
+    try testing.expect(!std.meta.eql(small_bends, layout.bridges[0].bends));
+}
+
+test "a gate keeps its bends as the map zooms" {
+    var layout: Layout = .{};
+    layout.build(.one(try regionNamed("Everyshore")), TEST_AREA);
+    var bends: [MAX_EDGES][2]f32 = undefined;
+    var has_bent = false;
+    for (layout.edges[0..layout.edge_count], bends[0..layout.edge_count]) |edge, *before| {
+        before.* = edge.bends;
+        if (edge.bends[0] != 0 or edge.bends[1] != 0) has_bent = true;
+    }
+    try testing.expect(has_bent);
+    layout.view = (View{}).zoomedAt(TEST_AREA, 100, 100, 4);
+    layout.build(layout.regions, TEST_AREA);
+    for (layout.edges[0..layout.edge_count], bends[0..layout.edge_count]) |edge, before| try testing.expectEqual(before, edge.bends);
 }
 
 test "a segment crosses a box it passes through, and not one it misses" {
@@ -1693,20 +2503,18 @@ test "a segment crosses a box it passes through, and not one it misses" {
 }
 
 test "region names stay inside the area and clear of each other, and a lone region has none" {
-    const widths: [MAX_NODES]i32 = @splat(TEST_LABEL_WIDTH);
-    const exit_widths: [MAX_EXITS]i32 = @splat(TEST_LABEL_WIDTH);
     const region_widths: [MAX_REGIONS]i32 = @splat(90);
     var regions: Regions = .one(try regionNamed("Delve"));
     var layout: Layout = .{};
     layout.build(regions, TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .exits = &exit_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
     layout.placeRegionLabels(TEST_AREA, &.{}, &region_widths, 24);
     try testing.expect(layout.region_labels[0] == null);
 
     try testing.expect(regions.add(try regionNamed("Fountain")));
     try testing.expect(regions.add(try regionNamed("Querious")));
     layout.build(regions, TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .exits = &exit_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
     layout.placeRegionLabels(TEST_AREA, &.{}, &region_widths, 24);
     for (layout.region_labels[0..regions.count], 0..) |region_label, index| {
         const label = region_label.?;
@@ -1756,10 +2564,8 @@ test "toggling a region into a full set drops the earliest pick" {
 
 test "placed labels never overlap each other or a marker, and stay inside the area" {
     var layout: Layout = .{};
-    const widths: [universe.MAX_REGION_SYSTEMS]i32 = @splat(TEST_LABEL_WIDTH);
-    const exit_widths: [MAX_EXITS]i32 = @splat(TEST_LABEL_WIDTH);
     layout.build(.one(try regionNamed("Domain")), TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .exits = &exit_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
 
     var placed_count: usize = 0;
     for (layout.nodes[0..layout.node_count], 0..) |node, index| {
@@ -1779,75 +2585,175 @@ test "placed labels never overlap each other or a marker, and stay inside the ar
 
 test "a label sits at the clearance it's given" {
     var layout: Layout = .{};
-    const widths = [_]i32{TEST_LABEL_WIDTH};
-    layout.buildAround(&.{universe.findSystem("Jita").?}, TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths }, TEST_LINE_HEIGHT, 20);
-    try testing.expectEqual(layout.nodes[0].y + 20, layout.nodes[0].label.?.top);
+    layout.build(.one(try regionNamed("The Forge")), ROOMY_AREA);
+    const first = &layout.nodes[layout.label_order[0].toInt()];
+    layout.placeLabels(ROOMY_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, 20);
+    try testing.expectEqual(first.y + 20, first.label.?.top);
 }
 
 test "a label's shape gives it more lines and more room from its system" {
     var layout: Layout = .{};
-    const widths = [_]i32{TEST_LABEL_WIDTH};
-    layout.buildAround(&.{universe.findSystem("Jita").?}, TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .node_shapes = &.{.{ .line_count = 2, .clearance = 30 }} }, TEST_LINE_HEIGHT, 20);
-    const label = layout.nodes[0].label.?;
-    try testing.expectEqual(layout.nodes[0].y + 30, label.top);
+    const shapes: [MAX_NODES]LabelShape = @splat(.{ .line_count = 2, .clearance = 30 });
+    layout.build(.one(try regionNamed("The Forge")), ROOMY_AREA);
+    const first = &layout.nodes[layout.label_order[0].toInt()];
+    layout.placeLabels(ROOMY_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS, .node_shapes = &shapes }, TEST_LINE_HEIGHT, 20);
+    const label = first.label.?;
+    try testing.expectEqual(first.y + 30, label.top);
     try testing.expectEqual(2 * TEST_LINE_HEIGHT, label.height());
 }
 
 test "a label keeps clear of what covers the map" {
     var layout: Layout = .{};
-    const widths = [_]i32{TEST_LABEL_WIDTH};
-    layout.buildAround(&.{universe.findSystem("Jita").?}, TEST_AREA);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths }, TEST_LINE_HEIGHT, 20);
-    const first_spot = layout.nodes[0].label.?;
-    layout.placeLabels(TEST_AREA, &.{first_spot}, .{ .nodes = &widths }, TEST_LINE_HEIGHT, 20);
-    try testing.expect(!layout.nodes[0].label.?.overlaps(first_spot));
-}
-
-test "buildAround keeps its systems in order, joined by the gates among them alone" {
-    var layout: Layout = .{};
-    const jita = universe.findSystem("Jita").?;
-    const perimeter = universe.findSystem("Perimeter").?;
-    layout.buildAround(&.{ jita, perimeter }, TEST_AREA);
-    try testing.expectEqual(2, layout.node_count);
-    try testing.expectEqual(jita, layout.nodes[0].system);
-    try testing.expectEqual(perimeter, layout.nodes[1].system);
-    try testing.expectEqual(1, layout.edge_count);
-    try testing.expectEqual(0, layout.exit_count);
+    layout.build(.one(try regionNamed("The Forge")), ROOMY_AREA);
+    const first = &layout.nodes[layout.label_order[0].toInt()];
+    layout.placeLabels(ROOMY_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, 20);
+    const first_spot = first.label.?;
+    layout.placeLabels(ROOMY_AREA, &.{first_spot}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, 20);
+    try testing.expect(!first.label.?.overlaps(first_spot));
 }
 
 test "edgeBetween finds a gate either way round, and none between systems it doesn't join" {
     var layout: Layout = .{};
-    layout.buildAround(&.{ universe.findSystem("Jita").?, universe.findSystem("Perimeter").?, universe.findSystem("Amarr").? }, TEST_AREA);
-    try testing.expect(layout.edgeBetween(.fromInt(0), .fromInt(1)) != null);
-    try testing.expect(layout.edgeBetween(.fromInt(1), .fromInt(0)) != null);
-    try testing.expect(layout.edgeBetween(.fromInt(0), .fromInt(2)) == null);
+    layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
+    const jita = layout.nodeOf(universe.findSystem("Jita").?).?;
+    const perimeter = layout.nodeOf(universe.findSystem("Perimeter").?).?;
+    const urlen = layout.nodeOf(universe.findSystem("Urlen").?).?;
+    try testing.expect(layout.edgeBetween(jita, perimeter) != null);
+    try testing.expect(layout.edgeBetween(perimeter, jita) != null);
+    try testing.expect(layout.edgeBetween(jita, urlen) == null);
 }
 
-test "buildAround makes a listed system over the border an exit, and ignores other gates" {
-    var layout: Layout = .{};
-    const dodixie = universe.findSystem("Dodixie").?;
-    const meves = universe.findSystem("Meves").?;
-    layout.buildAround(&.{ dodixie, meves }, TEST_AREA);
-    try testing.expectEqual(1, layout.node_count);
-    try testing.expectEqual(0, layout.edge_count);
-    try testing.expectEqual(1, layout.exit_count);
-    try testing.expectEqual(meves, layout.exits[0].destination);
-    // Meves lies down and left of Dodixie, which a lone system has no scale to show.
-    try testing.expect(layout.exits[0].x < layout.nodes[0].x);
-    try testing.expect(layout.exits[0].y > layout.nodes[0].y);
+test "Range View shows what's in reach around its middle, inside the ship's ring, with no exits" {
+    const layout = try rangeLayout("1DQ1-A", .titan);
+    const reach = layout.shownReach().?;
+    try testing.expectEqual(reach.count + 1, layout.node_count);
+    try testing.expectEqual(0, layout.exit_count);
+    try testing.expect(layout.edge_count > 0);
+    const center = TEST_AREA.center();
+    const middle = layout.nodes[layout.nodeOf(reach.origin).?.toInt()];
+    try testing.expect(@abs(middle.x - center.x) <= 1 and @abs(middle.y - center.y) <= 1);
+    const edge = layout.rings[layout.ring_count - 1];
+    const radius: i32 = @intFromFloat(edge.radius);
+    try testing.expect(edge.is_range);
+    try testing.expect(TEST_AREA.contains(.{ .left = edge.x - radius, .top = edge.y - radius, .right = edge.x + radius, .bottom = edge.y + radius }));
+    for (layout.nodes[0..layout.node_count]) |node| {
+        const distance = @sqrt(@as(f32, @floatFromInt(distanceSquared(node.x, node.y, edge.x, edge.y))));
+        try testing.expect(distance <= edge.radius + 1);
+    }
 }
 
-test "placeLabelsInOrder serves the first in its order, and skips those left out" {
+test "opening Range View, moving it and closing it each gather again" {
+    const forge = try regionNamed("The Forge");
     var layout: Layout = .{};
-    const jita = universe.findSystem("Jita").?;
-    const perimeter = universe.findSystem("Perimeter").?;
-    layout.buildAround(&.{ jita, perimeter }, TEST_AREA);
-    const widths = [_]i32{ TEST_LABEL_WIDTH, TEST_LABEL_WIDTH };
-    layout.placeLabelsInOrder(&.{.fromInt(1)}, &widths, &.{}, TEST_LINE_HEIGHT);
-    try testing.expect(layout.nodes[1].label != null);
-    try testing.expect(layout.nodes[0].label == null);
+    layout.build(.one(forge), TEST_AREA);
+    const region_count = layout.node_count;
+    try testing.expectEqual(0, layout.ring_count);
+    const origin = universe.findSystem("1DQ1-A").?;
+    for ([_]jump_range.Ship{ .titan, .black_ops }) |ship| {
+        layout.system_map = .{ .range = .measure(origin, ship) };
+        layout.build(.one(forge), TEST_AREA);
+        try testing.expectEqual(layout.shownReach().?.count + 1, layout.node_count);
+    }
+    try testing.expectEqual(null, layout.nodeOf(universe.findSystem("Jita").?));
+    layout.system_map = null;
+    layout.build(.one(forge), TEST_AREA);
+    try testing.expectEqual(region_count, layout.node_count);
+    try testing.expectEqual(0, layout.ring_count);
+}
+
+test "Range View drops the dividers of the regions shown before it" {
+    var regions: Regions = .one(try regionNamed("Delve"));
+    try testing.expect(regions.add(try regionNamed("Querious")));
+    var layout: Layout = .{ .has_dividers = true };
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.dividers.line_count > 0);
+    layout.system_map = .{ .range = .measure(universe.findSystem("1DQ1-A").?, .titan) };
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(0, layout.dividers.line_count);
+}
+
+test "the most crowded Range View fits its arrays, and names its middle and rings clear of each other" {
+    var layout = try rangeLayout("W-KXEX", .jump_freighter);
+    const reach = layout.shownReach().?;
+    try testing.expectEqual(reach.count + 1, layout.node_count);
+    const ring_widths: [MAX_RINGS]i32 = @splat(TEST_LABEL_WIDTH);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .rings = &ring_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    try testing.expect(layout.nodes[layout.nodeOf(reach.origin).?.toInt()].label != null);
+    for (layout.rings[0..layout.ring_count]) |ring| {
+        const ring_label = ring.label orelse return error.TestExpectedLabel;
+        for (layout.nodes[0..layout.node_count]) |node| {
+            if (node.label) |label| try testing.expect(!label.overlaps(ring_label));
+        }
+    }
+}
+
+test "Jump Tree puts each system in the row for its jumps, filling the area, with no exits" {
+    const layout = try treeLayout("C-J6MT", 2);
+    const tree = layout.shownTree().?;
+    try testing.expectEqual(tree.slice().len, layout.node_count);
+    try testing.expectEqual(0, layout.exit_count);
+    try testing.expectEqual(0, layout.ring_count);
+    try testing.expectEqual(3, layout.jump_row_count);
+    try testing.expect(@abs(layout.jump_rows[0].top - TEST_AREA.top) <= 1);
+    try testing.expect(@abs(layout.jump_rows[2].bottom - TEST_AREA.bottom) <= 1);
+    var distances: universe.Distances = undefined;
+    universe.measureDistances(tree.origin, 2, &distances);
+    for (layout.nodes[0..layout.node_count]) |node| {
+        const row = layout.jump_rows[distances[node.system.toInt()]];
+        try testing.expect(node.y > row.top and node.y < row.bottom);
+        try testing.expect(node.x > TEST_AREA.left and node.x < TEST_AREA.right);
+    }
+}
+
+test "Jump Tree is spaced anew for another area, but not for a pan" {
+    var layout = try treeLayout("Jita", 3);
+    const points = layout.points;
+    layout.view.pan_x = 40;
+    layout.build(layout.regions, TEST_AREA);
+    try testing.expectEqualSlices(MapPoint, points[0..layout.node_count], layout.points[0..layout.node_count]);
+    layout.build(layout.regions, .{ .left = 0, .top = 20, .right = 1200, .bottom = 900 });
+    try testing.expect(layout.points[1].y != points[1].y);
+    layout.system_map = null;
+    layout.build(layout.regions, TEST_AREA);
+    try testing.expectEqual(0, layout.jump_row_count);
+}
+
+test "Jump Tree's rows are numbered at both ends, moving in past a card, and names keep clear of them" {
+    var layout = try treeLayout("Jita", 3);
+    const card: Rect = .{ .left = 0, .top = 20, .right = 100, .bottom = 200 };
+    layout.placeLabels(TEST_AREA, &.{card}, TEST_TREE_SIZES, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    try testing.expect(layout.jump_rows[0].labels[0].?.left > card.right);
+    try testing.expectEqual(TEST_AREA.left + ROW_LABEL_INSET, layout.jump_rows[3].labels[0].?.left);
+    for (layout.jump_rows[0..layout.jump_row_count]) |row| {
+        for (row.labels) |row_label| {
+            const number = row_label orelse return error.TestExpectedLabel;
+            try testing.expect(number.top >= row.top and number.bottom <= row.bottom);
+            for (layout.nodes[0..layout.node_count]) |node| {
+                if (node.label) |label| try testing.expect(!label.overlaps(number));
+            }
+        }
+    }
+}
+
+test "Jump Tree names systems clear of their own gates, and beside them where it can" {
+    var layout = try treeLayout("1DQ1-A", 3);
+    layout.placeLabels(TEST_AREA, &.{}, TEST_TREE_SIZES, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    for (layout.nodes[0..layout.node_count], 0..) |node, index| {
+        const label = node.label orelse return error.TestExpectedLabel;
+        const gates: OwnGates = .{ .layout = &layout, .index = .fromInt(index) };
+        try testing.expectEqual(0, gates.crossings(label));
+    }
+    const leaf = layout.nodes[layout.nodeOf(universe.findSystem("Y-OMTZ").?).?.toInt()];
+    try testing.expect(leaf.label.?.left > leaf.x);
+}
+
+test "in Jump Tree a portal points clear of the gates as they're drawn there" {
+    var layout = try treeLayout("Obe", 2);
+    const obe = universe.findSystem("Obe").?;
+    layout.setPortals(&.{ .{ .system = obe, .target = .{ .hub = .thera } }, .{ .system = obe, .target = .{ .system = universe.findSystem("Amarr").? } } });
+    try testing.expectEqual(2, layout.portal_count);
+    // Its own gates all lead down to the next row.
+    for (layout.portal_steps[0..2]) |step| try testing.expect(step[1] < 0.5);
 }
 
 test "nodeAt finds a system within reach and nothing further off" {
@@ -1906,9 +2812,7 @@ test "a system zoomed off the area loses its label" {
     var layout: Layout = .{};
     layout.view = (View{}).zoomedAt(TEST_AREA, TEST_AREA.left, TEST_AREA.top, MAX_ZOOM);
     layout.build(.one(try regionNamed("The Forge")), TEST_AREA);
-    const widths: [universe.MAX_REGION_SYSTEMS]i32 = @splat(TEST_LABEL_WIDTH);
-    const exit_widths: [MAX_EXITS]i32 = @splat(TEST_LABEL_WIDTH);
-    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &widths, .exits = &exit_widths }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
     for (layout.nodes[0..layout.node_count]) |node| {
         if (!TEST_AREA.contains(.{ .left = node.x, .top = node.y, .right = node.x, .bottom = node.y })) try testing.expect(node.label == null);
     }
@@ -1955,11 +2859,8 @@ test "a portal points between its system's gates, once a hub, and only for a sys
     const info = universe.systemInfo(obe);
     var links = universe.neighbours(obe);
     while (links.next()) |neighbour| {
-        const other = universe.systemInfo(neighbour);
-        const toward: Vector = .{ @floatFromInt(@as(i32, other.x) - info.x), @floatFromInt(@as(i32, other.y) - info.y) };
-        const unit = toward / @as(Vector, @splat(@sqrt(@reduce(.Add, toward * toward))));
         // Pointing at a gate would draw the stub over it.
-        try testing.expect(@reduce(.Add, unit * step) < 0.95);
+        try testing.expect(@reduce(.Add, stepToward(info, universe.systemInfo(neighbour)) * step) < 0.95);
     }
     layout.build(.one(try regionNamed("Domain")), TEST_AREA);
     try testing.expectEqual(0, layout.portal_count);
@@ -1971,4 +2872,10 @@ test "the nearest item in reach is picked, and one past the hit radius isn't" {
     try testing.expectEqual(1, nearestInReach(Place, &places, 3, 0));
     try testing.expectEqual(0, nearestInReach(Place, &places, -1, 0));
     try testing.expectEqual(null, nearestInReach(Place, &places, 100 + HIT_RADIUS + 1, 100));
+}
+
+test "an item far off a zoomed-in map is out of reach rather than an overflow" {
+    const Place = struct { x: i32, y: i32 };
+    const places = [_]Place{ .{ .x = 60_000, .y = -60_000 }, .{ .x = 5, .y = 5 } };
+    try testing.expectEqual(1, nearestInReach(Place, &places, 4, 5));
 }

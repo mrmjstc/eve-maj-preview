@@ -1,4 +1,4 @@
-//! Whether a notification shows on a thumbnail, whether History lists it, and whether any can be heard; no I/O.
+//! Whether a notification shows on a client, whether History lists it, and whether any can be heard; no I/O.
 const std = @import("std");
 const notifications = @import("../config/notifications.zig");
 const chat_alerts = @import("../config/chat_alerts.zig");
@@ -14,19 +14,19 @@ pub const AudioEffect = enum { speech, sound };
 pub const Situation = struct {
     is_muted: bool,
     is_focused: bool,
-    /// Since the thumbnail was last clicked; large when it never was.
+    /// Since control/activation.zig last brought the client forward, by click or hotkey; large when it never has.
     since_click_ms: u64,
     /// Shown too recently for the type's throttle.
     is_throttled: bool,
 };
 
 /// Null when it shows; checked in order, so the first rule that holds it back is the one reported.
-pub fn holdReason(settings: *const notifications.Notifications, type_config: notifications.Alert, situation: Situation) ?Hold {
+pub fn holdReason(settings: *const notifications.Notifications, alert: notifications.Alert, situation: Situation) ?Hold {
     if (!settings.enabled) return .notifications_off;
     if (situation.is_muted) return .character_muted;
-    if (!type_config.enabled) return .type_off;
-    if (type_config.suppress_when_focused and situation.is_focused) return .focused;
-    if (type_config.suppress_when_clicked and situation.since_click_ms < settings.suppress_click_duration_ms) return .recently_clicked;
+    if (!alert.enabled) return .type_off;
+    if (alert.suppress_when_focused and situation.is_focused) return .focused;
+    if (alert.suppress_when_clicked and situation.since_click_ms < settings.suppress_click_duration_ms) return .recently_clicked;
     if (situation.is_throttled) return .throttled;
     return null;
 }
@@ -46,8 +46,8 @@ pub fn hasAudibleAlert(settings: *const notifications.Notifications, chat_rules:
     if (!settings.enabled) return false;
     for (std.enums.values(notification.Kind)) |notification_type| {
         if (notification_type == .chat_intel and is_intel_muted) continue;
-        const type_config = settings.alertFor(notification_type);
-        if (type_config.enabled and plays(&type_config, effect)) return true;
+        const alert = settings.alertFor(notification_type);
+        if (alert.enabled and plays(&alert, effect)) return true;
     }
     for (chat_rules) |*rule| {
         if (!rule.enabled or !rule.alert.enabled) continue;
@@ -57,10 +57,10 @@ pub fn hasAudibleAlert(settings: *const notifications.Notifications, chat_rules:
     return false;
 }
 
-fn plays(type_config: *const notifications.Alert, effect: AudioEffect) bool {
+fn plays(alert: *const notifications.Alert, effect: AudioEffect) bool {
     return switch (effect) {
-        .speech => type_config.tts_enabled,
-        .sound => type_config.sound_enabled and type_config.sound_path != null,
+        .speech => alert.tts_enabled,
+        .sound => alert.sound_enabled and alert.sound_path != null,
     };
 }
 
@@ -95,9 +95,9 @@ test "focus holds it back only for a type set to suppress while focused" {
 
 test "a click holds it back until the suppress-after-click time has passed" {
     const settings: notifications.Notifications = .{ .suppress_click_duration_ms = 2000 };
-    const type_config: notifications.Alert = .{ .suppress_when_clicked = true };
-    try testing.expectEqual(Hold.recently_clicked, holdReason(&settings, type_config, with("since_click_ms", 1999)).?);
-    try testing.expectEqual(null, holdReason(&settings, type_config, with("since_click_ms", 2000)));
+    const alert: notifications.Alert = .{ .suppress_when_clicked = true };
+    try testing.expectEqual(Hold.recently_clicked, holdReason(&settings, alert, with("since_click_ms", 1999)).?);
+    try testing.expectEqual(null, holdReason(&settings, alert, with("since_click_ms", 2000)));
     try testing.expectEqual(null, holdReason(&settings, .{ .suppress_when_clicked = false }, with("since_click_ms", 0)));
 }
 

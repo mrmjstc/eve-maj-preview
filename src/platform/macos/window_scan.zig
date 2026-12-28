@@ -81,14 +81,14 @@ pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const 
     return if (length == 0) null else buffer[0..length];
 }
 
-/// Missing without the Screen Recording permission too, which titles need.
-pub fn title(window: WindowId, buffer: []u8) anyerror![]const u8 {
+/// Null without the Screen Recording permission too, which titles need.
+pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
     const length = native.maj_client_title(window.toInt(), buffer.ptr, buffer.len);
-    return if (length == 0) error.MissingWindowTitle else buffer[0..length];
+    return if (length == 0) null else buffer[0..length];
 }
 
 pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]const u8 {
-    return title(window, buffer) catch null;
+    return title(window, buffer);
 }
 
 pub fn processStartSeconds(process_id: u32) ?i64 {

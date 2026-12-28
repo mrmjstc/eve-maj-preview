@@ -26,7 +26,6 @@ pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
     };
 }
 
-/// Hands the clipboard its memory.
 pub fn setText(text: []const u8) bool {
     const unit_count = std.unicode.calcUtf16LeLen(text) catch return false;
     if (!win32.toBool(win32.OpenClipboard(null))) return false;
@@ -47,6 +46,7 @@ pub fn setText(text: []const u8) bool {
     _ = win32.GlobalUnlock(handle);
 
     _ = win32.EmptyClipboard();
+    // The clipboard owns the memory once this succeeds, so it's freed only on failure.
     if (win32.SetClipboardData(win32.CF_UNICODETEXT, handle) == null) {
         _ = win32.GlobalFree(handle);
         return false;

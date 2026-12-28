@@ -44,7 +44,7 @@ pub const Voice = struct {
         const volume = std.mem.print(&volume_buffer, "{d}", .{self.volume}) catch unreachable;
         const timeout_ms = BASE_SPEAK_MS + SPEAK_MS_PER_CHARACTER * @as(u64, text.len);
         // After "--", so text opening with a dash isn't read as an option.
-        child_process.runWithin(io, &.{ "spd-say", "-w", "-r", rate, "-i", volume, "--", text }, timeout_ms) catch |err| {
+        child_process.runWithin(io, &.{ "spd-say", "-w", "-r", rate, "-i", volume, "--", text }, .{ .timeout_ms = timeout_ms }) catch |err| {
             slog.warn("Failed to speak an alert through spd-say: {}", .{err});
         };
     }

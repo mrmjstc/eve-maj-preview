@@ -4,11 +4,54 @@
 
 ### Added
 - macOS version, for Apple silicon and Intel, for EVE's own Mac client, with a window that walks through the permissions it needs
+- Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, open it on a site or copy it, and with Look Up Pilots (off by default) open its pilots on zKillboard
+- Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
+- Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default
+- Map: Range View, in a system's right-click menu: every system a ship can jump to from there, in a circle by true distance
+- Map: Jump Tree, in a system's right-click menu: every system up to 10 gate jumps away, in a row for each jump
+- Map: a Reset View button beside the region's name goes back to one region at its normal zoom, from New Eden, Range View, Jump Tree or several regions
+- Map: click Sov again to color systems by ADM; a system's tooltip gives its ADM and when its sov hub is vulnerable
+- Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
+- Windows: Open Map, Open Intel Panel, Open Alert History and Open Configuration in the taskbar button's right-click menu
+- Mining: a green ▲ after the rate while it climbs, a green = while it's steady and a red ▼ while a laser is idle
+- Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
+- Settings window: Ctrl+F searches the settings of every tab
+- A one-time notification on a new install that the app is still running in the system tray, once the settings window closes
+- Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 
 ### Changed
-- Saved positions reach three 4K monitors past the primary each way, up from one
-- Animation Style None turns off each client's own animation, no longer the Windows-wide setting during each switch
+- Settings window: Map & Intel is now three tabs under a Map heading: Map Options, Intel and Map Colors
+- Map: gates leaving a constellation or region are dashed, and Ansiblex gates are solid arcs
+- Hiding the Intel Panel or Alert History no longer turns it off in the settings
+- Lower memory use, and less CPU while dragging the Map
+- Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
+- Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
+- Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
+- Mining: removed the circle per laser, which could miscount them
+- Laser Idle is now Mining Idle: it also fires when every laser stops, such as after a rock runs out, and waits 15 seconds by default instead of 30, or as few as 10
+
+### Fixed
+- Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
+- The Map coming back after a restart once closed or hidden (thanks Z4NR34L), and only flashing up when an Intel Panel row is clicked while it's hidden
+- Map: gate lines and Ansiblex arcs running through systems they don't connect, and planned routes not following Ansiblex arcs
+- Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel
+- Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
+- Crashes from a very large Thumbnail Size, a border too wide for its thumbnail or a saved position far past any screen
+- Suspend Hotkeys: hotkeys turning back on after a Save or profile switch, and keys not working in other programs after recording one
+- Mining Idle going wrong with mining drones out, when boosts change the cycle time, or with lasers firing out of step
+- Mining Stopped going off between yields when a laser's cycle is longer than its wait
+- Hotkey groups that stop at their ends: cycling doing nothing once the last client has closed
+- Simple Mode refusing a Save over a hotkey it hides, and a long refusal message hiding Save or closing the settings window
+- Ultra Potato Mode acting on another EVE profile or backup than the one shown, after a refresh or after deleting a backup
+- Import Settings skipping many hotkeys, EVE-O Preview's custom colors and Hover Zoom, and what an EVE-X profile shares with Default, and getting EVE-APM alert colors and durations wrong
+- DPS reading too low, or not showing, early in a fight when enemies miss you
+- Quitting while an alert sound plays no longer waits for the sound to end
+- Settings window: a panel's settings link doing nothing until the mouse moved, and a hotkey on a Greek keyboard's accent key showing as a box
+- Windows installer: Check for updates at startup couldn't be ticked without Install updates automatically
+- Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
+- Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
+- Linux: renaming a profile replacing another whose name differs only in case
 
 ## [1.0.12] - 2026-12-22
 

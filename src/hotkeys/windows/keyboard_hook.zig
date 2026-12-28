@@ -136,7 +136,7 @@ fn onKeyUp(vk_code: u8) bool {
 fn lowLevelKeyboardProc(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     // A negative nCode must go straight to CallNextHookEx, untouched.
     if (nCode == win32.HC_ACTION) {
-        const info = win32.lparamToPtr(win32.KBDLLHOOKSTRUCT, lParam);
+        const info = win32.lparamToPointer(win32.KBDLLHOOKSTRUCT, lParam);
         if (info.vkCode < g_presses.presses.len) {
             const event: press_rules.KeyEvent = .{
                 .vk_code = @intCast(info.vkCode),

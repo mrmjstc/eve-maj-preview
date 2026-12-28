@@ -25,10 +25,14 @@ const CASE_VERSION = 9;
 /// Profiles from before this kept each rate and alert text's font, background and place beside its other settings; see stylesIntoSections.
 const STYLE_VERSION = 10;
 /// Profiles from before this kept the name, badge and timer texts' settings flat in thumbnail; see textsIntoSections.
-pub const TEXT_SECTIONS_VERSION = 11;
+const TEXT_SECTIONS_VERSION = 11;
+/// Profiles from before this showed a circle per laser, and waited 30 s before Mining Idle; see trendsFromLasers.
+pub const TREND_VERSION = 12;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
+/// What mining.idleAlertWindowSeconds defaulted to before TREND_VERSION.
+const OLD_IDLE_SECONDS = 30;
 /// Section and key of each colour that follows the accent when unset.
 const ACCENT_FOLLOWERS = [_]struct { section: []const u8, key: []const u8 }{
     .{ .section = "listView", .key = "activeColor" },
@@ -106,28 +110,10 @@ const THUMBNAIL_TEXTS = [_]PrefixedText{
     .{ .prefix = "systemName", .section = "systemNameText", .renames = &.{
         .{ .old = "showSystemName", .new = "shown" },
         .{ .old = "useUniqueSystemColors", .new = "usesUniqueColors" },
-        .{ .old = "showSystemConnections", .new = "showConnections" },
-        .{ .old = "systemConnectionJumps", .new = "connectionJumps" },
-        .{ .old = "systemConnectionMapWidth", .new = "connectionMapWidth" },
-        .{ .old = "systemConnectionMapHeight", .new = "connectionMapHeight" },
-        .{ .old = "showSystemConnectionIntel", .new = "showConnectionIntel" },
     } },
     .{ .prefix = "quickGroupBadge", .section = "quickGroupBadgeText", .renames = &.{.{ .old = "showQuickGroupBadge", .new = "shown" }} },
     .{ .prefix = "sessionTimer", .section = "sessionTimerText", .renames = &.{.{ .old = "showSessionTimer", .new = "shown" }} },
 };
-
-/// A display setting that moved into its own section under a new name.
-const Move = struct { old: []const u8, section: []const u8, new: []const u8 };
-
-const TextSplit = struct { section: []const u8, text: []const u8, tracking: []const []const u8 };
-
-/// A text whose keys were each `prefix`ed, e.g. incomingFontSize, beside those named in `renames`.
-const PrefixedText = struct { prefix: []const u8, section: []const u8, renames: []const Rename };
-
-const Rename = struct { old: []const u8, new: []const u8 };
-
-/// A setting that moved from one section to another under a new name.
-const SectionMove = struct { from: []const u8, old: []const u8, to: []const u8, new: []const u8 };
 
 const REGROUP_MOVES = [_]SectionMove{
     .{ .from = "mapPanel", .old = "intelShrinkSec", .to = "intel", .new = "shrinkSec" },
@@ -242,8 +228,21 @@ const PANEL_MOVES = [_]Move{
     .{ .old = "intelPanelColorSystemNames", .section = "intelPanel", .new = "colorSystemNames" },
 };
 
+/// A display setting that moved into its own section under a new name.
+const Move = struct { old: []const u8, section: []const u8, new: []const u8 };
+
+const TextSplit = struct { section: []const u8, text: []const u8, tracking: []const []const u8 };
+
+/// A text whose keys were each `prefix`ed, e.g. incomingFontSize, beside those named in `renames`.
+const PrefixedText = struct { prefix: []const u8, section: []const u8, renames: []const Rename };
+
+const Rename = struct { old: []const u8, new: []const u8 };
+
+/// A setting that moved from one section to another under a new name.
+const SectionMove = struct { from: []const u8, old: []const u8, to: []const u8, new: []const u8 };
+
 /// A profile already on the current schema is left alone.
-pub fn profile(arena: std.mem.Allocator, root: *Value) !void {
+pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try spacesFromDisplay(arena, root);
     try placementModeFromSpaces(arena, root);
     try panelsFromDisplay(arena, root);
@@ -254,6 +253,7 @@ pub fn profile(arena: std.mem.Allocator, root: *Value) !void {
     try camelFromSnake(arena, root);
     try stylesIntoSections(arena, root);
     try textsIntoSections(arena, root);
+    try trendsFromLasers(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -270,9 +270,7 @@ pub fn hasSharedChatlog(global_root: Value) bool {
 
 /// Unsets a colour still at the old default, so it follows the accent; one set by hand to anything else stays.
 fn followAccentFromOldDefault(root: *Value) void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= FOLLOWS_ACCENT_VERSION) return;
+    if (!isBefore(root, FOLLOWS_ACCENT_VERSION)) return;
     for (ACCENT_FOLLOWERS) |follower| {
         const section = root.object.getPtr(follower.section) orelse continue;
         if (section.* != .object) continue;
@@ -285,9 +283,7 @@ fn followAccentFromOldDefault(root: *Value) void {
 
 /// Keeps each list rate shown only where its overlay was on; a hidden one is unset, as the switches now default to hidden.
 fn listRatesFromOverlays(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= LIST_RATES_VERSION) return;
+    if (!isBefore(root, LIST_RATES_VERSION)) return;
     for (LIST_RATES) |rate| {
         const is_overlay_on = values.boolAt(root.object.get(rate.overlay), "enabled") orelse false;
         const was_shown = values.boolAt(root.object.get("listView"), rate.key) orelse true;
@@ -302,9 +298,7 @@ fn listRatesFromOverlays(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Copies, not moves: startX/startY stay where unplaced thumbnails line up.
 fn listPositionFromStart(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= LIST_POSITION_VERSION) return;
+    if (!isBefore(root, LIST_POSITION_VERSION)) return;
     const display = root.object.get("display") orelse return;
     if (display != .object) return;
     if (values.get(display, "startX") == null and values.get(display, "startY") == null) return;
@@ -315,9 +309,7 @@ fn listPositionFromStart(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Moves settings out of the view that first showed them; one already in its new section wins, so a part-migrated profile migrates again.
 fn regroupFromViews(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= REGROUP_VERSION) return;
+    if (!isBefore(root, REGROUP_VERSION)) return;
     try alertsFromThumbnail(arena, root);
     for (TEXT_SPLITS) |split| try textFromTracker(arena, root, split);
     for (REGROUP_MOVES) |move| {
@@ -387,9 +379,7 @@ fn isListed(list: []const []const u8, key: []const u8) bool {
 
 /// Renames to the camelCase keys and TitleCase tags wire.zig saves.
 fn camelFromSnake(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= CASE_VERSION) return;
+    if (!isBefore(root, CASE_VERSION)) return;
     for (SNAKE_SECTIONS) |path| {
         if (valueAt(root, path)) |section| try camelKeys(arena, section);
     }
@@ -458,9 +448,7 @@ fn titleTag(arena: std.mem.Allocator, object: *Value, key: []const u8) !void {
 
 /// Moves each text's style keys into its `style`, and combatText's incoming and outgoing keys into sections of their own; a key already moved wins.
 fn stylesIntoSections(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= STYLE_VERSION) return;
+    if (!isBefore(root, STYLE_VERSION)) return;
     const thumbnail = root.object.getPtr("thumbnail") orelse return;
     if (thumbnail.* != .object) return;
     for (STYLED_TEXTS) |name| {
@@ -475,12 +463,30 @@ fn stylesIntoSections(arena: std.mem.Allocator, root: *Value) !void {
 
 /// Moves each of the thumbnail's own texts' keys into a section of its own; a key already moved wins.
 fn textsIntoSections(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= TEXT_SECTIONS_VERSION) return;
+    if (!isBefore(root, TEXT_SECTIONS_VERSION)) return;
     const thumbnail = root.object.getPtr("thumbnail") orelse return;
     if (thumbnail.* != .object) return;
     for (THUMBNAIL_TEXTS) |text| try prefixedIntoSection(arena, &thumbnail.object, text);
+}
+
+/// Whoever hid the laser circles gets the mark that replaced them hidden too; an alert wait still at the old default is unset, so it takes the new one.
+fn trendsFromLasers(arena: std.mem.Allocator, root: *Value) !void {
+    if (!isBefore(root, TREND_VERSION)) return;
+    if (root.object.getPtr("listView")) |list_view| try renameKey(arena, list_view, .{ .old = "showMiningLasers", .new = "showMiningTrend" });
+    if (root.object.getPtr("thumbnail")) |thumbnail| {
+        if (thumbnail.* == .object) {
+            if (thumbnail.object.getPtr("miningText")) |text| try renameKey(arena, text, .{ .old = "showLasers", .new = "showTrend" });
+        }
+    }
+    const mining = root.object.getPtr("mining") orelse return;
+    if (values.integerAt(mining.*, "idleAlertWindowSeconds") == OLD_IDLE_SECONDS) _ = mining.object.orderedRemove("idleAlertWindowSeconds");
+}
+
+/// A key already under its new name wins; nothing happens unless `section` holds an object.
+fn renameKey(arena: std.mem.Allocator, section: *Value, rename: Rename) !void {
+    if (section.* != .object) return;
+    const old = section.object.fetchOrderedRemove(rename.old) orelse return;
+    if (section.object.get(rename.new) == null) try section.object.put(arena, rename.new, old.value);
 }
 
 fn styleIntoSection(arena: std.mem.Allocator, text: *std.json.ObjectMap) !void {
@@ -537,11 +543,9 @@ fn lowerFirst(arena: std.mem.Allocator, word: []const u8) ![]const u8 {
     return lowered;
 }
 
-/// Moves the old fit region and not-logged-in space into thumbnailSpaces.
+/// Copies the old fit region and not-logged-in space into thumbnailSpaces.
 fn spacesFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= SPACES_VERSION or root.object.get("thumbnailSpaces") != null) return;
+    if (!isBefore(root, SPACES_VERSION) or root.object.get("thumbnailSpaces") != null) return;
     const display = root.object.get("display") orelse return;
     if (display != .object) return;
 
@@ -600,11 +604,9 @@ fn placementModeFromSpaces(arena: std.mem.Allocator, root: *Value) !void {
     }
 }
 
-/// Moves the client list's and panels' settings out of display; one already in its section wins.
+/// Copies the client list's and panels' settings out of display; one already in its section wins.
 fn panelsFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
-    if (root.* != .object) return;
-    const version = values.integerAt(root.*, "formatVersion") orelse 1;
-    if (version >= PANELS_VERSION) return;
+    if (!isBefore(root, PANELS_VERSION)) return;
     const display = root.object.get("display") orelse return;
     if (display != .object) return;
     for (PANEL_MOVES) |move| {
@@ -612,6 +614,11 @@ fn panelsFromDisplay(arena: std.mem.Allocator, root: *Value) !void {
         const section = try sectionObject(arena, root, move.section) orelse continue;
         if (section.get(move.new) == null) try section.put(arena, move.new, value);
     }
+}
+
+/// Whether `root` is an object saved before `version`; false for anything but an object.
+fn isBefore(root: *const Value, version: i64) bool {
+    return root.* == .object and (values.integerAt(root.*, "formatVersion") orelse 1) < version;
 }
 
 /// `name`'s object in `root`, made if missing; null if it holds something else.
@@ -636,7 +643,7 @@ const testing = std.testing;
 
 fn migrated(arena: std.mem.Allocator, json: []const u8) !Value {
     var root = try std.json.parseFromSliceLeaky(Value, arena, json, .{});
-    try profile(arena, &root);
+    try upgradeProfile(arena, &root);
     return root;
 }
 
@@ -1039,13 +1046,13 @@ test "a text style already in style wins, and a current profile's styles are lef
     try testing.expectEqual(14, values.integerAt(values.get(current.object.get("thumbnail"), "miningText"), "fontSize").?);
 }
 
-test "an old profile's name, badge and timer texts move into sections of their own, with the connection map" {
+test "an old profile's name, badge and timer texts move into sections of their own" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const root = try migrated(arena.allocator(),
         \\{"formatVersion":10,"thumbnail":{"showText":true,"showCharacterName":false,"characterNameColor":"0xFF00FF00","characterNameFontSize":14,
-        \\"useUniqueCharacterNameColors":true,"useUniqueCharacterBorderColors":true,"systemNameOffsetY":-8,"showSystemConnections":true,
-        \\"systemConnectionJumps":2,"showQuickGroupBadge":false,"sessionTimerPosition":"TopRight"}}
+        \\"useUniqueCharacterNameColors":true,"useUniqueCharacterBorderColors":true,"systemNameOffsetY":-8,
+        \\"showQuickGroupBadge":false,"sessionTimerPosition":"TopRight"}}
     );
     const thumbnail = root.object.get("thumbnail").?;
     try testing.expectEqual(true, values.boolAt(thumbnail, "showText").?);
@@ -1058,8 +1065,6 @@ test "an old profile's name, badge and timer texts move into sections of their o
     try testing.expectEqual(14, values.integerAt(values.get(character_name, "style"), "fontSize").?);
     const system_name = values.get(thumbnail, "systemNameText");
     try testing.expectEqual(-8, values.integerAt(values.get(system_name, "style"), "offsetY").?);
-    try testing.expectEqual(true, values.boolAt(system_name, "showConnections").?);
-    try testing.expectEqual(2, values.integerAt(system_name, "connectionJumps").?);
     try testing.expectEqual(false, values.boolAt(values.get(thumbnail, "quickGroupBadgeText"), "shown").?);
     try testing.expectEqualStrings("TopRight", values.stringAt(values.get(values.get(thumbnail, "sessionTimerText"), "style"), "position").?);
 }
@@ -1076,4 +1081,25 @@ test "a text setting already in its section wins, and a current profile's texts 
     );
     try testing.expectEqual(true, values.boolAt(current.object.get("thumbnail"), "showSessionTimer").?);
     try testing.expect(values.get(current.object.get("thumbnail"), "sessionTimerText") == null);
+}
+
+test "hidden laser circles become a hidden trend, and only the old default idle wait is unset" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const old = try migrated(arena.allocator(),
+        \\{"formatVersion":11,"thumbnail":{"miningText":{"showLasers":false}},"listView":{"showMiningLasers":false},"mining":{"idleAlertWindowSeconds":30}}
+    );
+    const text = values.get(old.object.get("thumbnail"), "miningText");
+    try testing.expectEqual(false, values.boolAt(text, "showTrend").?);
+    try testing.expect(values.get(text, "showLasers") == null);
+    try testing.expectEqual(false, values.boolAt(old.object.get("listView"), "showMiningTrend").?);
+    try testing.expect(values.get(old.object.get("mining"), "idleAlertWindowSeconds") == null);
+    const chosen = try migrated(arena.allocator(),
+        \\{"formatVersion":11,"mining":{"idleAlertWindowSeconds":45}}
+    );
+    try testing.expectEqual(45, values.integerAt(chosen.object.get("mining"), "idleAlertWindowSeconds").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":12,"mining":{"idleAlertWindowSeconds":30}}
+    );
+    try testing.expectEqual(30, values.integerAt(current.object.get("mining"), "idleAlertWindowSeconds").?);
 }

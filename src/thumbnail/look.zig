@@ -7,7 +7,6 @@ const types = @import("../config/types.zig");
 const color_mod = @import("../util/color.zig");
 const strings = @import("../util/strings.zig");
 const stack = @import("../notifications/stack.zig");
-const connections_mod = @import("../map/connections.zig");
 const stats_mod = @import("../activity/stats.zig");
 
 const ActivityStats = stats_mod.ActivityStats;
@@ -43,7 +42,7 @@ pub const TextStyle = struct {
     bg_corner_radius: i32 = 0,
 };
 
-/// All an overlay depends on except the stat config, which every config edit's cache clear covers.
+/// All an overlay depends on except the stats' settings; any config edit clears the render cache, so a change to those still redraws.
 pub const RenderSettings = struct {
     /// Every overlay text; the per-element flags below are already false without it.
     shows_text: bool = true,
@@ -53,29 +52,15 @@ pub const RenderSettings = struct {
     shows_system_name: bool = false,
     /// Borrows from the thumbnail.
     system_name: []const u8 = "",
-    /// Shown in place of system_name unless empty.
-    connections: connections_mod.Connections = .{},
     character_name_style: TextStyle = .{ .position = .top_left },
-    /// Also the connection map's place and font.
     system_name_style: TextStyle = .{ .position = .bottom_left },
-    /// For every connection but the character's own system, which keeps system_name_style's colour.
-    connection_color: u32 = 0xFFFFFF,
-    connection_map_width: i32 = 0,
-    connection_map_height: i32 = 0,
     shows_notifications: bool = false,
     /// Borrows the notification stack's text, freed as entries expire, so compare by notification_revision.
     notification_lines: [MAX_NOTIFICATION_LINES]NotificationLine = @splat(.{}),
     notification_line_count: usize = 0,
     notification_revision: u32 = 0,
-    notifications_position: TextPosition = .center,
-    notifications_offset_x: i32 = 0,
-    notifications_offset_y: i32 = 0,
-    /// Borrows from config.
-    notifications_font_name: []const u8 = types.DEFAULT_FONT,
-    notifications_font_size: i32 = types.DEFAULT_FONT_SIZE,
-    notifications_font_weight: types.FontWeight = .regular,
-    notifications_bg_color: u32 = 0x80000000,
-    notifications_bg_corner_radius: i32 = 0,
+    /// Its colour goes unused, as each line has its own.
+    notifications_style: TextStyle = .{ .position = .center },
 
     shows_border: bool = true,
     border_width: u8 = 2,
@@ -113,27 +98,7 @@ pub const RenderSettings = struct {
     overlay_width: c_int,
     overlay_height: c_int,
 
-    // -1 stands in for a rate still being calculated (null); no real rate is negative.
-    dps_incoming: f32 = 0.0,
-    dps_outgoing: f32 = 0.0,
-    mining_rate: f32 = 0.0,
-    mining_isk_rate: f32 = 0.0,
-    /// Zero while the lasers aren't shown.
-    mining_active_lasers: u8 = 0,
-    mining_fitted_lasers: u8 = 0,
-    bounty_isk_rate: f32 = 0.0,
-    resource_cpu_percent: f32 = 0.0,
-    resource_ram_mb: f32 = 0.0,
-    resource_vram_mb: f32 = 0.0,
-    ping_ms: ?u32 = null,
-    // So a tracker's first report redraws even when the (sentinel) rate itself didn't change.
-    has_dps_data: bool = false,
-    has_mining_data: bool = false,
-    has_bounty_data: bool = false,
-    has_resource_data: bool = false,
-    has_vram_data: bool = false,
-    has_ping_data: bool = false,
-    /// Copied, so the overlay and the hover zoom draw from these settings alone.
+    /// Only the readings the texts show, so a change to any other isn't a redraw.
     stats: ActivityStats = .{},
 };
 
@@ -143,7 +108,7 @@ pub const Marks = struct {
     is_checked: bool = false,
 };
 
-/// What renderSettings reads off a thumbnail; overlay.zig gathers it, along with what only Win32 can tell.
+/// What renderSettings reads off a thumbnail; overlay.zig gathers it, along with what only the OS can tell.
 pub const Subject = struct {
     state: config_mod.ThumbnailState,
     is_shown: bool,
@@ -158,9 +123,7 @@ pub const Subject = struct {
     system_name: []const u8,
     /// Borrows from the thumbnail.
     group_badge_label: []const u8,
-    /// Borrows from the thumbnail.
-    connections: *const connections_mod.Connections,
-    /// Null when unique character colours are off or no character is logged in.
+    /// Null when the character has no colour of its own and unique colours are off, or no character is logged in.
     character_color: ?u32,
     system_color: u32,
     border_colors: ?config_mod.CharacterBorderColors,
@@ -193,9 +156,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
     const forces_opaque_backgrounds = forcesOpaqueBackgrounds(thumbnail_config, subject.opacity);
     const border = resolveBorder(config, subject, state_config, hides_all);
     const dpi_scale = subject.dpi_scale;
-    const stats = subject.stats;
     const session_minutes = if (shows_text and thumbnail_config.session_timer_text.shown) subject.session_minutes else null;
-    const shows_lasers = thumbnail_config.mining_text.shown and thumbnail_config.mining_text.show_lasers;
 
     var settings: RenderSettings = .{
         .shows_text = shows_text,
@@ -203,13 +164,8 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .display_name = subject.display_name,
         .shows_system_name = shows_text and thumbnail_config.system_name_text.shown and subject.system_name.len > 0,
         .system_name = subject.system_name,
-        .connections = subject.connections.*,
-        .connection_color = thumbnail_config.system_name_text.color,
-        .connection_map_width = scalePixels(thumbnail_config.system_name_text.connection_map_width, dpi_scale),
-        .connection_map_height = scalePixels(thumbnail_config.system_name_text.connection_map_height, dpi_scale),
         .character_name_style = characterNameStyle(thumbnail_config, subject.state, subject.character_color, subject.opacity, dpi_scale),
         .system_name_style = resolveStyle(&thumbnail_config.system_name_text.style, subject.system_color, state_config, forces_opaque_backgrounds, dpi_scale),
-        .notifications_bg_color = resolveTextBgColor(state_config, thumbnail_config.alert_text.style.bg_color, forces_opaque_backgrounds),
         .combat_incoming_bg_color = resolveTextBgColor(state_config, config.thumbnail.combat_text.incoming.style.bg_color, forces_opaque_backgrounds),
         .combat_outgoing_bg_color = resolveTextBgColor(state_config, config.thumbnail.combat_text.outgoing.style.bg_color, forces_opaque_backgrounds),
         .mining_bg_color = resolveTextBgColor(state_config, config.thumbnail.mining_text.style.bg_color, forces_opaque_backgrounds),
@@ -217,13 +173,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .resources_bg_color = resolveTextBgColor(state_config, config.thumbnail.resources_text.style.bg_color, forces_opaque_backgrounds),
         .ping_bg_color = resolveTextBgColor(state_config, config.thumbnail.ping_text.style.bg_color, forces_opaque_backgrounds),
         .shows_notifications = shows_text and config.notifications.enabled,
-        .notifications_position = thumbnail_config.alert_text.style.position,
-        .notifications_offset_x = thumbnail_config.alert_text.style.offset_x,
-        .notifications_offset_y = thumbnail_config.alert_text.style.offset_y,
-        .notifications_font_name = thumbnail_config.alert_text.style.font_name,
-        .notifications_font_size = scalePixels(thumbnail_config.alert_text.style.font_size, dpi_scale),
-        .notifications_font_weight = thumbnail_config.alert_text.style.font_weight,
-        .notifications_bg_corner_radius = scalePixels(thumbnail_config.alert_text.style.bg_corner_radius, dpi_scale),
+        .notifications_style = resolveStyle(&thumbnail_config.alert_text.style, config.notifications.color, state_config, forces_opaque_backgrounds, dpi_scale),
         .shows_border = border.is_shown,
         .border_width = border.width,
         .border_color = border.color,
@@ -245,24 +195,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
         .overlay_alpha = if (forces_opaque_backgrounds) subject.opacity else OVERLAY_ALPHA,
         .overlay_width = subject.overlay_width,
         .overlay_height = subject.overlay_height,
-        .dps_incoming = if (config.thumbnail.combat_text.shown) (stats.incoming_dps orelse -1.0) else 0.0,
-        .dps_outgoing = if (config.thumbnail.combat_text.shown) (stats.outgoing_dps orelse -1.0) else 0.0,
-        .mining_rate = if (config.thumbnail.mining_text.shown) (stats.mining_rate orelse -1.0) else 0.0,
-        .mining_isk_rate = if (config.thumbnail.mining_text.shown and config.thumbnail.mining_text.show_isk_rate) (stats.mining_isk_rate orelse -1.0) else 0.0,
-        .mining_active_lasers = if (shows_lasers) stats.active_laser_count else 0,
-        .mining_fitted_lasers = if (shows_lasers) stats.fitted_laser_count else 0,
-        .bounty_isk_rate = if (config.thumbnail.bounty_text.shown) (stats.bounty_isk_rate orelse -1.0) else 0.0,
-        .resource_cpu_percent = if (config.thumbnail.resources_text.shown) stats.cpu_percent else 0.0,
-        .resource_ram_mb = if (config.thumbnail.resources_text.shown) stats.ram_mb else 0.0,
-        .resource_vram_mb = if (config.thumbnail.resources_text.shown) stats.vram_mb else 0.0,
-        .ping_ms = if (config.thumbnail.ping_text.shown) stats.ping_ms else null,
-        .has_dps_data = stats.has_dps,
-        .has_mining_data = stats.has_mining,
-        .has_bounty_data = stats.has_bounty,
-        .has_resource_data = config.thumbnail.resources_text.shown and stats.has_resources,
-        .has_vram_data = stats.has_vram,
-        .has_ping_data = config.thumbnail.ping_text.shown and stats.has_ping,
-        .stats = stats.*,
+        .stats = if (shows_text) shownStats(thumbnail_config, subject.stats) else .{},
     };
     if (settings.shows_notifications) {
         settings.notification_line_count = notificationLines(&settings.notification_lines, subject.notifications, subject.is_focused, config.notifications.color);
@@ -274,7 +207,7 @@ pub fn renderSettings(config: *const config_mod.Config, subject: *const Subject)
 /// Also for labels drawn outside a thumbnail, such as the drag's ghost outlines.
 pub fn characterNameStyle(thumbnail_config: *const config_mod.Thumbnail, state: config_mod.ThumbnailState, character_color: ?u32, opacity: u8, dpi_scale: f32) TextStyle {
     const state_config = thumbnail_config.stateVisual(state);
-    // Unique character colours win over the state's text colour.
+    // The character's own or unique colour wins over the state's text colour.
     const text_color = character_color orelse state_config.text_color orelse thumbnail_config.character_name_text.color;
     return resolveStyle(&thumbnail_config.character_name_text.style, text_color, state_config, forcesOpaqueBackgrounds(thumbnail_config, opacity), dpi_scale);
 }
@@ -326,13 +259,45 @@ fn valuesEqual(comptime T: type, first: T, second: T) bool {
             return true;
         },
         .array => |info| {
-            for (first, second) |x, y| {
-                if (!valuesEqual(info.child, x, y)) return false;
+            for (first, second) |first_item, second_item| {
+                if (!valuesEqual(info.child, first_item, second_item)) return false;
             }
             return true;
         },
         else => return first == second,
     }
+}
+
+/// The readings the texts are set to show, the rest left as if never reported.
+fn shownStats(thumbnail_config: *const config_mod.Thumbnail, stats: *const ActivityStats) ActivityStats {
+    const combat = &thumbnail_config.combat_text;
+    const mining = &thumbnail_config.mining_text;
+    const resources = &thumbnail_config.resources_text;
+    var shown: ActivityStats = .{};
+    if (combat.shown) {
+        if (combat.incoming.shown) shown.incoming_dps = stats.shownIncoming();
+        if (combat.outgoing.shown) shown.outgoing_dps = stats.shownOutgoing();
+    }
+    if (mining.shown) {
+        shown.mining_rate = stats.shownMining();
+        if (mining.show_isk_rate) shown.mining_isk_rate = stats.shownMiningIsk();
+        if (mining.show_trend) shown.mining_trend = stats.mining_trend;
+    }
+    if (thumbnail_config.bounty_text.shown) shown.bounty_isk_rate = stats.shownBounty();
+    if (resources.shown) {
+        shown.has_resources = stats.has_resources;
+        if (resources.show_cpu) shown.cpu_percent = stats.cpu_percent;
+        if (resources.show_ram) shown.ram_mb = stats.ram_mb;
+        if (resources.show_vram) {
+            shown.has_vram = stats.has_vram;
+            shown.vram_mb = stats.vram_mb;
+        }
+    }
+    if (thumbnail_config.ping_text.shown) {
+        shown.has_ping = stats.has_ping;
+        shown.ping_ms = stats.ping_ms;
+    }
+    return shown;
 }
 
 /// `style` points at a config TextStyle.
@@ -361,7 +326,7 @@ fn resolveTextBgColor(state_config: config_mod.StateVisual, base_color: u32, is_
     return if (is_forced_opaque) color_mod.withAlpha(resolved, 255) else resolved;
 }
 
-/// The hover border unless outranked; else, lowest first: Active/Inactive base, state override, newest alert's type, the character's colours.
+/// The hover border unless outranked; else, lowest first: Active/Inactive base, state override, the character's colours, the alert type's own colour.
 fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, state_config: config_mod.StateVisual, hides_all: bool) Border {
     const thumbnail_config = &config.thumbnail;
     const state = subject.state;
@@ -451,7 +416,6 @@ fn notificationLines(out: *[MAX_NOTIFICATION_LINES]NotificationLine, notificatio
 
 const testing = std.testing;
 const NO_STATS: ActivityStats = .{};
-const NO_CONNECTIONS: connections_mod.Connections = .{};
 const NO_NOTIFICATIONS: stack.NotificationStack = .{};
 const TEST_START: clock.Ticks = .{ .ms = 1000 };
 
@@ -471,7 +435,6 @@ fn testSubject(state: config_mod.ThumbnailState) Subject {
         .display_name = "Pilot",
         .system_name = "",
         .group_badge_label = "",
-        .connections = &NO_CONNECTIONS,
         .character_color = null,
         .system_color = 0xFFFFFF,
         .border_colors = null,
@@ -827,28 +790,74 @@ test "the session timer shows only for a logged-in character with the timer on" 
     try testing.expect(!renderSettings(&config, &subject).shows_session_timer);
 }
 
-test "a rate still being calculated is sent as -1, and one from a disabled tracker as 0" {
+test "a change to a reading the thumbnail doesn't show isn't a redraw" {
     var config = try testConfig();
     defer config.deinit();
-    const stats: ActivityStats = .{ .has_dps = true };
-    var subject = testSubject(.inactive);
-    subject.stats = &stats;
+    const calm: ActivityStats = .{ .incoming_dps = 10, .outgoing_dps = 5, .has_dps = true };
+    const hurt: ActivityStats = .{ .incoming_dps = 20, .outgoing_dps = 5, .has_dps = true };
+    var first = testSubject(.inactive);
+    first.stats = &calm;
+    var second = testSubject(.inactive);
+    second.stats = &hurt;
     config.thumbnail.combat_text.shown = false;
-    try testing.expectEqual(0.0, renderSettings(&config, &subject).dps_incoming);
+    try testing.expect(renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
     config.thumbnail.combat_text.shown = true;
-    try testing.expectEqual(-1.0, renderSettings(&config, &subject).dps_incoming);
+    try testing.expect(!renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
+    config.thumbnail.combat_text.incoming.shown = false;
+    try testing.expect(renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
 }
 
-test "font sizes and the connection map scale with the window's DPI" {
+test "the overlay gets only the readings its texts show" {
+    var config = try testConfig();
+    defer config.deinit();
+    const stats: ActivityStats = .{
+        .incoming_dps = 10,
+        .outgoing_dps = 5,
+        .mining_rate = 3,
+        .mining_isk_rate = 900,
+        .bounty_isk_rate = 70,
+        .mining_trend = .down,
+        .cpu_percent = 4,
+        .ram_mb = 1024,
+        .vram_mb = 256,
+        .ping_ms = 30,
+        .has_resources = true,
+        .has_vram = true,
+        .has_ping = true,
+    };
+    var subject = testSubject(.inactive);
+    subject.stats = &stats;
+    try testing.expectEqual(ActivityStats{}, renderSettings(&config, &subject).stats);
+    const thumbnail = &config.thumbnail;
+    thumbnail.combat_text.shown = true;
+    thumbnail.mining_text.shown = true;
+    thumbnail.bounty_text.shown = true;
+    thumbnail.resources_text.shown = true;
+    thumbnail.ping_text.shown = true;
+    try testing.expectEqual(stats, renderSettings(&config, &subject).stats);
+    thumbnail.mining_text.show_isk_rate = false;
+    thumbnail.mining_text.show_trend = false;
+    thumbnail.resources_text.show_ram = false;
+    thumbnail.resources_text.show_vram = false;
+    const some = renderSettings(&config, &subject).stats;
+    try testing.expectEqual(3, some.mining_rate);
+    try testing.expectEqual(null, some.mining_isk_rate);
+    try testing.expectEqual(null, some.mining_trend);
+    try testing.expectEqual(4, some.cpu_percent);
+    try testing.expectEqual(0, some.ram_mb);
+    try testing.expect(!some.has_vram);
+    thumbnail.show_text = false;
+    try testing.expectEqual(ActivityStats{}, renderSettings(&config, &subject).stats);
+}
+
+test "font sizes scale with the window's DPI" {
     var config = try testConfig();
     defer config.deinit();
     config.thumbnail.character_name_text.style.font_size = 12;
-    config.thumbnail.system_name_text.connection_map_width = 180;
     var subject = testSubject(.inactive);
     subject.dpi_scale = 1.5;
     const settings = renderSettings(&config, &subject);
     try testing.expectEqual(18, settings.character_name_style.font_size);
-    try testing.expectEqual(270, settings.connection_map_width);
 }
 
 test "a notification's text splits into at most three lines, with the lead coloured on the first" {

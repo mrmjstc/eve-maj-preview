@@ -10,19 +10,17 @@ const region_grid = @import("region_grid.zig");
 const spaces = @import("spaces.zig");
 const log = @import("../log.zig");
 
-const RegionFitGrid = region_grid.RegionFitGrid;
-const RegionFitCap = region_grid.RegionFitCap;
 const scalePixels = geometry.scalePixels;
 const dpiToScale = geometry.dpiToScale;
 const slog = log.Scoped("layout");
 
-/// A saved place showing less of the thumbnail than this, each way, on every monitor is pulled back onto one, as it couldn't be grabbed.
+/// How much of a thumbnail, across and down, some monitor must show at its saved place, else it's moved so it can be grabbed.
 const GRAB_PIXELS = 50;
 
 /// One active space's grid for a layout pass; sizes are physical pixels.
 pub const SpaceCell = struct {
     region: geometry.Rect,
-    grid: RegionFitGrid,
+    grid: region_grid.Grid,
     direction: types.RegionFitDirection,
     spacing: i32,
 
@@ -76,17 +74,17 @@ pub const Layout = struct {
     names: []const []const u8,
     /// The spawn row's bounds when no monitor is configured: every monitor together, in physical pixels.
     desktop: geometry.Rect,
-    /// What a saved place must show a thumbnail on; none pulls nothing back.
+    /// The monitors a saved place is checked against; with none, it's used as it is.
     screens: Screens = .{},
 
     /// Always null for the generic "not logged in" name, which never has a saved position of its own.
-    fn savedPosition(self: Layout, character_name: []const u8) ?config_mod.Position {
+    fn savedPosition(self: *const Layout, character_name: []const u8) ?config_mod.Position {
         if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
         return self.config.characterPosition(character_name);
     }
 
     /// Ranks this thumbnail's slot in the left-to-right spawn row, which only hand-placed thumbnails with no saved position join.
-    fn unpositionedIndex(self: Layout, up_to: usize) usize {
+    fn unpositionedIndex(self: *const Layout, up_to: usize) usize {
         var count: usize = 0;
         for (self.names[0..@min(up_to, self.names.len)]) |name| {
             if (self.savedPosition(name) != null) continue;
@@ -96,7 +94,7 @@ pub const Layout = struct {
         return count;
     }
 
-    pub fn spaceCounts(self: Layout) spaces.SpaceCounts {
+    pub fn spaceCounts(self: *const Layout) spaces.SpaceCounts {
         var counts: spaces.SpaceCounts = @splat(0);
         for (self.names) |name| {
             if (spaces.spaceFor(self.config, name)) |space_index| counts[space_index] += 1;
@@ -105,11 +103,11 @@ pub const Layout = struct {
     }
 
     /// Every active space's grid, sized for `counts` cells; the same for every thumbnail in a pass, so compute it once.
-    pub fn spaceCells(self: Layout, counts: *const spaces.SpaceCounts) SpaceCells {
+    pub fn spaceCells(self: *const Layout, counts: *const spaces.SpaceCounts) SpaceCells {
         var cells: SpaceCells = @splat(null);
         for (spaces.listed(self.config), 0..) |*space, i| {
             const region = spaces.activeRect(space) orelse continue;
-            const grid = region_grid.calculateRegionFitGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limit_to_thumbnail_size));
+            const grid = region_grid.fittedGrid(region, counts[i], space.spacing, space.spacing, self.regionFitAspectRatio(), self.thumbnailSizeCap(region, space.limit_to_thumbnail_size));
             cells[i] = .{ .region = region, .grid = grid, .direction = space.direction, .spacing = space.spacing };
         }
         return cells;
@@ -117,7 +115,7 @@ pub const Layout = struct {
 
     /// A hand-placed thumbnail's spot: its saved position, else the next slot in the spawn row.
     pub fn calculateThumbnailPosition(
-        self: Layout,
+        self: *const Layout,
         character_name: []const u8,
         thumbnail_width: i32,
         thumbnail_height: i32,
@@ -167,12 +165,12 @@ pub const Layout = struct {
     }
 
     /// Spaces always keep the configured thumbnail's shape.
-    fn regionFitAspectRatio(self: Layout) f32 {
+    fn regionFitAspectRatio(self: *const Layout) f32 {
         return @as(f32, @floatFromInt(self.config.thumbnail.width)) / @as(f32, @floatFromInt(self.config.thumbnail.height));
     }
 
     /// In physical pixels, scaled for the space's own monitor rather than the app's; null unless `should_limit`.
-    fn thumbnailSizeCap(self: Layout, region: geometry.Rect, should_limit: bool) ?RegionFitCap {
+    fn thumbnailSizeCap(self: *const Layout, region: geometry.Rect, should_limit: bool) ?geometry.Size {
         if (!should_limit) return null;
         const scale = dpiToScale(monitors.dpiForMonitor(.nearestTo(region.center())));
         return .{ .width = scalePixels(self.config.thumbnail.width, scale), .height = scalePixels(self.config.thumbnail.height, scale) };

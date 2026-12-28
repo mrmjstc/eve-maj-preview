@@ -55,19 +55,19 @@ pub fn stop() void {
 }
 
 /// Main thread only; false (logged) if the hook thread can't be reached.
-/// `func` mustn't log: Windows removes a hook stalled on the log lock.
-pub fn call(context: anytype, comptime func: fn (@TypeOf(context)) void) bool {
+/// `function` mustn't log: Windows removes a hook stalled on the log lock.
+pub fn call(context: anytype, comptime function: fn (@TypeOf(context)) void) bool {
     const Erased = struct {
         fn run(erased: *anyopaque) void {
-            func(@ptrCast(@alignCast(erased)));
+            function(@ptrCast(@alignCast(erased)));
         }
     };
     const done_event = g_done_event orelse {
-        func(context);
+        function(context);
         return true;
     };
     var request: Request = .{ .context = context, .run = Erased.run };
-    if (!win32.toBool(win32.PostThreadMessageA(g_thread_id, messages.WM_HOOK_REQUEST, 0, win32.ptrToLparam(&request)))) {
+    if (!win32.toBool(win32.PostThreadMessageA(g_thread_id, messages.WM_HOOK_REQUEST, 0, win32.pointerToLparam(&request)))) {
         slog.err("Failed to reach the hotkey hook thread: error {d}", .{win32.GetLastError()});
         return false;
     }
@@ -103,7 +103,7 @@ fn threadMain(done_event: win32.HANDLE) void {
             break;
         }
         if (msg.message != messages.WM_HOOK_REQUEST) continue;
-        const request = win32.lparamToPtr(Request, msg.lParam);
+        const request = win32.lparamToPointer(Request, msg.lParam);
         request.run(request.context);
         _ = win32.SetEvent(done_event);
     }

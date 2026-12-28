@@ -1,10 +1,11 @@
-//! The client list panel's look, shared with its config preview and the History Panel: sizes, palette, colour rules and stat text; no I/O.
+//! The client list panel's sizes, colour rules and stat text, and the palette every panel draws with; no I/O.
 const std = @import("std");
 const types = @import("../config/types.zig");
 const activity = @import("../config/activity.zig");
 const panels = @import("../config/panels.zig");
 const characters = @import("../config/characters.zig");
 const color = @import("../util/color.zig");
+const stats_mod = @import("../activity/stats.zig");
 const stat_text = @import("../activity/stat_text.zig");
 const strings = @import("../util/strings.zig");
 const palette = @import("../palette.zig");
@@ -14,6 +15,7 @@ const ListView = panels.ListView;
 const Character = characters.Character;
 const IndicatorStyle = types.ListIndicatorStyle;
 const RateUnit = activity.RateUnit;
+const ActivityStats = stats_mod.ActivityStats;
 
 pub const BOTTOM_PADDING: i32 = 4;
 pub const PADDING_X: i32 = palette.PADDING_X;
@@ -70,7 +72,7 @@ const PILL_FILL_PERCENT = 18;
 const PILL_BORDER_PERCENT = 45;
 
 // The colours below are 0xAARRGGBB, not premultiplied.
-pub const PANEL: u32 = palette.BG;
+pub const PANEL: u32 = palette.BACKGROUND;
 pub const BORDER: u32 = palette.CARD_BORDER;
 pub const DIVIDER: u32 = palette.DIVIDER;
 pub const NAME: u32 = palette.TEXT;
@@ -94,9 +96,8 @@ pub const StatReading = struct {
     has_prefix: bool,
     /// Written after the value as " m3/min" or " ISK/hr"; null for DPS.
     unit: ?RateUnit = null,
-    /// Mining's lasers, drawn after its rate; zero fitted draws none.
-    active_laser_count: u8 = 0,
-    fitted_laser_count: u8 = 0,
+    /// Mining's only, drawn after the rate; null for no mark.
+    trend: ?stats_mod.MiningTrend = null,
 };
 
 /// In pixels.
@@ -360,6 +361,31 @@ pub fn showsTotals(settings: StatSettings) bool {
     return settings.list_settings.show_totals and showsAnyStat(settings);
 }
 
+/// What a client's row shows of `stats`, in writing order; a rate the list hides is left out.
+pub fn statReadings(settings: StatSettings, stats: *const ActivityStats, out: *[STAT_COUNT]StatReading) []const StatReading {
+    var reading_count: usize = 0;
+    for (std.enums.values(Stat)) |stat| {
+        if (!showsStat(settings, stat)) continue;
+        const unit = rateUnit(settings, stat);
+        const period_seconds: f32 = if (unit) |known| known.seconds() else 1.0;
+        const per_second = switch (stat) {
+            .incoming_dps => stats.shownIncoming(),
+            .outgoing_dps => stats.shownOutgoing(),
+            .mining_rate => stats.shownMining(),
+            .bounty_rate => stats.shownBounty(),
+        } orelse continue;
+        out[reading_count] = .{
+            .stat = stat,
+            .value = per_second * period_seconds,
+            .has_prefix = hasPrefix(settings.list_settings, stat),
+            .unit = unit,
+            .trend = if (stat == .mining_rate and settings.list_settings.show_mining_trend) stats.mining_trend else null,
+        };
+        reading_count += 1;
+    }
+    return out[0..reading_count];
+}
+
 /// Adds a row's readings to `totals`.
 pub fn addReadings(totals: *Totals, readings: []const StatReading) void {
     for (readings) |reading| totals.getPtr(reading.stat).add(reading.value);
@@ -496,6 +522,26 @@ test "writeStat writes each of the list's stats as the thumbnails do" {
     writer = .fixed(&buffer);
     writeStat(&writer, .{ .stat = .bounty_rate, .value = 200_000, .has_prefix = true, .unit = .minute });
     try testing.expectEqualStrings("ISK: 200k ISK/min", writer.buffered());
+}
+
+test "statReadings leaves out what the list hides, so a change to it isn't a redraw" {
+    const list_settings: ListView = .{
+        .show_incoming_dps = false,
+        .show_outgoing_dps = true,
+        .show_mining_rate = true,
+        .show_mining_trend = false,
+        .show_bounty_rate = false,
+    };
+    const settings: StatSettings = .{ .list_settings = &list_settings, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
+    const before: ActivityStats = .{ .incoming_dps = 10, .outgoing_dps = 5, .mining_rate = 2, .bounty_isk_rate = 70 };
+    const after: ActivityStats = .{ .incoming_dps = 99, .outgoing_dps = 5, .mining_rate = 2, .bounty_isk_rate = 80, .mining_trend = .down, .has_dps = true };
+    var before_buffer: [STAT_COUNT]StatReading = undefined;
+    var after_buffer: [STAT_COUNT]StatReading = undefined;
+    const readings = statReadings(settings, &before, &before_buffer);
+    try testing.expectEqual(2, readings.len);
+    try testing.expectEqual(5, readings[0].value);
+    try testing.expectEqual(2 * TEST_MINING.m3_rate_unit.seconds(), readings[1].value);
+    try testing.expectEqualSlices(StatReading, readings, statReadings(settings, &after, &after_buffer));
 }
 
 test "totalReadings sums the rows showing each stat, in the overlay's period" {

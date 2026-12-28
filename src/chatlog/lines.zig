@@ -6,8 +6,10 @@ const log_strings = @import("log_strings.zig");
 
 /// Longer lines are dropped; combat lines with colour tags run to 2-3KB.
 pub const MAX_LINE_LENGTH = 4000;
-/// The channel of `Local_...` logs, which every character follows for its system, in every client language.
+/// Its logs are the ones every character follows for its system; they're named this in every client language.
 pub const LOCAL_CHANNEL = "Local";
+/// What the names of its logs start with.
+pub const LOCAL_FILE_PREFIX = LOCAL_CHANNEL ++ "_";
 /// A full-width colon, which Chinese and Japanese text uses.
 const WIDE_COLON = "\u{FF1A}";
 /// "YYYYMMDD" in a log's name.
@@ -58,7 +60,7 @@ pub const ChannelFile = struct {
 pub const SystemMatch = struct {
     /// Borrows from the scanned text or the static name table.
     system: []const u8,
-    /// See lineTimestamp; 0 if it couldn't be read.
+    /// See leadingTimestamp; 0 if it couldn't be read.
     event_timestamp: u64,
 };
 
@@ -148,7 +150,7 @@ pub fn parseGameLine(line: []const u8) GameLine {
         // EVE tags jumps and undocks "(None)"; untagged ones are accepted too.
         const untagged = untilLineEnd(if (std.mem.startsWith(u8, message, NONE_TAG)) message[NONE_TAG.len..] else message);
         if (jumpDestination(untagged)) |system| return .{ .system = .{ .system = system, .source = .jump } };
-        // Still an event too, since undocks raised a generic notification before they were parsed.
+        // An event too, so an undock also raises a generic notification.
         if (undockDestination(untagged)) |system| return .{ .system = .{ .system = system, .source = .undock }, .activity = .event };
         return if (message[0] == '(') .{ .activity = .event } else .{};
     }
@@ -205,8 +207,8 @@ pub fn logFileTimestamp(file_name: []const u8, is_chatlog: bool) u64 {
     if (!std.mem.endsWith(u8, file_name, ".txt")) return 0;
     var stamp = withoutTxt(file_name);
     if (is_chatlog) {
-        if (!std.mem.startsWith(u8, stamp, "Local_")) return 0;
-        stamp = stamp["Local_".len..];
+        if (!std.mem.startsWith(u8, stamp, LOCAL_FILE_PREFIX)) return 0;
+        stamp = stamp[LOCAL_FILE_PREFIX.len..];
     }
     if (stamp.len < STAMP_LENGTH or stamp[STAMP_DATE_LENGTH] != '_') return 0;
     if (stamp.len > STAMP_LENGTH and (stamp[STAMP_LENGTH] != '_' or characterIdFromFileName(stamp) == null)) return 0;
@@ -227,7 +229,7 @@ pub fn channelFile(file_name: []const u8) ?ChannelFile {
     return .{ .channel = file_name[0..channel_end], .timestamp = timestamp };
 }
 
-/// UTC Unix seconds for a logFileTimestamp; null for 0 or an impossible date.
+/// UTC Unix seconds for a logFileTimestamp; null for 0, or a month, day or time that's out of range.
 pub fn logTimestampToUnixSeconds(timestamp: u64) ?i64 {
     const date: i64 = @intCast(timestamp / DATE_SHIFT);
     const time: i64 = @intCast(timestamp % DATE_SHIFT);
@@ -241,7 +243,7 @@ pub fn logTimestampToUnixSeconds(timestamp: u64) ?i64 {
     return time_mod.unixSeconds(.{ .year = year, .month = month, .day = day, .hour = hour, .minute = minute, .second = second });
 }
 
-/// The 8-13 digit character ID before ".txt"; null for any other name.
+/// The 8-13 digit character ID the name ends in, with or without ".txt"; null if there isn't one.
 pub fn characterIdFromFileName(file_name: []const u8) ?[]const u8 {
     const name = withoutTxt(file_name);
     const underscore = std.mem.findScalarLast(u8, name, '_') orelse return null;
@@ -254,7 +256,19 @@ pub fn characterIdFromFileName(file_name: []const u8) ?[]const u8 {
 /// YYYYMMDDHHMMSS from the "[ time ]" a whole line starts with, or 0.
 pub fn leadingTimestamp(line: []const u8) u64 {
     const close = std.mem.findScalar(u8, line, ']') orelse return 0;
-    return lineTimestamp(line, close);
+    const open = std.mem.findScalarLast(u8, line[0..close], '[') orelse return 0;
+    const inner = std.mem.trim(u8, line[open + 1 .. close], " \t");
+
+    if (inner.len < 19) return 0;
+    if (inner[4] != '.' or inner[7] != '.' or inner[10] != ' ' or inner[13] != ':' or inner[16] != ':') return 0;
+
+    const year = std.fmt.parseInt(u64, inner[0..4], 10) catch return 0;
+    const month = std.fmt.parseInt(u64, inner[5..7], 10) catch return 0;
+    const day = std.fmt.parseInt(u64, inner[8..10], 10) catch return 0;
+    const hour = std.fmt.parseInt(u64, inner[11..13], 10) catch return 0;
+    const minute = std.fmt.parseInt(u64, inner[14..16], 10) catch return 0;
+    const second = std.fmt.parseInt(u64, inner[17..19], 10) catch return 0;
+    return (year * 10000 + month * 100 + day) * DATE_SHIFT + (hour * 10000 + minute * 100 + second);
 }
 
 /// The character a log's header names, labelled in any client language; chatlogs label it in English whatever the language.
@@ -269,25 +283,6 @@ pub fn listenerName(header: []const u8) ?[]const u8 {
         }
     }
     return null;
-}
-
-/// YYYYMMDDHHMMSS, or 0; looks only 64 bytes back, so a chunk cut mid-line can't borrow an earlier line's bracket.
-fn lineTimestamp(text: []const u8, match_index: usize) u64 {
-    const window_start = match_index -| 64;
-    const open = window_start + (std.mem.findScalarLast(u8, text[window_start..match_index], '[') orelse return 0);
-    const close = std.mem.findScalarPos(u8, text, open, ']') orelse return 0;
-    const inner = std.mem.trim(u8, text[open + 1 .. close], " \t");
-
-    if (inner.len < 19) return 0;
-    if (inner[4] != '.' or inner[7] != '.' or inner[10] != ' ' or inner[13] != ':' or inner[16] != ':') return 0;
-
-    const year = std.fmt.parseInt(u64, inner[0..4], 10) catch return 0;
-    const month = std.fmt.parseInt(u64, inner[5..7], 10) catch return 0;
-    const day = std.fmt.parseInt(u64, inner[8..10], 10) catch return 0;
-    const hour = std.fmt.parseInt(u64, inner[11..13], 10) catch return 0;
-    const minute = std.fmt.parseInt(u64, inner[14..16], 10) catch return 0;
-    const second = std.fmt.parseInt(u64, inner[17..19], 10) catch return 0;
-    return (year * 10000 + month * 100 + day) * DATE_SHIFT + (hour * 10000 + minute * 100 + second);
 }
 
 /// "[ time ] speaker > text", split at the first arrow: pilot names can't hold one, but a message can.
@@ -308,7 +303,7 @@ fn isSystemSpeaker(speaker: []const u8) bool {
     return false;
 }
 
-/// "Local : Jita" gives "Jita"; Chinese and Japanese text uses a full-width colon.
+/// "Local : Jita" gives "Jita".
 fn afterLastColon(text: []const u8) ?[]const u8 {
     const narrow = if (std.mem.findScalarLast(u8, text, ':')) |index| index + 1 else 0;
     const wide = if (std.mem.findLast(u8, text, WIDE_COLON)) |index| index + WIDE_COLON.len else 0;
@@ -486,12 +481,6 @@ test "conduitDestination stops at the activator's passenger count" {
 test "conduitDestination reads a passenger's jump in other client languages" {
     try testing.expectEqualStrings("Ahbazon", conduitDestination("Das von Some Pilot aktivierte Leitungsfeld bringt dich nach Ahbazon.").?);
     try testing.expectEqualStrings("Ahbazon", conduitDestination("Some Pilot에 의해 활성화된 전송 필드로 인해 Ahbazon 항성계로 이동합니다.").?);
-}
-
-test "lineTimestamp reads the bracketed time before a position" {
-    const line = "[ 2026.09.21 21:10:31 ] EVE System > Channel changed to Local : Jita";
-    try testing.expectEqual(20260921211031, lineTimestamp(line, std.mem.find(u8, line, "EVE").?));
-    try testing.expectEqual(0, lineTimestamp("no bracket here", 10));
 }
 
 test "leadingTimestamp reads a whole line's time, with or without a BOM" {

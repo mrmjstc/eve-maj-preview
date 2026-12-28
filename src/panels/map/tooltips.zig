@@ -7,7 +7,7 @@ const config_mod = @import("../../config.zig");
 const list_look = @import("../list_look.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const popup_look = @import("../popup_look.zig");
-const destinations_mod = @import("destinations.zig");
+const destinations_mod = @import("../destinations.zig");
 const look = @import("look.zig");
 const marks = @import("marks.zig");
 const scene_mod = @import("scene.zig");
@@ -56,11 +56,13 @@ pub const Tooltips = struct {
     activity: ?*const Activity,
 
     fn tooltipFor(self: *const Tooltips, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
+        const colors = &self.config.map_panel.colors;
         const system: SystemIndex = switch (self.state.hover) {
             .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
+            .reset => return text_mod.resetTooltip(self.state.homeRegion(self.config.map_panel.follow_active)),
             .map_control => |control| return text_mod.mapControlTooltip(control, self.config.map_panel.always_on_top),
             .region => |region| {
-                return text_mod.regionTooltip(.{
+                return text_mod.regionTooltip(colors, .{
                     .region = region,
                     .system_count = self.state.overview.bubbles[region.toInt()].system_count,
                     .client_count = self.state.marks.countIn(region),
@@ -78,8 +80,8 @@ pub const Tooltips = struct {
                 const portal = self.state.layout.portals[portal_index.toInt()];
                 const from = self.state.layout.nodes[portal.from_index.toInt()].system;
                 switch (portal.target) {
-                    .hub => |hub| return text_mod.portalTooltip(scene.shownWormholes(self.config) orelse return null, from, hub),
-                    .system => |to| return text_mod.bridgeTooltip(scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
+                    .hub => |hub| return text_mod.portalTooltip(colors, scene.shownWormholes(self.config) orelse return null, from, hub),
+                    .system => |to| return text_mod.bridgeTooltip(colors, scene.shownBridges(self.config, self.has_eve_stars) orelse return null, from, to),
                 }
             },
             .node => |node| self.state.layout.nodes[node.toInt()].system,
@@ -105,7 +107,7 @@ pub const Tooltips = struct {
             facts.intel_age_ms = now_ms -| pin.seen_ms;
             facts.is_intel_clear = pin.is_clear;
         }
-        return text_mod.systemTooltip(facts);
+        return text_mod.systemTooltip(colors, facts);
     }
 
     /// Only a border system just past the regions can be peered through, by Shift+clicking it.
@@ -131,6 +133,8 @@ pub const Tooltips = struct {
             .exit => |exit_index| .{ .x = self.state.layout.exits[exit_index.toInt()].x, .y = self.state.layout.exits[exit_index.toInt()].y },
             .portal => |portal_index| .{ .x = self.state.layout.portals[portal_index.toInt()].x, .y = self.state.layout.portals[portal_index.toInt()].y },
             .region => |region| .{ .x = self.state.overview.bubbles[region.toInt()].x, .y = self.state.overview.bubbles[region.toInt()].y },
+            // Back by the gaps the tooltip leaves, so it lines up under the button.
+            .reset => .{ .x = self.state.chrome.reset.left - 2 * popup_look.TOOLTIP_PADDING, .y = self.state.chrome.reset.bottom },
             .map_control => |control| blk: {
                 const box = self.areas.mapControlBox(control);
                 // Up by the gap the grid leaves, so the tooltip sits level with the control.
@@ -168,7 +172,7 @@ fn avoidedArea(avoid: *const AvoidList, system: SystemIndex) ?[]const u8 {
     };
 }
 
-/// A tooltip's title, its accent and aside, then each line, its label in a column of its own; `tooltip` has a title.
+/// Measured as drawTextBox draws it; `tooltip` has a title.
 fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: Fonts) TooltipShape {
     const text = fonts.chrome;
     const is_detailed = tooltip.isDetailed();

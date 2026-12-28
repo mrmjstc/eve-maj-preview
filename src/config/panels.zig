@@ -2,12 +2,13 @@
 const std = @import("std");
 const types = @import("types.zig");
 const activity = @import("activity.zig");
+const map_colors = @import("map_colors.zig");
 const wire = @import("wire.zig");
 const ranges_mod = @import("ranges.zig");
 
-const SCREEN_X = ranges_mod.SCREEN_X;
-const SCREEN_Y = ranges_mod.SCREEN_Y;
-const HIDE_DEBOUNCE_MS = .{ 0, 5000 };
+const MapColors = map_colors.MapColors;
+
+const SCREEN_POSITION = ranges_mod.SCREEN_POSITION;
 const MERGE_WINDOW_SEC = .{ 1, 300 };
 
 pub const ListView = struct {
@@ -51,8 +52,8 @@ pub const ListView = struct {
     outgoing_dps_color: u32 = activity.OUTGOING_COLOR,
     show_mining_rate: bool = false,
     show_mining_prefix: bool = true,
-    /// After the mining rate, a circle per fitted laser, filled while it cycles.
-    show_mining_lasers: bool = true,
+    /// A ▲, = or ▼ after the mining rate, for where it's heading.
+    show_mining_trend: bool = true,
     mining_rate_color: u32 = activity.MINING_COLOR,
     show_bounty_rate: bool = false,
     show_bounty_prefix: bool = true,
@@ -63,13 +64,13 @@ pub const ListView = struct {
     hide_debounce_ms: u32 = 500,
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .columns = .{ 1, 6 },
         .column_width = .{ 120, 500 },
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *ListView) void {
@@ -82,6 +83,8 @@ pub const ListView = struct {
 /// The panel listing recent notifications.
 pub const HistoryPanel = struct {
     show: bool = false,
+    /// Hidden by the tray, a hotkey or its menu, with show left on, until the user next asks for it.
+    hidden: bool = false,
     x: i32 = 10,
     y: i32 = 250,
     width: i32 = 300,
@@ -96,6 +99,8 @@ pub const HistoryPanel = struct {
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
+    /// The mouse goes to whatever is beneath it, unless the panels' click-through is paused.
+    click_through: bool = false,
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .regular,
@@ -111,18 +116,18 @@ pub const HistoryPanel = struct {
     show_chat: bool = true,
     show_general: bool = true,
 
-    pub const MAX_ROWS = .{ 1, 30 };
+    pub const max_rows_range = .{ 1, 30 };
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .width = .{ 100, ranges_mod.MAX_WINDOW_WIDTH },
         .height = .{ 60, ranges_mod.MAX_WINDOW_HEIGHT },
-        .max_rows = MAX_ROWS,
+        .max_rows = max_rows_range,
         .merge_window_sec = MERGE_WINDOW_SEC,
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *HistoryPanel) void {
@@ -134,6 +139,8 @@ pub const HistoryPanel = struct {
 
 pub const MapPanel = struct {
     show: bool = false,
+    /// Hidden by its window's X, the tray or a hotkey, with show left on, until the user next asks for the map.
+    hidden: bool = false,
     x: i32 = 330,
     y: i32 = 60,
     width: i32 = 760,
@@ -149,23 +156,31 @@ pub const MapPanel = struct {
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
+    /// The mouse goes to whatever is beneath it, unless the panels' click-through is paused.
+    click_through: bool = false,
+    /// While click-through: draws only what's on the map, with no background, buttons or cards.
+    map_only: bool = false,
     /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .bold,
     /// The first region shown, by CCP's ID, which outlasts a map update; The Forge by default.
-    region_id: u32 = 10000002,
+    region_id: u32 = default_region_id,
     /// A second region shown beside region_id, by CCP's ID; 0 for none.
     extra_region_id1: u32 = 0,
     /// A third region shown, by CCP's ID; 0 for none.
     extra_region_id2: u32 = 0,
     /// A fourth region shown, by CCP's ID; 0 for none.
     extra_region_id3: u32 = 0,
+    /// Fits regions shown together into each other's empty space; off keeps them well apart.
+    compact_maps: bool = true,
+    /// Draws a line between the regions shown together, clear of their systems.
+    show_region_dividers: bool = true,
     /// Also shows the systems up to this many jumps past the regions shown, beside the gates leading to them; 0 for none.
     border_jumps: i32 = 0,
     /// Opens the active client's region whenever it leaves those shown.
     follow_active: bool = true,
-    /// Scrolling out past the fit opens New Eden; its title and the zoom-out button do either way.
+    /// Scrolling out past the fit opens New Eden; the map's title and zoom-out button open it even with this off.
     wheel_opens_new_eden: bool = true,
     metric: types.MapMetric = .security,
     /// Eve Stars sums the longer spans; without a token the map shows ESI's last hour whatever this holds.
@@ -207,30 +222,34 @@ pub const MapPanel = struct {
     route_avoid_zone5: bool = false,
     /// The Pinned card's systems, by CCP's ID, in the order pinned.
     pinned_system_ids: std.ArrayList(u32) = .empty,
-    /// Systems just past a region, by CCP's ID, each showing MAX_BORDER_JUMPS past the region through it while a region it borders shows; earliest first.
+    /// Systems opened to show what lies past them, up to max_border_jumps from the region they border, while it shows; by CCP's ID, oldest first.
     peered_system_ids: std.ArrayList(u32) = .empty,
+    /// What the map is drawn in; its cards and buttons keep the app's own colours.
+    colors: MapColors = .{},
 
+    /// The Forge.
+    pub const default_region_id = 10000002;
     /// The most the Pinned card lists.
-    pub const MAX_PINNED_SYSTEMS = 32;
-    /// As far as the map lays out border systems; a comptime check in its window holds the two together.
-    pub const MAX_BORDER_JUMPS = 5;
-    /// The most peered_system_ids the map lays out; a comptime check in its window holds the two together.
-    pub const MAX_PEERED_SYSTEMS = 32;
-    /// Also the smallest the map's window can be dragged to; the bars along the bottom keep clear of the zoom controls.
-    pub const MIN_WIDTH = 520;
-    /// Also the smallest the map's window can be dragged to; the Intel card's minimum rows, under the title bar, keep clear of the map controls.
-    pub const MIN_HEIGHT = 374;
+    pub const max_pinned_systems = 32;
+    /// Equals map/layout.zig's MAX_BORDER_JUMPS, which a comptime check in the map's window enforces.
+    pub const max_border_jumps = 5;
+    /// Equals map/layout.zig's MAX_PEERED, which a comptime check in the map's window enforces.
+    pub const max_peered_systems = 32;
+    /// Also the narrowest the map's window can be dragged; wide enough for the bars along its bottom to clear the zoom controls.
+    pub const min_width = 520;
+    /// Also the shortest the map's window can be dragged; tall enough for the Intel card's minimum rows to clear the map controls.
+    pub const min_height = 374;
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
-        .width = .{ MIN_WIDTH, ranges_mod.MAX_WINDOW_WIDTH },
-        .height = .{ MIN_HEIGHT, ranges_mod.MAX_WINDOW_HEIGHT },
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
+        .width = .{ min_width, ranges_mod.MAX_WINDOW_WIDTH },
+        .height = .{ min_height, ranges_mod.MAX_WINDOW_HEIGHT },
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
         .kill_lifetime_min = .{ 1, 120 },
-        .border_jumps = .{ 0, MAX_BORDER_JUMPS },
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .border_jumps = .{ 0, max_border_jumps },
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
 
     pub fn validate(self: *MapPanel) void {
@@ -251,6 +270,8 @@ pub const MapPanel = struct {
 
 pub const IntelPanel = struct {
     show: bool = false,
+    /// Hidden by the tray, a hotkey or its menu, with show left on, until the user next asks for it.
+    hidden: bool = false,
     /// Draws it as a card inside the Map Panel, which then decides its size, position and when it shows.
     attached: bool = true,
     x: i32 = 1100,
@@ -269,6 +290,8 @@ pub const IntelPanel = struct {
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
+    /// While detached: the mouse goes to whatever is beneath it, unless the panels' click-through is paused.
+    click_through: bool = false,
     /// While detached; the map's Intel card uses the configuration window's font.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
@@ -278,19 +301,21 @@ pub const IntelPanel = struct {
     merge_window_sec: i32 = 10,
     /// Draws each row's system in its name colour, whatever the chat rule's color_system_name says.
     color_system_names: bool = true,
+    /// Asks ESI which names linked in its reports are pilots, for their rows' menus.
+    look_up_pilots: bool = false,
     /// Set by the range filter over the rows.
     range: types.IntelRange = .all,
     /// Silences intel alerts' sounds and speech, from the header's speaker.
     mute_sounds: bool = false,
 
     pub const ranges = .{
-        .x = SCREEN_X,
-        .y = SCREEN_Y,
+        .x = SCREEN_POSITION,
+        .y = SCREEN_POSITION,
         .width = .{ 160, ranges_mod.MAX_WINDOW_WIDTH },
         .height = .{ 120, ranges_mod.MAX_WINDOW_HEIGHT },
         .merge_window_sec = MERGE_WINDOW_SEC,
         .font_size = ranges_mod.FONT_SIZE,
-        .hide_debounce_ms = HIDE_DEBOUNCE_MS,
+        .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
         .opacity = ranges_mod.OPACITY,
     };
 
@@ -308,5 +333,14 @@ test "every panel section's defaults sit inside its ranges" {
         var section: Section = .{};
         section.validate();
         try testing.expectEqualDeep(Section{}, section);
+    }
+}
+
+test "a panel several monitors from the primary keeps its place" {
+    inline for (.{ ListView, HistoryPanel, MapPanel, IntelPanel }) |Section| {
+        var section: Section = .{ .x = -11_000, .y = 9_000 };
+        section.validate();
+        try testing.expectEqual(-11_000, section.x);
+        try testing.expectEqual(9_000, section.y);
     }
 }

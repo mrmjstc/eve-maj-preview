@@ -1,7 +1,9 @@
 //! What wakes the main thread: other threads' posts through a platform Mailbox, and its timers.
 const std = @import("std");
 const mailbox_mod = @import("platform/mailbox.zig");
+const command_mod = @import("dialog/command.zig");
 
+const Command = command_mod.Command;
 const Delivery = mailbox_mod.Delivery;
 const Mailbox = mailbox_mod.Mailbox;
 
@@ -9,7 +11,7 @@ const Mailbox = mailbox_mod.Mailbox;
 pub const Timer = enum(u8) {
     /// Drives App.tick.
     tick = 1,
-    /// Hides every thumbnail once no EVE window has had focus for hide_debounce_ms.
+    /// Hides the thumbnails and client list once no EVE window has had focus for hide_debounce_ms.
     hide_debounce = 2,
 
     /// Main thread; restarts the timer if it's running.
@@ -28,7 +30,7 @@ pub const Timer = enum(u8) {
     }
 };
 
-/// A bound hotkey the hook thread matched.
+/// A press of a bound hotkey, matched by Windows' hook thread or by X11's grabs on the main thread.
 pub const HotkeyPress = struct {
     id: c_int,
     /// A held key's auto-repeat rather than its first press.
@@ -42,8 +44,7 @@ pub const AppEvent = union(enum) {
     ore_prices_fetched,
     /// The findings wait in chatlog.Monitor.drain.
     chatlog_findings,
-    /// A dialog/knots/host.zig Command's backing integer.
-    knots_command: usize,
+    knots_command: Command,
     timer: Timer,
     hotkey: HotkeyPress,
     /// A combo Windows would act on before the recording config dialog sees it, combined as virtual_keys.combineKey makes it.
@@ -64,7 +65,7 @@ pub const AppEvent = union(enum) {
             .switch_profile => .switch_profile,
             .ore_prices_fetched => .ore_prices_fetched,
             .chatlog_findings => .chatlog_findings,
-            .knots_command => .{ .knots_command = event_payload },
+            .knots_command => .{ .knots_command = std.enums.fromInt(Command, event_payload) orelse return null },
             .timer => .{ .timer = Timer.fromId(event_payload) orelse return null },
             .hotkey => .{ .hotkey = .{ .id = @bitCast(@as(u32, @truncate(event_payload >> 1))), .is_repeat = event_payload & 1 != 0 } },
             .key_captured => .{ .key_captured = std.math.cast(u32, event_payload) orelse return null },
@@ -83,9 +84,9 @@ pub const AppEvent = union(enum) {
     fn payload(self: AppEvent) usize {
         return switch (self) {
             .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed => 0,
-            .knots_command => |command| command,
+            .knots_command => |command| @backingInt(command),
             .timer => |timer| @backingInt(timer),
-            // The ID above a repeat bit, through its bits, so even a negative one survives.
+            // The ID is stored as unsigned bits above the repeat bit, so a negative one decodes back to itself.
             .hotkey => |press| (@as(usize, @as(u32, @bitCast(press.id))) << 1) | @intFromBool(press.is_repeat),
             .key_captured => |combo| combo,
         };
@@ -99,7 +100,7 @@ test "every event decodes back to itself" {
         .switch_profile,
         .ore_prices_fetched,
         .chatlog_findings,
-        .{ .knots_command = 7 },
+        .{ .knots_command = .portrait_loaded },
         .{ .timer = .hide_debounce },
         .{ .hotkey = .{ .id = 42, .is_repeat = true } },
         .{ .hotkey = .{ .id = -1, .is_repeat = false } },
@@ -113,6 +114,10 @@ test "every event decodes back to itself" {
 
 test "a kind no event has decodes to null" {
     try testing.expectEqual(null, AppEvent.decode(1000, 0));
+}
+
+test "a command the configuration window doesn't have decodes to null" {
+    try testing.expectEqual(null, AppEvent.decode(@backingInt(AppEvent.Kind.knots_command), 1000));
 }
 
 test "a timer ID no Timer has decodes to null" {

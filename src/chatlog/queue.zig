@@ -1,6 +1,7 @@
 //! What the main thread and the chatlog worker send each other.
 const std = @import("std");
 const notification_mod = @import("../notifications/notification.zig");
+const linked_names_mod = @import("../map/linked_names.zig");
 const universe = @import("../map/universe.zig");
 
 /// Main thread to worker; each name is owned by the command.
@@ -17,7 +18,7 @@ pub const Command = union(enum) {
     }
 };
 
-/// Worker to main thread, which resolves the hwnd since only it may touch Scout and ThumbnailSet.
+/// Worker to main thread, which finds the character's client, since only it may touch the roster.
 pub const SystemUpdate = struct {
     /// Owned; freed in deinit.
     character_name: []const u8,
@@ -39,7 +40,7 @@ pub const SessionStart = struct {
     /// Owned; freed in deinit.
     character_name: []const u8,
     /// UTC Unix seconds.
-    started_at: i64,
+    started_at_seconds: i64,
 
     pub fn deinit(self: *SessionStart, allocator: std.mem.Allocator) void {
         allocator.free(self.character_name);
@@ -57,6 +58,8 @@ pub const IntelSighting = struct {
     is_pinned: bool,
     /// The first system its message names, so the Intel Panel lists the message once.
     is_message_first: bool,
+    /// The names linked in the message that may be pilots'.
+    linked_names: linked_names_mod.LinkedNames,
 
     pub fn deinit(self: *IntelSighting, allocator: std.mem.Allocator) void {
         allocator.free(self.message);
@@ -128,7 +131,7 @@ pub fn Queue(comptime T: type) type {
 const testing = std.testing;
 
 fn sessionStart(allocator: std.mem.Allocator, character_name: []const u8) !SessionStart {
-    return .{ .character_name = try allocator.dupe(u8, character_name), .started_at = 0 };
+    return .{ .character_name = try allocator.dupe(u8, character_name), .started_at_seconds = 0 };
 }
 
 test "drain moves everything queued, in order, and empties the queue" {

@@ -17,6 +17,8 @@ const slog = log.Scoped("tray");
 const ID_PERMISSIONS = 60_000;
 
 pub const Owner = void;
+/// macOS would first ask for permission to send notifications, only to point at an icon always in sight.
+pub const CAN_NOTIFY = false;
 
 pub const Icon = struct {
     /// Fails only without an icon to show.
@@ -33,6 +35,13 @@ pub const Icon = struct {
         if (g_commands) |*commands| commands.deinit();
         g_commands = null;
     }
+
+    pub fn isShown(_: *const Icon) bool {
+        return true;
+    }
+
+    /// Nothing to do: see CAN_NOTIFY.
+    pub fn notify(_: *const Icon, _: []const u8, _: []const u8) void {}
 
     /// Nothing to do, as the menu bar never loses it.
     pub fn retryIfMissing(_: *Icon, _: clock.Ticks) void {}

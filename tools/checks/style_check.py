@@ -24,7 +24,9 @@ import sys
 from shared import SRC, Finding, allowlist, code_only, read_text, report, src_path, stale_allowlist
 
 # §8: modules allowed their own externs, for a library only they use.
-EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig", "platform/macos/native.zig", "platform/macos/clipboard.zig", "platform/macos/detached_start.zig", "platform/macos/file_picker.zig", "platform/macos/keyboard_layout.zig", "platform/macos/process_usage.zig", "platform/macos/protocol_handler.zig", "platform/macos/run_on_startup.zig", "platform/macos/shell.zig", "platform/macos/sound_player.zig", "platform/macos/speech.zig", "platform/macos/system_fonts.zig", "platform/macos/tcp_connections.zig"}
+EXTERN_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig", "platform/windows/sound_player.zig", "platform/windows/speech.zig", "platform/http_client.zig", "platform/linux/clock.zig", "platform/linux/image.zig", "platform/linux/detached_process.zig", "platform/linux/debug_terminal.zig", "platform/macos/native.zig", "platform/macos/clipboard.zig", "platform/macos/detached_start.zig", "platform/macos/file_picker.zig", "platform/macos/heap.zig", "platform/macos/keyboard_layout.zig", "platform/macos/process_usage.zig", "platform/macos/protocol_handler.zig", "platform/macos/run_on_startup.zig", "platform/macos/shell.zig", "platform/macos/sound_player.zig", "platform/macos/speech.zig", "platform/macos/system_fonts.zig", "platform/macos/tcp_connections.zig"}
+# §2: letters a capture may keep however long its block: an index, positions, colour channels and OKLab's terms.
+SINGLE_LETTER_CAPTURES = set("ixyrgblms_")
 # §2: abbreviations STYLE.md spells out, as a whole name or a name part.
 BANNED_NAMES = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "num", "val", "btn", "wnd", "str", "pos", "ptr", "buf", "len", "dx", "dy", "pt", "bmi", "nid", "fmt", "attrs", "iter"}
 BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "wnd", "dims", "props", "procs", "bufs", "buf", "ptr", "arg", "attrs", "iter"}
@@ -43,7 +45,7 @@ BACKEND_NAMES = {"windows", "x11", "linux", "macos", "freetype"}
 OS_ROOT_FILES = {"main_windows.zig", "main_linux.zig", "main_macos.zig", "tests.zig"}
 OS_SELECTOR = re.compile(r"^const impl = switch \(builtin\.target\.os\.tag\) \{$")
 SINGLE_LETTERS_ALLOWED = set("ixyrgbalms") | {"it"}
-BOOL_PREFIXES = ("is_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
+BOOL_PREFIXES = ("is_", "are_", "has_", "should_", "was_", "were_", "can_", "needs_", "uses_", "wants_", "shows_", "allows_", "keeps_", "any_", "did_")
 UNIT_SUFFIX = re.compile(r"(_ms|_ns|_us|_seconds|_minutes|_hours|_bytes|_mb|_kb|_percent|_px|_count|_index|_length|_width|_height|_id|_size)$")
 TIME_WORDS = re.compile(r"^(?:.*_)?(delay|interval|timeout|duration|elapsed|age|period|now|until|since|deadline|expiry|ttl|throttle|cooldown|retention|volume)$")
 # §3: a doc line giving a parameter's or member's contract, `name`: ... or `Window` methods: ...
@@ -326,6 +328,9 @@ def check_names(s):
         m = re.match(r"^(?:pub\s+)?const\s+(\w+)(?:\s*:\s*[^=]+)?\s*=\s*(-?\d|\")", line)
         if m and re.search(r"[a-z]", m.group(1)) and path not in HEADER_FILES:
             s.add(i, "constant-case", f"module-level constant '{m.group(1)}' should be SCREAMING_SNAKE")
+        m = re.match(r"^\s+(?:pub\s+)?const\s+([A-Z][A-Z0-9_]+)\b(?!\s*=\s*(?:packed\s+|extern\s+)?(?:struct|enum|union|opaque)\b)", line)
+        if m and not is_schema_file:
+            s.add(i, "constant-case", f"constant '{m.group(1)}' is inside a type or function, so it's snake_case")
         m = re.match(r"^(?:pub\s+)?var\s+(\w+)", line)
         if m and not m.group(1).startswith("g_"):
             s.add(i, "global-prefix", f"mutable global '{m.group(1)}' needs the g_ prefix")
@@ -373,10 +378,10 @@ def check_names(s):
         if m and "extern" not in code:
             s.add(i, "get-prefix", f"function '{m.group(1)}': name it for what it returns, without get (§2)")
 
-    # _mod only when the bare stem would clash; config_mod is STYLE.md's own example, since `config` is a common field name.
+    # _mod only when the bare stem would clash.
     for i, line in enumerate(lines):
         m = re.match(r"^const (\w+)_mod = @import\(\"(?:[^\"]*/)?(\w+)\.zig\"\);", line)
-        if m and m.group(1) == m.group(2) and m.group(1) != "config" and m.group(1) not in declared and not re.search(r"\bfn " + m.group(1) + r"\b", s.text):
+        if m and m.group(1) == m.group(2) and m.group(1) not in declared and not re.search(r"\bfn " + m.group(1) + r"\b", s.text):
             s.add(i, "mod-alias", f"'{m.group(1)}_mod': nothing named '{m.group(1)}' clashes, so drop _mod")
 
     # An alias may add a folder or _mod to the stem, but keeps the stem, so a reader can find the file; vk is STYLE.md's one exception.
@@ -399,6 +404,17 @@ def check_names(s):
             label = m.group(1) or m.group(2)
             if label in import_aliases:
                 s.add(i, "label-clash", f"label '{label}' shares its name with an import: name it for what the block does")
+
+    # A single-letter capture is fine within a line or two; x and y are positions, whatever the length.
+    for i, line in enumerate(lines):
+        m = re.search(r"\|([^|]+)\|(?: \w+:)? \{\s*$", codes[i])
+        for name in (n.strip().lstrip("*") for n in (m.group(1).split(",") if m else ())):
+            if len(name) != 1 or name.isupper() or name in SINGLE_LETTER_CAPTURES:
+                continue
+            indent = len(line) - len(line.lstrip())
+            end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent), len(lines))
+            if any(re.search(r"\b" + name + r"\b", codes[j]) for j in range(i + 3, end)):
+                s.add(i, "capture-letter", f"capture '{name}' is used past the next two lines: spell it out (§2)")
 
     # A comparator's pair is first and second; a and b stay colour channels, beside a g.
     for i, code in enumerate(codes):
@@ -674,7 +690,7 @@ def check_idioms(s):
         for argument in re.finditer(r"[(,]\s*(?:try\s+)?((?:\w+\.)*[A-Z]\w*(?:\([^()]*\))?)\.(\w+)\(", code):
             if is_constructor(argument.group(1), argument.group(2)) and ends_argument(code, argument.end(2)) and is_typed_argument(code, argument.start()):
                 s.add(i, "decl-literal", f"the parameter gives the type: write `.{argument.group(2)}(...)`, not {argument.group(1)}.{argument.group(2)} (§6)")
-        if re.search(r"\bfn deinit\(self: \*const ", code):
+        if re.search(r"\bfn deinit\(self: (?:\*const |[A-Z])", code):
             s.add(i, "deinit-receiver", "deinit takes self: *T, as std's do, so it can end the value (§5)")
         if re.search(r"\bstd\.ArrayList\([^)]*\)\.init\(", code):
             s.add(i, "managed-list", "std.ArrayList is unmanaged: start from .empty and pass the allocator to each call")
@@ -955,6 +971,11 @@ def check_win32(s):
                 s.add(i, "handle-type", f"'{m.group(1)}' builds the optional in: declare it non-optional and write ?{m.group(1)} where it can be null")
             elif not m.group(3).startswith("*opaque"):
                 s.add(i, "handle-type", f"declare '{m.group(1)}' as its own *opaque {{}}, so the compiler catches another handle passed for it")
+    if s.path == "platform/x11/xlib.zig":
+        for i, code in enumerate(s.codes):
+            alias = re.match(r"^(?:pub\s+)?const\s+(\w+)\s*=\s*XID\s*;", code)
+            if alias:
+                s.add(i, "handle-type", f"declare '{alias.group(1)}' as its own enum(XID) {{ none = 0, _ }}, so the compiler catches another handle passed for it")
     if s.path == "platform/windows/win32.zig":
         for i, code in enumerate(s.codes):
             if re.search(r"\bslog\.", code):
@@ -1110,9 +1131,17 @@ def check_app(s):
     """§9: app.zig branches on no setting; the feature it calls checks its own."""
     if s.path != "app.zig":
         return
+    # Locals of the function being read that hold a setting; testing one is the same branch, but comparing it with what's running isn't.
+    held = set()
     for i, code in enumerate(s.codes):
+        if re.match(r"^\s*(?:pub )?fn ", code):
+            held = set()
+        local = re.match(r"^\s*(?:const|var) (\w+)(?::[^=]*)? = ((?:self\.)?(?:store\.(?:live|saved)|global_settings)(?:\.\w+)+);", code)
+        if local:
+            held.add(local.group(1))
         for m in re.finditer(r"\b(?:if|while|switch)\s*\(", code):
-            if SETTING_READ.search(parenthesized(code, m.end())):
+            condition = parenthesized(code, m.end())
+            if SETTING_READ.search(condition) or any(re.search(r"(?:^|\b(?:and|or)\b|[!(])\s*" + name + r"(?:\.\w+\([^()]*\))?\s*(?:$|\)|\b(?:and|or)\b)", condition) for name in held):
                 s.add(i, "app-setting-branch", "App doesn't branch on a setting: let the feature check it, and call the feature unconditionally")
 
 
@@ -1145,6 +1174,14 @@ def check_tests(s, tests_imports):
         s.add(0, "tests-listed", "this file has tests but tests.zig doesn't import it, so they never run")
     if s.lines and "no I/O" in s.lines[0] and not s.has_tests:
         s.add(0, "pure-untested", "a module whose header says 'no I/O' carries test blocks")
+    first_test = next((i for i, line in enumerate(s.lines) if re.match(r"^(?:const testing\b|test \")", line)), len(s.lines))
+    for i, line in enumerate(s.lines[:first_test]):
+        m = re.match(r"^const (\w+) = @import\(", line)
+        if m is None or m.group(1) == "std" or s.path == "tests.zig":
+            continue
+        uses = re.compile(r"(?<![.\w])" + m.group(1) + r"\b")
+        if any(uses.search(code) for code in s.codes[first_test:]) and not any(uses.search(code) for j, code in enumerate(s.codes[:first_test]) if j != i):
+            s.add(i, "test-only-import", f"only the tests use '{m.group(1)}': import it just above them (§1)")
     for start, end in block_spans(s.lines, r"^test \""):
         name = re.match(r"^test \"([^\"]*)\"", s.lines[start]).group(1)
         if " " not in name.strip():

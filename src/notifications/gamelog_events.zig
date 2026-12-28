@@ -1,6 +1,5 @@
 //! Which gamelog lines raise a notification, and of what type.
 const std = @import("std");
-const activity_lines = @import("../activity/lines.zig");
 const notification = @import("notification.zig");
 const lines = @import("../chatlog/lines.zig");
 const log_strings = @import("../chatlog/log_strings.zig");
@@ -14,7 +13,7 @@ const LOCALIZED_QUESTIONS = [_]LocalizedEvent{
     .{ .kind = .fleet_invite, .patterns = &log_strings.FLEET_INVITES },
 };
 
-/// The same for notify lines, in order.
+/// The other client languages' wording for notify lines, tried in order: an observatory decloak has to come before a proximity one.
 const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .fleet_follow, .patterns = &log_strings.FLEET_FOLLOWS },
     .{ .kind = .fleet_regroup, .patterns = &log_strings.FLEET_REGROUPS },
@@ -27,6 +26,7 @@ const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .decloak, .patterns = &log_strings.PROXIMITY_DECLOAKS },
     .{ .kind = .cloak_failed, .patterns = &log_strings.CLOAK_FAILURES },
     .{ .kind = .crystal_broke, .patterns = &log_strings.CRYSTALS_BROKEN },
+    .{ .kind = .laser_out_of_range, .patterns = &log_strings.MINING_RANGES },
     .{ .kind = .out_of_charges, .patterns = &log_strings.MODULES_OUT_OF_CHARGES },
     .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCTS, .state = .started },
     .{ .kind = .self_destruct, .patterns = &log_strings.SELF_DESTRUCT_ABORTS, .state = .aborted },
@@ -40,7 +40,7 @@ const LOCALIZED_NOTIFICATIONS = [_]LocalizedEvent{
     .{ .kind = .cloaked_cant_warp, .patterns = &log_strings.CLOAKED_WARPS },
 };
 
-/// The same for combat lines.
+/// The other client languages' wording for combat lines.
 const LOCALIZED_COMBAT = [_]LocalizedEvent{
     .{ .kind = .warp_scrambled, .patterns = &log_strings.WARP_SCRAMBLES },
     .{ .kind = .warp_disrupted, .patterns = &log_strings.WARP_DISRUPTIONS },
@@ -55,7 +55,7 @@ const LOCALIZED_SHORTAGES = [_]LocalizedEvent{
     .{ .kind = .fuel_missing, .patterns = &log_strings.FUEL_SHORTAGES },
 };
 
-/// The same for untyped lines.
+/// The other client languages' wording for untyped lines.
 const LOCALIZED_UNTYPED = [_]LocalizedEvent{
     .{ .kind = .conversation_invite, .patterns = &log_strings.CONVERSATION_INVITES },
 };
@@ -66,7 +66,7 @@ const LocalizedEvent = struct {
     state: ?notification.State = null,
 };
 
-/// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text`.
+/// Classifies an HTML-stripped gamelog line, null if it needs no popup; field slices borrow from `event_text` or the static system names.
 pub fn classify(event_text: []const u8) ?Notification {
     // EVE gamelog format: "[ timestamp ] (type) message"
     var text_start_index: usize = 0;
@@ -210,6 +210,11 @@ fn parseNotifyEvent(message: []const u8) ?Notification {
             .source = withoutYour(textBefore(trimmed, " deactivates due to the destruction")),
             .target = textBetween(trimmed, "destruction of the ", " it was fitted with") orelse textAfter(trimmed, "destruction of the "),
         };
+    }
+
+    // "[module] deactivates without transfering ore to your cargo hold because your ship has strayed to a distance of 30725.48 m, beyond..."
+    if (std.mem.find(u8, trimmed, "deactivates without transfering ore") != null) {
+        return .{ .notification_type = .laser_out_of_range, .source = withoutYour(textBefore(trimmed, " deactivates without transfering")) };
     }
 
     // "Torpedo Launcher II has run out of charges", from any module that takes charges, cap boosters included.
@@ -365,6 +370,7 @@ fn localizedEvent(events: []const LocalizedEvent, message: []const u8) ?Notifica
 }
 
 const testing = std.testing;
+const activity_lines = @import("../activity/lines.zig");
 
 fn classifiedType(line: []const u8) ?notification.Kind {
     const classified = classify(line) orelse return null;
@@ -383,6 +389,7 @@ test "classify maps each notify wording to its type" {
         .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloak deactivates due to proximity to a nearby Stargate (Caldari System).", .decloak },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Your cloaking systems are unable to activate due to your ship being within 2000 meters", .cloak_failed },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Modulated Strip Miner II deactivates due to the destruction of the Veldspar Mining Crystal", .crystal_broke },
+        .{ "[ 2026.08.12 20:00:26 ] (notify) Modulated Strip Miner II deactivates without transfering ore to your cargo hold because your ship has strayed to a distance of 30725.48 m, beyond its mining range of 19500.00 m.", .laser_out_of_range },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Bomb Launcher II has run out of charges", .out_of_charges },
         .{ "[ 2026.09.06 16:13:00 ] (notify) You cannot do that while docking", .docking },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Autopilot disabled - Waypoint reached", .autopilot_reached },
@@ -578,6 +585,7 @@ test "classify reads other client languages' alerts" {
         .{ "[ 2026.09.06 16:13:00 ] (notify) Folge Fleet Commander in den Warp", .fleet_follow },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Ihre Flotte wurde aufgelöst", .fleet_disband },
         .{ "[ 2026.09.06 16:13:00 ] (notify) 你的<localized hint=\"Miner II\">采矿器 II*</localized>完成了操作。舰船的货柜舱满了。", .cargo_full },
+        .{ "[ 2026.09.06 16:13:00 ] (notify) Miner II отключается, теряя руду в пространстве, так как вы отдалились на 30725.48 м от цели, что превышает радиус действия в 19500.00 м.", .laser_out_of_range },
         .{ "[ 2026.09.06 16:13:00 ] (notify) 由于附近的Stargate的影响，你的隐形状态已解除。", .decloak },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Маскировка выключается из-за импульса ловушки Mobile Observatory.", .observatory_decloak },
         .{ "[ 2026.09.06 16:13:00 ] (notify) Pilotage automatique en phase d'approche de la cible", .autopilot_approaching },

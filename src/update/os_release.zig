@@ -10,7 +10,7 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// A copy install.sh put in place lacks the archive's install.sh and icons, so a file in a top-level entry the copy lacks stays out.
+/// Whether an update skips top-level entries the installed copy doesn't have, as on Linux, where install.sh leaves some out.
 pub const LEAVES_OUT_NEW_ENTRIES: bool = impl.LEAVES_OUT_NEW_ENTRIES;
 
 /// Whether a release is one app bundle, exchanged whole so its signature stays valid, rather than files moved in one by one.

@@ -9,13 +9,15 @@ const notifier_mod = @import("../notifications/notifier.zig");
 const panel_host = @import("../panels/panel_host.zig");
 const ore_prices_mod = @import("../activity/ore_prices.zig");
 const install = @import("../update/install.zig");
+const command_mod = @import("command.zig");
 
+const Command = command_mod.Command;
 const ThumbnailSet = set.ThumbnailSet;
 
 /// How far a live profile edit moves thumbnails; `spaces` reflows only active spaces.
 pub const LiveLayout = enum { none, spaces, all };
 
-/// What the window builds from; App's, which outlives every window.
+/// What the window is built from, lent by App, which outlives every window.
 pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -39,6 +41,8 @@ pub const Request = union(enum) {
     /// While the window records a hotkey.
     suspend_hotkeys_for_recording,
     resume_hotkeys_for_recording,
+    /// The user closed the window, and the app goes on without it.
+    window_closed,
     /// The app's exit, once the window has closed for it.
     quit,
 };
@@ -65,7 +69,7 @@ pub const Host = struct {
     run: *const fn (request: Request) void,
 };
 
-/// What App asks of the window, which knots_host.init hands back.
+/// What App asks of the window, which knots/host.zig's init hands back.
 pub const DialogHooks = struct {
     /// After each tick's thumbnail update, for what the window shows that nothing announces; `scout_result` is borrowed for the call.
     follow_tick: *const fn (scout_result: *const scout_mod.UpdateResult) void,
@@ -76,8 +80,7 @@ pub const DialogHooks = struct {
     live_global: *const fn () *const config.Global,
     /// Opens the window, or brings it forward, on `page`'s tab.
     open_at: *const fn (page: panel_host.SettingsPage) void,
-    /// Every finished ore price fetch, a `stale` one only once App has saved it; `fetched` is borrowed for the call.
+    /// After an ore price fetch, or for a `stale` one once App has saved its prices; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
-    /// A knots_command event's payload, unchecked.
-    run_command: *const fn (command: usize) void,
+    run_command: *const fn (command: Command) void,
 };

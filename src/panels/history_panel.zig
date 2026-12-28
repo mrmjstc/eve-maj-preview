@@ -23,12 +23,16 @@ const slog = log.Scoped("history_panel");
 pub const Window = history_window.HistoryWindow(Content);
 pub const Links = Window.Links;
 
-/// Owns the History Panel window and when it shows: history_panel.show, its auto-hide settings and the tray toggle.
+/// Owns the History Panel window and when it shows: history_panel.show and hidden, its auto-hide settings and the tray toggle.
 pub const HistoryPanel = struct {
+    pub const section = Content.section;
+
     window: ?Window = null,
     visibility: panel_look.Visibility = .{},
     /// Null until start.
     links: ?Links = null,
+    /// What Panels last asked of the window, kept for the next one made.
+    is_click_through: bool = false,
 
     /// Creates the window if the context's profile shows it; in place, as the window is linked to where it's stored.
     pub fn start(self: *HistoryPanel, context: panel_host.Context, links: Links) void {
@@ -40,18 +44,22 @@ pub const HistoryPanel = struct {
         self.destroyWindow();
     }
 
-    /// Accounts for the panel's auto-hide settings and the tray-toggle override.
+    /// Accounts for history_panel.hidden, the panel's auto-hide settings and the tray-toggle override.
     pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        // The menu's Hide turns show off before the window is torn down.
-        return self.window != null and config.history_panel.show and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
+        return self.window != null and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
     }
 
-    /// Keyed on isVisible(), not the window: a visible panel turns off, and a hidden one is forced on even with no character logged in.
+    /// Keyed on isVisible(), not the window: a visible panel hides, and any other is turned on and shown even with no character logged in.
     pub fn toggle(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
         panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
     }
 
-    /// Matches the window to history_panel.show and its configured position, for a change made in the config dialog rather than by `toggle`.
+    /// Unlike toggle, never hides it.
+    pub fn open(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
+        panel_lifecycle.open(self, context, self.isVisible(&context.store.live, any_character_logged_in));
+    }
+
+    /// Matches the window to history_panel.show and hidden, and its configured position, for a change made in the config dialog or by a new profile.
     pub fn sync(self: *HistoryPanel, context: panel_host.Context) void {
         panel_lifecycle.sync(self, context);
         const history_settings = &context.store.live.history_panel;
@@ -60,12 +68,7 @@ pub const HistoryPanel = struct {
 
     /// For panel_lifecycle.
     pub fn wantsWindow(_: *const HistoryPanel, config: *const config_mod.Config) bool {
-        return config.allowsPanels() and config.history_panel.show;
-    }
-
-    /// For panel_lifecycle.
-    pub fn setShown(_: *const HistoryPanel, store: *config_mod.ProfileStore, is_shown: bool) void {
-        store.update(.{ .history_panel = .{ .show = is_shown } });
+        return config.allowsPanels() and panel_look.isWanted(&config.history_panel);
     }
 
     /// Per-tick: renders the panel from its history, or hides it.
@@ -82,27 +85,40 @@ pub const HistoryPanel = struct {
         }
     }
 
+    pub fn followClickThrough(self: *HistoryPanel, is_click_through: bool) void {
+        if (self.is_click_through == is_click_through) return;
+        self.is_click_through = is_click_through;
+        if (self.window) |*window| window.setClickThrough(is_click_through);
+    }
+
     /// For panel_lifecycle.
     pub fn createWindow(self: *HistoryPanel, context: panel_host.Context) void {
         Window.create(&self.window, context, self.links);
+        if (self.window) |*window| window.setClickThrough(self.is_click_through);
     }
 
     /// For panel_lifecycle.
     pub fn destroyWindow(self: *HistoryPanel) void {
         Window.destroy(&self.window);
     }
+
+    /// For panel_lifecycle.
+    pub fn hideWindow(self: *HistoryPanel) void {
+        if (self.window) |*window| window.hide();
+    }
 };
 
 /// The History Panel's part of its window: the chips, which rows are new, and the expanded merged row.
 const Content = struct {
-    pub const SECTION = "history_panel";
-    pub const NAME = "History Panel";
-    pub const CLASS_NAME = "EVE_HISTORY_PANEL_CLASS";
-    pub const WINDOW_TITLE = "EVE Alert History";
-    pub const HEADER_TEXT = history_look.HEADER_TEXT;
-    pub const HEADER_ACTIONS = [_]panel_header.Action{ .clear, .pin, .menu };
-    pub const SETTINGS_LABEL = "Alert History Settings\u{2026}";
-    pub const History = *history.NotificationHistory;
+    pub const section = "history_panel";
+    pub const name = "History Panel";
+    pub const class_name = "EVE_HISTORY_PANEL_CLASS";
+    pub const window_title = "EVE Alert History";
+    pub const header_text = history_look.HEADER_TEXT;
+    pub const header_actions = [_]panel_header.Action{ .clear, .pin, .menu };
+    pub const settings_label = "Alert History Settings\u{2026}";
+    pub const History = *history.History;
+    pub const Links = struct {};
 
     /// Each row's oldest entry's timestamp in ms, which newer repeats joining the row don't change.
     row_keys: [history.CAPACITY]u64 = undefined,
@@ -113,8 +129,12 @@ const Content = struct {
     /// The expanded merged row's key from row_keys.
     expanded_key: ?u64 = null,
 
-    pub fn init() Content {
+    pub fn init(_: Content.Links) Content {
         return .{ .seen_ms = clock.Ticks.now().ms };
+    }
+
+    pub fn isListed(window: *const Window, entry: *const history.Entry) bool {
+        return history_look.showsCategory(window.section(), notification.categoryOf(entry.notification_type));
     }
 
     /// The category filter is history_look.build's, so every entry is kept.
@@ -210,7 +230,7 @@ const Content = struct {
         const text_height = writer.lineHeight();
         var counts: [history_look.CATEGORY_COUNT]usize = @splat(0);
         for (entries) |*entry| {
-            const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.notificationCategory(entry.notification_type)) orelse continue;
+            const index = std.mem.findScalar(notification.Category, &history_look.CATEGORY_ORDER, notification.categoryOf(entry.notification_type)) orelse continue;
             counts[index] += 1;
         }
         var count_buffers: [history_look.CATEGORY_COUNT][history_look.COUNT_TEXT_MAX]u8 = undefined;
@@ -244,7 +264,7 @@ const Content = struct {
     fn drawRows(window: *Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, top: i32, panel_width: i32, panel_height: i32) void {
         const history_settings = window.section();
         const text = historyText(window, writer) orelse return;
-        const line_height = history_look.metrics(history_settings).row_height;
+        const line_height = history_look.rowHeight(history_settings);
         const bottom = panel_height - list_look.BOTTOM_PADDING;
         var y = top + history_look.ROWS_PADDING_TOP;
         if (window.row_count == 0) {

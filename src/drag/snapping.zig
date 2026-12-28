@@ -53,7 +53,7 @@ pub fn applyPanelSnapping(thumbnail_set: *const ThumbnailSet, drag: Drag) geomet
 }
 
 pub fn applyScreenEdgeSnapping(drag: Drag, threshold: i32) geometry.Point {
-    return snap_math.screenEdges(drag.x, drag.y, drag.width, drag.height, threshold, monitorBoundsOf(drag));
+    return snap_math.snappedToScreen(drag.x, drag.y, drag.width, drag.height, threshold, monitorBoundsOf(drag));
 }
 
 /// Screen edges, then thumbnail edges, then panel edges, as `settings` (a Snapping or PanelSnapping) turns each on.

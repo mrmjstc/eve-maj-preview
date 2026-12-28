@@ -16,9 +16,9 @@ const detached_start = @import("platform/detached_start.zig");
 const app_mod = @import("app.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
-const knots_host = @import("dialog/knots/host.zig");
+const host = @import("dialog/knots/host.zig");
 const permissions_macos = @import("permissions/macos.zig");
-const protocol_run = @import("protocol/run.zig");
+const run = @import("protocol/run.zig");
 const url = @import("protocol/url.zig");
 const sound = @import("notifications/sound.zig");
 const tts = @import("notifications/tts.zig");
@@ -46,6 +46,11 @@ const LOCK_FILE_NAME = "instance.lock";
 /// Far past how long the replaced version takes to exit.
 const REPLACED_EXIT_WAIT_MS = 30_000;
 const POLL_INTERVAL_MS = 15;
+/// What the Dock's click on the running app and a plain second launch run.
+const OPEN_CONFIG_URL: [:0]const u8 = blk: {
+    const text = url.Window.config.openUrl();
+    break :blk text[0..text.len] ++ "";
+};
 /// Longest command another launch or a link leaves while the app is still starting.
 const MAX_COMMAND_LENGTH = 4096;
 
@@ -83,7 +88,7 @@ fn mainImpl(init: std.process.Init) !void {
     defer arguments_arena.deinit();
     const parsed = arguments.parse(try init.minimal.args.toSlice(arguments_arena.allocator()));
 
-    if (!try claimSingleInstance(init.io, parsed.is_after_update)) return forwardToRunningInstance(arguments_arena.allocator(), parsed.protocol_url);
+    if (!try claimSingleInstance(init.io, parsed.is_after_update)) return forwardToRunningInstance(arguments_arena.allocator(), parsed.forwardedUrl());
     swap.sweepLeftovers(init.io);
     config.sweepTempFiles(init.io);
     if (parsed.protocol_url) |protocol_url| {
@@ -103,7 +108,7 @@ fn mainImpl(init: std.process.Init) !void {
     http_client.startProcess();
 
     native.maj_app_start(deliver);
-    native.maj_app_commands(onCommand, url.OPEN_CONFIG_URL, onQuit);
+    native.maj_app_commands(onCommand, OPEN_CONFIG_URL, onQuit);
     const mailbox: Mailbox = .{ .impl = .{} };
 
     hooks.setAllocator(allocator);
@@ -123,8 +128,8 @@ fn mainImpl(init: std.process.Init) !void {
     app_mod.g_app = &app;
     defer app_mod.g_app = null;
     defer app.deinit();
-    app.dialog = knots_host.init(app.dialogContext(), app_mod.DIALOG_HOST);
-    defer knots_host.deinit();
+    app.dialog = host.init(app.dialogContext(), app_mod.DIALOG_HOST);
+    defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
     defer update.g_update_status.deinit(init.io);
@@ -141,7 +146,8 @@ fn mainImpl(init: std.process.Init) !void {
 
     const is_first_run = app.global_settings.isFirstRun();
     if (is_first_run) slog.info("First run, opening the configuration window", .{});
-    if (parsed.should_open_config or is_first_run) knots_host.open();
+    if (parsed.window) |window| run.open(&app, window);
+    if (is_first_run and parsed.window != .config) host.open();
     if (!permissions_macos.areGranted()) permissions_macos.show(app_mod.requestExit);
     if (g_early_command_length > 0) runCommand(g_early_command[0..g_early_command_length]);
 
@@ -169,9 +175,7 @@ fn claimSingleInstance(io: std.Io, is_after_update: bool) !bool {
     return true;
 }
 
-/// A protocol URL runs in the instance; a plain launch opens its configuration window, as on Windows.
-fn forwardToRunningInstance(arena: std.mem.Allocator, protocol_url: ?[]const u8) !void {
-    const text = protocol_url orelse url.OPEN_CONFIG_URL;
+fn forwardToRunningInstance(arena: std.mem.Allocator, text: []const u8) !void {
     native.maj_instance_send((try arena.dupeSentinel(u8, text, 0)).ptr);
     slog.info("Forwarded '{s}' to the running instance", .{text});
 }
@@ -209,7 +213,7 @@ fn useSettingsFolder(io: std.Io) !void {
 fn runCommand(text: []const u8) void {
     const app = app_mod.g_app orelse return;
     app.wake();
-    protocol_run.handleText(app, text);
+    run.handleText(app, text);
 }
 
 /// A link, or what another launch left for this instance.

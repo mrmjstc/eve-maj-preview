@@ -14,7 +14,7 @@ pub fn setText(content: []const u8) bool {
     return impl.setText(content);
 }
 
-/// Owned by the caller; null if the clipboard holds no text or it couldn't be read. Main thread only on Linux, where it waits for the app that copied it.
+/// Owned by the caller, or null if the clipboard holds no text or can't be read; main thread only on Linux.
 pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
     return impl.readText(allocator);
 }

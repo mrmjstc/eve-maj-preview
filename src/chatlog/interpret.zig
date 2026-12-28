@@ -8,6 +8,7 @@ const activity_lines = @import("../activity/lines.zig");
 const lasers = @import("../activity/lasers.zig");
 const ores = @import("../activity/ores.zig");
 const config = @import("../config.zig");
+const linked_names = @import("../map/linked_names.zig");
 const universe = @import("../map/universe.zig");
 const lines = @import("lines.zig");
 const alert_rules_mod = @import("alert_rules.zig");
@@ -153,7 +154,7 @@ pub const Interpreter = struct {
         };
     }
 
-    /// Also where chat alerts look for the character; `is_jump` is false for where it already was.
+    /// Also records the system chat alerts measure jumps from; `is_jump` is false for a line that only says where the character is.
     pub fn queueSystemUpdate(self: *Interpreter, character_name: []const u8, system_name: []const u8, event_timestamp: u64, is_jump: bool) void {
         self.client_systems.record(self.allocator, character_name, system_name, event_timestamp) catch |err| {
             slog.warn("Failed to remember where '{s}' is for chat alerts: {}", .{ character_name, err });
@@ -213,9 +214,10 @@ pub const Interpreter = struct {
         const alert_rules = if (self.alert_rules) |*alert_rules| alert_rules else return;
         if (!alert_rules.followsChannel(file.channel_name)) return;
         var message = lines.parseChatMessage(line) orelse return;
+        const logged_body = message.body;
         var body_buffer: [lines.MAX_LINE_LENGTH]u8 = undefined;
-        message.body = lines.collapseSpaces(message.body, &body_buffer);
-        self.queueIntelSightings(alert_rules, file.channel_name, message, now);
+        message.body = lines.collapseSpaces(logged_body, &body_buffer);
+        self.queueIntelSightings(alert_rules, file.channel_name, message, logged_body, now);
 
         var client_buffer: [alert_rules_mod.MAX_CLIENTS]alert_rules_mod.Client = undefined;
         const clients = self.client_systems.alertable(alert_rules, &client_buffer);
@@ -248,7 +250,8 @@ pub const Interpreter = struct {
     }
 
     /// One per system named, however far off: the map and Intel Panel show intel a client's alert range doesn't reach.
-    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, now: clock.Ticks) void {
+    /// `logged_body`: the body before its spaces were collapsed, since they show where its links end.
+    fn queueIntelSightings(self: *Interpreter, alert_rules: *const RuleSet, channel: []const u8, message: lines.ChatMessage, logged_body: []const u8, now: clock.Ticks) void {
         const message_key = alert_rules_mod.messageKey(message);
         // Before reading the systems, as every client's log repeats the message.
         if (self.recent_sightings.contains(message_key, now.ms)) return;
@@ -256,6 +259,7 @@ pub const Interpreter = struct {
         const report = alert_rules.intelReport(channel, message, &mention_buffer);
         if (report.systems.len == 0) return;
         if (self.recent_sightings.isRepeat(message_key, now.ms, alert_rules_mod.DUPLICATE_WINDOW_MS)) return;
+        const names = linked_names.parse(logged_body, self.own_characters);
         for (report.systems, 0..) |system, index| {
             const owned = self.allocator.dupe(u8, message.body) catch |err| {
                 slog.warn("Failed to copy intel for the map: {}", .{err});
@@ -267,6 +271,7 @@ pub const Interpreter = struct {
                 .is_clear = report.is_clear and index == 0,
                 .is_pinned = index < report.pin_count,
                 .is_message_first = index == 0,
+                .linked_names = names,
             }) catch |err| {
                 slog.warn("Failed to queue intel for the map: {}", .{err});
             };
@@ -318,9 +323,8 @@ pub const Interpreter = struct {
         else
             gamelog_events.classify(stripped_text) orelse return;
         const notification_type = notification.notification_type;
-        const stops_laser = notification_type == .cargo_full or notification_type == .crystal_broke or notification_type == .asteroid_depleted;
-        if (stops_laser) {
-            if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{now}, {});
+        if (loggedStop(notification)) |stop| {
+            if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{ now, stop }, {});
         }
         if (notification_type == .mining_compression) file.is_hold_full = false;
         if (notification_type == .cargo_full) {
@@ -344,7 +348,7 @@ pub const Interpreter = struct {
         const amount: f32 = @floatFromInt(parsed.amount);
         const m3 = amount * @as(f32, @floatCast(volume_per_unit));
         const isk = amount * @as(f32, @floatCast(price_per_unit));
-        const laser_yield: ?lasers.Yield = if (parsed.is_critical) null else .{ .amount = parsed.amount, .ore_hash = std.hash.Wyhash.hash(0, parsed.name()) };
+        const laser_yield: ?lasers.Yield = if (parsed.is_critical) null else .{ .m3 = m3, .ore_hash = std.hash.Wyhash.hash(0, parsed.name()) };
         tracker.addEntry(file.character_name, .{ m3, isk, now, laser_yield }) catch |err| {
             slog.warn("Failed to record mining entry for '{s}': {}", .{ file.character_name, err });
         };
@@ -359,8 +363,20 @@ pub const Interpreter = struct {
     }
 };
 
+/// Null for a line that stops no laser, including a mining drone's empty rock, which reads like a laser's.
+fn loggedStop(notification: notification_mod.Notification) ?tracker_mod.LoggedStop {
+    const notification_type = notification.notification_type;
+    if (notification_type == .cargo_full or notification_type == .crystal_broke) return .stays_quiet;
+    if (notification_type != .asteroid_depleted and notification_type != .laser_out_of_range) return null;
+    const is_drone = std.mem.find(u8, notification.source orelse "", "Drone") != null;
+    return if (is_drone) null else .raises_idle_alert;
+}
+
 const testing = std.testing;
 const NOW: clock.Ticks = .{ .ms = 1_000_000 };
+const JUMP_LINE = "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ";
+const CARGO_FULL_LINE = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+const BOUNTY_LINE = "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout";
 const FLEET_INTEL_LINE = "[ 2026.10.29 21:27:12 ] Some Pilot > Maurasi hostile gang";
 
 /// An Interpreter and the queues and set it borrows.
@@ -426,7 +442,7 @@ test "a gamelog jump queues a jump system update and a system change alert" {
     defer fixture.deinit();
     var file = gamelog("Alpha");
 
-    fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
+    fixture.interpreter.interpret(&file, JUMP_LINE, NOW);
 
     try testing.expectEqual(1, fixture.systemUpdates().len);
     const update = fixture.systemUpdates()[0];
@@ -501,19 +517,18 @@ test "Cargo Full alerts once per fill, until ore goes in or is compressed" {
     fixture.init();
     defer fixture.deinit();
     var file = gamelog("Alpha");
-    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
 
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
     try testing.expectEqual(1, fixture.queuedNotifications().len);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:01:00 ] (mining) You mined 61 units of Xenotime", NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
     try testing.expectEqual(2, fixture.queuedNotifications().len);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:02:00 ] (notify) Successfully compressed Xenotime into 538 Compressed Xenotime", NOW);
-    fixture.interpreter.interpret(&file, cargo_full, NOW);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, NOW);
     try testing.expectEqual(4, fixture.queuedNotifications().len);
     try testing.expectEqual(notification_mod.Kind.cargo_full, fixture.queuedNotifications()[3].notification.notification_type);
 }
@@ -526,17 +541,44 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    // Three lasers over three cycles, so theirs is learned.
+    for ([_]u64{ 0, 12_000, 24_000 }) |cycle_start_ms| {
+        for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + cycle_start_ms + index * 200 }, lasers.Yield{ .m3 = 100, .ore_hash = 1 } });
+    }
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
-    const cargo_full = "[ 2026.12.04 18:00:00 ] (notify) Your ORE Strip Miner has completed operations. Ship's cargo hold is full.";
+    try testing.expectEqual(3, window.lasers.laser_count);
+    const later: clock.Ticks = .{ .ms = NOW.ms + 25_000 };
 
-    fixture.interpreter.interpret(&file, cargo_full, later);
-    fixture.interpreter.interpret(&file, cargo_full, later);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, later);
+    fixture.interpreter.interpret(&file, CARGO_FULL_LINE, later);
     try testing.expectEqual(1, window.lasers.laser_count);
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
     try testing.expectEqual(0, window.lasers.laser_count);
+}
+
+test "a laser's empty rock or drifting out of range stops it, but a mining drone's empty rock only alerts" {
+    for ([_]struct { []const u8, notification_mod.Kind, ?tracker_mod.LoggedStop }{
+        .{ "[ 2026.08.12 19:58:03 ] (notify) Modulated Strip Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.", .asteroid_depleted, .raises_idle_alert },
+        .{ "[ 2026.08.12 20:00:26 ] (notify) Modulated Strip Miner II deactivates without transfering ore to your cargo hold because your ship has strayed to a distance of 30725.48 m, beyond its mining range of 19500.00 m.", .laser_out_of_range, .raises_idle_alert },
+        .{ "[ 2026.08.29 16:55:03 ] (notify) 'Excavator' Ice Harvesting Drone deactivates as it finds the resource it was harvesting a pale shadow of its former glory.", .asteroid_depleted, null },
+    }) |case| {
+        const line, const expected_kind, const expected_stop = case;
+        var fixture: Fixture = undefined;
+        fixture.init();
+        defer fixture.deinit();
+        var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+        defer mining.deinit();
+        fixture.interpreter.setTrackers(null, &mining, null);
+        var file = gamelog("Alpha");
+        try mining.addEntry("Alpha", .{ 10, 0, NOW, lasers.Yield{ .m3 = 100, .ore_hash = 1 } });
+        const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+
+        fixture.interpreter.interpret(&file, line, .{ .ms = NOW.ms + 1_000 });
+        try testing.expectEqual(1, fixture.queuedNotifications().len);
+        try testing.expectEqual(expected_kind, fixture.queuedNotifications()[0].notification.notification_type);
+        try testing.expectEqual(expected_stop, window.logged_stop);
+    }
 }
 
 test "a jump forgets the lasers mined with before it" {
@@ -547,10 +589,10 @@ test "a jump forgets the lasers mined with before it" {
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .m3 = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
 
-    fixture.interpreter.interpret(&file, "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ", NOW);
+    fixture.interpreter.interpret(&file, JUMP_LINE, NOW);
     try testing.expectEqual(0, window.lasers.laser_count);
 }
 
@@ -622,7 +664,7 @@ test "your own misses keep a run of shots going, and a jump or undocking ends it
     var file = gamelog("Alpha");
     const miss = "[ 2026.09.17 19:28:06 ] (combat) Your Berserker II misses Gist Seraphim completely - Berserker II";
     const moves = [_][]const u8{
-        "[ 2026.09.05 01:16:08 ] (None) Jumping from C-J6MT to 8-WYQZ",
+        JUMP_LINE,
         "[ 2026.09.05 01:17:08 ] (None) Undocking from Some Station to 8-WYQZ solar system.",
     };
 
@@ -645,7 +687,7 @@ test "a bounty payout feeds the bounty tracker" {
     fixture.interpreter.setTrackers(null, null, &bounty);
     var file = gamelog("Alpha");
 
-    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout", NOW);
+    fixture.interpreter.interpret(&file, BOUNTY_LINE, NOW);
 
     const window = bounty.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
     try testing.expectEqual(1, window.ring.entry_count);
@@ -660,7 +702,7 @@ test "forget drops a character's tracker history" {
     defer bounty.deinit();
     fixture.interpreter.setTrackers(null, null, &bounty);
     var file = gamelog("Alpha");
-    fixture.interpreter.interpret(&file, "[ 2026.09.17 19:28:07 ] (bounty) <b>120,272 ISK</b> added to next bounty payout", NOW);
+    fixture.interpreter.interpret(&file, BOUNTY_LINE, NOW);
 
     fixture.interpreter.forget("Alpha");
 
@@ -688,6 +730,24 @@ test "intel near a client alerts it and goes on the map" {
     const sighting = fixture.intelSightings()[0];
     try testing.expectEqual(universe.findSystem("Maurasi").?, sighting.system);
     try testing.expect(sighting.is_message_first);
+}
+
+test "a pilot linked in intel goes with it, but not a character of the user's" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    defer fixture.deinit();
+    try listenToFleetIntel(&fixture, &.{"Alpha"});
+    try fixture.own_characters.put(testing.allocator, "Hatsashin Purvanen", {});
+    var file = chatlog("Alpha", "Fleet");
+
+    fixture.interpreter.interpret(&file, "[ 2026.10.29 21:27:12 ] Some Pilot > Maurasi  Ormu Tash  Hatsashin Purvanen", NOW);
+
+    try testing.expectEqual(1, fixture.intelSightings().len);
+    const sighting = &fixture.intelSightings()[0];
+    try testing.expectEqualStrings("Maurasi Ormu Tash Hatsashin Purvanen", sighting.message);
+    var parts = sighting.linked_names.parts();
+    try testing.expectEqualStrings("Ormu Tash", parts.next().?);
+    try testing.expect(parts.next() == null);
 }
 
 test "the same intel heard through a second client's log alerts and maps once" {

@@ -1,4 +1,4 @@
-//! Registering hotkeys and gating each press, which then runs through App's Commands; suspending hotkeys is its own.
+//! Registers the hotkeys, checks each press before App's Commands run it, and suspends hotkeys.
 const std = @import("std");
 const mailbox_mod = @import("../platform/mailbox.zig");
 const vk = @import("../platform/virtual_keys.zig");
@@ -91,15 +91,15 @@ pub const HotkeyManager = struct {
             return;
         };
         var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
-        for (found) |combo| slog.warn("Hotkey {s} is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buffer)});
+        for (found) |combo| slog.warn("Hotkey '{s}' is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buffer)});
     }
 
-    fn formatKeyName(virtual_key: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
+    fn formatKeyName(combo: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
         var writer: std.Io.Writer = .fixed(buffer);
-        vk.writeVirtualKey(&writer, virtual_key) catch |err| {
-            slog.warn("Failed to format virtual key 0x{X}: {}", .{ virtual_key, err });
+        vk.writeVirtualKey(&writer, combo) catch |err| {
+            slog.warn("Failed to format virtual key 0x{X}: {}", .{ combo, err });
             // "VK" and at most 8 hex digits always fit.
-            return std.mem.print(buffer, "VK{X}", .{virtual_key}) catch unreachable;
+            return std.mem.print(buffer, "VK{X}", .{combo}) catch unreachable;
         };
         return writer.buffered();
     }
@@ -108,32 +108,42 @@ pub const HotkeyManager = struct {
     fn registerKeys(self: *HotkeyManager, entry: plan_mod.Entry) usize {
         var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
         var registered: config_mod.KeyList = .empty;
-        for (entry.keys.slice()) |virtual_key| {
-            hooks.register(self.mailbox, virtual_key, entry.id) catch |err| {
-                slog.err("Failed to register hotkey {s} ({s}): {}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description, err });
+        for (entry.keys.slice()) |combo| {
+            hooks.register(self.mailbox, combo, entry.id) catch |err| {
+                slog.err("Failed to register hotkey '{s}' for '{s}': {}", .{ formatKeyName(combo, &key_name_buffer), entry.description, err });
                 continue;
             };
-            _ = registered.append(virtual_key);
-            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(virtual_key, &key_name_buffer), entry.description });
+            _ = registered.append(combo);
+            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(combo, &key_name_buffer), entry.description });
         }
-        if (registered.isEmpty()) return entry.keys.len;
+        if (registered.isEmpty()) return entry.keys.count;
 
         self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
-            slog.err("Failed to track hotkey ({s}): {}", .{ entry.description, err });
-            for (registered.slice()) |virtual_key| hooks.unregister(virtual_key);
-            return entry.keys.len;
+            slog.err("Failed to track the hotkey for '{s}': {}", .{ entry.description, err });
+            for (registered.slice()) |combo| hooks.unregister(combo);
+            return entry.keys.count;
         };
-        return entry.keys.len - registered.len;
+        return entry.keys.count - registered.count;
     }
 
-    /// Replaces whatever is registered, so resuming restores exactly the saved bindings.
-    pub fn registerHotkeys(self: *HotkeyManager) !void {
+    /// Replaces whatever is registered with the saved bindings, or while suspended with the suspend hotkey alone; logs its own failures.
+    pub fn registerHotkeys(self: *HotkeyManager) void {
         hooks.hold();
         defer hooks.releaseHold();
         self.unregisterAll();
         hooks.setExactModifiers(self.config.hotkeys.exact_hotkey_modifiers);
 
-        var built = try plan_mod.build(self.allocator, self.planSettings());
+        if (self.are_hotkeys_suspended) {
+            // The rest stay unbound, since the hooks would otherwise keep swallowing their keys system-wide.
+            if (plan_mod.globalEntry(self.planSettings(), bindings.SUSPEND_BINDING)) |entry| _ = self.registerKeys(entry);
+            slog.debug("Registered only the suspend hotkey while hotkeys are suspended", .{});
+            return;
+        }
+
+        var built = plan_mod.build(self.allocator, self.planSettings()) catch |err| {
+            slog.err("Failed to plan the hotkeys, so none will work: {}", .{err});
+            return;
+        };
         if (built.isEmpty()) {
             built.deinit();
             slog.debug("No hotkeys configured", .{});
@@ -158,11 +168,10 @@ pub const HotkeyManager = struct {
             if (success_count == 0) {
                 slog.err("Failed to register any hotkeys ({} key(s) failed), so none will work", .{failed_count});
                 self.unregisterAll();
-                return error.RegisterHotkeysFailed;
+                return;
             }
-            // The hotkeys that did register stay live.
             slog.warn("Failed to register {} key(s); the other {} hotkey(s) still work", .{ failed_count, success_count });
-            return error.RegisterHotkeysFailed;
+            return;
         }
 
         slog.debug("Successfully registered all {} hotkey(s)", .{success_count});
@@ -216,18 +225,7 @@ pub const HotkeyManager = struct {
         const state = if (self.are_hotkeys_suspended) "suspended" else "resumed";
         slog.info("Hotkeys {s}", .{state});
 
-        if (self.are_hotkeys_suspended) {
-            hooks.hold();
-            defer hooks.releaseHold();
-            // Unbound, since the hooks would otherwise keep swallowing these keys system-wide.
-            self.unregisterAll();
-            // Pressing it again must still be able to resume everything else.
-            if (plan_mod.globalEntry(self.planSettings(), bindings.SUSPEND_BINDING)) |entry| _ = self.registerKeys(entry);
-        } else {
-            self.registerHotkeys() catch |err| {
-                slog.err("Failed to re-register hotkeys after resuming: {}", .{err});
-            };
-        }
+        self.registerHotkeys();
         events.AppEvent.post(.hotkeys_state_changed, self.mailbox) catch |err| {
             slog.warn("Failed to show that hotkeys were {s}: {}", .{ state, err });
         };
@@ -257,9 +255,7 @@ pub const HotkeyManager = struct {
         if (!self.is_dialog_suspended) return;
         slog.debug("Config dialog finished recording - re-registering hotkeys", .{});
         self.is_dialog_suspended = false;
-        self.registerHotkeys() catch |err| {
-            slog.err("Failed to re-register hotkeys after dialog recording: {}", .{err});
-        };
+        self.registerHotkeys();
         // Disarmed after, so the keyboard hook stays installed throughout.
         hooks.disarmKeyCapture();
     }
@@ -274,9 +270,7 @@ pub const HotkeyManager = struct {
     pub fn typingResumeHotkeys(self: *HotkeyManager) void {
         if (!self.is_typing_suspended) return;
         self.is_typing_suspended = false;
-        self.registerHotkeys() catch |err| {
-            slog.err("Failed to re-register hotkeys after typing: {}", .{err});
-        };
+        self.registerHotkeys();
     }
 
     /// Moves the per-character hotkeys' cursors onto a manually focused character, after Commands moved the rest.

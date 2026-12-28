@@ -34,7 +34,10 @@ pub const Incursions = struct {
 
         var parsed: Incursions = .{};
         for (rows) |row| {
-            if (parsed.count == MAX_INCURSIONS) break;
+            if (parsed.count == MAX_INCURSIONS) {
+                slog.warn("Failed to show every incursion: more than {d}", .{MAX_INCURSIONS});
+                break;
+            }
             const state = std.meta.stringToEnum(State, row.state) orelse {
                 slog.warn("Failed to read an incursion in state '{s}'", .{row.state});
                 continue;

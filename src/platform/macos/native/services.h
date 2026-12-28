@@ -42,8 +42,8 @@ int services_claim_url_scheme(const char *scheme, void (*done)(const char *error
 bool services_launch(const char *path, const char *bundle_path, const char *const *arguments, size_t argument_count,
                      const char *working_folder, char *error_text, size_t error_capacity);
 
-// Blocks until the sound ends or `max_seconds` pass.
-bool services_play_sound(const char *path, size_t path_length, float volume, double max_seconds,
+// Blocks until the sound ends, `max_seconds` pass or another thread sets `should_stop`.
+bool services_play_sound(const char *path, size_t path_length, float volume, double max_seconds, const atomic_bool *should_stop,
                          char *error_text, size_t error_capacity);
 
 // Ends every sound and phrase, and any later one at once; for when the app quits.

@@ -89,14 +89,14 @@ pub fn forPoint(point: geometry.Point) ?Monitor {
 /// The current desktop's _NET_WORKAREA within `rect`, which EWMH gives for the whole screen rather than each monitor; `rect` itself without one.
 pub fn workArea(rect: geometry.Rect) geometry.Rect {
     const connection = connection_mod.current() orelse return rect;
-    const property = connection.property(connection.root, connection.atoms.net_workarea, xlib.XA_CARDINAL) orelse return rect;
-    defer property.free();
+    var property = connection.property(connection.root, connection.atoms.net_workarea, xlib.XA_CARDINAL) orelse return rect;
+    defer property.deinit();
     const values = property.longs();
     if (values.len < 4) return rect;
-    const left: i32 = @intCast(values[0]);
-    const top: i32 = @intCast(values[1]);
-    const area: geometry.Rect = .fromSized(.{ .left = left, .top = top, .width = @intCast(values[2]), .height = @intCast(values[3]) });
-    return rect.clampTo(area);
+    var sides: [4]i32 = undefined;
+    for (values[0..4], &sides) |value, *side| side.* = std.math.cast(i32, value) orelse return rect;
+    // Left, top, width and height, in that order.
+    return rect.clampTo(.fromSized(.{ .left = sides[0], .top = sides[1], .width = sides[2], .height = sides[3] }));
 }
 
 /// The whole screen, every monitor included.
@@ -113,7 +113,7 @@ pub fn dpi() u32 {
     return resources.xftDpi(std.mem.span(database)) orelse geometry.DEFAULT_DPI;
 }
 
-/// Where `window`, another app's window, sits on screen; null if it's gone.
+/// Where `window`, the app's own or another's, sits on screen; null if it's gone.
 pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     const connection = connection_mod.current() orelse return null;
     var root: xlib.Window = undefined;
@@ -123,7 +123,7 @@ pub fn windowRect(window: xlib.Window) ?geometry.Rect {
     var height: c_uint = 0;
     var border_width: c_uint = 0;
     var depth: c_uint = 0;
-    if (xlib.XGetGeometry(connection.display, window, &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
+    if (xlib.XGetGeometry(connection.display, window.drawable(), &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
     // Its geometry is relative to the window manager's frame, so it's translated to the root's.
     var screen_x: c_int = 0;
     var screen_y: c_int = 0;

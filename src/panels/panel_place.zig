@@ -8,7 +8,7 @@ const PanelWindow = panel_window.PanelWindow;
 const Point = geometry.Point;
 const slog = log.Scoped("panel_place");
 
-/// Cheap unless its place is unchecked or it's shown elsewhere, which is checked each call, as the client list grows with its rows.
+/// Returns at once for a checked panel at its own place; one shown elsewhere is checked on every call, as the client list resizes with its rows.
 pub fn keepOnScreen(panel: *PanelWindow, screens: []const geometry.Rect) void {
     const is_unchecked = panel.is_place_unchecked;
     if (!is_unchecked and panel.shown_at == null) return;

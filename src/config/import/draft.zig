@@ -1,6 +1,7 @@
-//! What an import brings in: settings in their saved shape, and notes for the user; `toOps` turns them into edit ops (see config/patch.zig) against the profile being edited, `sectionOps` against another document.
+//! What an import brings in: settings in their saved shape and notes for the user, turned into edit operations (see config/patch.zig).
 const std = @import("std");
 const config = @import("../../config.zig");
+const legacy_dpi = @import("../legacy_dpi.zig");
 const patch = @import("../patch.zig");
 const values = @import("values.zig");
 const key_list = @import("../key_list.zig");
@@ -11,16 +12,22 @@ const ObjectMap = std.json.ObjectMap;
 const Config = config.Config;
 
 const MERGED_LISTS = [_]MergedList{
-    .{ .name = "characters", .key_field = "name", .keeps_ids = true },
-    .{ .name = "hotkeyGroups", .key_field = "name", .keeps_ids = true },
-    .{ .name = "thumbnailSpaces", .key_field = "name", .keeps_ids = true },
-    .{ .name = "systemColors", .key_field = "systemName", .keeps_ids = false },
-    .{ .name = "windowFilters", .key_field = "name", .keeps_ids = false },
-    .{ .name = "chatAlerts", .key_field = "name", .keeps_ids = false },
+    .{ .name = "characters", .key_field = "name", .keeps_ids = true, .blank_item = blankItemOf(config.Character, .{}) },
+    .{ .name = "hotkeyGroups", .key_field = "name", .keeps_ids = true, .blank_item = blankItemOf(config.HotkeyGroup, .{}) },
+    .{ .name = "thumbnailSpaces", .key_field = "name", .keeps_ids = true, .blank_item = blankItemOf(config.ThumbnailSpace, .{}) },
+    .{ .name = "systemColors", .key_field = "systemName", .keeps_ids = false, .blank_item = blankItemOf(config.SystemColor, .blank) },
+    .{ .name = "windowFilters", .key_field = "name", .keeps_ids = false, .blank_item = blankItemOf(config.WindowFilter, .{}) },
+    .{ .name = "chatAlerts", .key_field = "name", .keeps_ids = false, .blank_item = blankItemOf(config.ChatAlert, .{}) },
 };
 
 /// A list whose items are matched on `key_field`; one that `keeps_ids` is edited item by item, any other is replaced whole.
-const MergedList = struct { name: []const u8, key_field: []const u8, keeps_ids: bool };
+const MergedList = struct {
+    name: []const u8,
+    key_field: []const u8,
+    keeps_ids: bool,
+    /// An unnamed item as the dialog's Add button leaves it, in its saved shape.
+    blank_item: *const fn (arena: std.mem.Allocator) anyerror!Value,
+};
 
 /// English text and its {parameters}, which the config dialog translates and fills in.
 pub const Text = struct {
@@ -28,16 +35,36 @@ pub const Text = struct {
     parameters: []const Parameter = &.{},
 };
 
-/// A part of a settings file the user can choose to import; `available` is false when the file has nothing for it.
+/// A part of a settings file the user can choose to import; `is_available` is false when the file has nothing for it.
 pub const Section = struct {
     id: []const u8,
     title: []const u8,
     hint: Text,
-    available: bool,
+    is_available: bool,
 };
 
 /// `should_translate` marks `value` as English text to translate too, e.g. the label of the hotkey a note is about.
 pub const Parameter = struct { name: []const u8, value: []const u8, should_translate: bool = false };
+
+/// The keys another tool binds to one hotkey, and whether any of them had to be left out.
+pub const BoundKeys = struct {
+    list: KeyList = .empty,
+    has_unsupported: bool = false,
+    has_too_many: bool = false,
+
+    /// `combo` is null for a key that can't be a hotkey here.
+    pub fn add(self: *BoundKeys, combo: ?u32) void {
+        if (combo) |key| {
+            if (!self.list.append(key)) self.has_too_many = true;
+        } else {
+            self.has_unsupported = true;
+        }
+    }
+
+    pub fn isEmpty(self: *const BoundKeys) bool {
+        return self.list.isEmpty() and !self.has_unsupported;
+    }
+};
 
 pub const Draft = struct {
     arena: std.mem.Allocator,
@@ -61,6 +88,25 @@ pub const Draft = struct {
 
     pub fn countText(self: *const Draft, key: []const u8, item_count: usize) !Text {
         return self.text(key, &.{.{ .name = "n", .value = try self.format(item_count) }});
+    }
+
+    pub fn colorsHint(self: *const Draft, color_count: usize, hotkey_count: usize) !Text {
+        return self.text("{colors} custom color(s), {hotkeys} character hotkey(s)", &.{
+            .{ .name = "colors", .value = try self.format(color_count) },
+            .{ .name = "hotkeys", .value = try self.format(hotkey_count) },
+        });
+    }
+
+    pub fn noteSkippedHotkey(self: *Draft, character_name: []const u8, raw: []const u8) !void {
+        try self.note("Skipped hotkey for \"{name}\": \"{raw}\" can't be represented as a keyboard hotkey (mouse buttons/custom combinations aren't supported).", &.{
+            .{ .name = "name", .value = character_name },
+            .{ .name = "raw", .value = raw },
+        });
+    }
+
+    /// `label` names the hotkey, or whose it is.
+    pub fn noteTooManyKeys(self: *Draft, label: Parameter) !void {
+        try self.note("{label} hotkey: only the first {n} keys were imported, as a hotkey can have no more.", &.{ label, .{ .name = "n", .value = try self.format(key_list.MAX_KEYS) } });
     }
 
     pub fn noteCount(self: *Draft, key: []const u8, name: []const u8, item_count: usize) !void {
@@ -97,8 +143,18 @@ pub const Draft = struct {
         if (!keys.isEmpty()) try self.set(path, try values.keysValue(self.arena, keys));
     }
 
+    /// Binds an app-wide action, noting the keys left out; `label` is its name in English.
+    pub fn setAction(self: *Draft, path: []const u8, label: []const u8, keys: BoundKeys) !void {
+        const label_parameter: Parameter = .{ .name = "label", .value = label, .should_translate = true };
+        try self.setKeys(path, keys.list);
+        if (keys.has_unsupported) try self.note("{label} hotkey can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{label_parameter});
+        if (keys.has_too_many) try self.noteTooManyKeys(label_parameter);
+    }
+
     /// Older tools had one overlay font; here each overlay text has its own.
-    pub fn setOverlayFont(self: *Draft, name: ?[]const u8, size: ?f64) !void {
+    pub fn setOverlayFont(self: *Draft, name: ?[]const u8, points: ?f64) !void {
+        // Sizes here are whole points.
+        const size = if (points) |value| @round(value) else null;
         inline for (.{ "characterNameText", "systemNameText", "quickGroupBadgeText", "alertText" }) |section| {
             try self.setString("thumbnail." ++ section ++ ".style.fontName", name);
             try self.setNumber("thumbnail." ++ section ++ ".style.fontSize", size);
@@ -129,8 +185,28 @@ pub const Draft = struct {
         return &entry.value_ptr.array;
     }
 
-    pub fn put(self: *Draft, fields: *ObjectMap, path: []const u8, value: Value) !void {
+    pub fn put(self: *const Draft, fields: *ObjectMap, path: []const u8, value: Value) !void {
         try setIn(self.arena, fields, path, value);
+    }
+
+    /// For tools that ran DPI-unaware, so their positions are in a 96-DPI space Windows scaled for them.
+    pub fn putPosition(self: *const Draft, fields: *ObjectMap, x: f64, y: f64) !void {
+        const legacy: config.Position = .{ .x = std.math.lossyCast(i32, @round(x)), .y = std.math.lossyCast(i32, @round(y)) };
+        const position = legacy_dpi.scalePosition(legacy);
+        try self.put(fields, "position.x", .{ .integer = position.x });
+        try self.put(fields, "position.y", .{ .integer = position.y });
+    }
+
+    /// `place` is the EVE window's x, y, width and height, which unlike a thumbnail's position every tool saves in real pixels.
+    pub fn putWindow(self: *const Draft, fields: *ObjectMap, place: [4]f64) !void {
+        for ([_][]const u8{ "windowPosition.x", "windowPosition.y", "windowSize.width", "windowSize.height" }, place) |path, value| {
+            try self.put(fields, path, values.numberValue(@round(value)));
+        }
+    }
+
+    pub fn putThumbnailSize(self: *const Draft, fields: *ObjectMap, size: [2]f64) !void {
+        try self.put(fields, "thumbnailSize.width", values.numberValue(size[0]));
+        try self.put(fields, "thumbnailSize.height", values.numberValue(size[1]));
     }
 };
 
@@ -149,33 +225,33 @@ pub fn toValue(arena: std.mem.Allocator, comptime T: type, value: *const T, path
     return std.json.parseFromSliceLeaky(Value, arena, out.written(), .{});
 }
 
-/// The ops bringing `draft` into `doc`; list items match by name, ignoring case, and the dialog's untouched placeholder goes once real entries arrive.
-pub fn toOps(arena: std.mem.Allocator, draft: *const Draft, doc: *const Config) ![]const patch.Op {
-    var ops: std.ArrayList(patch.Op) = .empty;
+/// List items match by name, ignoring case; rows the dialog added but nobody filled in go once real entries arrive.
+pub fn toOperations(arena: std.mem.Allocator, draft: *const Draft, target: *const Config) ![]const patch.Operation {
+    var operations: std.ArrayList(patch.Operation) = .empty;
     var it = draft.root.iterator();
     while (it.next()) |entry| {
         const key = entry.key_ptr.*;
         const value = entry.value_ptr.*;
         if (findMergedList(key)) |merged| {
             if (value != .array) continue;
-            const existing = try toValue(arena, Config, doc, &.{.{ .string = key }});
+            const existing = try toValue(arena, Config, target, &.{.{ .string = key }});
             if (merged.keeps_ids) {
-                try keyedListOps(arena, &ops, key, merged.key_field, existing.array.items, value.array.items);
+                try keyedListOperations(arena, &operations, merged, existing.array.items, value.array.items);
             } else {
-                try ops.append(arena, try setOp(arena, &.{key}, try mergedList(arena, merged.key_field, existing.array.items, value.array.items)));
+                try operations.append(arena, try setOperation(arena, &.{key}, try mergedList(arena, merged, existing.array.items, value.array.items)));
             }
         } else {
-            try fieldOps(arena, Config, &ops, &.{key}, value);
+            try fieldOperations(arena, Config, &operations, &.{key}, value);
         }
     }
-    return ops.items;
+    return operations.items;
 }
 
-/// The ops that bring `value` into a `Doc`'s section `name`, field by field.
-pub fn sectionOps(arena: std.mem.Allocator, comptime Doc: type, name: []const u8, value: Value) ![]const patch.Op {
-    var ops: std.ArrayList(patch.Op) = .empty;
-    try fieldOps(arena, Doc, &ops, &.{name}, value);
-    return ops.items;
+/// The operations that bring `value` into a `Document`'s section `name`, field by field.
+pub fn sectionOperations(arena: std.mem.Allocator, comptime Document: type, name: []const u8, value: Value) ![]const patch.Operation {
+    var operations: std.ArrayList(patch.Operation) = .empty;
+    try fieldOperations(arena, Document, &operations, &.{name}, value);
+    return operations.items;
 }
 
 fn setIn(arena: std.mem.Allocator, root: *ObjectMap, path: []const u8, value: Value) !void {
@@ -190,6 +266,14 @@ fn setIn(arena: std.mem.Allocator, root: *ObjectMap, path: []const u8, value: Va
     try node.put(arena, key, value);
 }
 
+fn blankItemOf(comptime Item: type, comptime blank: Item) *const fn (std.mem.Allocator) anyerror!Value {
+    return struct {
+        fn blankItem(arena: std.mem.Allocator) anyerror!Value {
+            return toValue(arena, Item, &blank, &.{});
+        }
+    }.blankItem;
+}
+
 fn findMergedList(name: []const u8) ?MergedList {
     for (MERGED_LISTS) |merged| {
         if (std.mem.eql(u8, merged.name, name)) return merged;
@@ -198,32 +282,35 @@ fn findMergedList(name: []const u8) ?MergedList {
 }
 
 /// Sections are set field by field; anything else, even a small struct, whole.
-fn fieldOps(arena: std.mem.Allocator, comptime Doc: type, ops: *std.ArrayList(patch.Op), path: []const []const u8, value: Value) !void {
-    if (value != .object or !patch.isSection(Doc, path)) return ops.append(arena, try setOp(arena, path, value));
+fn fieldOperations(arena: std.mem.Allocator, comptime Document: type, operations: *std.ArrayList(patch.Operation), path: []const []const u8, value: Value) !void {
+    if (value != .object or !patch.isSection(Document, path)) return operations.append(arena, try setOperation(arena, path, value));
     var it = value.object.iterator();
     while (it.next()) |entry| {
         const child = try arena.alloc([]const u8, path.len + 1);
         @memcpy(child[0..path.len], path);
         child[path.len] = entry.key_ptr.*;
-        try fieldOps(arena, Doc, ops, child, entry.value_ptr.*);
+        try fieldOperations(arena, Document, operations, child, entry.value_ptr.*);
     }
 }
 
-fn setOp(arena: std.mem.Allocator, names: []const []const u8, value: Value) !patch.Op {
+fn setOperation(arena: std.mem.Allocator, names: []const []const u8, value: Value) !patch.Operation {
     const path = try arena.alloc(Value, names.len);
     for (names, path) |name, *segment| segment.* = .{ .string = name };
-    return .{ .op = "set", .path = path, .value = value };
+    return .{ .kind = .set, .path = path, .value = value };
 }
 
-fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_name: []const u8, key_field: []const u8, existing: []const Value, incoming: []const Value) !void {
+fn keyedListOperations(arena: std.mem.Allocator, operations: *std.ArrayList(patch.Operation), merged: MergedList, existing: []const Value, incoming: []const Value) !void {
+    const list_name = merged.name;
+    const key_field = merged.key_field;
     var removed: std.ArrayList(i64) = .empty;
     if (namesAny(incoming, key_field)) {
+        const blank = try merged.blank_item(arena);
         for (existing) |entry| {
-            if (!isPlaceholder(entry, key_field)) continue;
+            if (!try isUntouched(arena, entry, blank, key_field)) continue;
             const id = (entry.object.get("id") orelse continue).integer;
             try removed.append(arena, id);
             const path = try arena.dupe(Value, &.{ .{ .string = list_name }, .{ .integer = id } });
-            try ops.append(arena, .{ .op = "remove", .path = path });
+            try operations.append(arena, .{ .kind = .remove, .path = path });
         }
     }
 
@@ -231,8 +318,8 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_na
         const key = keyOf(item, key_field) orelse continue;
         const match = findByKey(existing, key_field, key, removed.items);
         const target = match orelse {
-            try ops.append(arena, .{
-                .op = "insert",
+            try operations.append(arena, .{
+                .kind = .insert,
                 .path = try arena.dupe(Value, &.{.{ .string = list_name }}),
                 .value = try withoutId(arena, item),
             });
@@ -249,17 +336,19 @@ fn keyedListOps(arena: std.mem.Allocator, ops: *std.ArrayList(patch.Op), list_na
             else
                 field.value_ptr.*;
             const path = try arena.dupe(Value, &.{ .{ .string = list_name }, id, .{ .string = name } });
-            try ops.append(arena, .{ .op = "set", .path = path, .value = value });
+            try operations.append(arena, .{ .kind = .set, .path = path, .value = value });
         }
     }
 }
 
 /// The existing list with each incoming item merged over the one of the same name, or added.
-fn mergedList(arena: std.mem.Allocator, key_field: []const u8, existing: []const Value, incoming: []const Value) !Value {
+fn mergedList(arena: std.mem.Allocator, merged: MergedList, existing: []const Value, incoming: []const Value) !Value {
+    const key_field = merged.key_field;
     var out: std.json.Array = .init(arena);
-    const should_drop_placeholders = namesAny(incoming, key_field);
+    const should_drop_untouched = namesAny(incoming, key_field);
+    const blank = try merged.blank_item(arena);
     for (existing) |entry| {
-        if (should_drop_placeholders and isPlaceholder(entry, key_field)) continue;
+        if (should_drop_untouched and try isUntouched(arena, entry, blank, key_field)) continue;
         try out.append(entry);
     }
     for (incoming) |item| {
@@ -318,22 +407,17 @@ fn findByKey(items: []const Value, key_field: []const u8, key: []const u8, skip_
     return null;
 }
 
-/// Unnamed, with every other field empty: what the dialog seeds so an empty list has a row to edit.
-fn isPlaceholder(item: Value, key_field: []const u8) bool {
+/// Unnamed and otherwise still `blank`, so dropping it loses nothing.
+fn isUntouched(arena: std.mem.Allocator, item: Value, blank: Value, key_field: []const u8) !bool {
     if (item != .object or keyOf(item, key_field) != null) return false;
-    var it = item.object.iterator();
-    while (it.next()) |entry| {
-        const name = entry.key_ptr.*;
-        if (std.mem.eql(u8, name, key_field) or std.mem.eql(u8, name, "id")) continue;
-        switch (entry.value_ptr.*) {
-            .null => {},
-            .bool => |b| if (b) return false,
-            .string => |s| if (s.len > 0) return false,
-            .array => |a| if (a.items.len > 0) return false,
-            else => return false,
-        }
-    }
-    return true;
+    return std.mem.eql(u8, try settingsText(arena, item, key_field), try settingsText(arena, blank, key_field));
+}
+
+/// An item's JSON without its name and id.
+fn settingsText(arena: std.mem.Allocator, item: Value, key_field: []const u8) ![]const u8 {
+    var settings = try withoutId(arena, item);
+    _ = settings.object.orderedRemove(key_field);
+    return std.json.Stringify.valueAlloc(arena, settings, .{});
 }
 
 const testing = std.testing;
@@ -348,29 +432,34 @@ test "mergedList overlays an item of the same name, ignoring case, and appends n
     const arena = arena_state.allocator();
     const existing = try parseTestJson(arena, "[{\"systemName\":\"Jita\",\"color\":\"0xFF000000\"}]");
     const incoming = try parseTestJson(arena, "[{\"systemName\":\"jita\",\"color\":\"0xFFFFFFFF\"},{\"systemName\":\"Amarr\"}]");
-    const merged = try mergedList(arena, "systemName", existing, incoming);
+    const merged = try mergedList(arena, findMergedList("systemColors").?, existing, incoming);
     try testing.expectEqual(2, merged.array.items.len);
     try testing.expectEqualStrings("0xFFFFFFFF", merged.array.items[0].object.get("color").?.string);
     try testing.expectEqualStrings("Amarr", merged.array.items[1].object.get("systemName").?.string);
 }
 
-test "mergedList drops an unnamed placeholder once the import names real entries" {
+test "mergedList drops an untouched row once the import names real entries" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const existing = try parseTestJson(arena, "[{\"name\":\"\",\"executable\":\"\",\"enabled\":false}]");
-    const incoming = try parseTestJson(arena, "[{\"name\":\"Discord\"}]");
-    const merged = try mergedList(arena, "name", existing, incoming);
+    const existing = [_]Value{try toValue(arena, config.SystemColor, &.blank, &.{})};
+    const incoming = try parseTestJson(arena, "[{\"systemName\":\"Jita\"}]");
+    const merged = try mergedList(arena, findMergedList("systemColors").?, &existing, incoming);
     try testing.expectEqual(1, merged.array.items.len);
-    try testing.expectEqualStrings("Discord", merged.array.items[0].object.get("name").?.string);
+    try testing.expectEqualStrings("Jita", merged.array.items[0].object.get("systemName").?.string);
 }
 
-test "isPlaceholder needs an empty name and every other field empty" {
+test "toOperations removes an untouched character row, but not an unnamed one with a setting" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const items = try parseTestJson(arena, "[{\"name\":\"\",\"id\":3,\"enabled\":false},{\"name\":\"\",\"enabled\":true},{\"name\":\"Pilot\"}]");
-    try testing.expect(isPlaceholder(items[0], "name"));
-    try testing.expect(!isPlaceholder(items[1], "name"));
-    try testing.expect(!isPlaceholder(items[2], "name"));
+    var rows = [_]config.Character{ .{ .id = 1 }, .{ .id = 2, .opacity = 50 }, .{ .id = 3, .name = "Pilot" } };
+    const target: Config = .{ .allocator = arena, .profile_name = "", .characters = .fromOwnedSlice(&rows) };
+    var draft: Draft = .init(arena);
+    _ = try draft.character("Newcomer");
+    const operations = try toOperations(arena, &draft, &target);
+    try testing.expectEqual(2, operations.len);
+    try testing.expectEqual(.remove, operations[0].kind);
+    try testing.expectEqual(1, operations[0].path[1].integer);
+    try testing.expectEqual(.insert, operations[1].kind);
 }

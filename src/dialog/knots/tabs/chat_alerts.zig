@@ -118,7 +118,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try matching.close(context);
 
     const timing = try window.widgets.openSubsection(context, .str("knots.chat_alerts.timing"), "Timing", "How long the alert shows, and how soon it can show again.");
-    // Keyed like Game Events' own Duration, which the search's index draws in the same frame, so only its words go in.
+    // Game Events' Duration has the same key, and the search draws both tabs in one frame, so only the words are added.
     if (window.search.needsIndex()) {
         window.search.captureText(lang.text("Duration"));
         window.search.captureText(lang.text("How long the alert shows; 0 keeps it until dismissed."));
@@ -131,7 +131,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try timing.close(context);
 
     // The search's index draws every tab in one frame, and Game Events' own alert settings already give it these words.
-    if (!window.search.needsIndex()) try event_alerts.alertSettings(window, context, alert, notification_type, .rule_sound_file, index);
+    if (!window.search.needsIndex()) try event_alerts.alertSettings(window, context, alert, notification_type, .{ .rule_sound_file = index });
     try rest.close(context);
     try stack.close(context);
 

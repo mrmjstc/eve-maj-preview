@@ -24,6 +24,8 @@ const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_windows");
 
+pub const DRAWS_WHILE_HIDDEN = true;
+
 /// Shared by every pair, the thumbnails' and the hover zoom's.
 const WINDOW_CLASS_NAME = "EVE_THUMBNAIL_CLASS";
 const TEXT_WINDOW_CLASS_NAME = "EVE_TEXT_OVERLAY_CLASS";
@@ -35,7 +37,7 @@ pub const Pair = struct {
     /// Layered, drawn by present.
     overlay: win32.HWND,
 
-    pub fn create(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
+    pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
@@ -56,7 +58,7 @@ pub const Pair = struct {
         return .{ .picture = picture, .overlay = overlay };
     }
 
-    pub fn destroy(self: *const Pair) void {
+    pub fn deinit(self: *Pair) void {
         _ = win32.DestroyWindow(self.overlay);
         _ = win32.DestroyWindow(self.picture);
     }
@@ -188,7 +190,7 @@ pub const Batch = struct {
         if (pair_count == 0) return null;
         // Room for the hover zoom's pair too.
         const hdwp = win32.BeginDeferWindowPos(@intCast((pair_count + 1) * 2)) orelse {
-            slog.warn("Failed to start moving the thumbnails together: error {d}", .{win32.GetLastError()});
+            slog.warn("Failed to start moving or showing the thumbnails together: error {d}", .{win32.GetLastError()});
             return null;
         };
         return .{ .hdwp = hdwp };
@@ -200,15 +202,27 @@ pub const Batch = struct {
         const height = if (size) |s| s.height else 0;
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
         const after_picture = win32.DeferWindowPos(hdwp, pair.picture, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        self.hdwp = if (after_picture) |next| win32.DeferWindowPos(next, pair.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) else null;
-        return self.hdwp != null;
+        return self.advance(if (after_picture) |next| win32.DeferWindowPos(next, pair.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) else null);
     }
 
     pub fn raise(self: *Batch, pair: *const Pair) bool {
         const hdwp = self.hdwp orelse return false;
         const after_picture = win32.deferRaiseTopmost(hdwp, pair.picture);
-        self.hdwp = if (after_picture) |next| win32.deferRaiseTopmost(next, pair.overlay) else null;
-        return self.hdwp != null;
+        return self.advance(if (after_picture) |next| win32.deferRaiseTopmost(next, pair.overlay) else null);
+    }
+
+    pub fn show(self: *Batch, pair: *const Pair) bool {
+        const hdwp = self.hdwp orelse return false;
+        const after_picture = deferShow(hdwp, pair.picture);
+        return self.advance(if (after_picture) |next| deferShow(next, pair.overlay) else null);
+    }
+
+    /// Logs the batch's first failure; the steps after it are refused without a word.
+    fn advance(self: *Batch, next: ?win32.HDWP) bool {
+        self.hdwp = next;
+        if (next != null) return true;
+        slog.warn("Failed to move, raise or show the thumbnails together: error {d}", .{win32.GetLastError()});
+        return false;
     }
 
     pub fn end(self: *const Batch) void {
@@ -240,7 +254,7 @@ pub fn registerClasses(handler: Handler) !void {
         const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;
         // Owned by the class once registered.
         gdi_overlay.registerWindowClass(instance, pictureProc, WINDOW_CLASS_NAME, thumbnail_background_brush) catch |err| {
-            _ = win32.DeleteObject(thumbnail_background_brush);
+            _ = win32.DeleteObject(win32.gdiObject(thumbnail_background_brush));
             return err;
         };
         g_has_registered_thumbnail_class = true;
@@ -278,7 +292,7 @@ fn pictureProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: 
         win32.WM_ACTIVATE => handler.activated(handles.ownWindowOf(hwnd)),
         win32.WM_ERASEBKGND => if (wParam != 0 and fillBackground(hwnd, @ptrFromInt(wParam))) return 1,
         win32.WM_DPICHANGED => {
-            const suggested = win32.lparamToPtr(geometry.Rect, lParam);
+            const suggested = win32.lparamToPointer(geometry.Rect, lParam);
             handler.dpi_changed(handles.ownWindowOf(hwnd), suggested.topLeft());
             return 0;
         },
@@ -310,6 +324,10 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
     _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
     _ = win32.FillRect(hdc, &rect, @ptrCast(brush));
     return true;
+}
+
+fn deferShow(hdwp: win32.HDWP, hwnd: win32.HWND) ?win32.HDWP {
+    return win32.DeferWindowPos(hdwp, hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
 }
 
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {

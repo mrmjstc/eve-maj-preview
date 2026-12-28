@@ -29,16 +29,17 @@ pub const PILL_PADDING_X: i32 = 6;
 /// Inside the clear tag.
 pub const TAG_PADDING_X: i32 = 5;
 pub const TAG_RADIUS: usize = palette.SMALL_RADIUS;
-/// A hovered row's action buttons, square.
-pub const ACTION_SIZE: i32 = 22;
-pub const ACTION_GAP: i32 = 2;
-pub const ACTION_RADIUS: usize = palette.RADIUS;
+/// A notice's lines past this many are left out.
+pub const NOTICE_MAX_LINES = 5;
+pub const NOTICE_PADDING: i32 = 8;
+/// Between the notice's box and the panel's edges.
+const NOTICE_MARGIN: i32 = 8;
 /// Between the range label and the segments.
 pub const LABEL_GAP: i32 = 8;
 /// A report this old is drawn faded.
 pub const OLD_AFTER_MS: u64 = 10 * std.time.ms_per_min;
 const BAR_PADDING_Y: i32 = 8;
-/// So the pill leaves room above and below it.
+/// Leaves room above and below the pill.
 const MIN_ROW_HEIGHT: i32 = PILL_HEIGHT + 8;
 const NEAR_JUMPS = 1;
 const MID_JUMPS = 5;
@@ -48,7 +49,6 @@ const CLEAR_FILL_PERCENT = 14;
 /// How much of an old report's colour is left.
 const OLD_PERCENT = 55;
 
-// The colours below are 0xAARRGGBB, not premultiplied.
 const NEAR_TEXT: u32 = 0xFFFFB4A8;
 const MID_TEXT: u32 = 0xFFF2E088;
 const MID_BASE: u32 = palette.CAUTION;
@@ -83,7 +83,7 @@ pub fn rowHeight(font_size: i32) i32 {
     return @max(MIN_ROW_HEIGHT, list_look.rowHeight(font_size));
 }
 
-/// `label_widths` are each segment's text, in RANGE_ORDER; the control starts at `left`, under a bar of the panel from `top`.
+/// `label_widths` are in RANGE_ORDER; `left` is the control's left edge, and `top` is where the strip it sits in starts.
 pub fn layOutRange(label_widths: [RANGE_COUNT]i32, left: i32, top: i32) RangeLayout {
     var layout: RangeLayout = undefined;
     var widths: [RANGE_COUNT]i32 = undefined;
@@ -154,6 +154,22 @@ pub fn emptyText(buffer: *[TEXT_MAX]u8, range: IntelRange) []const u8 {
     return std.mem.print(buffer, "Nothing reported within {s}", .{rangeLabel(range)}) catch unreachable;
 }
 
+/// A notice's box, along the bottom of a panel `panel` in size.
+pub fn noticeBox(panel: geometry.Size, line_count: i32, line_height: i32) Rect {
+    const bottom = panel.height - NOTICE_MARGIN;
+    return .{
+        .left = NOTICE_MARGIN,
+        .top = bottom - line_count * line_height - 2 * NOTICE_PADDING,
+        .right = panel.width - NOTICE_MARGIN,
+        .bottom = bottom,
+    };
+}
+
+/// How wide a line of the notice can be.
+pub fn noticeTextWidth(panel_width: i32) i32 {
+    return panel_width - 2 * (NOTICE_MARGIN + NOTICE_PADDING);
+}
+
 const testing = std.testing;
 
 test "isWithin keeps reports at the limit and drops unreachable ones unless showing all" {
@@ -189,4 +205,12 @@ test "layOutRange puts the segments side by side inside their bar" {
 test "an old report fades and a new one keeps its colour" {
     try testing.expectEqual(palette.TEXT, faded(palette.TEXT, false));
     try testing.expect(faded(palette.TEXT, true) != palette.TEXT);
+}
+
+test "a notice's box grows upward from the panel's bottom, and holds the width its lines wrap to" {
+    const one = noticeBox(.{ .width = 340, .height = 300 }, 1, 14);
+    const two = noticeBox(.{ .width = 340, .height = 300 }, 2, 14);
+    try testing.expectEqual(one.bottom, two.bottom);
+    try testing.expectEqual(one.top - 14, two.top);
+    try testing.expectEqual(noticeTextWidth(340), one.width() - 2 * NOTICE_PADDING);
 }

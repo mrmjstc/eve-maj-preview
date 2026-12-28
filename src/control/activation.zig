@@ -18,8 +18,8 @@ pub fn activate(app: *App, source: window_id.WindowId) void {
         slog.err("Failed to activate window {x}: {}", .{ source.toInt(), err });
         return;
     };
-    // Now rather than at the focus event, which can be late, so the active border shows at once; on X11 the event usually does it.
-    _ = focus.onClientFocused(app, source);
+    // The focus event can arrive late, so the active border is updated now; on X11 focus usually hasn't moved yet, and the event updates it.
+    focus.onClientFocused(app, source);
 
     // After focus is reconciled above, since that decides which notifications a click dismisses.
     app.persistent.roster.recordClick(source, .now());

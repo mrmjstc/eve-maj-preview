@@ -25,20 +25,19 @@ const TypeRef = session.Ref(config.Alert);
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-const CUSTOM_TEXT_MAX_LENGTH = 100;
 /// Holds notification.defaultText, which the box and its preview both show.
 const DEFAULT_TEXT_SIZE = 128;
 /// A chip's left and right borders together.
 const CHIP_BORDERS = 2;
 
-/// Every type, by category, then as declared; chat rules have settings of their own instead, on the Chat Events tab.
+/// Every type by category, then as declared, except the chat ones, which the Chat Events tab's rules set.
 const TYPES_IN_ORDER = blk: {
     var ordered: [std.enums.values(notification.Kind).len]notification.Kind = undefined;
     var listed_count: usize = 0;
     for (std.enums.values(notification.Category)) |category| {
         if (category == .chat) continue;
         for (std.enums.values(notification.Kind)) |notification_type| {
-            if (notification.notificationCategory(notification_type) != category) continue;
+            if (notification.categoryOf(notification_type) != category) continue;
             ordered[listed_count] = notification_type;
             listed_count += 1;
         }
@@ -59,7 +58,7 @@ pub const Kept = struct {
 /// A notification type's own settings; its `index`, for keys and the sound picker, is the type's tag.
 pub fn typeRef(window: *Window, notification_type: notification.Kind) TypeRef {
     const configs = &window.session.profile().target.notifications.type_configs;
-    return .{ .session = window.session, .doc = .profile, .target = configs.map.getPtr(notification_type), .layout = .none, .index = @backingInt(notification_type) };
+    return .{ .session = window.session, .document = .profile, .target = configs.map.getPtr(notification_type), .layout = .none, .index = @backingInt(notification_type) };
 }
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
@@ -81,7 +80,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// Call it for one type per frame: its keys are the same for every type, so a second call would clash.
-pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, sound_target: pickers.Target, sound_index: usize) !void {
+pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, sound_target: pickers.Target) !void {
     try customText(window, context, ref, notification_type);
 
     const behavior = try window.widgets.openSubsection(context, .str("knots.events.behavior"), "Behavior", "When the alert holds back, and whether it's read aloud.");
@@ -107,7 +106,7 @@ pub fn alertSettings(window: *Window, context: *ui.Frame, ref: TypeRef, notifica
     try window.widgets.hintText(context, .src(@src()), "Reset uses the default color.");
     try border_options.close(context);
     try border.close(context);
-    try sound(window, context, ref, sound_target, sound_index);
+    try sound(window, context, ref, sound_target);
 }
 
 /// Fires an alert on every client with the settings the window has for it, saved or not.
@@ -133,6 +132,8 @@ fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.
     const row = Button{ .key = ui.Key.str("knots.events.row").indexed(index), .style = if (is_selected) &style.roster_row_selected else &style.roster_row };
     const response = try widgets.openRosterRow(context, row);
     const shown = typeShortLabel(notification_type);
+    window.search.captureText(shown);
+    window.search.captureText(lang.text(englishLabel(notification_type)));
     try context.ui().setAccessibilityName(response.id, shown);
     const ref = typeRef(window, notification_type);
     try context.e(Rect{ .key = ui.Key.str("knots.events.dot").indexed(index), .style = if (ref.get("enabled")) &style.event_dot_on else &style.event_dot_off });
@@ -168,7 +169,7 @@ fn typeDetail(window: *Window, context: *ui.Frame, notification_type: notificati
     try timing.close(context);
     try trigger(window, context, notification_type);
 
-    try alertSettings(window, context, ref, notification_type, .sound_file, ref.index);
+    try alertSettings(window, context, ref, notification_type, .{ .sound_file = notification_type });
     try rest.close(context);
     try stack.close(context);
 }
@@ -214,7 +215,7 @@ fn miningIdleTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("mining");
     const group = try window.widgets.openSubsection(context, .str("knots.events.mining_idle"), "Detection", "");
     try window.bind.number(context, ref, "idle_alert_window_seconds", "Idle Time", .{ .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "How long a laser can sit idle, while another keeps mining, before the alert.");
+    try window.widgets.hintText(context, .src(@src()), "How long a laser can sit idle before the alert.");
     try group.close(context);
 }
 
@@ -279,8 +280,9 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .hotkey_suspend => "Hotkeys Suspended/Resumed",
         .jump_cloning => "Jump Cloning",
         .jump_range => "Jump Range",
+        .laser_out_of_range => "Laser Out of Range",
         .mining_compression => "Mining Compression",
-        .mining_idle => "Laser Idle",
+        .mining_idle => "Mining Idle",
         .mining_stopped => "Mining Stopped",
         .observatory_decloak => "Observatory Decloak",
         .out_of_charges => "Out of Charges",
@@ -331,8 +333,9 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .hotkey_suspend => "Hotkey Suspend",
         .jump_cloning => "Jump Cloning",
         .jump_range => "Jump Range",
+        .laser_out_of_range => "Out of Range",
         .mining_compression => "Compression",
-        .mining_idle => "Laser Idle",
+        .mining_idle => "Mining Idle",
         .mining_stopped => "Mining Stopped",
         .observatory_decloak => "Obs Decloak",
         .out_of_charges => "Out of Charges",
@@ -374,7 +377,7 @@ fn typeRoster(window: *Window, context: *ui.Frame) !void {
     const rows = try window.widgets.openScrollPane(context, .str("knots.events.rows"), style.roster_scroll);
     var last_category: ?notification.Category = null;
     for (TYPES_IN_ORDER) |notification_type| {
-        const category = notification.notificationCategory(notification_type);
+        const category = notification.categoryOf(notification_type);
         if (last_category != category) {
             last_category = category;
             try widgets.boxedText(context, ui.Key.str("knots.events.category").indexed(@backingInt(category)), categoryHeading(category), &style.roster_category, &style.tab_category_text);
@@ -419,23 +422,19 @@ fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8)
 
 fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind) !void {
     const primary_sample = notification.sample(notification_type);
-    const alt_state = notification.altState(notification_type);
-    const group = try window.widgets.openSubsection(context, .str("knots.events.text"), "Custom Text", "What the alert says on thumbnails and in the Client List.");
-    try textBox(window, context, ref, notification_type, .custom_text, primary_sample, alt_state != null);
-    if (alt_state) |state| {
-        var alt_sample = primary_sample;
-        alt_sample.state = state;
-        try textBox(window, context, ref, notification_type, .custom_text_alt, alt_sample, true);
+    var alt_sample: ?@TypeOf(primary_sample) = null;
+    if (notification.altState(notification_type)) |state| {
+        alt_sample = primary_sample;
+        alt_sample.?.state = state;
     }
+    const group = try window.widgets.openSubsection(context, .str("knots.events.text"), "Custom Text", "What the alert says on thumbnails and in the Client List.");
+    try textBox(window, context, ref, notification_type, .custom_text, primary_sample, alt_sample != null);
+    if (alt_sample) |sample| try textBox(window, context, ref, notification_type, .custom_text_alt, sample, true);
 
     try placeholderChips(window, context, ref, notification_type);
 
     try preview(context, notification_type, .custom_text, ref.get("custom_text"), primary_sample);
-    if (alt_state) |state| {
-        var alt_sample = primary_sample;
-        alt_sample.state = state;
-        try preview(context, notification_type, .custom_text_alt, ref.get("custom_text_alt"), alt_sample);
-    }
+    if (alt_sample) |sample| try preview(context, notification_type, .custom_text_alt, ref.get("custom_text_alt"), sample);
     // After the text, since speech and Alert History still use it while it's hidden.
     try window.bind.toggle(context, ref, "show_text", "Show Text");
     try window.widgets.hintText(context, .src(@src()), "Off hides the text on thumbnails and the client list. Borders, sound, speech and Alert History still work.");
@@ -516,13 +515,12 @@ fn textBox(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type:
     try window.widgets.hintText(context, ui.Key.str("knots.events.text.hint:" ++ name).indexed(ref.index), "Leave empty for the gray default. Type \\n for a new line.");
 }
 
-/// Inserts at the caret of the box last focused, as long as it still fits.
+/// Inserts at the caret of the box last focused.
 fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind, token: []const u8) void {
     switch (window.kept.event_alerts.last_text_field.get(notification_type)) {
         inline .custom_text, .custom_text_alt => |field| {
             const name = @tagName(field);
             const current = ref.get(name) orelse "";
-            if (current.len + token.len > CUSTOM_TEXT_MAX_LENGTH) return;
             const caret_state = context.ui().state.get(.text_input, bind.boxKey(ref, name).hash());
             const caret = @min(if (caret_state) |state| state.selection.caret else current.len, current.len);
             const inserted = std.mem.concat(context.arena(), u8, &.{ current[0..caret], token, current[caret..] }) catch |err| {
@@ -535,7 +533,7 @@ fn insertToken(window: *Window, context: *ui.Frame, ref: TypeRef, notification_t
     }
 }
 
-/// Mirrors notifications/template.zig's render with each placeholder's sample value.
+/// The text with sample values, or the default text while the box is empty, cut to the lines a thumbnail shows.
 fn preview(context: *ui.Frame, notification_type: notification.Kind, comptime field: TextField, custom: ?[]const u8, sample: notification.Notification) !void {
     var default_buffer: [DEFAULT_TEXT_SIZE]u8 = undefined;
     var render_buffer: [notification.TEXT_MAX]u8 = undefined;
@@ -557,7 +555,7 @@ fn preview(context: *ui.Frame, notification_type: notification.Kind, comptime fi
     try row.close(context);
 }
 
-fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: pickers.Target, sound_index: usize) !void {
+fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: pickers.Target) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.events.sound"), "Sound", "A sound of your own, played with the alert.");
     try window.bind.toggle(context, ref, "sound_enabled", "Play Custom Sound");
     try window.widgets.hintText(context, .src(@src()), "Plays a sound file of your choice with the alert.");
@@ -567,7 +565,7 @@ fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: picker
     // The file's name only; the full path is what's saved.
     try widgets.boxedText(context, .src(@src()), if (path.len == 0) "None" else std.Io.Dir.path.basename(path), &style.path_box, if (path.len == 0) &style.path_text_empty else &style.path_text);
     if (path.len > 0 and (try context.interact(Button{ .key = .src(@src()), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) ref.set("sound_path", null);
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseSoundFile(sound_target, sound_index);
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseSoundFile(sound_target);
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "A WAV or MP3 file.");
     try window.bind.slider(context, ref, "sound_volume", "Volume", .{ .display = .percent });

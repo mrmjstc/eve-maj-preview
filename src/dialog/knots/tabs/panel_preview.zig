@@ -4,7 +4,7 @@ const ui = @import("ui");
 const list_look = @import("../../../panels/list_look.zig");
 const palette = @import("../../../palette.zig");
 const panel_header = @import("../../../panels/panel_header.zig");
-const laser_glyphs = @import("../../../activity/laser_glyphs.zig");
+const trend_mark = @import("../../../activity/trend_mark.zig");
 const glyphs = @import("../glyphs.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -26,12 +26,10 @@ pub const PART_PADDING: i32 = 3;
 /// A part's outline, in real pixels.
 pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
-/// style.bench_stage's padding either side of the preview.
-const STAGE_PADDING_X: f32 = 12;
+/// Keys an inspector's settings apart from the same fields on other tabs, as the search draws every tab in one frame.
+pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;
-/// The previews' mining sample: two of three fitted lasers cycling.
-pub const SAMPLE_LASERS: laser_glyphs.Lasers = .{ .active_count = 2, .fitted_count = 3 };
 
 /// A preview's stage across the top, then its parts list beside the selected part's settings; the caller fills it in that order and closes it.
 pub const Bench = struct {
@@ -53,7 +51,8 @@ pub const Bench = struct {
         if (width == 0) context.requestRedraw();
         const outer = Rect{ .key = key, .style = &style.bench };
         _ = try outer.open(context);
-        return .{ .key = key, .outer = outer, .available_width = @max(0, width - 2 * STAGE_PADDING_X) };
+        const stage_padding = comptime style.bench_stage.padding.?;
+        return .{ .key = key, .outer = outer, .available_width = @max(0, width - stage_padding.left() - stage_padding.right()) };
     }
 
     /// How much a preview `panel_width` wide shrinks to fit the stage; 1 at real size.
@@ -288,6 +287,7 @@ pub fn Picker(comptime Kind: type) type {
             const button = Button{ .key = key, .style = &style.part_row_button };
             const response = try button.openResponse(context);
             const shown = lang.text(row.label);
+            window.search.captureText(shown);
             try ui_state.setAccessibilityName(response.id, shown);
             if (response.hovered) ui_state.requestCursor(.pointer);
             const dot = try arena.create(ui.Style);
@@ -330,34 +330,29 @@ pub fn frameStyle(arena: std.mem.Allocator, scale: f32, opacity: u8, is_outlined
     return frame;
 }
 
-/// One of the shared glyphs `size` pixels square, as the panels draw it.
-pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, size: i32, argb: u32) !void {
+/// One of the shared glyphs in a `side`-pixel square, as the panels draw it.
+pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, side: f32, argb: u32) !void {
     const arena = context.arena();
-    const side: f32 = @floatFromInt(size);
     const glyph_style = try arena.create(ui.Style);
     glyph_style.* = .{ .width = .fixed(side), .height = .fixed(side) };
     try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, color_convert.fromArgb(argb).value), .style = glyph_style });
 }
 
-/// Mining's lasers as the panels and thumbnails draw them beside text `font_size` real pixels tall, at `scale`.
-pub fn laserGlyphs(context: *ui.Frame, key: ui.Key, lasers: laser_glyphs.Lasers, font_size: i32, scale: f32, color: ui.Color.Input, opacity: f32) !void {
+/// The trend's mark, holding steady, as the panels and thumbnails draw it beside text `font_size` pixels tall in the preview.
+pub fn trendMark(context: *ui.Frame, key: ui.Key, font_size: f32, opacity: f32) !void {
     const arena = context.arena();
-    const size: laser_glyphs.Size = .forFont(@floatFromInt(font_size));
-    const row_style = try arena.create(ui.Style);
-    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap) };
-    const row = Rect{ .key = key, .style = row_style };
-    _ = try row.open(context);
-    const diameter = scaled(scale, size.diameter);
-    // Each circle carries the opacity, since a parent's doesn't reach its children.
-    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 }, .opacity = opacity };
-    const filled = try arena.create(ui.Style);
-    filled.* = circle.with(.{ .background = color });
-    const ring = try arena.create(ui.Style);
-    ring.* = circle.with(.{ .border_width = .all(size.ring_thickness * scale), .border_color = color });
-    for (0..lasers.fitted_count) |index| {
-        try context.e(Rect{ .key = key.indexed(index + 1), .style = if (index < lasers.active_count) filled else ring });
+    const mark: trend_mark.Mark = .forFont(.steady, font_size);
+    var row_color = color_convert.fromArgb(mark.color()).value;
+    row_color[3] *= opacity;
+    var rows: std.ArrayList(Canvas.DrawCmd) = .empty;
+    for (0..@intCast(mark.height())) |index| {
+        const row: i32 = @intCast(index);
+        const inset = mark.rowInset(row) orelse continue;
+        try rows.append(arena, .{ .fill_rect = .{ .x = @floatFromInt(inset), .y = @floatFromInt(row), .w = @floatFromInt(mark.width - 2 * inset), .h = 1, .color = row_color } });
     }
-    try row.close(context);
+    const mark_style = try arena.create(ui.Style);
+    mark_style.* = .{ .width = .fixed(@floatFromInt(mark.width)), .height = .fixed(@floatFromInt(mark.height())) };
+    try context.e(Canvas{ .key = key, .commands = rows.items, .style = mark_style });
 }
 
 fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
@@ -376,13 +371,7 @@ fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const 
     };
     const row = Rect{ .key = key, .style = header_style };
     _ = try row.open(context);
-    const glyph_style = try arena.create(ui.Style);
-    glyph_style.* = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
-    try context.e(Canvas{
-        .key = key.indexed(1),
-        .commands = try glyphs.commands(arena, .chevron_down, glyphs.ICON_SIZE, color_convert.fromArgb(palette.MUTED).value),
-        .style = glyph_style,
-    });
+    try panelGlyph(context, key.indexed(1), .chevron_down, scaled(scale, glyphs.ICON_SIZE), palette.MUTED);
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, palette.TEXT, scaled(scale, palette.FONT_SIZE), .{ .is_bold = true }) });
     if (count.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count, .style = try widgets.textStyle(arena, palette.MUTED, scaled(scale, palette.SMALL_FONT_SIZE), .{}) });
     try row.close(context);

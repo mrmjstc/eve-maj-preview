@@ -4,6 +4,8 @@ const log = @import("../log.zig");
 
 const slog = log.Scoped("config");
 
+/// A panel's or the thumbnails' wait before hiding.
+pub const HIDE_DEBOUNCE_MS = .{ 0, 5000 };
 /// 20% of 255 up to fully opaque; below that, thumbnails and overlays effectively vanish.
 pub const OPACITY = .{ 51, 255 };
 pub const FONT_SIZE = .{ 6, 72 };
@@ -11,9 +13,10 @@ pub const PERCENT = .{ 0, 100 };
 pub const WINDOW_SECONDS = .{ 1, 3600 };
 /// How far any text (labels, overlays, notifications) can be nudged from its anchor, in pixels.
 pub const TEXT_OFFSET = .{ -500, 500 };
-/// Where a saved position may lie: three 4K monitors either side of, and above or below, a 4K primary, at the two pixels a point that macOS positions count.
-pub const SCREEN_X = .{ -23040, 30720 };
-pub const SCREEN_Y = .{ -12960, 17280 };
+/// Every place a window can have, as Windows and X11 both keep its coordinates in 16 bits.
+pub const SCREEN_POSITION = .{ std.math.minInt(i16), std.math.maxInt(i16) };
+/// Every length that fits between two of those places.
+pub const SCREEN_EXTENT = .{ 1, SCREEN_POSITION[1] - SCREEN_POSITION[0] };
 /// The largest a single window (thumbnail, panel) may be: one 4K monitor.
 pub const MAX_WINDOW_WIDTH = 3840;
 pub const MAX_WINDOW_HEIGHT = 2160;
@@ -54,12 +57,24 @@ fn clampField(comptime R: type, comptime name: []const u8, field: anytype) void 
             return;
         }
     }
-    const T = @TypeOf(field.*);
     const bounds = @field(R.ranges, name);
-    const clamped = std.math.clamp(field.*, @as(T, bounds[0]), @as(T, bounds[1]));
-    if (clamped == field.*) return;
-    slog.warn("'{s}.{s}' {d} out of range, clamping to {d}", .{ comptime shortTypeName(R), name, field.*, clamped });
-    field.* = clamped;
+    const label = comptime shortTypeName(R) ++ "." ++ name;
+    const T = @TypeOf(field.*);
+    // A position's or size's bounds have the same fields as it does.
+    if (@typeInfo(T) == .@"struct") {
+        inline for (@typeInfo(T).@"struct".field_names) |part| clampNumber(label ++ "." ++ part, @field(bounds, part), &@field(field, part));
+    } else {
+        clampNumber(label, bounds, field);
+    }
+}
+
+/// `bounds`: the lowest and highest, e.g. `.{ 0, 100 }`.
+fn clampNumber(label: []const u8, comptime bounds: anytype, number: anytype) void {
+    const T = @TypeOf(number.*);
+    const clamped = std.math.clamp(number.*, @as(T, bounds[0]), @as(T, bounds[1]));
+    if (clamped == number.*) return;
+    slog.warn("'{s}' {d} out of range, clamping to {d}", .{ label, number.*, clamped });
+    number.* = clamped;
 }
 
 fn isZeroMeansDefault(comptime R: type, comptime name: []const u8) bool {

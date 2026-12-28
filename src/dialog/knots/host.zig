@@ -6,11 +6,11 @@ const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
 const dialog_window = @import("../../platform/dialog_window.zig");
 const file_picker = @import("../../platform/file_picker.zig");
+const heap = @import("../../platform/heap.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
-const notification = @import("../../notifications/notification.zig");
 const scout = @import("../../clients/scout.zig");
 const update = @import("../../update.zig");
 const release = @import("../../update/release.zig");
@@ -18,6 +18,7 @@ const panel_host = @import("../../panels/panel_host.zig");
 const hooks = @import("../../hotkeys/hooks.zig");
 const region_select = @import("../tools/region_select.zig");
 const dialog_host = @import("../dialog_host.zig");
+const command_mod = @import("../command.zig");
 const session_mod = @import("session.zig");
 const window_mod = @import("window.zig");
 const form = @import("form.zig");
@@ -38,6 +39,7 @@ const mining = @import("tabs/mining.zig");
 const events = @import("../../events.zig");
 const log = @import("../../log.zig");
 
+const Command = command_mod.Command;
 const Language = types.Language;
 const SettingsPage = panel_host.SettingsPage;
 const Session = session_mod.Session;
@@ -59,31 +61,6 @@ const WATCH_INTERVAL_MS = 250;
 const MAX_REOPENS = 2;
 const REOPENED_NOTICE = "Reopened after an error. Your unsaved changes are kept.";
 
-/// Posted to the main loop as a knots_command event, so none runs inside a tray handler or a frame.
-pub const Command = enum(usize) {
-    /// Runs the window's loop, which returns once it closes.
-    open,
-    /// Save and Discard restart subsystems or replace documents the frame is reading.
-    save,
-    discard,
-    save_and_close,
-    discard_and_close,
-    /// Whatever the profile menu queued in profiles.zig.
-    profile_action,
-    /// Picker results wait in Pickers.takeAll; no command carries a pointer, since any process can post one.
-    picked,
-    /// Load results wait in Portraits.takeAll.
-    portrait_loaded,
-    /// Another language was picked: the window takes its width and title.
-    fit_language,
-    /// The update check started as the window opened has finished; the frame it draws shows what it found.
-    update_checked,
-    /// Update Now's download moved on, or it stopped; the update notice shows how far it got.
-    update_progress,
-    /// Update Now handed over to the new version, so the app exits.
-    update_ready,
-};
-
 /// What the configuration window keeps for the app's whole run, open or not.
 pub const Host = struct {
     allocator: std.mem.Allocator,
@@ -100,13 +77,13 @@ pub const Host = struct {
     window: ?*Window = null,
     /// The OS's side of the open window; its route points back at this Host, which stays put in g_host.
     native: DialogWindow,
-    /// knots' loop swallows WM_QUIT, so an exit while the window is open is posted once it has closed.
+    /// On Windows, knots' loop swallows WM_QUIT, so an exit while the window is open is posted once it has closed.
     should_quit_after_close: bool = false,
     /// Closes without asking about unsaved changes.
     should_force_close: bool = false,
     is_present_mode_chosen: bool = false,
     requested_page: ?SettingsPage = null,
-    /// The running window, for retitling it; null while it's closed.
+    /// The running window, for redrawing and retitling it; null while it's closed.
     app: ?*knots.App = null,
     /// Trails a newly picked language until fit_language runs.
     window_language: Language = .en,
@@ -118,6 +95,8 @@ pub const Host = struct {
     is_update_requested: bool = false,
     /// The ThumbnailSet.placementHash the open window was last redrawn for.
     thumbnail_placement_hash: u64 = 0,
+    /// How many clients ran when the open window was last redrawn for them.
+    client_count: usize = 0,
 
     /// The page openAt asked for since the last call, for form to show.
     pub fn takeRequestedPage(self: *Host) ?SettingsPage {
@@ -138,14 +117,10 @@ pub const Host = struct {
             return false;
         };
         // Its progress comes back as knots commands, which redraw the update notice.
-        return self.session.appContext().update_install.start(self.allocator, self.io, found, kind, .{
-            .mailbox = mailbox,
-            .progress_command = @backingInt(Command.update_progress),
-            .ready_command = @backingInt(Command.update_ready),
-        });
+        return self.session.appContext().update_install.start(self.allocator, self.io, found, kind, mailbox);
     }
 
-    /// The footer's Close: asks about unsaved changes like the title bar's close button.
+    /// For the window's own Close buttons; asks about unsaved changes first, as closing it from the OS does.
     pub fn requestClose(self: *const Host) void {
         self.native.requestClose();
     }
@@ -155,7 +130,7 @@ pub const Host = struct {
             slog.err("Failed to run a knots configuration window command: the main loop isn't ready", .{});
             return;
         };
-        events.AppEvent.post(.{ .knots_command = @backingInt(command) }, mailbox) catch |err| {
+        events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
             slog.err("Failed to run a knots configuration window command: {}", .{err});
         };
     }
@@ -180,27 +155,27 @@ pub const Host = struct {
 
     /// The picker owns its own modal loop on another thread; the result arrives as a `picked` command.
     pub fn browseFolder(self: *Host, target: pickers_mod.Target, title: []const u8) void {
-        self.browse(target, 0, title);
+        self.browse(target, title);
     }
 
     /// A settings file for the Import dialog, read once the picker closes.
     pub fn browseImportFile(self: *Host) void {
-        self.browse(.import_file, 0, "Select Settings File");
+        self.browse(.import_file, "Select Settings File");
     }
 
-    /// A notification type's or chat alert rule's custom sound, set once the picker closes; `index` is whichever `target` names.
-    pub fn browseSoundFile(self: *Host, target: pickers_mod.Target, index: usize) void {
-        self.browse(target, index, "Select Sound File");
+    /// A notification type's or chat alert rule's custom sound, set once the picker closes.
+    pub fn browseSoundFile(self: *Host, target: pickers_mod.Target) void {
+        self.browse(target, "Select Sound File");
     }
 
     /// Linux without kdialog or zenity says to type the path instead.
-    fn browse(self: *Host, target: pickers_mod.Target, index: usize, title: []const u8) void {
+    fn browse(self: *Host, target: pickers_mod.Target, title: []const u8) void {
         if (!file_picker.isAvailable()) return self.showStatus(.info, "No file picker found: install zenity or kdialog, or type the path", .{});
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to open a file picker: the main loop isn't ready", .{});
             return;
         };
-        self.pickers.browse(self.io, target, index, title, self.native.pickerOwner(), mailbox, @backingInt(Command.picked));
+        self.pickers.browse(self.io, target, title, self.native.pickerOwner(), mailbox);
     }
 
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
@@ -254,12 +229,13 @@ pub const Host = struct {
         };
     }
 
-    /// Redraws the open window once clients log in, out or close, or thumbnails move, which the Characters and Placement tabs show.
+    /// Redraws the open window once clients start, log in, out or close, or thumbnails move, since several tabs show them.
     pub fn followTick(self: *Host, scout_result: *const scout.UpdateResult) void {
         if (self.window == null) return;
-        const has_login_changes = scout_result.name_changes.items.len > 0 or scout_result.closed_windows.items.len > 0;
+        const has_client_changes = scout_result.hasClientChanges(self.client_count);
         const placement_hash = if (self.session.thumbnailSet()) |thumbnail_set| thumbnail_set.placementHash() else self.thumbnail_placement_hash;
-        if (!has_login_changes and placement_hash == self.thumbnail_placement_hash) return;
+        if (!has_client_changes and placement_hash == self.thumbnail_placement_hash) return;
+        self.client_count = scout_result.windows.len;
         self.thumbnail_placement_hash = placement_hash;
         self.redraw();
     }
@@ -331,16 +307,20 @@ pub const Host = struct {
         self.kept.form.tab = .overview;
 
         var reopen_count: u32 = 0;
-        while (true) : (reopen_count += 1) {
-            self.runWindow(reopen_count > 0) catch |err| {
+        const opened = while (true) : (reopen_count += 1) {
+            break self.runWindow(reopen_count > 0) catch |err| {
                 slog.err("Failed to run the knots configuration window: {}", .{err});
                 if (self.shouldReopen(reopen_count)) continue;
+                break false;
             };
-            break;
-        }
+        };
+        // The graphics driver frees megabytes as the window closes, which the heap would keep.
+        heap.releaseUnused();
         if (self.should_quit_after_close) {
             self.should_quit_after_close = false;
             self.session.run(.quit);
+        } else if (opened) {
+            self.session.run(.window_closed);
         }
     }
 
@@ -359,8 +339,8 @@ pub const Host = struct {
         return false;
     }
 
-    /// One window over the open session, until it closes or a frame fails.
-    fn runWindow(self: *Host, is_reopened: bool) !void {
+    /// One window over the open session, until it closes or a frame fails; false, having told the user why, if it couldn't open.
+    fn runWindow(self: *Host, is_reopened: bool) !bool {
         const settings = self.session.appContext().global_settings;
         const position = savedPosition(settings);
         self.window_language = settings.language;
@@ -369,11 +349,11 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        // Windows' keyboard hook reports what reaches no window.
+        // Combos Windows acts on itself never reach the window, so its keyboard hook reports them.
         hooks.setKeyCapturedHandler(onKeyCaptured);
         defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
-        self.portraits.begin(self.session.mailbox(), @backingInt(Command.portrait_loaded));
+        self.portraits.begin(self.session.mailbox());
         self.portraits.is_shown = self.session.global().get("show_portraits");
         for (self.session.profile().target.characters.items) |character| self.portraits.preload(character.name);
         // A language picked but not saved goes with the window.
@@ -407,14 +387,14 @@ pub const Host = struct {
                 self.native.endPlacement();
                 slog.err("Failed to create the knots configuration window: {}", .{err});
                 dialog_window.showStartError(err);
-                return;
+                return false;
             },
         };
         defer running.app.deinit();
         self.native.endPlacement();
-        self.app = &running.app;
 
         self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
+        self.app = &running.app;
         self.window = &window;
         self.is_present_mode_chosen = false;
         defer self.onClosed();
@@ -424,6 +404,7 @@ pub const Host = struct {
 
         slog.info("Knots configuration window opened", .{});
         try running.app.start(frame);
+        return true;
     }
 
     /// Restarted by each new message, so it times the latest one.
@@ -447,7 +428,7 @@ pub const Host = struct {
         };
     }
 
-    /// On a thread of its own, so About can show a release found since the app started.
+    /// Finds a release that came out since the app started; runs on its own thread.
     fn startUpdateCheck(self: *Host) void {
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to check for updates: the main loop isn't ready", .{});
@@ -526,6 +507,7 @@ pub const Host = struct {
     }
 
     /// On the open window's status line; dropped while it's closed, since the next one opens with a clear line.
+    /// `args`: fills `english`'s {placeholders}, as in Status.show.
     fn showStatus(self: *const Host, kind: status.Kind, english: []const u8, args: anytype) void {
         const window = self.window orelse return;
         window.status.show(kind, english, args);
@@ -549,7 +531,7 @@ pub const Host = struct {
         self.should_force_close = false;
     }
 
-    /// Between frames, since resizing and retitling send knots' window messages it can't take mid-frame.
+    /// Between frames, since knots can't take the window messages that resizing and retitling send during one.
     fn fitLanguage(self: *Host) void {
         self.is_fit_posted = false;
         if (self.window == null) return;
@@ -615,7 +597,7 @@ const Running = struct {
     window: *Window,
 };
 
-/// Set by init; Win32 procedures, the tray, the protocol handler and App's hooks reach the window through it.
+/// Set by init; callbacks that carry no context, such as the tray's and the keyboard hook's, reach the window through it.
 var g_host: ?Host = null;
 
 /// At startup; returns what App asks of the window.
@@ -668,11 +650,7 @@ pub fn showUpdate() void {
     host.redraw();
 }
 
-fn runCommand(command_value: usize) void {
-    const command = std.enums.fromInt(Command, command_value) orelse {
-        slog.warn("Failed to run a knots configuration window command: unknown command {d}", .{command_value});
-        return;
-    };
+fn runCommand(command: Command) void {
     const host = currentHost() orelse return;
     host.onCommand(command);
 }
@@ -687,6 +665,8 @@ fn openAt(page: SettingsPage) void {
     const host = currentHost() orelse return;
     host.requested_page = page;
     host.open();
+    // Focusing a window that already has the focus doesn't redraw it.
+    host.redraw();
 }
 
 /// Ignored while the window is closed: a button's fetch is moot once the window has gone, and a stale refresh was already saved.
@@ -767,7 +747,7 @@ fn routeInput(context: *anyopaque, input: dialog_window.Input) bool {
 /// Update check thread only.
 fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, mailbox: mailbox_mod.Mailbox, includes_dev_builds: bool) void {
     update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
-    events.AppEvent.post(.{ .knots_command = @backingInt(Command.update_checked) }, mailbox) catch |err| {
+    events.AppEvent.post(.{ .knots_command = .update_checked }, mailbox) catch |err| {
         slog.warn("Failed to show the update check's result: {}", .{err});
     };
 }
@@ -795,16 +775,10 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
         .chatlog_dir => chatlog.set("chatlog_dir", picked.path),
         .gamelog_dir => chatlog.set("gamelog_dir", picked.path),
         .import_file => import_dialog.loadFile(window, picked.path),
-        .sound_file => {
-            const notification_type = std.enums.fromInt(notification.Kind, picked.index) orelse {
-                slog.err("Failed to set an alert's sound: no notification type has index {}", .{picked.index});
-                return;
-            };
-            useSound(event_alerts.typeRef(window, notification_type), picked.path);
-        },
+        .sound_file => |notification_type| useSound(event_alerts.typeRef(window, notification_type), picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => if (picked.index < window.session.profile().target.chat_alerts.items.len) {
-            useSound(window.session.profile().item("chat_alerts", picked.index).child("alert"), picked.path);
+        .rule_sound_file => |index| if (index < window.session.profile().target.chat_alerts.items.len) {
+            useSound(window.session.profile().item("chat_alerts", index).child("alert"), picked.path);
         },
     }
 }

@@ -13,6 +13,7 @@ pub const Chatlog = struct {
     chatlog_dir: []const u8 = "",
     gamelog_dir: []const u8 = "",
     poll_interval_ms: u32 = 250,
+    /// Polls without a change before the interval doubles.
     idle_poll_threshold: u32 = 600,
     max_poll_multiplier: u8 = 1,
 
@@ -26,7 +27,7 @@ pub const Chatlog = struct {
         ranges_mod.clamp(Chatlog, self);
     }
 
-    /// From Global.finishLoading.
+    /// Called by Global.finishLoading, once the log level is set.
     pub fn warnUnreachableDirs(self: *const Chatlog, io: std.Io) void {
         if (!self.enabled) return;
         if (self.chatlog_dir.len == 0) {

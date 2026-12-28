@@ -3,6 +3,7 @@ const std = @import("std");
 const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
 const panels = @import("../../config/panels.zig");
+const map_colors = @import("../../config/map_colors.zig");
 const list_look = @import("../list_look.zig");
 const palette = @import("../../palette.zig");
 const popup_look = @import("../popup_look.zig");
@@ -13,15 +14,17 @@ const storms = @import("../../map/storms.zig");
 const layout = @import("../../map/layout.zig");
 const holder_colors = @import("../../map/holder_colors.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
+const sov_hubs = @import("../../map/sov_hubs.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const security = @import("../../map/security.zig");
 const markers = @import("../../map/markers.zig");
 const color = @import("../../util/color.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
+const MapColors = map_colors.MapColors;
 const Rect = geometry.Rect;
+const Faction = faction_warfare.Faction;
 const MetricSegment = metric_segments.MetricSegment;
-const NodeIndex = layout.NodeIndex;
 const TrafficSpan = types.TrafficSpan;
 
 /// The search box, and the cards under it.
@@ -41,7 +44,7 @@ pub const CARD_GAP: i32 = 6;
 const CARD_BORDER_WIDTH: i32 = 1;
 const TOGGLE_GAP: i32 = 2;
 pub const TOGGLE_PADDING_X: i32 = 10;
-/// Room for a toggle's dot or icon, and the gap before its name.
+/// Room for a toggle's icon, and the gap before its name.
 pub const TOGGLE_MARK_ROOM: i32 = 13 + 7;
 /// The divider before Follow, with a margin either side.
 const TOGGLE_DIVIDER_ROOM: i32 = 5;
@@ -94,11 +97,20 @@ pub const HEADER_GLYPH_ROOM: i32 = CHEVRON_SIZE + @divTrunc(glyphs.SIZE, 2) + IN
 pub const INTEL_PADDING_Y: i32 = 8;
 /// The dark edge that lifts a marker off the gates running into it.
 const MARKER_RIM: f32 = 1.5;
+/// How far the dark edge under a gate's line reaches either side of its middle.
+pub const LINE_EDGE_RADIUS: f32 = 1.5;
+const LINE_EDGE_ALPHA: u8 = 200;
+/// Half the width of a line between regions; wider than a gate's, as it's fainter.
+const REGION_DIVIDER_RADIUS: f32 = 0.75;
+/// How far from the canvas's edge a line between regions starts to fade, in pixels.
+const REGION_DIVIDER_EDGE_FADE: f32 = 80;
+/// The dark edge's width either side of a pin's ring.
+const PIN_EDGE: f32 = 1;
 /// Markers grow more slowly than the map, and stop at this.
 const MAX_MARKER_SCALE: f32 = 1.8;
 /// From a system in jump range to its diamond's points, before the marker scale; clear of a hover's ring.
 const RANGE_MARK_SIZE: f32 = 9;
-/// From a system with a sov timer to its square's sides, before the marker scale; the jump range diamond's size, as a square looks larger.
+/// From a system with a sov timer to its square's sides, before the marker scale; smaller than the jump range diamond, as a square looks larger.
 const TIMER_MARK_SIZE: f32 = 7;
 /// Between a sov timer's square and its system's name.
 const TIMER_LABEL_GAP = 3;
@@ -169,85 +181,39 @@ const KILL_MARK_SIZE: f32 = 3.5;
 const KILL_MIN_ALPHA = 70;
 /// Between the tabs' names in the side card's header.
 pub const CARD_TAB_GAP: i32 = 14;
-/// Along a portal's stub, with as many gaps between them.
+/// Dashes along a wormhole's stub, with a gap between each two.
 const PORTAL_DASHES = 3;
 const PORTAL_RING_RADIUS: f32 = 3;
+/// How large the dots of the lines between Jump Tree's rows are.
+const ROW_DOT_SIZE = 2;
+/// From one of those dots' left edge to the next's.
+const ROW_DOT_SPACING = 6;
 /// Half the width of the cross over an avoided system.
 const AVOID_MARK_SIZE: i32 = 5;
 
-// The colours below are 0xAARRGGBB, not premultiplied; the greys come from the palette, so the map stays as warm as the cards over it.
-pub const BACKGROUND: u32 = palette.BG;
-const GRID_DOT: u32 = palette.PANEL;
-/// Each region's name beside its part of a map showing several, muted so it reads as a heading rather than a system.
-pub const REGION_NAME: u32 = palette.BORDER_STRONG;
-/// A name with nothing happening at it, a step below the bright NAME those with something do.
-pub const LABEL: u32 = palette.HINT_TEXT;
-pub const EDGE_HOVER: u32 = color.mix(palette.TEXT, palette.TEXT_SECONDARY, 50);
-/// Reads through every marker colour, and is apart from intel's red and yellow.
-const AVOID: u32 = 0xFFFFFFFF;
-pub const PING: u32 = 0xFFFFFFFF;
-/// Fills the selected system's disc.
-const FOCUS_MARK: u32 = color.mix(palette.BORDER, palette.CARD_BORDER, 50);
-pub const FOCUS_NAME: u32 = 0xFFFFFFFF;
+// The colours below are 0xAARRGGBB, not premultiplied, and are for what's over the map; the map's own are the profile's MapColors.
 /// Behind the search's selected text.
 pub const SEARCH_SELECTION: u32 = 0xFF34507A;
 /// Everything over the map, cards included, like the dialog's controls.
 const CONTROL_FILL: u32 = segmented.BAR_FILL;
 const CONTROL_BORDER: u32 = segmented.BAR_BORDER;
 const CONTROL_HOVER: u32 = palette.SURFACE_ALT;
-/// Between the zoom controls and the intel card's rows, before Follow, and under a tooltip's title.
+/// The lines inside cards, tooltips and the map's controls.
 const CONTROL_DIVIDER: u32 = palette.BORDER;
-/// Behind a hovered intel report, as behind a hovered segment.
+/// Behind a hovered card row, card header or zoom control, as behind a hovered segment.
 const SEGMENT_HOVER: u32 = segmented.HOVER;
 /// The map controls' glyphs, as a segment's label.
 const SEGMENT_TEXT: u32 = segmented.TEXT;
-/// A toggle that's off, the placeholder, and the cards' icons.
+/// The cards' secondary text and icons, and anything turned off.
 pub const CARD_MUTED: u32 = palette.MUTED;
-/// Magenta, which no security, heat or intel colour comes near.
-pub const RANGE: u32 = 0xFFFF4FD8;
-/// Dims what a jump range doesn't reach, a step below HEAT_NONE's quiet system.
-pub const OUT_OF_RANGE: u32 = palette.ROW_HOVER;
-const STORM_ELECTRIC: u32 = 0xFF3FE0E0;
-const STORM_EXOTIC: u32 = 0xFFB58CFF;
-const STORM_GAMMA: u32 = 0xFF66E07F;
-const STORM_PLASMA: u32 = 0xFFFF9D45;
-/// Chartreuse, the widest gap left between the storms' and intel's colours.
-pub const INCURSION: u32 = 0xFFB5F23A;
-/// Sky blue, clear of the storms' cyan and intel's red and yellow; its square shape does the rest.
-pub const SOV_TIMER: u32 = 0xFF5CB8FF;
-/// Periwinkle, for Thera's and Turnur's stubs; dashed, so it reads apart from an exit's sand.
-pub const WORMHOLE: u32 = 0xFF9AA4FF;
-/// Deep orange, between intel's red and the plasma storm's orange; its triangle sets it apart from both.
-pub const KILL: u32 = 0xFFFF6E40;
-/// Amber, laid faintly under the gates like a highlighter's stroke.
-pub const ROUTE: u32 = 0xFFFFC857;
-/// Mint, for Ansiblex gates; dashed and arched, so they read apart from the storms' green areas.
-pub const ANSIBLEX: u32 = 0xFF4ED8A8;
-/// An Ansiblex arc's bend against its length.
-const BRIDGE_BEND_SHARE: f32 = 0.2;
-/// In pixels, so a long arc gets as many dashes for its length as a short one.
-const BRIDGE_DASH_LENGTH: f32 = 8;
-const BRIDGE_GAP_LENGTH: f32 = 6;
-/// Finer than the gates' curves, as each dash takes the slope of the piece it's on.
+/// Finer than the gates' curves, as an arc can cross the whole map.
 const BRIDGE_SAMPLES = 64;
-/// Brighter than the gates so a quiet system's dot shows, but below LABEL.
-pub const HEAT_NONE: u32 = color.mix(palette.MUTED, palette.BORDER_STRONG, 50);
-const HEAT_LOW: u32 = palette.CAUTION;
-const HEAT_HIGH: u32 = 0xFFFF3B30;
 /// From -1.0 up to 1.0, in tenths.
-const SECURITY_SCALE_STEPS = 21;
-/// From -1.0 up to 1.0.
-pub const SECURITY_SCALE = securityScale();
-/// Where NPC kills fell on the hour, against HEAT_LOW and HEAT_HIGH where they rose.
-const DROP_LOW: u32 = 0xFF6FA8DC;
-const DROP_HIGH: u32 = 0xFF3D6FF2;
-/// From the steepest fall to the steepest rise.
-pub const DELTA_RAMP = [_]u32{ DROP_HIGH, DROP_LOW, HEAT_NONE, HEAT_LOW, HEAT_HIGH };
-pub const HEAT_RAMP = [_]u32{ HEAT_LOW, color.mix(HEAT_HIGH, HEAT_LOW, 33), color.mix(HEAT_HIGH, HEAT_LOW, 66), HEAT_HIGH };
+const SECURITY_RAMP_STEPS = 21;
+/// The most shades a legend's scale has.
+pub const MAX_RAMP_STEPS = SECURITY_RAMP_STEPS;
 /// How much of its occupier's colour a warzone system keeps with nothing contested; the rest comes in as it's contested.
 const WARFARE_CALM_PERCENT = 35;
-/// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
-pub const WARFARE_RAMP = [_]u32{ color.mix(list_look.NAME, HEAT_NONE, WARFARE_CALM_PERCENT), color.mix(list_look.NAME, HEAT_NONE, 67), list_look.NAME };
 
 const NO_BOX: Rect = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
 
@@ -261,7 +227,7 @@ pub const SPAN_ORDER = std.enums.values(TrafficSpan);
 /// In the bar along the map's bottom, left to right; Follow sits past a divider, as it moves the map rather than showing more on it.
 pub const Toggle = enum { layers, follow };
 /// What the Layers menu turns on and off, top to bottom.
-pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, kills, intel, names };
+pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, kills, intel, names, region_dividers };
 
 /// What the side card lists: the Intel Panel's reports, or zKillboard's kills.
 pub const CardTab = enum { intel, kills };
@@ -287,19 +253,19 @@ pub const MapControl = enum { zoom_in, zoom_out, fit, always_on_top };
 pub const Areas = struct {
     /// The client area below the title bar.
     body: Rect,
-    /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the Intel card floats over it.
+    /// What the map fits itself to, clear of the cards along the top and bottom; centred across the panel, so the right column's cards float over it.
     map: Rect,
     search_box: Rect,
     /// The height of a bar, the search box and each map control.
     card_height: i32,
-    /// As wide as the search box, which it sits under; 0 while the Intel card isn't shown.
-    intel_width: i32,
+    /// The right column's cards, as wide as the search box they sit under; 0 while none is shown.
+    right_column_width: i32,
 
     /// `bounds` is what the panel draws in; an upside-down one is taken as empty.
-    pub fn init(bounds: Rect, card_height: i32, has_intel_card: bool) Areas {
+    pub fn init(bounds: Rect, card_height: i32, has_right_column: bool) Areas {
         const body: Rect = .{ .left = bounds.left, .top = bounds.top, .right = bounds.right, .bottom = @max(bounds.top, bounds.bottom) };
         const search_box = searchBox(body, card_height);
-        const intel_width = if (has_intel_card) body.right - CARD_MARGIN - search_box.left else 0;
+        const right_column_width = if (has_right_column) body.right - CARD_MARGIN - search_box.left else 0;
         // About as tall as the title card.
         const top = @min(body.bottom, body.top + CARD_MARGIN + card_height + CARD_GAP);
         const left = @min(body.right, body.left + 2 * CARD_MARGIN);
@@ -310,7 +276,7 @@ pub const Areas = struct {
             // Above the toggle bar stacked on the metric bar.
             .bottom = @max(top, body.bottom - CARD_MARGIN - 2 * card_height - 2 * CARD_GAP),
         };
-        return .{ .body = body, .map = map, .search_box = search_box, .card_height = card_height, .intel_width = intel_width };
+        return .{ .body = body, .map = map, .search_box = search_box, .card_height = card_height, .right_column_width = right_column_width };
     }
 
     pub fn mapControlBox(self: Areas, control: MapControl) Rect {
@@ -372,7 +338,7 @@ pub const CardShape = struct {
     /// Fills `rows` under the header; the box keeps one row's room while there are none.
     fn layOut(self: CardShape, areas: Areas, rows: []Rect) CardOutline {
         const right = areas.body.right - CARD_MARGIN;
-        const left = right - areas.intel_width;
+        const left = right - areas.right_column_width;
         const header: Rect = .{ .left = left, .top = self.top, .right = right, .bottom = self.top + self.header_height };
         for (rows, 0..) |*row, index| {
             const row_top = header.bottom + @as(i32, @intCast(index)) * self.row_height;
@@ -401,8 +367,8 @@ pub const IntelCard = struct {
     row_count: usize = 0,
     is_collapsed: bool,
     tab: CardTab = .intel,
-    /// Each tab's name in the header, by CardTab, while both can show; empty boxes otherwise.
-    tabs: [std.enums.values(CardTab).len]Rect = @splat(NO_BOX),
+    /// Each tab's name in the header while both can show; empty boxes otherwise.
+    tabs: std.EnumArray(CardTab, Rect) = .initFill(NO_BOX),
 
     /// How many rows fit above `bottom`, at least MIN_INTEL_ROWS so a short window still shows some, and at most MAX_INTEL_ROWS.
     pub fn capacity(top: i32, bottom: i32, header_height: i32, row_height: i32) usize {
@@ -422,7 +388,7 @@ pub const IntelCard = struct {
     }
 
     pub fn tabAt(self: *const IntelCard, x: i32, y: i32) ?CardTab {
-        for (std.enums.values(CardTab), self.tabs) |tab, box| {
+        for (std.enums.values(CardTab), self.tabs.values) |tab, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return tab;
         }
         return null;
@@ -433,7 +399,7 @@ pub const IntelCard = struct {
     }
 
     pub fn hasTabs(self: *const IntelCard) bool {
-        return self.tabs[0].right > self.tabs[0].left;
+        return self.tabs.get(.intel).width() > 0;
     }
 
     pub fn rowAt(self: *const IntelCard, x: i32, y: i32) ?usize {
@@ -452,13 +418,13 @@ pub const ListCard = struct {
     /// The rows showing, from the list's scroll on; only the first row_count are set.
     rows: [MAX_LIST_ROWS]Rect = @splat(NO_BOX),
     row_count: usize = 0,
-    /// How many rows fit, which the list scrolls by.
+    /// How many rows fit, which limits how far the list scrolls.
     visible_count: usize = 0,
     is_collapsed: bool,
-    /// Each hub's name in the header, by Hub; unset on the other cards.
-    tabs: [std.enums.values(wormholes.Hub).len]Rect = @splat(NO_BOX),
+    /// Each hub's name in the header; empty boxes on the other cards.
+    tabs: std.EnumArray(wormholes.Hub, Rect) = .initFill(NO_BOX),
 
-    /// Down to `bottom`, as many rows as fit, at least one to say there are none.
+    /// Shows as many rows as fit above `bottom`, keeping one row's room when the list is empty.
     pub fn init(areas: Areas, shape: CardShape, bottom: i32) ListCard {
         var card: ListCard = .{ .box = undefined, .header = undefined, .is_collapsed = shape.is_collapsed };
         const rows_top = shape.top + shape.header_height;
@@ -476,7 +442,7 @@ pub const ListCard = struct {
     }
 
     pub fn tabAt(self: *const ListCard, x: i32, y: i32) ?wormholes.Hub {
-        for (std.enums.values(wormholes.Hub), self.tabs) |hub, box| {
+        for (std.enums.values(wormholes.Hub), self.tabs.values) |hub, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return hub;
         }
         return null;
@@ -506,6 +472,7 @@ pub const ListCard = struct {
 pub const ChromeText = struct {
     title_width: i32,
     title_height: i32,
+    shows_reset: bool = false,
     /// Each segment's shown label.
     metric_widths: [metric_segments.SEGMENT_ORDER.len]i32,
     toggle_widths: [TOGGLE_ORDER.len]i32,
@@ -519,13 +486,15 @@ pub const ChromeText = struct {
 /// Where the cards sized to their text sit; empty until a render measures them.
 pub const Chrome = struct {
     title: Rect = NO_BOX,
+    /// The Reset View button, right of the title; empty while hidden.
+    reset: Rect = NO_BOX,
     metric_bar: Rect = NO_BOX,
-    metrics: [metric_segments.SEGMENT_ORDER.len]Rect = @splat(NO_BOX),
+    metrics: std.EnumArray(MetricSegment, Rect) = .initFill(NO_BOX),
     toggle_bar: Rect = NO_BOX,
-    toggles: [TOGGLE_ORDER.len]Rect = @splat(NO_BOX),
+    toggles: std.EnumArray(Toggle, Rect) = .initFill(NO_BOX),
     /// Right of the metric bar; empty while hidden.
     span_bar: Rect = NO_BOX,
-    spans: [SPAN_ORDER.len]Rect = @splat(NO_BOX),
+    spans: std.EnumArray(TrafficSpan, Rect) = .initFill(NO_BOX),
 
     /// Both bottom bars centred, or kept left together where centring would meet the legends or crowd the zoom controls.
     pub fn init(areas: Areas, text: ChromeText) Chrome {
@@ -534,13 +503,17 @@ pub const Chrome = struct {
         const left = body.left + CARD_MARGIN;
         const top = body.top + CARD_MARGIN;
         const title_content = text.title_width + CHEVRON_OFFSET + CHEVRON_SIZE;
-        const title_right = @min(left + title_content + 2 * TITLE_PADDING_X, areas.search_box.left - CARD_GAP);
+        const title_height = TITLE_PADDING_TOP + text.title_height + TITLE_PADDING_BOTTOM;
+        // The button is square, so as wide as the title is tall.
+        const reset_room = if (text.shows_reset) CARD_GAP + title_height else 0;
+        const title_right = @min(left + title_content + 2 * TITLE_PADDING_X, areas.search_box.left - CARD_GAP - reset_room);
         chrome.title = .{
             .left = left,
             .top = top,
             .right = @max(left, title_right),
-            .bottom = top + TITLE_PADDING_TOP + text.title_height + TITLE_PADDING_BOTTOM,
+            .bottom = top + title_height,
         };
+        if (text.shows_reset) chrome.reset = .fromSized(.{ .left = chrome.title.right + CARD_GAP, .top = top, .width = title_height, .height = title_height });
 
         var metric_widths: [metric_segments.SEGMENT_ORDER.len]i32 = undefined;
         for (&metric_widths, text.metric_widths) |*width, text_width| width.* = segmented.buttonWidth(text_width);
@@ -558,7 +531,7 @@ pub const Chrome = struct {
         const metric_centred = body.left + @divTrunc(body.width() - metric_width, 2);
         const toggle_centred = body.left + @divTrunc(body.width() - toggle_width, 2);
         const legend_right = if (text.legend_width > 0) left + text.legend_width + CARD_GAP else left;
-        // Kept left rather than pushing the legends up a row; a control's width to spare before the zoom controls, as crowding them reads as misplaced.
+        // Moved left rather than pushing the legends up a row; a control's width stays free before the zoom controls, as bars close to them look misplaced.
         const right_limit = areas.zoomStack().left - CARD_GAP - areas.card_height;
         const is_centred = @min(metric_centred, toggle_centred) >= legend_right and @max(metric_centred + metric_width + span_room, toggle_centred + toggle_width) <= right_limit;
         const metric_left = if (is_centred) metric_centred else left;
@@ -571,7 +544,7 @@ pub const Chrome = struct {
             .right = metric_left + metric_width,
             .bottom = metric_bottom,
         };
-        segmented.placeButtons(chrome.metric_bar, &metric_widths, segmented.GAP, null, 0, &chrome.metrics);
+        segmented.placeButtons(chrome.metric_bar, &metric_widths, segmented.GAP, null, 0, &chrome.metrics.values);
         if (span_room > 0 and text.shows_spans) {
             const span_left = chrome.metric_bar.right + CARD_GAP;
             chrome.span_bar = .{
@@ -580,7 +553,7 @@ pub const Chrome = struct {
                 .right = chrome.metric_bar.right + span_room,
                 .bottom = metric_bottom,
             };
-            segmented.placeButtons(chrome.span_bar, &span_widths, segmented.GAP, null, 0, &chrome.spans);
+            segmented.placeButtons(chrome.span_bar, &span_widths, segmented.GAP, null, 0, &chrome.spans.values);
         }
         const toggle_bottom = chrome.metric_bar.top - CARD_GAP;
         chrome.toggle_bar = .{
@@ -589,7 +562,7 @@ pub const Chrome = struct {
             .right = toggle_left + toggle_width,
             .bottom = toggle_bottom,
         };
-        segmented.placeButtons(chrome.toggle_bar, &toggle_widths, TOGGLE_GAP, @backingInt(Toggle.follow), TOGGLE_DIVIDER_ROOM, &chrome.toggles);
+        segmented.placeButtons(chrome.toggle_bar, &toggle_widths, TOGGLE_GAP, @backingInt(Toggle.follow), TOGGLE_DIVIDER_ROOM, &chrome.toggles.values);
         return chrome;
     }
 
@@ -604,21 +577,21 @@ pub const Chrome = struct {
     }
 
     pub fn spanAt(self: *const Chrome, x: i32, y: i32) ?TrafficSpan {
-        for (SPAN_ORDER, self.spans) |span, box| {
+        for (SPAN_ORDER, self.spans.values) |span, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return span;
         }
         return null;
     }
 
     pub fn segmentAt(self: *const Chrome, x: i32, y: i32) ?MetricSegment {
-        for (metric_segments.SEGMENT_ORDER, self.metrics) |segment, box| {
+        for (metric_segments.SEGMENT_ORDER, self.metrics.values) |segment, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return segment;
         }
         return null;
     }
 
     pub fn toggleAt(self: *const Chrome, x: i32, y: i32) ?Toggle {
-        for (TOGGLE_ORDER, self.toggles) |toggle, box| {
+        for (TOGGLE_ORDER, self.toggles.values) |toggle, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return toggle;
         }
         return null;
@@ -631,8 +604,7 @@ pub const Chrome = struct {
 
     /// Halfway between Follow and the toggle before it.
     pub fn toggleDividerX(self: *const Chrome) i32 {
-        const follow = @backingInt(Toggle.follow);
-        return @divTrunc(self.toggles[follow - 1].right + self.toggles[follow].left, 2);
+        return @divTrunc(self.toggles.get(.layers).right + self.toggles.get(.follow).left, 2);
     }
 };
 
@@ -683,34 +655,33 @@ pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
         .kills => map_settings.show_kills,
         .intel => map_settings.show_intel,
         .names => map_settings.show_character_names,
+        .region_dividers => map_settings.show_region_dividers,
     };
 }
 
-pub fn stormColor(kind: storms.Kind) u32 {
+pub fn stormColor(colors: *const MapColors, kind: storms.Kind) u32 {
     return switch (kind) {
-        .electric => STORM_ELECTRIC,
-        .exotic => STORM_EXOTIC,
-        .gamma => STORM_GAMMA,
-        .plasma => STORM_PLASMA,
+        .electric => colors.electric_storm_color,
+        .exotic => colors.exotic_storm_color,
+        .gamma => colors.gamma_storm_color,
+        .plasma => colors.plasma_storm_color,
     };
 }
 
-pub fn stormEdgeColor(mark: storms.EdgeMark) u32 {
-    const shade = stormColor(mark.kind);
-    return if (mark.is_core) shade else color.mix(shade, markers.EDGE_LOCAL, STORM_PERIPHERY_PERCENT);
+pub fn stormEdgeColor(colors: *const MapColors, mark: storms.EdgeMark) u32 {
+    const shade = stormColor(colors, mark.kind);
+    return if (mark.is_core) shade else color.mix(shade, colors.local_gate_color, STORM_PERIPHERY_PERCENT);
 }
 
-/// Its occupier's colour, the stronger the further it's contested; HEAT_NONE outside a warzone.
-pub fn warfareColor(system: faction_warfare.System) u32 {
-    if (system.occupier == faction_warfare.NO_FACTION) return HEAT_NONE;
-    const shade = factionColorOf(system.occupier);
+/// Its occupier's colour, the stronger the further it's contested; quiet outside a warzone.
+pub fn warfareColor(colors: *const MapColors, system: faction_warfare.System) u32 {
+    const shade = factionColorOf(system.occupier orelse return colors.quiet_color);
     const percent = WARFARE_CALM_PERCENT + @as(u32, system.contested_percent) * (100 - WARFARE_CALM_PERCENT) / 100;
-    return color.mix(shade, HEAT_NONE, percent);
+    return color.mix(shade, colors.quiet_color, percent);
 }
 
-/// `place` is an occupier or owner, past NO_FACTION.
-pub fn factionColorOf(place: u8) u32 {
-    return holder_colors.factionColor(faction_warfare.faction(place).id) orelse list_look.MUTED;
+pub fn factionColorOf(faction: Faction) u32 {
+    return holder_colors.factionColor(@backingInt(faction)) orelse list_look.MUTED;
 }
 
 /// How much bigger a zoom makes a marker.
@@ -733,19 +704,19 @@ pub fn showsSecurityLabel(zoom: f32) bool {
 }
 
 /// The dark gap makes crossing gates read as passing behind.
-pub fn drawMarker(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, marker_color: u32) void {
-    pixel_buffer.fillCircle(canvas, x, y, radius + MARKER_RIM, BACKGROUND);
+pub fn drawMarker(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, marker_color: u32, rim_color: u32) void {
+    pixel_buffer.fillCircle(canvas, x, y, radius + MARKER_RIM, rim_color);
     pixel_buffer.fillCircle(canvas, x, y, radius, marker_color);
 }
 
-/// A diamond, as every other mark on the map is round; drawn twice over, one pixel in, as a single line is too thin to find.
-pub fn drawRangeMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32) void {
+/// A diamond, to tell it from the map's round marks; drawn twice over, one pixel in, as a single line is too thin to find.
+pub fn drawRangeMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, mark_color: u32) void {
     const size: i32 = @intFromFloat(RANGE_MARK_SIZE * scale);
     for ([_]i32{ size, size - 1 }) |reach| {
-        pixel_buffer.drawLine(canvas, x - reach, y, x, y - reach, RANGE);
-        pixel_buffer.drawLine(canvas, x, y - reach, x + reach, y, RANGE);
-        pixel_buffer.drawLine(canvas, x + reach, y, x, y + reach, RANGE);
-        pixel_buffer.drawLine(canvas, x, y + reach, x - reach, y, RANGE);
+        pixel_buffer.drawLine(canvas, x - reach, y, x, y - reach, mark_color);
+        pixel_buffer.drawLine(canvas, x, y - reach, x + reach, y, mark_color);
+        pixel_buffer.drawLine(canvas, x + reach, y, x, y + reach, mark_color);
+        pixel_buffer.drawLine(canvas, x, y + reach, x - reach, y, mark_color);
     }
 }
 
@@ -757,8 +728,18 @@ pub fn routeRadius(scale: f32) f32 {
     return ROUTE_RADIUS * scale;
 }
 
-pub fn drawRoute(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, is_lit: bool) void {
-    pixel_buffer.fillMask(canvas, mask, color.withAlpha(ROUTE, if (is_lit) ROUTE_LIT_ALPHA else ROUTE_ALPHA));
+pub fn drawRoute(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, is_lit: bool, route_color: u32) void {
+    pixel_buffer.fillMask(canvas, mask, color.withAlpha(route_color, if (is_lit) ROUTE_LIT_ALPHA else ROUTE_ALPHA));
+}
+
+/// Drawn under the gates' lines when the map has no background, so they show over a bright view; `mask` holds them LINE_EDGE_RADIUS wide.
+pub fn drawLineEdges(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, edge_color: u32) void {
+    pixel_buffer.fillMask(canvas, mask, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
+}
+
+/// Under a pin's ring at `radius`, as drawLineEdges is under a line.
+pub fn drawPinEdge(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, edge_color: u32) void {
+    pixel_buffer.drawRing(canvas, x, y, radius + PIN_EDGE, markers.RING_THICKNESS + 2 * PIN_EDGE, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
 }
 
 /// A flat tint with a hard rim, so a storm or incursion reads as one front rather than as Sov's soft patches.
@@ -776,32 +757,32 @@ pub fn zoneRadius(scale: f32) f32 {
 }
 
 /// Striped inside a solid rim; `origin` is where the map's pan puts its corner, so the stripes move with it.
-pub fn drawZone(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, zone: Zone, origin: geometry.Point) void {
+pub fn drawZone(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask, zone: Zone, origin: geometry.Point, zone_color: u32) void {
     const hatch_alpha = if (zone.is_lit) ZONE_LIT_HATCH_ALPHA else if (zone.has_started) ZONE_RUNNING_HATCH_ALPHA else ZONE_HATCH_ALPHA;
     const rim_alpha = if (zone.is_lit) ZONE_LIT_RIM_ALPHA else if (zone.has_started) ZONE_RUNNING_RIM_ALPHA else ZONE_RIM_ALPHA;
-    pixel_buffer.hatchMask(canvas, mask, ZONE_HATCH_SPACING, ZONE_HATCH_WIDTH, origin, color.withAlpha(SOV_TIMER, hatch_alpha));
-    pixel_buffer.outlineMask(canvas, mask, ZONE_RIM_THICKNESS, color.withAlpha(SOV_TIMER, rim_alpha));
+    pixel_buffer.hatchMask(canvas, mask, ZONE_HATCH_SPACING, ZONE_HATCH_WIDTH, origin, color.withAlpha(zone_color, hatch_alpha));
+    pixel_buffer.outlineMask(canvas, mask, ZONE_RIM_THICKNESS, color.withAlpha(zone_color, rim_alpha));
 }
 
 /// Dots that move with the map, so a drag shows even over an empty stretch.
-pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View) void {
+pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View, dot_color: u32) void {
     const start_x = area.left + @mod(@as(i32, @intFromFloat(view.pan_x)), GRID_SPACING);
     const start_y = area.top + @mod(@as(i32, @intFromFloat(view.pan_y)), GRID_SPACING);
     var y = start_y;
     while (y < area.bottom) : (y += GRID_SPACING) {
         var x = start_x;
         while (x < area.right) : (x += GRID_SPACING) {
-            pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = 1, .height = 1 }), GRID_DOT);
+            pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = 1, .height = 1 }), dot_color);
         }
     }
 }
 
 /// Behind the selected system's marker.
-pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32) void {
-    pixel_buffer.fillCircle(canvas, x, y, radius, FOCUS_MARK);
+pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, disc_color: u32) void {
+    pixel_buffer.fillCircle(canvas, x, y, radius, disc_color);
 }
 
-/// A card holding text, the Intel card or a legend, drawn like the bars so the map's controls match.
+/// Every card's background, drawn like the bars so the map's controls match.
 pub fn drawCard(canvas: pixel_buffer.Canvas, box: Rect) void {
     drawControl(canvas, box, CONTROL_FILL, null);
 }
@@ -829,6 +810,13 @@ pub fn drawPinButton(canvas: pixel_buffer.Canvas, box: Rect, on_accent: ?u32, ho
     drawMapControlGlyph(canvas, box, .always_on_top, on_accent orelse CARD_MUTED);
 }
 
+/// Reset View, beside the title; `accent` is set while it's hovered.
+pub fn drawResetButton(canvas: pixel_buffer.Canvas, box: Rect, accent: ?u32) void {
+    drawControl(canvas, box, if (accent != null) CONTROL_HOVER else CONTROL_FILL, accent);
+    const center = box.center();
+    drawGlyphAt(canvas, .reset, center.x, center.y, SEGMENT_TEXT);
+}
+
 /// Layers gets two stacked sheets, lit while its menu is open; Follow a crosshair in the active client's colour, grey while it's off.
 pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Rect, toggle: Toggle, is_on: bool, active_color: u32) void {
     const x = box.left + TOGGLE_PADDING_X + TOGGLE_MARK_X;
@@ -839,7 +827,7 @@ pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Rect, toggle: Toggle, is
     }
 }
 
-/// Between Follow and the toggles before it.
+/// Between Follow and the toggle before it.
 pub fn drawToggleDivider(canvas: pixel_buffer.Canvas, bar: Rect, x: i32) void {
     const inset = segmented.BAR_INSET + TOGGLE_DIVIDER_INSET;
     pixel_buffer.fillBox(canvas, .{ .left = x, .top = bar.top + inset, .right = x + 1, .bottom = bar.bottom - inset }, CONTROL_DIVIDER);
@@ -925,18 +913,55 @@ pub fn clientTagBox(area: Rect, x: i32, y: i32, offset: i32, width: i32, height:
 }
 
 /// How warm `value` looks beside the busiest system shown, `peak`; a square root, so a quiet system isn't lost next to Jita.
-pub fn heatColor(value: u32, peak: u32) u32 {
-    if (value == 0 or peak == 0) return HEAT_NONE;
+pub fn heatColor(colors: *const MapColors, value: u32, peak: u32) u32 {
+    if (value == 0 or peak == 0) return colors.quiet_color;
     const percent: u32 = @intFromFloat(heatShare(value, peak) * 100);
-    return color.mix(HEAT_HIGH, HEAT_LOW, percent);
+    return color.mix(colors.high_activity_color, colors.low_activity_color, percent);
 }
 
 /// Warm where NPC kills rose on the hour, cool where they fell, by the largest change shown, `peak`.
-pub fn deltaColor(delta: i32, peak: u32) u32 {
-    if (delta == 0 or peak == 0) return HEAT_NONE;
-    if (delta > 0) return heatColor(@intCast(delta), peak);
+pub fn deltaColor(colors: *const MapColors, delta: i32, peak: u32) u32 {
+    if (delta == 0 or peak == 0) return colors.quiet_color;
+    if (delta > 0) return heatColor(colors, @intCast(delta), peak);
     const percent: u32 = @intFromFloat(heatShare(@abs(delta), peak) * 100);
-    return color.mix(DROP_HIGH, DROP_LOW, percent);
+    return color.mix(colors.large_drop_color, colors.small_drop_color, percent);
+}
+
+/// From the weakest sov hub's colour to the strongest's; quiet for null, a system or region without a hub.
+pub fn admColor(colors: *const MapColors, adm_tenths: ?u8) u32 {
+    const tenths = adm_tenths orelse return colors.quiet_color;
+    const percent = @as(u32, tenths - sov_hubs.MIN_ADM_TENTHS) * 100 / (sov_hubs.MAX_ADM_TENTHS - sov_hubs.MIN_ADM_TENTHS);
+    return color.mix(colors.high_adm_color, colors.low_adm_color, percent);
+}
+
+/// From -1.0 up to 1.0.
+pub fn securityRamp(colors: *const MapColors) [SECURITY_RAMP_STEPS]u32 {
+    var ramp: [SECURITY_RAMP_STEPS]u32 = undefined;
+    for (&ramp, 0..) |*shade, index| {
+        const tenths: i8 = @as(i8, @intCast(index)) - SECURITY_RAMP_STEPS / 2;
+        shade.* = security.securityColor(colors, tenths);
+    }
+    return ramp;
+}
+
+pub fn heatRamp(colors: *const MapColors) [4]u32 {
+    return blendRamp(colors.low_activity_color, colors.high_activity_color);
+}
+
+/// From the weakest sov hub to the strongest.
+pub fn admRamp(colors: *const MapColors) [4]u32 {
+    return blendRamp(colors.low_adm_color, colors.high_adm_color);
+}
+
+/// From the steepest fall to the steepest rise.
+pub fn deltaRamp(colors: *const MapColors) [5]u32 {
+    return .{ colors.large_drop_color, colors.small_drop_color, colors.quiet_color, colors.low_activity_color, colors.high_activity_color };
+}
+
+/// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
+pub fn warfareRamp(colors: *const MapColors) [3]u32 {
+    const quiet = colors.quiet_color;
+    return .{ color.mix(list_look.NAME, quiet, WARFARE_CALM_PERCENT), color.mix(list_look.NAME, quiet, 67), list_look.NAME };
 }
 
 pub fn markerRadius(value: u32, peak: u32) f32 {
@@ -955,12 +980,12 @@ pub fn rippleAt(age_ms: u64) ?Ripple {
     };
 }
 
-/// Pans a ping whose ring would reach under `covered` or off the panel to the map's middle left of the cards; null when it shows whole.
+/// The view panned to bring a ping to the middle of the map left of the cards; null if its whole ring already shows.
 pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i32, y: i32) ?layout.View {
     const reach: i32 = @intFromFloat(@ceil(RIPPLE_END_RADIUS * markerScale(view.zoom)));
     const ring: Rect = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };
     if (!ring.overlapsAny(covered) and areas.body.contains(ring)) return null;
-    const free_right = if (areas.intel_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
+    const free_right = if (areas.right_column_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
     const target_x = @divTrunc(areas.map.left + free_right, 2);
     const target_y = areas.map.center().y;
     return view.panned(areas.map, @floatFromInt(target_x - x), @floatFromInt(target_y - y));
@@ -970,39 +995,49 @@ pub fn drawRipple(canvas: pixel_buffer.Canvas, x: i32, y: i32, ripple: Ripple, s
     pixel_buffer.drawRing(canvas, x, y, ripple.radius * scale, RIPPLE_THICKNESS, color.withAlpha(ring_color, ripple.alpha));
 }
 
-/// Dashed, so it doesn't read as a gate, ending in a ring for the wormhole.
+/// Ends in a ring for the far side, which isn't on the map; dashed to a wormhole, so it doesn't read as an exit.
 pub fn drawPortal(canvas: pixel_buffer.Canvas, node: layout.Node, portal: layout.Portal, portal_color: u32) void {
-    const delta_x: f32 = @floatFromInt(portal.x - node.x);
-    const delta_y: f32 = @floatFromInt(portal.y - node.y);
-    for (0..PORTAL_DASHES) |dash| {
-        const start: f32 = @as(f32, @floatFromInt(2 * dash)) / (2 * PORTAL_DASHES - 1);
-        const end: f32 = @as(f32, @floatFromInt(2 * dash + 1)) / (2 * PORTAL_DASHES - 1);
-        pixel_buffer.drawLine(canvas, node.x + @as(i32, @intFromFloat(@round(delta_x * start))), node.y + @as(i32, @intFromFloat(@round(delta_y * start))), node.x + @as(i32, @intFromFloat(@round(delta_x * end))), node.y + @as(i32, @intFromFloat(@round(delta_y * end))), portal_color);
+    switch (portal.target) {
+        .hub => {
+            const delta_x: f32 = @floatFromInt(portal.x - node.x);
+            const delta_y: f32 = @floatFromInt(portal.y - node.y);
+            const dash = @sqrt(delta_x * delta_x + delta_y * delta_y) / (2 * PORTAL_DASHES - 1);
+            pixel_buffer.drawDashedLine(canvas, &.{ .{ .x = node.x, .y = node.y }, .{ .x = portal.x, .y = portal.y } }, .{ .length = dash, .gap = dash }, portal_color);
+        },
+        .system => pixel_buffer.drawLine(canvas, node.x, node.y, portal.x, portal.y, portal_color),
     }
     pixel_buffer.drawRing(canvas, portal.x, portal.y, PORTAL_RING_RADIUS, markers.RING_THICKNESS, portal_color);
 }
 
-/// An Ansiblex gate between two systems shown, arched off the gates' straight lines and dashed; one gate each way draws the same arc.
-pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, first_index: NodeIndex, second_index: NodeIndex, bridge_color: u32) void {
-    const low = @min(first_index.toInt(), second_index.toInt());
-    const high = @max(first_index.toInt(), second_index.toInt());
-    const delta_x: f32 = @floatFromInt(map_layout.nodes[high].x - map_layout.nodes[low].x);
-    const delta_y: f32 = @floatFromInt(map_layout.nodes[high].y - map_layout.nodes[low].y);
-    const edge: layout.Edge = .{
-        .first_index = .fromInt(low),
-        .second_index = .fromInt(high),
-        .kind = .between_regions,
-        .bend = @sqrt(delta_x * delta_x + delta_y * delta_y) * BRIDGE_BEND_SHARE,
-    };
+/// The lines between regions; `mask` is empty and the canvas's size, and is left holding them.
+/// `fades_out`: they end just past the regions, or at the canvas's edge if that's nearer, rather than running off it.
+pub fn drawRegionDividers(canvas: pixel_buffer.Canvas, mask: *pixel_buffer.Mask, map_layout: *const layout.Layout, divider_color: u32, fades_out: bool) void {
+    var pieces = map_layout.dividerPieces();
+    while (pieces.next()) |piece| {
+        const presence = if (fades_out) @min(piece.presence, edgePresence(canvas, piece.from)) else 1;
+        if (presence == 0) continue;
+        mask.addBandExact(piece.from[0], piece.from[1], piece.to[0], piece.to[1], REGION_DIVIDER_RADIUS, presence);
+    }
+    pixel_buffer.fillMask(canvas, mask, divider_color);
+}
+
+/// Dotted lines across `area` around each of Jump Tree's rows.
+pub fn drawJumpRows(canvas: pixel_buffer.Canvas, area: Rect, rows: []const layout.JumpRow, dot_color: u32) void {
+    if (rows.len == 0) return;
+    drawRowLine(canvas, area, rows[0].top, dot_color);
+    for (rows) |row| drawRowLine(canvas, area, row.bottom, dot_color);
+}
+
+pub fn drawBridge(canvas: pixel_buffer.Canvas, map_layout: *const layout.Layout, bridge: layout.Bridge, bridge_color: u32) void {
     var points: [BRIDGE_SAMPLES + 1][2]f32 = undefined;
-    for (&points, 0..) |*point, step| point.* = map_layout.edgePlace(edge, @as(f32, @floatFromInt(step)) / BRIDGE_SAMPLES);
-    drawDashed(canvas, &points, bridge_color);
+    for (&points, 0..) |*point, step| point.* = map_layout.bridgePlace(bridge, @as(f32, @floatFromInt(step)) / BRIDGE_SAMPLES);
+    for (points[0..BRIDGE_SAMPLES], points[1..]) |from, to| pixel_buffer.drawLineExact(canvas, from[0], from[1], to[0], to[1], bridge_color);
 }
 
 /// A small triangle up and to the right of the system, pointing at it, fading as `freshness_percent` falls.
-pub fn drawKillMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, freshness_percent: u8) void {
+pub fn drawKillMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, freshness_percent: u8, kill_color: u32) void {
     const alpha: u8 = @intCast(KILL_MIN_ALPHA + (255 - KILL_MIN_ALPHA) * @as(u32, @min(freshness_percent, 100)) / 100);
-    const shade = color.withAlpha(KILL, alpha);
+    const shade = color.withAlpha(kill_color, alpha);
     const offset: i32 = @intFromFloat(KILL_MARK_OFFSET * scale);
     const size: i32 = @intFromFloat(@max(2, KILL_MARK_SIZE * scale));
     const middle_x = x + offset;
@@ -1015,13 +1050,13 @@ pub fn drawKillMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, fre
 }
 
 /// A cross, which reads through whatever colour the marker under it has.
-pub fn drawAvoidMark(canvas: pixel_buffer.Canvas, x: i32, y: i32) void {
-    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, AVOID);
-    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, AVOID);
+pub fn drawAvoidMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, cross_color: u32) void {
+    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, cross_color);
+    pixel_buffer.drawLine(canvas, x - AVOID_MARK_SIZE, y + AVOID_MARK_SIZE, x + AVOID_MARK_SIZE, y - AVOID_MARK_SIZE, cross_color);
 }
 
 /// Corners only until the timer starts; drawn twice over, one pixel in, as a single line is too thin to find.
-pub fn drawTimerMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, has_started: bool) void {
+pub fn drawTimerMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, has_started: bool, timer_color: u32) void {
     const size: i32 = @intFromFloat(TIMER_MARK_SIZE * scale);
     const corner: i32 = if (has_started) size else @intFromFloat(TIMER_CORNER_LENGTH * scale);
     for ([_]i32{ size, size - 1 }) |reach| {
@@ -1029,15 +1064,15 @@ pub fn drawTimerMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, scale: f32, ha
             for ([_]i32{ -1, 1 }) |side_y| {
                 const corner_x = x + side_x * reach;
                 const corner_y = y + side_y * reach;
-                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x - side_x * corner, corner_y, SOV_TIMER);
-                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x, corner_y - side_y * corner, SOV_TIMER);
+                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x - side_x * corner, corner_y, timer_color);
+                pixel_buffer.drawLine(canvas, corner_x, corner_y, corner_x, corner_y - side_y * corner, timer_color);
             }
         }
     }
 }
 
-pub fn regionRangeColor(systems_in_range: u16) u32 {
-    return if (systems_in_range > 0) RANGE else OUT_OF_RANGE;
+pub fn regionRangeColor(colors: *const MapColors, systems_in_range: u16) u32 {
+    return if (systems_in_range > 0) colors.jump_range_color else colors.out_of_range_color;
 }
 
 /// The card, a hovered row or header lit, and the divider under the header.
@@ -1063,34 +1098,6 @@ fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, box: Rect, control: MapContr
     drawGlyphAt(canvas, glyph, center.x, center.y, glyph_color);
 }
 
-/// Dashes carry on across the corners between `points`.
-fn drawDashed(canvas: pixel_buffer.Canvas, points: []const [2]f32, line_color: u32) void {
-    if (points.len < 2) return;
-    var is_dash = true;
-    var run_left = BRIDGE_DASH_LENGTH;
-    for (points[0 .. points.len - 1], points[1..]) |from, to| {
-        const delta_x = to[0] - from[0];
-        const delta_y = to[1] - from[1];
-        const length = @sqrt(delta_x * delta_x + delta_y * delta_y);
-        if (length == 0) continue;
-        var travelled: f32 = 0;
-        while (length - travelled > run_left) {
-            const next = travelled + run_left;
-            if (is_dash) drawPart(canvas, from, delta_x / length, delta_y / length, travelled, next, line_color);
-            travelled = next;
-            is_dash = !is_dash;
-            run_left = if (is_dash) BRIDGE_DASH_LENGTH else BRIDGE_GAP_LENGTH;
-        }
-        if (is_dash) drawPart(canvas, from, delta_x / length, delta_y / length, travelled, length, line_color);
-        run_left -= length - travelled;
-    }
-}
-
-/// From `start` to `end` pixels along the direction `unit_x`, `unit_y` out of `from`.
-fn drawPart(canvas: pixel_buffer.Canvas, from: [2]f32, unit_x: f32, unit_y: f32, start: f32, end: f32, line_color: u32) void {
-    pixel_buffer.drawLineExact(canvas, from[0] + unit_x * start, from[1] + unit_y * start, from[0] + unit_x * end, from[1] + unit_y * end, line_color);
-}
-
 /// Top right, narrowing with the map's `body` so the map keeps room.
 fn searchBox(body: Rect, card_height: i32) Rect {
     const width = @min(SIDE_COLUMN_WIDTH, @divTrunc(body.width(), 3));
@@ -1109,18 +1116,29 @@ fn drawControl(canvas: pixel_buffer.Canvas, box: Rect, fill: u32, accent: ?u32) 
     popup_look.drawBorderedBox(canvas, box, palette.RADIUS, fill, accent orelse CONTROL_BORDER);
 }
 
+fn drawRowLine(canvas: pixel_buffer.Canvas, area: Rect, y: i32, dot_color: u32) void {
+    if (y < area.top or y >= area.bottom) return;
+    var x = area.left;
+    while (x < area.right) : (x += ROW_DOT_SPACING) pixel_buffer.fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = ROW_DOT_SIZE, .height = ROW_DOT_SIZE }), dot_color);
+}
+
 /// Centred on `x`,`y`.
 fn drawGlyphAt(canvas: pixel_buffer.Canvas, glyph: glyphs.Glyph, x: i32, y: i32, glyph_color: u32) void {
     glyphs.draw(canvas, glyph, x - @divTrunc(glyphs.SIZE, 2), y - @divTrunc(glyphs.SIZE, 2), glyph_color);
 }
 
-fn securityScale() [SECURITY_SCALE_STEPS]u32 {
-    var scale: [SECURITY_SCALE_STEPS]u32 = undefined;
-    for (&scale, 0..) |*shade, index| {
-        const tenths: i8 = @as(i8, @intCast(index)) - SECURITY_SCALE_STEPS / 2;
-        shade.* = security.securityColor(tenths);
-    }
-    return scale;
+/// 0 at the canvas's edge, rising to 1 REGION_DIVIDER_EDGE_FADE in from it.
+fn edgePresence(canvas: pixel_buffer.Canvas, place: [2]f32) f32 {
+    const size = canvas.size();
+    const from_right = @as(f32, @floatFromInt(size.width)) - place[0];
+    const from_bottom = @as(f32, @floatFromInt(size.height)) - place[1];
+    const from_edge = @min(@min(place[0], place[1]), @min(from_right, from_bottom));
+    return std.math.clamp(from_edge / REGION_DIVIDER_EDGE_FADE, 0, 1);
+}
+
+/// From `low` to `high` in even steps, as markers blend the two.
+fn blendRamp(low: u32, high: u32) [4]u32 {
+    return .{ low, color.mix(high, low, 33), color.mix(high, low, 66), high };
 }
 
 fn heatShare(value: u32, peak: u32) f32 {
@@ -1129,6 +1147,7 @@ fn heatShare(value: u32, peak: u32) f32 {
 
 const testing = std.testing;
 
+const DEFAULT_COLORS: MapColors = .{};
 const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
 /// A panel with no title bar, its body at the corner.
@@ -1141,17 +1160,17 @@ fn testChromeText(title_width: i32) ChromeText {
 }
 
 test "a warzone system grows stronger in its occupier's colour as it's contested" {
-    try testing.expectEqual(HEAT_NONE, warfareColor(.{}));
-    const calm = warfareColor(.{ .occupier = 1 });
-    const contested = warfareColor(.{ .occupier = 1, .contested_percent = 100 });
-    try testing.expectEqual(factionColorOf(1), contested);
-    try testing.expect(calm != contested and calm != HEAT_NONE);
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, warfareColor(&DEFAULT_COLORS, .{}));
+    const calm = warfareColor(&DEFAULT_COLORS, .{ .occupier = .caldari_state });
+    const contested = warfareColor(&DEFAULT_COLORS, .{ .occupier = .caldari_state, .contested_percent = 100 });
+    try testing.expectEqual(factionColorOf(.caldari_state), contested);
+    try testing.expect(calm != contested and calm != DEFAULT_COLORS.quiet_color);
 }
 
 test "a rise in NPC kills is warm, a fall cool, and none quiet" {
-    try testing.expectEqual(HEAT_NONE, deltaColor(0, 10));
-    try testing.expectEqual(HEAT_HIGH, deltaColor(10, 10));
-    try testing.expectEqual(DROP_HIGH, deltaColor(-10, 10));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, deltaColor(&DEFAULT_COLORS, 0, 10));
+    try testing.expectEqual(DEFAULT_COLORS.high_activity_color, deltaColor(&DEFAULT_COLORS, 10, 10));
+    try testing.expectEqual(DEFAULT_COLORS.large_drop_color, deltaColor(&DEFAULT_COLORS, -10, 10));
 }
 
 test "the search box spans the side column top right, and narrows with the map" {
@@ -1174,9 +1193,9 @@ test "a body below a title bar moves the search box and the map's top down, and 
 
 test "at the smallest window the cards keep clear of each other and the controls" {
     // Geist's sizes at the panel's fonts: the widest region's title, the metric labels in semibold, and the toggles'.
-    const text: ChromeText = .{ .title_width = 169, .title_height = 22, .metric_widths = .{ 49, 26, 58, 39, 22, 18 }, .toggle_widths = .{ 44, 37 } };
-    const width = panels.MapPanel.MIN_WIDTH;
-    const height = panels.MapPanel.MIN_HEIGHT;
+    const text: ChromeText = .{ .title_width = 169, .title_height = 22, .metric_widths = .{ 49, 26, 58, 39, 29, 18 }, .toggle_widths = .{ 44, 37 } };
+    const width = panels.MapPanel.min_width;
+    const height = panels.MapPanel.min_height;
     const areas: Areas = .init(.{ .left = 0, .top = palette.TITLE_BAR_HEIGHT, .right = width, .bottom = height }, palette.CONTROL_HEIGHT, true);
     const chrome: Chrome = .init(areas, text);
     const zoom = areas.zoomStack();
@@ -1286,7 +1305,7 @@ test "the metric bar is centred along the bottom, and each segment finds its met
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(areas.body.bottom - CARD_MARGIN, chrome.metric_bar.bottom);
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
-    for (metric_segments.SEGMENT_ORDER, chrome.metrics) |segment, box| {
+    for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
         try testing.expect(chrome.metric_bar.contains(box));
         try testing.expectEqual(segment, chrome.segmentAt(box.left, box.top));
     }
@@ -1303,12 +1322,13 @@ test "the span bar hangs off the centred metric bar's right, and showing it move
     try testing.expectEqual(chrome.metric_bar.right + CARD_GAP, chrome.span_bar.left);
     try testing.expectEqual(chrome.metric_bar.top, chrome.span_bar.top);
     try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
-    for (SPAN_ORDER, chrome.spans) |span, box| try testing.expectEqual(span, chrome.spanAt(box.left, box.top));
+    for (SPAN_ORDER, chrome.spans.values) |span, box| try testing.expectEqual(span, chrome.spanAt(box.left, box.top));
     try testing.expect(chrome.hasBarAt(chrome.span_bar.left, chrome.span_bar.top));
 
     text.shows_spans = false;
     const hidden: Chrome = .init(areas, text);
-    try testing.expectEqual(null, hidden.spanAt(chrome.spans[0].left, chrome.spans[0].top));
+    const span_box = chrome.spans.get(SPAN_ORDER[0]);
+    try testing.expectEqual(null, hidden.spanAt(span_box.left, span_box.top));
     try testing.expectEqual(chrome.metric_bar, hidden.metric_bar);
     try testing.expectEqual(chrome.toggle_bar, hidden.toggle_bar);
 }
@@ -1319,16 +1339,30 @@ test "the title card stops short of the search box" {
     try testing.expectEqual(areas.search_box.left - CARD_GAP, chrome.title.right);
 }
 
+test "the Reset View button sits right of the title, which makes room for it" {
+    const areas: Areas = .init(sized(700, 700), 22, false);
+    var text = testChromeText(80);
+    try testing.expectEqual(NO_BOX, Chrome.init(areas, text).reset);
+    text.shows_reset = true;
+    const short: Chrome = .init(areas, text);
+    try testing.expectEqual(short.title.right + CARD_GAP, short.reset.left);
+    try testing.expectEqual(short.title.height(), short.reset.height());
+    text.title_width = 2000;
+    const long: Chrome = .init(areas, text);
+    try testing.expectEqual(areas.search_box.left - CARD_GAP, long.reset.right);
+    try testing.expectEqual(long.title.right + CARD_GAP, long.reset.left);
+}
+
 test "the toggle bar sits on the metric bar clear of the zoom controls, with Follow past its divider" {
     const areas: Areas = .init(sized(560, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(chrome.metric_bar.top - CARD_GAP, chrome.toggle_bar.bottom);
     try testing.expectEqual(Rect{ .left = @min(chrome.metric_bar.left, chrome.toggle_bar.left), .top = chrome.toggle_bar.top, .right = @max(chrome.metric_bar.right, chrome.toggle_bar.right), .bottom = chrome.metric_bar.bottom }, chrome.bottomBars());
     try testing.expect(chrome.toggle_bar.right <= areas.zoomStack().left - CARD_GAP);
-    for (TOGGLE_ORDER, chrome.toggles) |toggle, box| try testing.expectEqual(toggle, chrome.toggleAt(box.left, box.top));
+    for (TOGGLE_ORDER, chrome.toggles.values) |toggle, box| try testing.expectEqual(toggle, chrome.toggleAt(box.left, box.top));
     const divider = chrome.toggleDividerX();
-    try testing.expect(divider > chrome.toggles[@backingInt(Toggle.layers)].right);
-    try testing.expect(divider < chrome.toggles[@backingInt(Toggle.follow)].left);
+    try testing.expect(divider > chrome.toggles.get(.layers).right);
+    try testing.expect(divider < chrome.toggles.get(.follow).left);
 }
 
 test "the bottom bars are centred with room to spare, and keep to the left together without it" {
@@ -1352,10 +1386,11 @@ test "the bottom bars keep to the left until centring both clears the legends" {
     try testing.expectEqual(CARD_MARGIN, crowded.toggle_bar.left);
 }
 
-test "the security scale runs from -1.0 to 1.0" {
-    try testing.expectEqual(security.securityColor(-10), SECURITY_SCALE[0]);
-    try testing.expectEqual(security.securityColor(0), SECURITY_SCALE[10]);
-    try testing.expectEqual(security.securityColor(10), SECURITY_SCALE[20]);
+test "the security ramp runs from -1.0 to 1.0" {
+    const ramp = securityRamp(&DEFAULT_COLORS);
+    try testing.expectEqual(DEFAULT_COLORS.deepest_null_color, ramp[0]);
+    try testing.expectEqual(DEFAULT_COLORS.security00_color, ramp[10]);
+    try testing.expectEqual(DEFAULT_COLORS.security10_color, ramp[20]);
 }
 
 test "markers grow slower than the map, and stop" {
@@ -1412,10 +1447,18 @@ test "a client tag steps out past wide rings, and never closer than usual" {
     try testing.expectEqual(16 + CLIENT_TAG_LEAD, clientTagOffset(15.5));
 }
 
+test "an ADM's colour runs from the weakest hub's to the strongest's, and is quiet without a hub" {
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, admColor(&DEFAULT_COLORS, null));
+    const ramp = admRamp(&DEFAULT_COLORS);
+    try testing.expectEqual(ramp[0], admColor(&DEFAULT_COLORS, sov_hubs.MIN_ADM_TENTHS));
+    try testing.expectEqual(color.mix(ramp[ramp.len - 1], ramp[0], 50), admColor(&DEFAULT_COLORS, 35));
+    try testing.expectEqual(ramp[ramp.len - 1], admColor(&DEFAULT_COLORS, sov_hubs.MAX_ADM_TENTHS));
+}
+
 test "heat grows with the value and rests on the quiet colour at zero" {
-    try testing.expectEqual(HEAT_NONE, heatColor(0, 100));
-    try testing.expectEqual(HEAT_NONE, heatColor(0, 0));
-    try testing.expectEqual(HEAT_HIGH | 0xFF000000, heatColor(100, 100));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, heatColor(&DEFAULT_COLORS, 0, 100));
+    try testing.expectEqual(DEFAULT_COLORS.quiet_color, heatColor(&DEFAULT_COLORS, 0, 0));
+    try testing.expectEqual(DEFAULT_COLORS.high_activity_color, heatColor(&DEFAULT_COLORS, 100, 100));
     try testing.expect(markerRadius(100, 100) > markerRadius(1, 100));
     try testing.expectEqual(markers.NODE_RADIUS, markerRadius(0, 100));
 }
@@ -1441,9 +1484,16 @@ test "a ping under the side cards pans left of them, and one in the clear stays 
 }
 
 test "a storm's periphery gates are fainter than its core's" {
-    const core = stormEdgeColor(.{ .kind = .plasma, .is_core = true });
-    try testing.expectEqual(STORM_PLASMA, core);
-    try testing.expect(stormEdgeColor(.{ .kind = .plasma, .is_core = false }) != core);
+    const core = stormEdgeColor(&DEFAULT_COLORS, .{ .kind = .plasma, .is_core = true });
+    try testing.expectEqual(DEFAULT_COLORS.plasma_storm_color, core);
+    try testing.expect(stormEdgeColor(&DEFAULT_COLORS, .{ .kind = .plasma, .is_core = false }) != core);
+}
+
+test "a fading line is gone at each of the canvas's edges, and all there well inside" {
+    const canvas: pixel_buffer.Canvas = .{ .pixels = &.{}, .width = 600, .height = 400 };
+    for ([_][2]f32{ .{ 0, 200 }, .{ 600, 200 }, .{ 300, 0 }, .{ 300, 400 }, .{ 300, 900 } }) |place| try testing.expectEqual(0, edgePresence(canvas, place));
+    try testing.expectEqual(0.5, edgePresence(canvas, .{ 300, 400 - REGION_DIVIDER_EDGE_FADE / 2 }));
+    try testing.expectEqual(1, edgePresence(canvas, .{ 300, 200 }));
 }
 
 test "a centred line with an odd gap left sits a pixel nearer the top" {

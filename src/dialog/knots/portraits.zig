@@ -26,7 +26,7 @@ const MAX_FILE_BYTES = 256 * 1024;
 /// Fills a roster quickly without opening a connection per character at once.
 const MAX_LOADS = 4;
 
-/// Waits in `takeAll` until the main thread takes it.
+/// Queued until the main thread takes it with `takeAll`.
 pub const Loaded = struct {
     /// The Portraits' allocator, which the Loaded and what it owns came from.
     allocator: std.mem.Allocator,
@@ -38,7 +38,7 @@ pub const Loaded = struct {
     next: ?*Loaded = null,
 
     pub fn deinit(self: *Loaded) void {
-        if (self.image) |decoded| decoded.deinit(self.allocator);
+        if (self.image) |*decoded| decoded.deinit(self.allocator);
         self.allocator.free(self.id);
         self.allocator.destroy(self);
     }
@@ -57,7 +57,6 @@ pub const Portraits = struct {
     /// Borrowed from App; the loads allocate their results from its allocator.
     context: dialog_host.Context,
     mailbox: ?mailbox_mod.Mailbox = null,
-    command: usize = 0,
     /// Keyed by character ID. Keys and images owned; freed in deinit.
     entries: std.StringHashMapUnmanaged(Entry) = .empty,
     next_serial: usize = 0,
@@ -78,10 +77,9 @@ pub const Portraits = struct {
         return self.loads.takeAll();
     }
 
-    /// Each time the window opens: `mailbox` receives `command` as each portrait loads, and portraits that failed are tried again.
-    pub fn begin(self: *Portraits, mailbox: ?mailbox_mod.Mailbox, command: usize) void {
+    /// Each time the window opens: `mailbox` receives `portrait_loaded` as each portrait loads, and portraits that failed are tried again.
+    pub fn begin(self: *Portraits, mailbox: ?mailbox_mod.Mailbox) void {
         self.mailbox = mailbox;
-        self.command = command;
         var it = self.entries.iterator();
         while (it.next()) |entry| {
             if (entry.value_ptr.image != null or entry.value_ptr.is_loading) continue;
@@ -97,7 +95,7 @@ pub const Portraits = struct {
         self.loads.deinit();
         var it = self.entries.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.image) |decoded| decoded.deinit(self.context.allocator);
+            if (entry.value_ptr.image) |*decoded| decoded.deinit(self.context.allocator);
             self.context.allocator.free(entry.key_ptr.*);
         }
         self.entries.deinit(self.context.allocator);
@@ -199,14 +197,15 @@ pub const Portraits = struct {
         return slot.value_ptr;
     }
 
-    /// Takes ownership of `id` once the load has started; made here, so every load hands back a result for store to count.
+    /// Takes ownership of `id` once the load has started.
     fn startLoad(self: *Portraits, id: []const u8) !void {
         const mailbox = self.mailbox orelse return error.MissingMailbox;
         const allocator = self.context.allocator;
+        // Made before the thread starts, so every load hands back a result for store to count.
         const loaded = try allocator.create(Loaded);
         errdefer allocator.destroy(loaded);
         loaded.* = .{ .allocator = allocator, .id = id, .image = null };
-        try self.loads.start(allocator, loadThread, .{ self.context.io, mailbox, self.command, loaded });
+        try self.loads.start(allocator, loadThread, .{ self.context.io, mailbox, loaded });
         self.loading_count += 1;
     }
 };
@@ -215,14 +214,14 @@ fn destroyLoaded(_: std.mem.Allocator, loaded: *Loaded) void {
     loaded.deinit();
 }
 
-fn loadThread(run: LoadQueue.Run, io: std.Io, mailbox: mailbox_mod.Mailbox, command: usize, loaded: *Loaded) void {
+fn loadThread(run: LoadQueue.Run, io: std.Io, mailbox: mailbox_mod.Mailbox, loaded: *Loaded) void {
     loaded.image = load(run.allocator(), io, loaded.id) catch |err| blk: {
         slog.warn("Failed to load the portrait of character '{s}': {}", .{ loaded.id, err });
         break :blk null;
     };
     run.push(loaded);
     // `loaded` belongs to the queue now, and the main thread may already have freed it.
-    events.AppEvent.post(.{ .knots_command = command }, mailbox) catch |err| {
+    events.AppEvent.post(.{ .knots_command = .portrait_loaded }, mailbox) catch |err| {
         slog.warn("Failed to pass on a character portrait, it waits for the next one: {}", .{err});
     };
 }

@@ -1,6 +1,6 @@
 //! Which X events wake the tick on Linux; no I/O.
 const std = @import("std");
-const xlib = @import("../../platform/x11/xlib.zig");
+const xlib = @import("xlib.zig");
 
 /// Input to the app's windows and its grabbed hotkeys, as Windows' waking_messages counts them; never a paint or a property change.
 pub fn isWaking(event_type: c_int) bool {

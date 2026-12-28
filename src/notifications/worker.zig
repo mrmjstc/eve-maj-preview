@@ -25,7 +25,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
         thread: ?std.Thread = null,
         /// Main thread only; set once the worker can't start, so it isn't retried.
         has_failed: bool = false,
-        /// Set by the main thread under mutex to stop the worker, read by the worker each time it wakes.
+        /// Set by the main thread under mutex to stop the worker, read by the worker each time it wakes and by an engine that can cut a command short.
         should_exit: std.atomic.Value(bool) = .init(false),
         /// Set by the worker when its engine fails to start.
         has_engine_failed: std.atomic.Value(bool) = .init(false),
@@ -47,7 +47,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
             self.should_exit.store(false, .release);
             self.thread = threads.spawn(run, .{self}) catch |err| {
-                slog.warn("Failed to start the {s} thread: {}", .{ description, err });
+                slog.err("Failed to start the {s} thread: {}", .{ description, err });
                 self.has_failed = true;
                 return false;
             };
@@ -58,7 +58,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
         pub fn push(self: *Self, command: Command) void {
             self.append(command, null) catch |err| {
                 slog.warn("Failed to queue a {s} command: {}", .{ description, err });
-                command.deinit(self.allocator);
+                self.free(command);
             };
         }
 
@@ -66,14 +66,14 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
         pub fn pushAlert(self: *Self, command: Command, max_waiting: usize) void {
             self.append(command, @max(max_waiting, 1)) catch |err| {
                 slog.warn("Failed to queue a {s} alert: {}", .{ description, err });
-                command.deinit(self.allocator);
+                self.free(command);
             };
         }
 
         /// Call once during app shutdown; drops anything still queued.
         pub fn shutdown(self: *Self) void {
             self.stop();
-            while (self.pop()) |command| command.deinit(self.allocator);
+            while (self.pop()) |command| self.free(command);
             self.queue.deinit(self.allocator);
             self.queue = .empty;
         }
@@ -107,7 +107,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
         fn append(self: *Self, command: Command, max_waiting_alerts: ?usize) !void {
             const dropped_count = try self.appendLocked(command, max_waiting_alerts);
-            if (dropped_count > 0) slog.info("Dropped {d} waiting alert(s) for {s}, keeping the newest {d}", .{ dropped_count, description, max_waiting_alerts orelse 0 });
+            if (dropped_count > 0) slog.info("Dropped {d} waiting alert(s) for {s}, keeping {d}", .{ dropped_count, description, max_waiting_alerts orelse 0 });
         }
 
         /// How many alerts it dropped and freed, which the caller logs outside the lock.
@@ -137,10 +137,15 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
                     i += 1;
                     continue;
                 }
-                self.queue.orderedRemove(i).deinit(self.allocator);
+                self.free(self.queue.orderedRemove(i));
                 dropped_count += 1;
             }
             return dropped_count;
+        }
+
+        fn free(self: *const Self, command: Command) void {
+            var owned = command;
+            owned.deinit(self.allocator);
         }
 
         fn pop(self: *Self) ?Command {
@@ -174,7 +179,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
 
         fn run(self: *Self) void {
             var engine = Engine.init() catch |err| {
-                slog.warn("Failed to start {s}, so its alerts won't play: {}", .{ description, err });
+                slog.err("Failed to start {s}, so its alerts won't play: {}", .{ description, err });
                 self.has_engine_failed.store(true, .release);
                 return;
             };
@@ -183,7 +188,7 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
             defer slog.info("Stopped {s}", .{description});
 
             while (!self.should_exit.load(.acquire)) {
-                const command = self.next() orelse {
+                var command = self.next() orelse {
                     self.waitForWork();
                     continue;
                 };
@@ -212,7 +217,7 @@ const TestCommand = struct {
     is_minor: bool = false,
     freed_log: *FreedLog,
 
-    fn deinit(self: TestCommand, _: std.mem.Allocator) void {
+    fn deinit(self: *TestCommand, _: std.mem.Allocator) void {
         self.freed_log.ids[self.freed_log.count] = self.id;
         self.freed_log.count += 1;
     }
@@ -314,7 +319,7 @@ test "the worker is busy from taking a command until it finds the queue empty" {
     worker.push(.{ .id = 1, .is_alert = true, .freed_log = &log_entries });
     try testing.expect(!worker.isIdle());
 
-    const taken = worker.next() orelse return error.TestExpectedCommand;
+    var taken = worker.next() orelse return error.TestExpectedCommand;
     taken.deinit(testing.allocator);
     try testing.expect(!worker.isIdle());
     try testing.expectEqual(null, worker.next());

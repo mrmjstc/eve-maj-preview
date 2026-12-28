@@ -9,7 +9,7 @@ const log = @import("../log.zig");
 const PanelWindow = panel_window.PanelWindow;
 const Point = geometry.Point;
 const ThumbnailSet = set.ThumbnailSet;
-const slog = log.Scoped("drag");
+const slog = log.Scoped("panels_drag");
 
 /// A drag a panel runs itself, from the press on its handle until the release; main thread only.
 pub const PointerDrag = struct {
@@ -44,7 +44,7 @@ pub const PointerDrag = struct {
         };
         const intended_x = self.anchor.x + (cursor.x - self.anchor_cursor.x);
         const intended_y = self.anchor.y + (cursor.y - self.anchor_cursor.y);
-        const snapped: geometry.Point = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
+        const snapped: Point = if (thumbnail_set) |active_set| snapping.applyPanelSnapping(active_set, .{
             .x = intended_x,
             .y = intended_y,
             .width = self.width,

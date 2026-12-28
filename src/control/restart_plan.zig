@@ -17,7 +17,7 @@ pub const Step = enum {
     /// Stops the chatlog worker but keeps the monitor and its scan state, so it must be started again.
     pause_monitor,
     destroy_monitor,
-    /// The chatlog worker reads the global settings, its own and the ore prices, so they're replaced only while it's stopped.
+    /// The chatlog worker reads its settings and the ore prices from the global settings, so they're replaced only while it's stopped.
     adopt_global_draft,
     destroy_hotkey_manager,
     install_profile,

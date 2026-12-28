@@ -19,6 +19,17 @@ const MAX_BACKWARD_SCAN_BYTES: u64 = 8 * 1024 * 1024;
 const SCAN_OVERLAP = 512;
 const UTF8_BOM = "\xEF\xBB\xBF";
 
+/// Room to decode one chunk of a chatlog; made on the stack, which costs less than each file keeping its own.
+const DecodeBuffer = struct {
+    units: [SCAN_CHUNK_SIZE / 2]u16 = undefined,
+    text: [SCAN_CHUNK_SIZE / 2 * 3]u8 = undefined,
+
+    /// `data` is at most SCAN_CHUNK_SIZE; the result borrows from the buffer.
+    fn decode(self: *DecodeBuffer, data: []const u8) ?[]u8 {
+        return utf16.decodeInto(&self.units, &self.text, data);
+    }
+};
+
 pub const LogFile = struct {
     /// Owned; freed in deinit.
     path: []const u8,
@@ -39,8 +50,6 @@ pub const LogFile = struct {
     /// Failed polls in a row; only the first is logged.
     failure_count: u32 = 0,
     lines: lines_mod.LineAssembler = .{},
-    u16_buffer: std.ArrayList(u16) = .empty,
-    utf8_buffer: std.ArrayList(u8) = .empty,
     system_name_buffer: std.ArrayList(u8) = .empty,
     last_system_hash: u64 = 0,
     long_line_warning_count: u32 = 0,
@@ -66,8 +75,6 @@ pub const LogFile = struct {
         allocator.free(self.character_name);
         allocator.free(self.channel_name);
         self.lines.deinit(allocator);
-        self.u16_buffer.deinit(allocator);
-        self.utf8_buffer.deinit(allocator);
         self.system_name_buffer.deinit(allocator);
     }
 
@@ -105,7 +112,7 @@ pub const LogFile = struct {
         self.pollOnce(allocator, io, backoff, handler) catch |err| {
             // Reopened on the next poll, in case the handle itself went bad.
             self.closeFile(io);
-            self.pace.failed(backoff);
+            self.pace.noteFailed(backoff);
             self.failure_count +|= 1;
             if (self.failure_count == 1) slog.err("Failed to read '{s}' for '{s}', retrying less often: {}", .{ self.path, self.character_name, err });
             return;
@@ -159,22 +166,24 @@ pub const LogFile = struct {
 
         switch (tail_math.growth(size, self.last_size, self.position)) {
             .unchanged => {
-                if (self.pace.idle(backoff)) |old_multiplier| {
+                if (self.pace.noteUnchanged(backoff)) |old_multiplier| {
                     slog.debug("Poll backoff {s} ({s}): {}x -> {}x", .{ self.character_name, if (self.is_chatlog) "chatlog" else "gamelog", old_multiplier, self.pace.multiplier });
                 }
                 return;
             },
             .shrank => {
-                self.pace.active();
+                self.pace.noteChanged();
                 self.position = tail_math.characterBoundary(self.is_chatlog, size);
                 self.last_size = size;
                 self.lines.reset();
                 slog.info("'{s}' shrank, following it from its new end", .{self.path});
                 return;
             },
-            .grew => self.pace.active(),
+            .grew => self.pace.noteChanged(),
         }
 
+        comptime std.debug.assert(READ_CHUNK_SIZE <= SCAN_CHUNK_SIZE);
+        var decode_buffer: DecodeBuffer = .{};
         var chunk_count: usize = 0;
         while (chunk_count < MAX_CHUNKS_PER_POLL) : (chunk_count += 1) {
             var buffer: [READ_CHUNK_SIZE]u8 = undefined;
@@ -188,7 +197,7 @@ pub const LogFile = struct {
             self.position += usable;
 
             if (self.is_chatlog) {
-                if (try self.decode(allocator, data)) |text| try self.lines.feed(allocator, text, handler);
+                if (decode_buffer.decode(data)) |text| try self.lines.feed(allocator, text, handler);
             } else {
                 try self.lines.feed(allocator, data, handler);
             }
@@ -199,13 +208,10 @@ pub const LogFile = struct {
         if (self.position >= size) self.last_size = size;
     }
 
-    fn decode(self: *LogFile, allocator: std.mem.Allocator, data: []const u8) !?[]u8 {
-        return utf16.decode(allocator, &self.u16_buffer, &self.utf8_buffer, data);
-    }
-
     /// Copies the system into system_name_buffer, since the chunk doesn't outlive the scan.
     fn findSystemBackward(self: *LogFile, allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, file_size: u64) !?lines_mod.SystemMatch {
         var buffer: [SCAN_CHUNK_SIZE]u8 = undefined;
+        var decode_buffer: DecodeBuffer = .{};
         var windows: tail_math.ScanWindows = .init(file_size, self.is_chatlog, SCAN_CHUNK_SIZE, SCAN_OVERLAP, MAX_BACKWARD_SCAN_BYTES);
         while (windows.next()) |window| {
             const bytes_read = try file.readPositionalAll(io, buffer[0..@intCast(window.length)], window.start);
@@ -215,7 +221,7 @@ pub const LogFile = struct {
             const found = if (self.is_chatlog) blk: {
                 // Checked in the raw bytes, so most chunks are never decoded.
                 if (!utf16.containsAscii(chunk, "Channel")) break :blk null;
-                const text = try self.decode(allocator, chunk) orelse break :blk null;
+                const text = decode_buffer.decode(chunk) orelse break :blk null;
                 break :blk lines_mod.lastSystemInChat(text);
             } else lines_mod.lastSystemInGame(chunk);
 

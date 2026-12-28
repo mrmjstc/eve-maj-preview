@@ -86,6 +86,21 @@ pub const Rect = extern struct {
         return other.left >= self.left and other.top >= self.top and other.right <= self.right and other.bottom <= self.bottom;
     }
 
+    /// The smallest rect holding both.
+    pub fn enclosing(self: Rect, other: Rect) Rect {
+        return .{
+            .left = @min(self.left, other.left),
+            .top = @min(self.top, other.top),
+            .right = @max(self.right, other.right),
+            .bottom = @max(self.bottom, other.bottom),
+        };
+    }
+
+    /// The same rect with `origin` as its 0,0.
+    pub fn relativeTo(self: Rect, origin: Point) Rect {
+        return .{ .left = self.left - origin.x, .top = self.top - origin.y, .right = self.right - origin.x, .bottom = self.bottom - origin.y };
+    }
+
     /// A negative `amount` grows it.
     pub fn inset(self: Rect, amount: i32) Rect {
         return .{ .left = self.left + amount, .top = self.top + amount, .right = self.right - amount, .bottom = self.bottom - amount };
@@ -120,10 +135,19 @@ pub fn dpiToScale(dpi: u32) f32 {
     return @as(f32, @floatFromInt(dpi)) / @as(f32, @floatFromInt(DEFAULT_DPI));
 }
 
-/// From logical (96-DPI) pixels, rounded to nearest.
+/// From logical (96-DPI) pixels, rounded to nearest; one too large for an i32 becomes the largest.
 pub fn scalePixels(value: i32, scale: f32) i32 {
     if (scale == 1.0) return value;
-    return @intFromFloat(@round(@as(f32, @floatFromInt(value)) * scale));
+    return std.math.lossyCast(i32, @round(@as(f32, @floatFromInt(value)) * scale));
+}
+
+/// To the nearest point of the line from `start` to `end`, which may be the same point.
+pub fn distanceToSegment(point: @Vector(2, f32), start: @Vector(2, f32), end: @Vector(2, f32)) f32 {
+    const segment = end - start;
+    const length_squared = @reduce(.Add, segment * segment);
+    const along = if (length_squared == 0) 0 else std.math.clamp(@reduce(.Add, (point - start) * segment) / length_squared, 0, 1);
+    const offset = point - (start + segment * @as(@Vector(2, f32), @splat(along)));
+    return @sqrt(@reduce(.Add, offset * offset));
 }
 
 const testing = std.testing;
@@ -172,6 +196,14 @@ test "contains takes a rect flush with its edges, not one past them" {
     try testing.expect(!TEST_RECT.contains(.{ .left = 0, .top = 0, .right = 200, .bottom = 200 }));
 }
 
+test "enclosing takes in both rects, and relativeTo moves one without resizing it" {
+    const first: Rect = .{ .left = 10, .top = 40, .right = 50, .bottom = 60 };
+    const second: Rect = .{ .left = 30, .top = 20, .right = 90, .bottom = 50 };
+    const both = first.enclosing(second);
+    try testing.expectEqual(Rect{ .left = 10, .top = 20, .right = 90, .bottom = 60 }, both);
+    try testing.expectEqual(Rect{ .left = 0, .top = 20, .right = 40, .bottom = 40 }, first.relativeTo(both.topLeft()));
+}
+
 test "inset shrinks every side and a negative amount grows it" {
     try testing.expectEqual(Rect{ .left = 15, .top = 25, .right = 105, .bottom = 65 }, TEST_RECT.inset(5));
     try testing.expectEqual(Rect{ .left = 8, .top = 18, .right = 112, .bottom = 72 }, TEST_RECT.inset(-2));
@@ -180,6 +212,12 @@ test "inset shrinks every side and a negative amount grows it" {
 test "clampTo pulls each edge inside the bounds" {
     const bounds: Rect = .{ .left = 0, .top = 0, .right = 100, .bottom = 60 };
     try testing.expectEqual(Rect{ .left = 10, .top = 20, .right = 100, .bottom = 60 }, TEST_RECT.clampTo(bounds));
+}
+
+test "distanceToSegment measures to the line's middle, past its ends and to a lone point" {
+    try testing.expectEqual(3, distanceToSegment(.{ 5, 3 }, .{ 0, 0 }, .{ 10, 0 }));
+    try testing.expectEqual(5, distanceToSegment(.{ 13, 4 }, .{ 0, 0 }, .{ 10, 0 }));
+    try testing.expectEqual(5, distanceToSegment(.{ 3, 4 }, .{ 0, 0 }, .{ 0, 0 }));
 }
 
 test "scalePixels rounds to the nearest pixel" {
@@ -195,4 +233,9 @@ test "scaling up and back down keeps a size, and a point goes to the unit it's i
     try testing.expectEqual(Point{ .x = 3, .y = -1 }, (Point{ .x = 7, .y = -1 }).scaledDown(2));
     try testing.expectEqual(Rect{ .left = 20, .top = 40, .right = 220, .bottom = 140 }, TEST_RECT.scaledUp(2));
     try testing.expectEqual(TEST_RECT, TEST_RECT.scaledUp(2).scaledDown(2));
+}
+
+test "scalePixels stops at the largest i32" {
+    try testing.expectEqual(std.math.maxInt(i32), scalePixels(std.math.maxInt(i32), 1.5));
+    try testing.expectEqual(std.math.minInt(i32), scalePixels(std.math.minInt(i32), 1.5));
 }

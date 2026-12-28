@@ -33,13 +33,13 @@ pub const ThumbnailSpace = struct {
     /// The dialog's handle across renames and reorders; 0 until assigned (see config/patch.zig).
     id: u32 = 0,
 
-    pub const runtime_fields = .{"id"};
+    pub const runtime_fields = [_][]const u8{"id"};
 
     pub const ranges = .{
-        .x = ranges_mod.SCREEN_X,
-        .y = ranges_mod.SCREEN_Y,
-        .width = .{ 1, ranges_mod.SCREEN_X[1] - ranges_mod.SCREEN_X[0] },
-        .height = .{ 1, ranges_mod.SCREEN_Y[1] - ranges_mod.SCREEN_Y[0] },
+        .x = ranges_mod.SCREEN_POSITION,
+        .y = ranges_mod.SCREEN_POSITION,
+        .width = ranges_mod.SCREEN_EXTENT,
+        .height = ranges_mod.SCREEN_EXTENT,
         .spacing = .{ 0, 200 },
     };
 
@@ -77,11 +77,11 @@ pub fn ensureSpecialSpaces(allocator: std.mem.Allocator, list: *std.ArrayList(Th
 
 /// Login Screen, then Unassigned, then the rest in their order.
 pub fn keepSpecialSpacesFirst(list: []ThumbnailSpace) void {
-    var front: usize = 0;
+    var front_index: usize = 0;
     inline for (.{ "holds_login_screen", "holds_unassigned" }) |mark| {
-        if (indexOfSpace(list[front..], mark)) |offset| {
-            std.mem.rotate(ThumbnailSpace, list[front .. front + offset + 1], offset);
-            front += 1;
+        if (indexOfSpace(list[front_index..], mark)) |offset| {
+            std.mem.rotate(ThumbnailSpace, list[front_index .. front_index + offset + 1], offset);
+            front_index += 1;
         }
     }
 }

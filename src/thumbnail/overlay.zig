@@ -1,29 +1,25 @@
-//! A thumbnail's text overlay: gathering what look.zig decides from, and drawing its RenderSettings into the layered window over the DWM thumbnail.
+//! A thumbnail's text overlay: gathering what look.zig decides from, and drawing its RenderSettings into the overlay window above the picture.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
-const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const dirty_rows = @import("../util/dirty_rows.zig");
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
 const format = @import("../util/format.zig");
 const draw = @import("draw.zig");
-const font_cache_mod = @import("font_cache.zig");
+const font_cache = @import("font_cache.zig");
+const overlay_tools = @import("overlay_tools.zig");
 const window = @import("window.zig");
 const look = @import("look.zig");
 const stats_mod = @import("../activity/stats.zig");
 const stat_text = @import("../activity/stat_text.zig");
-const laser_glyphs = @import("../activity/laser_glyphs.zig");
+const trend_mark = @import("../activity/trend_mark.zig");
 const roster = @import("../clients/roster.zig");
 const spaces = @import("../layout/spaces.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
-const universe = @import("../map/universe.zig");
-const layout_mod = @import("../map/layout.zig");
-const connections_mod = @import("../map/connections.zig");
-const security = @import("../map/security.zig");
-const markers = @import("../map/markers.zig");
 const log = @import("../log.zig");
 
 const ThumbnailWindow = window.ThumbnailWindow;
@@ -32,20 +28,17 @@ const RenderSettings = look.RenderSettings;
 const TextStyle = look.TextStyle;
 const TextPosition = types.TextPosition;
 const TextDimensions = draw.TextDimensions;
-const TextOrigin = draw.TextOrigin;
-const FontCache = font_cache_mod.FontCache;
+const FontCache = font_cache.FontCache;
+const Tools = overlay_tools.Tools;
 const Corners = pixel_buffer.Corners;
 const Font = text_mod.Font;
-const Pen = text_mod.Pen;
 const scalePixels = geometry.scalePixels;
 const slog = log.Scoped("overlay");
 
-/// Character name, system, group badge, session timer, DPS in and out, mining's three lines, bounty, three resource lines, and ping.
+/// Character name, system, group badge, session timer, DPS in and out, mining's two rates and trend mark, bounty, three resource lines, and ping.
 const MAX_LINES = 1 + 1 + 1 + 1 + 2 + 3 + 1 + 3 + 1;
 const MAX_STACK_LINES = 3;
 const TEXT_BUFFER_SIZE = 32;
-/// A fraction of the Map Panel's ripple halo, so a new pin's doesn't cover a map this small.
-const CONNECTION_HALO_SCALE: f32 = 0.5;
 
 /// Keyed by font only, so whoever changes the text clears `dimensions`.
 const MeasuredText = struct {
@@ -70,39 +63,6 @@ const MeasuredText = struct {
     }
 };
 
-/// A connection map's label sizes, as measuring them is most of laying the map out.
-const ConnectionLabels = struct {
-    /// Of the font and every label's text, in order; null until measured.
-    signature: ?u64 = null,
-    node_widths: [connections_mod.CAPACITY]i32 = undefined,
-    exit_widths: [layout_mod.MAX_EXITS]i32 = undefined,
-    line_height: i32 = 0,
-
-    /// Measures again only when the font or a label's text changes.
-    fn measure(self: *ConnectionLabels, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
-        const text_style = settings.system_name_style;
-        var hasher: std.hash.Wyhash = .init(0);
-        hasher.update(text_style.font_name);
-        hasher.update(std.mem.asBytes(&text_style.font_size));
-        hasher.update(std.mem.asBytes(&text_style.font_weight));
-        for (map.nodes[0..map.node_count]) |node| hashLabel(&hasher, universe.systemName(node.system));
-        for (map.exits[0..map.exit_count]) |exit| hashLabel(&hasher, exitLabel(exit, settings));
-        const signature = hasher.final();
-        if (self.signature == signature) return;
-
-        self.line_height = 0;
-        for (map.nodes[0..map.node_count], 0..) |node, index| {
-            const label = measureRun(font, universe.systemName(node.system));
-            self.node_widths[index] = @intCast(label.width);
-            self.line_height = @max(self.line_height, @as(i32, @intCast(label.height)));
-        }
-        for (map.exits[0..map.exit_count], 0..) |exit, index| {
-            self.exit_widths[index] = @intCast(measureRun(font, exitLabel(exit, settings)).width);
-        }
-        self.signature = signature;
-    }
-};
-
 /// Where a text sits on the overlay, and in what colours.
 const Placement = struct {
     anchor: TextPosition,
@@ -114,37 +74,30 @@ const Placement = struct {
 };
 
 pub const RenderCache = struct {
-    /// Recreated only on resize.
-    bitmap: ?overlay_bitmap.OverlayBitmap = null,
+    /// What the overlay's window shows, so a frame sends only the rows that changed.
+    shown_rows: dirty_rows.ShownRows = .{},
     /// Skips redundant redraws; borrows the thumbnail's strings, so whatever frees one must null this.
     settings: ?RenderSettings = null,
     character_name: MeasuredText = .{},
     system_name: MeasuredText = .{},
     group_badge: MeasuredText = .{},
-    connection_labels: ConnectionLabels = .{},
     /// The opacity last sent; another one sends the whole frame.
     shown_alpha: ?u8 = null,
 
     /// Also drops font-name slices borrowed from config, which a preview edit may have freed, and sends the next frame whole.
     pub fn invalidate(self: *RenderCache) void {
-        if (self.bitmap) |*bitmap| bitmap.shown_rows.forget();
+        self.shown_rows.forget();
         self.shown_alpha = null;
         self.settings = null;
         self.character_name = .{};
         self.system_name = .{};
         self.group_badge = .{};
-        self.connection_labels = .{};
     }
 
-    pub fn deinit(self: *RenderCache) void {
-        if (self.bitmap) |*bitmap| bitmap.deinit();
+    /// `allocator` is the one its overlay's Tools hold.
+    pub fn deinit(self: *RenderCache, allocator: std.mem.Allocator) void {
+        self.shown_rows.deinit(allocator);
     }
-};
-
-/// The mining lasers, after a stack's first text.
-const LaserLine = struct {
-    lasers: laser_glyphs.Lasers,
-    size: laser_glyphs.Size,
 };
 
 /// render_origin places the glyphs; in a stacked block the background differs from it.
@@ -152,16 +105,16 @@ const DrawLine = struct {
     font: Font,
     /// Borrowed for one render pass.
     text: []const u8,
-    render_origin: TextOrigin,
-    background_origin: TextOrigin,
+    render_origin: geometry.Point,
+    background_origin: geometry.Point,
     background_dimensions: TextDimensions,
     color: u32,
     bg_color: u32,
     bg_corner_radius: i32,
-    /// The ones a stacked block's row may round; draw.fillTextBackground squares those at the overlay's sides.
+    /// The corners this line may round, only the block's outer ones in a stack; draw.fillTextBackground squares any at the overlay's edge.
     bg_corners: Corners,
-    /// Drawn as circles in place of `text`, which is then empty.
-    lasers: ?LaserLine = null,
+    /// Drawn in place of `text`, which is then empty.
+    mark: ?trend_mark.Mark = null,
 };
 
 /// The single-rect text runs one render lays out, before any of them is drawn.
@@ -184,7 +137,7 @@ const Layout = struct {
         return &self.text_buffers[self.used_text_count];
     }
 
-    fn position(self: *const Layout, anchor: TextPosition, dimensions: TextDimensions, offset_x: i32, offset_y: i32) TextOrigin {
+    fn position(self: *const Layout, anchor: TextPosition, dimensions: TextDimensions, offset_x: i32, offset_y: i32) geometry.Point {
         return draw.calculateTextPosition(anchor, dimensions, .{ .width = self.width, .height = self.height }, offset_x, offset_y);
     }
 
@@ -209,13 +162,13 @@ const Layout = struct {
     }
 
     /// One block anchored at `placement.anchor`, so Bottom and Center positions count every line.
-    /// `laser_line`: drawn after the first text, on its row, and added last.
-    fn addStack(self: *Layout, font: Font, texts: []const []const u8, laser_line: ?LaserLine, placement: Placement) void {
+    /// `mark`: drawn after the first text, on its row, and added last.
+    fn addStack(self: *Layout, font: Font, texts: []const []const u8, mark: ?trend_mark.Mark, placement: Placement) void {
         var dimensions: [MAX_STACK_LINES]TextDimensions = undefined;
         for (texts, 0..) |text, i| dimensions[i] = draw.measureText(font, text);
         const first_text_width = if (texts.len > 0) dimensions[0].width else 0;
-        const lasers_width: usize = if (laser_line) |line| @intCast(laser_glyphs.TEXT_GAP + line.size.width(line.lasers.fitted_count)) else 0;
-        if (texts.len > 0) dimensions[0].width += lasers_width;
+        const mark_width: usize = if (mark) |known| @intCast(trend_mark.TEXT_GAP + known.width) else 0;
+        if (texts.len > 0) dimensions[0].width += mark_width;
 
         var block: TextDimensions = .{ .width = 0, .height = 0 };
         for (dimensions[0..texts.len]) |line_dimensions| {
@@ -242,21 +195,20 @@ const Layout = struct {
             });
             y += @as(i32, @intCast(line_dimensions.height));
         }
-        const line = laser_line orelse return;
-        if (texts.len == 0) return;
-        // Its background is only the first row's part past the text.
+        if (mark == null or texts.len == 0) return;
+        // Never filled, since the row's own background covers it; only the height is read, to centre the mark.
         const text_right = draw.alignedLineX(origin.x, block.width, dimensions[0].width, horizontal_align) + @as(i32, @intCast(first_text_width));
         self.add(.{
             .font = font,
             .text = "",
-            .render_origin = .{ .x = text_right - draw.TEXT_PADDING_X * 2 + laser_glyphs.TEXT_GAP, .y = origin.y },
+            .render_origin = .{ .x = text_right - draw.TEXT_PADDING_X * 2 + trend_mark.TEXT_GAP, .y = origin.y },
             .background_origin = .{ .x = text_right, .y = origin.y },
-            .background_dimensions = .{ .width = lasers_width, .height = dimensions[0].height },
+            .background_dimensions = .{ .width = mark_width, .height = dimensions[0].height },
             .color = placement.color,
             .bg_color = placement.bg_color,
             .bg_corner_radius = placement.bg_corner_radius,
             .bg_corners = .empty,
-            .lasers = line,
+            .mark = mark,
         });
     }
 };
@@ -264,7 +216,7 @@ const Layout = struct {
 /// Lines in their own colours under one background, drawn last so nothing covers them.
 const NotificationBlock = struct {
     font: Font,
-    origin: TextOrigin,
+    origin: geometry.Point,
     dimensions: TextDimensions,
     line_heights: [look.MAX_NOTIFICATION_LINES]usize,
 };
@@ -275,25 +227,22 @@ const Fonts = struct {
     dpi: u32,
     scale: f32,
 
-    fn get(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
+    fn get(self: Fonts, slot: font_cache.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, size, weight);
     }
 
-    fn scaled(self: Fonts, slot: font_cache_mod.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
+    fn scaled(self: Fonts, slot: font_cache.FontSlot, name: []const u8, size: i32, weight: types.FontWeight) !Font {
         return self.cache.get(slot, self.dpi, name, scalePixels(size, self.scale), weight);
     }
 };
 
-pub fn renderThumbnailOverlay(font_cache: *FontCache, thumbnail: *ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
-    try renderOverlay(font_cache, &thumbnail.render_cache, &thumbnail.windows, thumbnail, settings, config);
+pub fn renderThumbnailOverlay(tools: *Tools, thumbnail: *ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
+    try renderOverlay(tools, &thumbnail.render_cache, &thumbnail.windows, thumbnail, settings, config);
 }
 
-/// `cache` must belong to `target`, since it holds that pair's bitmap.
-pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
-    // Only the first: a live size edit resizes every thumbnail each frame.
-    const is_first = cache.bitmap == null;
-    const overlay = try overlay_bitmap.OverlayBitmap.ensureSize(&cache.bitmap, settings.overlay_width, settings.overlay_height);
-    if (is_first) slog.debug("Allocated overlay bitmap {}x{} for {s}", .{ settings.overlay_width, settings.overlay_height, thumbnail.character_name });
+/// `cache` must belong to `target`, since it holds what that pair shows.
+pub fn renderOverlay(tools: *Tools, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
+    const overlay = try tools.bitmapOfSize(settings.overlay_width, settings.overlay_height);
     overlay.clear();
 
     if (settings.shows_exclusion_overlay) {
@@ -304,8 +253,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     }
 
     const dpi = thumbnail.windows.dpi();
-    const fonts: Fonts = .{ .cache = font_cache, .dpi = dpi, .scale = geometry.dpiToScale(dpi) };
-    const pen = overlay.pen();
+    const fonts: Fonts = .{ .cache = &tools.font_cache, .dpi = dpi, .scale = geometry.dpiToScale(dpi) };
     const pixels = overlay.canvas();
     var layout: Layout = .{ .width = pixels.width, .height = pixels.height };
 
@@ -322,20 +270,18 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         try addResources(&layout, fonts, config, stats, settings);
         try addPing(&layout, fonts, config, stats, settings);
     }
-    var connection_map: layout_mod.Layout = .{};
-    const connection_font = try layoutConnectionMap(&connection_map, &layout, fonts, &cache.connection_labels, settings);
     const notifications = try layoutNotifications(&layout, fonts, settings);
 
+    const pen = overlay.pen();
     const lines = layout.lines[0..layout.line_count];
     // Before the border, so it paints over them.
     for (lines) |line| {
-        // Inside its row's background, which a square fill here would unround.
-        if (line.lasers != null) continue;
+        // Its row's background already covers it, and a square fill here would hide that one's rounded corners.
+        if (line.mark != null) continue;
         draw.fillTextBackground(overlay.canvas(), line.background_origin.x, line.background_origin.y, line.background_dimensions.width, line.background_dimensions.height, line.bg_color, line.bg_corner_radius, line.bg_corners);
     }
-    if (connection_font != null) drawConnectionMap(overlay.canvas(), &connection_map, settings);
     if (notifications) |block| {
-        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_bg_color, settings.notifications_bg_corner_radius, .full);
+        draw.fillTextBackground(overlay.canvas(), block.origin.x, block.origin.y, block.dimensions.width, block.dimensions.height, settings.notifications_style.bg_color, settings.notifications_style.bg_corner_radius, .full);
     }
 
     if (settings.shows_border) {
@@ -343,14 +289,13 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
     }
 
     for (lines) |line| {
-        if (line.lasers) |laser_line| {
+        if (line.mark) |mark| {
             const center_y = line.render_origin.y + @as(i32, @intCast(line.background_dimensions.height / 2));
-            laser_glyphs.draw(overlay.canvas(), laser_line.size, laser_line.lasers, line.render_origin.x + draw.TEXT_PADDING_X, center_y, line.color | 0xFF00_0000);
+            mark.draw(overlay.canvas(), line.render_origin.x + draw.TEXT_PADDING_X, center_y);
             continue;
         }
         draw.renderText(&pen, line.font, line.text, line.render_origin.x, line.render_origin.y, line.color);
     }
-    if (connection_font) |font| renderConnectionLabels(&pen, font, &connection_map, settings);
     if (notifications) |block| {
         var y = block.origin.y;
         for (settings.notification_lines[0..settings.notification_line_count], block.line_heights[0..settings.notification_line_count]) |line, line_height| {
@@ -363,7 +308,7 @@ pub fn renderOverlay(font_cache: *FontCache, cache: *RenderCache, target: *const
         }
     }
 
-    var change = overlay.shown_rows.change(overlay.canvas());
+    var change = try cache.shown_rows.change(tools.allocator, overlay.canvas());
     if (cache.shown_alpha != settings.overlay_alpha) change = .whole;
     cache.shown_alpha = settings.overlay_alpha;
     switch (change) {
@@ -389,7 +334,6 @@ pub fn createRenderSettings(config: *const config_mod.Config, thumbnail: *const 
         .display_name = thumbnail.cached_display_name,
         .system_name = thumbnail.system_name,
         .group_badge_label = thumbnail.cached_group_badge_label,
-        .connections = &thumbnail.connections,
         .character_color = thumbnail.cached_character_color,
         .system_color = thumbnail.cached_system_color,
         .border_colors = thumbnail.cached_border_colors,
@@ -410,7 +354,7 @@ fn addCharacterName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings
 }
 
 fn addSystemName(layout: *Layout, fonts: Fonts, cache: *RenderCache, settings: RenderSettings) !void {
-    if (!settings.shows_system_name or settings.connections.count > 0) return;
+    if (!settings.shows_system_name) return;
     try addStyledText(layout, fonts, .system_name, settings.system_name, settings.system_name_style, &cache.system_name);
 }
 
@@ -425,7 +369,7 @@ fn addSessionTimer(layout: *Layout, fonts: Fonts, settings: RenderSettings) !voi
 }
 
 /// Measured through `cache` when given, for a text that rarely changes.
-fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
+fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache.FontSlot, text: []const u8, text_style: TextStyle, cache: ?*MeasuredText) !void {
     const font = try fonts.get(slot, text_style.font_name, text_style.font_size, text_style.font_weight);
     const dimensions = if (cache) |measured| measured.measure(font, text, text_style) else draw.measureText(font, text);
     layout.addAt(font, text, dimensions, .{
@@ -440,9 +384,7 @@ fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache_mod.FontSlot, t
 
 fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const combat = &config.thumbnail.combat_text;
-    if (!combat.shown) return;
-    const incoming = if (combat.incoming.shown) stats.shownIncoming() else null;
-    if (incoming) |rate| {
+    if (stats.shownIncoming()) |rate| {
         const style = &combat.incoming.style;
         const font = try fonts.scaled(.combat, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
@@ -455,8 +397,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
             .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
-    const outgoing = if (combat.outgoing.shown) stats.shownOutgoing() else null;
-    if (outgoing) |rate| {
+    if (stats.shownOutgoing()) |rate| {
         const style = &combat.outgoing.style;
         const font = try fonts.scaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
@@ -473,7 +414,6 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
 
 fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const mining = &config.thumbnail.mining_text;
-    if (!mining.shown) return;
     const rate = stats.shownMining() orelse return;
     const font = try fonts.scaled(.mining, mining.style.font_name, mining.style.font_size, mining.style.font_weight);
 
@@ -482,18 +422,13 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const unit = config.mining.m3_rate_unit;
     texts[0] = statText(layout, .{ .kind = .mining_volume, .value = rate * unit.seconds(), .has_prefix = mining.show_prefix, .unit = unit });
 
-    const isk_rate = if (mining.show_isk_rate) stats.shownMiningIsk() else null;
-    if (isk_rate) |isk_per_second| {
+    if (stats.shownMiningIsk()) |isk_per_second| {
         const isk_unit = config.mining.isk_rate_unit;
         texts[text_count] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
         text_count += 1;
     }
-    var laser_line: ?LaserLine = null;
-    if (settings.mining_fitted_lasers > 0) {
-        const lasers: laser_glyphs.Lasers = .{ .active_count = settings.mining_active_lasers, .fitted_count = settings.mining_fitted_lasers };
-        laser_line = .{ .lasers = lasers, .size = .forFont(@floatFromInt(scalePixels(mining.style.font_size, fonts.scale))) };
-    }
-    layout.addStack(font, texts[0..text_count], laser_line, .{
+    const mark: ?trend_mark.Mark = if (stats.mining_trend) |trend| .forFont(trend, @floatFromInt(scalePixels(mining.style.font_size, fonts.scale))) else null;
+    layout.addStack(font, texts[0..text_count], mark, .{
         .anchor = mining.style.position,
         .offset_x = mining.style.offset_x,
         .offset_y = mining.style.offset_y,
@@ -505,7 +440,6 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
 
 fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const bounty = &config.thumbnail.bounty_text;
-    if (!bounty.shown) return;
     const isk_per_second = stats.shownBounty() orelse return;
     const font = try fonts.scaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
     const unit = config.bounty.isk_rate_unit;
@@ -528,7 +462,7 @@ fn statText(layout: *Layout, reading: stat_text.Reading) []const u8 {
 
 fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const resources = &config.thumbnail.resources_text;
-    if (!resources.shown or !stats.has_resources) return;
+    if (!stats.has_resources) return;
     const font = try fonts.scaled(.resources, resources.style.font_name, resources.style.font_size, resources.style.font_weight);
 
     var texts: [MAX_STACK_LINES][]const u8 = undefined;
@@ -541,7 +475,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
         texts[text_count] = layout.print("RAM: {d:.0}MB", .{stats.ram_mb});
         text_count += 1;
     }
-    if (resources.show_vram and stats.has_vram) {
+    if (stats.has_vram) {
         texts[text_count] = layout.print("VRAM: {d:.0}MB", .{stats.vram_mb});
         text_count += 1;
     }
@@ -557,7 +491,7 @@ fn addResources(layout: *Layout, fonts: Fonts, config: *const config_mod.Config,
 
 fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
     const ping = &config.thumbnail.ping_text;
-    if (!ping.shown or !stats.has_ping) return;
+    if (!stats.has_ping) return;
     const font = try fonts.scaled(.ping, ping.style.font_name, ping.style.font_size, ping.style.font_weight);
     const text = if (stats.ping_ms) |ms| layout.print("{d} ms", .{ms}) else layout.print("?? ms", .{});
     layout.addAt(font, text, draw.measureText(font, text), .{
@@ -570,111 +504,11 @@ fn addPing(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stat
     });
 }
 
-/// Fills `map` and returns its labels' font; null while the plain system name shows instead.
-fn layoutConnectionMap(map: *layout_mod.Layout, layout: *Layout, fonts: Fonts, labels: *ConnectionLabels, settings: RenderSettings) !?Font {
-    const connections = settings.connections.slice();
-    if (!settings.shows_system_name or connections.len == 0) return null;
-    const text_style = settings.system_name_style;
-    const font = try fonts.get(.system_name, text_style.font_name, text_style.font_size, text_style.font_weight);
-
-    var systems: [connections_mod.CAPACITY]universe.SystemIndex = undefined;
-    for (connections, 0..) |connection, index| systems[index] = connection.system;
-    const dimensions: TextDimensions = .{
-        .width = @min(@as(usize, @intCast(settings.connection_map_width)), layout.width),
-        .height = @min(@as(usize, @intCast(settings.connection_map_height)), layout.height),
-    };
-    const origin = layout.position(text_style.position, dimensions, text_style.offset_x, text_style.offset_y);
-    const area: geometry.Rect = .fromSized(.{
-        .left = origin.x,
-        .top = origin.y,
-        .width = @intCast(dimensions.width),
-        .height = @intCast(dimensions.height),
-    });
-    map.buildAround(systems[0..connections.len], area);
-
-    labels.measure(font, map, settings);
-
-    var connection_order: [connections_mod.CAPACITY]u16 = undefined;
-    var node_order: [connections_mod.CAPACITY]layout_mod.NodeIndex = undefined;
-    var node_order_count: usize = 0;
-    for (settings.connections.labelOrder(&connection_order)) |connection_index| {
-        node_order[node_order_count] = map.nodeOf(connections[connection_index].system) orelse continue;
-        node_order_count += 1;
-    }
-    map.placeLabelsInOrder(node_order[0..node_order_count], &labels.node_widths, &labels.exit_widths, labels.line_height);
-    return font;
-}
-
-/// Without measureText's padding, for text sharing a line.
-fn measureRun(font: Font, text: []const u8) TextDimensions {
-    const padded = draw.measureText(font, text);
-    return .{ .width = padded.width - draw.TEXT_PADDING_X * 2, .height = padded.height - draw.TEXT_PADDING_Y * 2 };
-}
-
-/// Ended by a 0, so one label's end can't pass for the next's start.
-fn hashLabel(hasher: *std.hash.Wyhash, text: []const u8) void {
-    hasher.update(text);
-    hasher.update(&.{0});
-}
-
-fn hasIntel(connection: ?connections_mod.Connection) bool {
-    const marked = connection orelse return false;
-    return marked.intel_freshness_percent > 0;
-}
-
-/// The region it leads to, as on the Map Panel; with intel, the system the report names.
-fn exitLabel(exit: layout_mod.Exit, settings: RenderSettings) []const u8 {
-    return if (hasIntel(settings.connections.find(exit.destination))) universe.systemName(exit.destination) else universe.regionName(exit.region);
-}
-
-fn labelColor(connection: ?connections_mod.Connection, plain_color: u32) u32 {
-    const marked = connection orelse return plain_color;
-    return if (marked.intel_freshness_percent > 0) markers.intelColor(marked.is_clear) else plain_color;
-}
-
-fn drawIntelHalo(canvas: pixel_buffer.Canvas, x: i32, y: i32, connection: ?connections_mod.Connection) void {
-    const marked = connection orelse return;
-    if (marked.intel_freshness_percent == 0) return;
-    const halo_radius = markers.intelHaloRadius(marked.intel_shrink_percent, 100) * CONNECTION_HALO_SCALE;
-    markers.drawIntelHalo(canvas, x, y, halo_radius, marked.is_clear, marked.intel_freshness_percent);
-}
-
-/// Layered like the Map Panel: halos, gates, then systems; no background, so the client shows through.
-fn drawConnectionMap(canvas: pixel_buffer.Canvas, map: *const layout_mod.Layout, settings: RenderSettings) void {
-    const nodes = map.nodes[0..map.node_count];
-    const exits = map.exits[0..map.exit_count];
-    for (nodes) |node| drawIntelHalo(canvas, node.x, node.y, settings.connections.find(node.system));
-    for (exits) |exit| drawIntelHalo(canvas, exit.x, exit.y, settings.connections.find(exit.destination));
-    for (map.edges[0..map.edge_count]) |edge| {
-        const first = nodes[edge.first_index.toInt()];
-        const second = nodes[edge.second_index.toInt()];
-        pixel_buffer.drawLine(canvas, first.x, first.y, second.x, second.y, markers.edgeColor(edge.kind));
-    }
-    for (exits) |exit| markers.drawExit(canvas, nodes[exit.from_index.toInt()], exit, markers.EXIT);
-    const marker_radius = markers.NODE_RADIUS;
-    for (nodes) |node| {
-        pixel_buffer.fillCircle(canvas, node.x, node.y, marker_radius, security.securityColor(universe.systemInfo(node.system).security_tenths));
-    }
-    pixel_buffer.drawRing(canvas, nodes[0].x, nodes[0].y, marker_radius + markers.RING_GAP, markers.RING_THICKNESS, markers.FOCUS);
-}
-
-/// The character's own system keeps its colour unless intel names it.
-fn renderConnectionLabels(pen: *const Pen, font: Font, map: *const layout_mod.Layout, settings: RenderSettings) void {
-    for (map.nodes[0..map.node_count], 0..) |node, index| {
-        const label = node.label orelse continue;
-        const plain_color = if (index == 0) settings.system_name_style.color else settings.connection_color;
-        draw.renderText(pen, font, universe.systemName(node.system), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(node.system), plain_color));
-    }
-    for (map.exits[0..map.exit_count]) |exit| {
-        const label = exit.label orelse continue;
-        draw.renderText(pen, font, exitLabel(exit, settings), label.left - draw.TEXT_PADDING_X, label.top - draw.TEXT_PADDING_Y, labelColor(settings.connections.find(exit.destination), markers.EXIT));
-    }
-}
-
 /// Not size-cached: the stack changes too often for a cache to hit.
 fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) !?NotificationBlock {
     if (!settings.shows_notifications or settings.notification_line_count == 0) return null;
-    const font = try fonts.get(.notification, settings.notifications_font_name, settings.notifications_font_size, settings.notifications_font_weight);
+    const block_style = &settings.notifications_style;
+    const font = try fonts.get(.notification, block_style.font_name, block_style.font_size, block_style.font_weight);
     var block: NotificationBlock = .{ .font = font, .origin = undefined, .dimensions = .{ .width = 0, .height = 0 }, .line_heights = undefined };
     for (settings.notification_lines[0..settings.notification_line_count], 0..) |line, i| {
         const dimensions = draw.measureText(font, line.text);
@@ -682,7 +516,7 @@ fn layoutNotifications(layout: *Layout, fonts: Fonts, settings: RenderSettings) 
         block.dimensions.width = @max(block.dimensions.width, dimensions.width);
         block.dimensions.height += dimensions.height;
     }
-    block.origin = layout.position(settings.notifications_position, block.dimensions, settings.notifications_offset_x, settings.notifications_offset_y);
+    block.origin = layout.position(block_style.position, block.dimensions, block_style.offset_x, block_style.offset_y);
     return block;
 }
 

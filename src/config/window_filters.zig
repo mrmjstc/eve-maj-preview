@@ -12,7 +12,7 @@ pub const WindowFilter = struct {
     pub const Wire = wire.Wire(WindowFilter);
 
     /// Loaded when a profile has no windowFilters key (see Config.wire_defaults).
-    pub const DEFAULT: Wire = .{
+    pub const default: Wire = .{
         .name = "EVE Online",
         .classNames = &.{"trinityWindow"},
         .executableNames = &.{window_scan.EVE_EXECUTABLE_NAME},

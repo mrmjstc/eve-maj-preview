@@ -1,14 +1,12 @@
 //! What the Map Panel does with the mouse and keyboard: hover, pan and zoom, clicks, the right-click menu and the search.
 const std = @import("std");
-const shell = @import("../../platform/shell.zig");
 const clipboard = @import("../../platform/clipboard.zig");
 const clock = @import("../../platform/clock.zig");
 const input_state = @import("../../platform/input_state.zig");
 const vk = @import("../../platform/virtual_keys.zig");
 const window_event = @import("../../platform/window_event.zig");
-const geometry = @import("../../util/geometry.zig");
-const config_mod = @import("../../config.zig");
-const destinations_mod = @import("destinations.zig");
+const config = @import("../../config.zig");
+const history = @import("../../notifications/history.zig");
 const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const menu_mod = @import("menu.zig");
@@ -18,13 +16,19 @@ const pinned_list = @import("pinned_list.zig");
 const window_mod = @import("window.zig");
 const panel_host = @import("../panel_host.zig");
 const popup_look = @import("../popup_look.zig");
+const destinations_mod = @import("../destinations.zig");
+const system_menu = @import("../system_menu.zig");
+const system_menu_actions = @import("../system_menu_actions.zig");
 const universe = @import("../../map/universe.zig");
 const evestars = @import("../../map/evestars.zig");
+const jump_range = @import("../../map/jump_range.zig");
+const linked_names = @import("../../map/linked_names.zig");
 const layout = @import("../../map/layout.zig");
 const system_links = @import("../../map/system_links.zig");
 const zkill = @import("../../map/zkill.zig");
 const log = @import("../../log.zig");
 
+const Actions = system_menu_actions.Actions;
 const Destinations = destinations_mod.Destinations;
 const Hover = state.Hover;
 const MapPan = state.MapPan;
@@ -139,7 +143,7 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
         if (window.state.search) |*open| open.picked_index = row;
     }
     if (window.state.menu) |*menu| {
-        const menu_context = window.menuContext(context.destinations, menu.system);
+        const menu_context = window.menuContext(context.destinations, menu);
         if (window.state.hoveredRow(.popup_row)) |row| menu.followRow(menu_context, row);
         if (window.state.hoveredRow(.submenu_row)) |row| menu.followSubmenuRow(menu_context, row);
         followMenu(window);
@@ -228,10 +232,11 @@ fn openNewEden(window: *MapPanelWindow) void {
     window.state.hover = .none;
 }
 
-/// Opens `region` when it isn't shown, else goes back to the regions shown.
+/// Shows `region`, opening it if it isn't among those shown; null goes back to the map as it was.
 fn leaveNewEden(window: *MapPanelWindow, region: ?universe.RegionIndex) void {
     if (region) |picked| {
         if (!window.state.regions.contains(picked)) return window.chooseRegion(picked);
+        window.state.leaveSystemMap();
     }
     window.state.is_picking_region = false;
     window.state.hover = .none;
@@ -245,7 +250,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
                 closePopup(window, context, .hand_back);
                 return;
             }
-            // New Eden stays until a region is picked, or its title closes it.
+            // A click beside its regions leaves New Eden open.
             if (window.state.is_picking_region) return;
             beginPan(window, x, y);
         },
@@ -256,9 +261,12 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .search_box => pressSearchBox(window, context, x),
         .title => if (window.state.is_picking_region) {
             window.state.is_picking_region = false;
+        } else if (window.state.hasSystemMap()) {
+            window.state.leaveSystemMap();
         } else {
             openNewEden(window);
         },
+        .reset => window.resetView(),
         .metric => |segment| window.store.update(.{
             .map_panel = .{ .metric = metric_segments.metricAfterClick(window.config.map_panel.metric, segment) },
         }),
@@ -360,7 +368,7 @@ fn pressToggle(window: *MapPanelWindow, toggle: look.Toggle) void {
     switch (toggle) {
         // Above the button, as the bar sits along the bottom; a press while it's open lands outside it and closes it.
         .layers => {
-            const box = window.state.chrome.toggles[@backingInt(look.Toggle.layers)];
+            const box = window.state.chrome.toggles.get(.layers);
             window.state.layers_menu = .{ .anchor = .{ .x = box.left - 2 * popup_look.TOOLTIP_PADDING, .y = box.top - popup_look.TOOLTIP_PADDING } };
             window.state.hover = .none;
         },
@@ -372,9 +380,14 @@ fn pressToggle(window: *MapPanelWindow, toggle: look.Toggle) void {
 }
 
 fn openIntelRow(window: *MapPanelWindow, row_index: usize) void {
-    const intel_history = window.intel_history orelse return;
-    const entry = intel_history.entryFromNewest(window.state.intel_rows[row_index].first_index) orelse return;
+    const entry = intelEntryAt(window, row_index) orelse return;
     if (entry.system) |system| window.pingSystem(system);
+}
+
+/// The newest report a row of the Intel card lists; borrows from the history until its next report.
+fn intelEntryAt(window: *const MapPanelWindow, row_index: usize) ?*const history.Entry {
+    const intel_history = window.intel_history orelse return null;
+    return intel_history.entryFromNewest(window.state.intel_rows[row_index].first_index);
 }
 
 fn openWormholeRow(window: *MapPanelWindow, row_index: usize) void {
@@ -399,7 +412,7 @@ fn openKillRow(window: *MapPanelWindow, context: Context, row_index: usize) void
         return;
     }
     const url: evestars.Text = .print(zkill.KILL_URL_FORMAT, .{kill.id});
-    openUrl(context.destinations, .zkillboard, url);
+    system_menu_actions.openUrl(context.destinations, .zkillboard, url, clock.Ticks.now().ms);
 }
 
 fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
@@ -410,7 +423,7 @@ fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) v
     }
     // A listed system may be off the map, so its menu opens at the cursor.
     if (listedSystemAt(window, hit)) |system| {
-        openSystemMenu(window, context, system, .{ .x = x, .y = y });
+        openSystemMenu(window, context, .{ .system = system, .anchor = .{ .x = x, .y = y }, .linked_names = reportNamesAt(window, hit) });
         return;
     }
     const node_index = nodeWithMenuAt(window, hit, x, y) orelse {
@@ -418,7 +431,7 @@ fn handleRightClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) v
         return;
     };
     const node = window.state.layout.nodes[node_index.toInt()];
-    openSystemMenu(window, context, node.system, .{ .x = node.x, .y = node.y });
+    openSystemMenu(window, context, .{ .system = node.system, .anchor = .{ .x = node.x, .y = node.y } });
 }
 
 /// The system a card row under `hit` lists; null off the rows.
@@ -426,13 +439,22 @@ fn listedSystemAt(window: *const MapPanelWindow, hit: Hover) ?SystemIndex {
     if (hit == .wormhole_row) return (window.state.wormholeEntryAt(hit.wormhole_row) orelse return null).system;
     if (hit == .timer_row) return (window.state.timerEntryAt(hit.timer_row) orelse return null).system;
     if (hit == .pinned_row) return window.state.pinnedEntryAt(hit.pinned_row);
+    if (hit == .intel_row) return (intelEntryAt(window, hit.intel_row) orelse return null).system;
     return null;
 }
 
-/// Selects `system` and opens its right-click menu beside `anchor`.
-fn openSystemMenu(window: *MapPanelWindow, context: Context, system: SystemIndex, anchor: geometry.Point) void {
-    window.state.focus_system = system;
-    window.state.menu = .{ .system = system, .anchor = anchor };
+/// The names a report under `hit` may give pilots by; none off the Intel card.
+fn reportNamesAt(window: *const MapPanelWindow, hit: Hover) linked_names.LinkedNames {
+    if (hit != .intel_row) return .{};
+    const entry = intelEntryAt(window, hit.intel_row) orelse return .{};
+    const facts = if (entry.intel) |*intel| intel else return .{};
+    return system_menu_actions.menuNames(window.config, window.pilots, &facts.linked_names);
+}
+
+/// Selects the menu's system too.
+fn openSystemMenu(window: *MapPanelWindow, context: Context, menu: system_menu.Menu) void {
+    window.state.focus_system = menu.system;
+    window.state.menu = menu;
     window.state.hover = .none;
     if (!window.hasEveStars()) return;
     const now_ms = clock.Ticks.now().ms;
@@ -470,7 +492,7 @@ fn pressPopupRow(window: *MapPanelWindow, context: Context, row_index: usize) vo
     if (window.state.region_menu) |region_menu| return pressRegionRow(window, context, region_menu, row_index);
     if (window.state.layers_menu) |*layers_menu| return toggleLayer(window, layers_menu.layerAt(row_index) orelse return);
     const menu = if (window.state.menu) |*open| open else return pickHit(window, context, row_index);
-    const action = menu.pressRow(window.menuContext(context.destinations, menu.system), row_index);
+    const action = menu.pressRow(window.menuContext(context.destinations, menu), row_index);
     followMenu(window);
     runMenuAction(window, context, action);
 }
@@ -486,18 +508,19 @@ fn toggleLayer(window: *MapPanelWindow, layer: look.Layer) void {
         .kills => window.store.update(.{ .map_panel = .{ .show_kills = is_shown } }),
         .intel => window.store.update(.{ .map_panel = .{ .show_intel = is_shown } }),
         .names => window.store.update(.{ .map_panel = .{ .show_character_names = is_shown } }),
+        .region_dividers => window.store.update(.{ .map_panel = .{ .show_region_dividers = is_shown } }),
     }
 }
 
 fn pressRegionRow(window: *MapPanelWindow, context: Context, region_menu: menu_mod.RegionMenu, row_index: usize) void {
     const site = region_menu.siteAt(row_index) orelse return;
     closePopup(window, context, .hand_back);
-    openUrl(context.destinations, site, system_links.regionUrl(site, region_menu.region));
+    system_menu_actions.openUrl(context.destinations, site, system_links.regionUrl(site, region_menu.region), clock.Ticks.now().ms);
 }
 
 fn pressSubmenuRow(window: *MapPanelWindow, context: Context, row_index: usize) void {
     const menu = if (window.state.menu) |*open| open else return;
-    const action = menu.pressSubmenuRow(window.menuContext(context.destinations, menu.system), row_index);
+    const action = menu.pressSubmenuRow(window.menuContext(context.destinations, menu), row_index);
     followMenu(window);
     runMenuAction(window, context, action);
 }
@@ -507,90 +530,79 @@ fn pressNestedRow(window: *MapPanelWindow, context: Context, row_index: usize) v
     runMenuAction(window, context, menu.pressNestedRow(&context.destinations.targets, row_index));
 }
 
-fn runMenuAction(window: *MapPanelWindow, context: Context, action: menu_mod.Action) void {
+fn runMenuAction(window: *MapPanelWindow, context: Context, action: system_menu.Action) void {
     const menu = window.state.menu orelse return;
     if (action.closesMenu()) closePopup(window, context, .hand_back);
-    const destinations = context.destinations;
-    const map_settings = &window.config.map_panel;
-    const now_ms = clock.Ticks.now().ms;
-    switch (action) {
-        .none => {},
-        .show_route => planRoute(window, destinations, menu.system, now_ms),
-        .toggle_pin => togglePin(window, destinations, menu.system, now_ms),
-        .avoid_system => destinations.toggleAvoid(window.panel.panelAllocator(), window.evestarsToken(), menu.system, now_ms),
-        .copy_name => copySystemName(destinations, menu.system),
-        .open_site => |site| openUrl(destinations, site, system_links.siteUrl(site, menu.system)),
-        .show_range => |ship| window.state.reach = if (ship) |shown| .measure(menu.system, shown) else null,
-        .cycle_preference => window.store.update(.{ .map_panel = .{ .route_preference = menu_mod.nextPreference(map_settings.route_preference) } }),
-        .toggle_ansiblex => window.store.update(.{ .map_panel = .{ .route_ansiblex = !map_settings.route_ansiblex } }),
-        .toggle_zone => |zone| toggleZone(window, zone),
-        .toggle_waypoints => window.store.update(.{ .map_panel = .{ .route_every_waypoint = !map_settings.route_every_waypoint } }),
-        .send_to_all => {
-            const options = routeOptions(window.config);
-            destinations.sendToAll(routeRequest(window, &options, now_ms), menu.system);
-        },
-        .send => |index| {
-            const options = routeOptions(window.config);
-            destinations.send(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
-        },
-        .spread_to_all => {
-            const options = routeOptions(window.config);
-            destinations.spreadToAll(routeRequest(window, &options, now_ms), menu.system);
-        },
-        .spread => |index| {
-            const options = routeOptions(window.config);
-            destinations.spreadGroup(routeRequest(window, &options, now_ms), &destinations.targets.slice()[index], menu.system);
-        },
+    const actions = menuActions(window, context.destinations);
+    const panel_action = actions.run(action, menu.system) orelse return;
+    switch (panel_action) {
+        .show_route => planRoute(window, &actions, menu.system),
+        .toggle_pin => togglePin(window, &actions, menu.system),
+        // Only the Intel Panel's menu has it.
+        .show_on_map => {},
+        .show_range => |ship| showRange(window, menu.system, ship),
+        .open_range_view => |ship| if (ship) |shown| window.state.openRangeView(.measure(menu.system, shown)) else window.state.leaveSystemMap(),
+        .open_jump_tree => |jumps| if (jumps) |shown| window.state.openJumpTree(.measure(menu.system, shown)) else window.state.leaveSystemMap(),
     }
 }
 
-/// `zone` counts from 0, nearest the capital.
-fn toggleZone(window: *MapPanelWindow, zone: usize) void {
-    const map_settings = &window.config.map_panel;
-    switch (zone) {
-        0 => window.store.update(.{ .map_panel = .{ .route_avoid_zone1 = !map_settings.route_avoid_zone1 } }),
-        1 => window.store.update(.{ .map_panel = .{ .route_avoid_zone2 = !map_settings.route_avoid_zone2 } }),
-        2 => window.store.update(.{ .map_panel = .{ .route_avoid_zone3 = !map_settings.route_avoid_zone3 } }),
-        3 => window.store.update(.{ .map_panel = .{ .route_avoid_zone4 = !map_settings.route_avoid_zone4 } }),
-        4 => window.store.update(.{ .map_panel = .{ .route_avoid_zone5 = !map_settings.route_avoid_zone5 } }),
-        else => {},
+/// Marks what's in reach of `system` among the regions, or in Jump Tree; null clears the marks.
+fn showRange(window: *MapPanelWindow, system: SystemIndex, ship: ?jump_range.Ship) void {
+    // Range View has nothing out of range to tell the marks from.
+    if (window.state.rangeView() != null) {
+        const region = universe.systemInfo(system).region;
+        // The system can lie outside the regions this goes back to.
+        if (!window.state.regions.contains(region)) window.chooseRegion(region);
+        window.state.leaveSystemMap();
     }
+    window.state.focus_system = system;
+    window.state.reach = if (ship) |shown| .measure(system, shown) else null;
+}
+
+fn menuActions(window: *const MapPanelWindow, destinations: *Destinations) Actions {
+    return .{
+        .allocator = window.panel.panelAllocator(),
+        .store = window.store,
+        .token = window.evestarsToken(),
+        .destinations = destinations,
+        .now_ms = clock.Ticks.now().ms,
+    };
 }
 
 /// From the active client's system, which is where a route sent to it would start.
-fn planRoute(window: *const MapPanelWindow, destinations: *Destinations, system: SystemIndex, now_ms: u64) void {
+fn planRoute(window: *const MapPanelWindow, actions: *const Actions, system: SystemIndex) void {
     const active = window.state.marks.active() orelse {
-        destinations.showFailureText(.print("Switch to a client to plan from where it is", .{}), now_ms);
+        actions.destinations.showFailureText(.print("Switch to a client to plan from where it is", .{}), actions.now_ms);
         return;
     };
-    const options = routeOptions(window.config);
-    destinations.planRoute(routeRequest(window, &options, now_ms), active.system, system);
+    const options = system_menu_actions.routeOptions(window.config);
+    actions.destinations.planRoute(actions.routeRequest(&options), active.system, system);
 }
 
 /// Sets the route for the active client's character, who it was planned from.
 fn sendRouteRow(window: *const MapPanelWindow, destinations: *Destinations, row_index: usize) void {
-    const now_ms = clock.Ticks.now().ms;
+    const actions = menuActions(window, destinations);
     const active = window.state.marks.active() orelse {
-        destinations.showFailureText(.print("Switch to a client to send it the route", .{}), now_ms);
+        destinations.showFailureText(.print("Switch to a client to send it the route", .{}), actions.now_ms);
         return;
     };
-    const options = routeOptions(window.config);
-    destinations.sendRoute(routeRequest(window, &options, now_ms), row_index, active.character_name);
+    const options = system_menu_actions.routeOptions(window.config);
+    destinations.sendRoute(actions.routeRequest(&options), row_index, active.character_name);
 }
 
 /// Opens the Pinned card on a pin, so the system shows there.
-fn togglePin(window: *MapPanelWindow, destinations: *Destinations, system: SystemIndex, now_ms: u64) void {
+fn togglePin(window: *MapPanelWindow, actions: *const Actions, system: SystemIndex) void {
     const name = universe.systemName(system);
     const pinned = window.config.map_panel.pinned_system_ids.items;
     const is_pinning = !pinned_list.isPinned(pinned, system);
     const verb = if (is_pinning) "pin" else "unpin";
     if (is_pinning and pinned.len >= pinned_list.MAX_ENTRIES) {
-        destinations.showFailureText(.print("The Pinned card holds {d} systems at most", .{pinned_list.MAX_ENTRIES}), now_ms);
+        actions.destinations.showFailureText(.print("The Pinned card holds {d} systems at most", .{pinned_list.MAX_ENTRIES}), actions.now_ms);
         return;
     }
     const is_pinned = window.store.toggleMapSystem(.pinned_system_ids, universe.systemInfo(system).id) catch |err| {
         slog.err("Failed to {s} '{s}': {}", .{ verb, name, err });
-        destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), now_ms);
+        actions.destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), actions.now_ms);
         return;
     };
     if (is_pinned) window.state.is_pinned_collapsed = false;
@@ -614,47 +626,13 @@ fn togglePeered(window: *MapPanelWindow, destinations: *Destinations, system: Sy
 /// A full list drops its earliest to make room.
 fn togglePeeredId(window: *MapPanelWindow, id: u32) !void {
     const peered = window.config.map_panel.peered_system_ids.items;
-    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config_mod.MapPanel.MAX_PEERED_SYSTEMS) {
+    if (std.mem.findScalar(u32, peered, id) == null and peered.len >= config.MapPanel.max_peered_systems) {
         _ = try window.store.toggleMapSystem(.peered_system_ids, peered[0]);
     }
     _ = try window.store.toggleMapSystem(.peered_system_ids, id);
 }
 
-fn copySystemName(destinations: *Destinations, system: SystemIndex) void {
-    const name = universe.systemName(system);
-    const now_ms = clock.Ticks.now().ms;
-    if (clipboard.setText(name)) {
-        destinations.showInfo(.print("Copied {s}", .{name}), now_ms);
-        return;
-    }
-    slog.warn("Failed to copy '{s}' to the clipboard", .{name});
-    destinations.showFailureText(.print("Couldn't copy {s}", .{name}), now_ms);
-}
-
-fn openUrl(destinations: *Destinations, site: system_links.Site, url: evestars.Text) void {
-    shell.openUrl(url.slice()) catch |err| {
-        slog.warn("Failed to open '{s}': {}", .{ url.slice(), err });
-        destinations.showFailureText(.print("Couldn't open {s}", .{system_links.siteName(site)}), clock.Ticks.now().ms);
-        return;
-    };
-}
-
-/// `options` must outlive the request.
-fn routeRequest(window: *const MapPanelWindow, options: *const evestars.RouteOptions, now_ms: u64) destinations_mod.RouteRequest {
-    return .{ .allocator = window.panel.panelAllocator(), .token = window.evestarsToken(), .options = options, .now_ms = now_ms };
-}
-
-fn routeOptions(config: *const config_mod.Config) evestars.RouteOptions {
-    const map_settings = &config.map_panel;
-    return .{
-        .preference = map_settings.route_preference,
-        .uses_ansiblex = map_settings.route_ansiblex,
-        .sets_every_waypoint = map_settings.route_every_waypoint,
-        .avoids_zone = map_settings.avoidedZones(),
-    };
-}
-
-/// Takes the keyboard on top of the activation the click gave; the hotkeys are suspended meanwhile.
+/// The hotkeys stay suspended until the search closes.
 fn openSearch(window: *MapPanelWindow, context: Context) void {
     if (window.state.search != null) return;
     window.state.menu = null;
@@ -696,7 +674,7 @@ fn pickHit(window: *MapPanelWindow, context: Context, hit_index: usize) void {
 
 fn onSearchCharacter(window: *MapPanelWindow, character: u16) void {
     const open = if (window.state.search) |*shown| shown else return;
-    _ = open.typeCharacter(character);
+    open.typeCharacter(character);
 }
 
 /// Ctrl+F opens the search while it's closed.
@@ -716,15 +694,13 @@ fn onSearchKey(window: *MapPanelWindow, context: Context, key: u32) void {
         vk.VK_RIGHT => open.move(if (is_ctrl_down) .word_right else .right, extent),
         vk.VK_HOME => open.move(.home, extent),
         vk.VK_END => open.move(.end, extent),
-        vk.VK_DELETE => _ = open.deleteForward(),
+        vk.VK_DELETE => open.deleteForward(),
         // Letter keys' codes are their capitals; the control characters typed for these are ignored.
         'A' => if (is_ctrl_down) open.selectAll(),
         'C' => if (is_ctrl_down) {
             _ = copySelection(open);
         },
-        'X' => if (is_ctrl_down and copySelection(open)) {
-            _ = open.deleteForward();
-        },
+        'X' => if (is_ctrl_down and copySelection(open)) open.deleteForward(),
         'V' => if (is_ctrl_down) paste(window, open),
         else => {},
     }
@@ -747,5 +723,5 @@ fn paste(window: *const MapPanelWindow, open: *search.Search) void {
     };
     defer allocator.free(text);
     // A name copied from chat or a list often ends in a space or line break.
-    _ = open.insert(std.mem.trim(u8, text, " \t\r\n"));
+    open.insert(std.mem.trim(u8, text, " \t\r\n"));
 }

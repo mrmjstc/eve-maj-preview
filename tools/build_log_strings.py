@@ -48,6 +48,7 @@ PATTERNS = [
     ("PROXIMITY_DECLOAKS", "A cloak dropped by something nearby; source is what.", [581396, 581419], {"proximityTypeID.name": "source"}),
     ("CLOAK_FAILURES", "A cloak that can't activate this close to something.", [260140], {}),
     ("CRYSTALS_BROKEN", "A module stopping as its crystal breaks; source is the module, target the crystal.", [259420, 259684], {"module.name": "source", "type.name": "target"}),
+    ("MINING_RANGES", "A miner stopping as its ship drifts out of range; source is the module.", [259422], {"module.name": "source"}),
     ("MODULES_OUT_OF_CHARGES", "A module out of charges; source is the module.", [259200], {"launcher": "source"}),
     ("CAPACITOR_SHORTFALLS", "Too little capacitor for a module or a jump; source is the module.", [259233, 259415], {"effectname": "source"}),
     ("ANSIBLEX_SHORTFALLS", "An Ansiblex gate with too little capacitor of its own to jump you.", [1051773], {}),

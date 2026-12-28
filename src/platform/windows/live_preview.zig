@@ -13,7 +13,7 @@ pub const NativeEvent = void;
 pub const LivePreview = struct {
     id: win32.HTHUMBNAIL,
 
-    pub fn start(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
+    pub fn init(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
         var id: win32.HTHUMBNAIL = undefined;
         if (win32.DwmRegisterThumbnail(handles.hwndOf(destination.windowId()), handles.hwndOf(source), &id) != 0) return error.DwmRegisterThumbnailFailed;
         errdefer _ = win32.DwmUnregisterThumbnail(id);
@@ -27,7 +27,7 @@ pub const LivePreview = struct {
         _ = win32.DwmUpdateThumbnailProperties(self.id, &properties);
     }
 
-    pub fn stop(self: *const LivePreview) void {
+    pub fn deinit(self: *LivePreview) void {
         _ = win32.DwmUnregisterThumbnail(self.id);
     }
 
@@ -43,7 +43,7 @@ pub const LivePreview = struct {
     }
 };
 
-/// rcSource stays zeroed, meaning the whole source window.
+/// rcSource is ignored, as no flag asks for it, so the source's whole client area shows.
 fn thumbnailProperties(size: Size, flags: u32) win32.DWM_THUMBNAIL_PROPERTIES {
     return .{
         .dwFlags = flags,

@@ -66,7 +66,7 @@ pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, Window
     const walk: Walk = .{ .context = context, .visit = visit };
     if (walkTopLevel(&walk)) return;
     slog.debug("Window walk cut short, scanning with EnumWindows instead", .{});
-    if (!win32.toBool(win32.EnumWindows(enumWindowsCallback, win32.ptrToLparam(&walk)))) return error.EnumWindowsFailed;
+    if (!win32.toBool(win32.EnumWindows(enumWindowsCallback, win32.pointerToLparam(&walk)))) return error.EnumWindowsFailed;
 }
 
 pub fn isShown(window: WindowId) bool {
@@ -84,10 +84,10 @@ pub fn processId(window: WindowId) u32 {
 }
 
 pub fn executablePath(process_id: u32, buffer: *[MAX_PATH_LENGTH:0]u8) ?[]const u8 {
-    return win32.queryProcessExecutablePath(process_id, buffer);
+    return win32.processExecutablePath(process_id, buffer);
 }
 
-pub fn title(window: WindowId, buffer: []u8) ![]const u8 {
+pub fn title(window: WindowId, buffer: []u8) ?[]const u8 {
     return win32.windowTitle(handles.hwndOf(window), buffer);
 }
 
@@ -116,7 +116,7 @@ fn walkTopLevel(walk: *const Walk) bool {
 }
 
 fn enumWindowsCallback(hwnd: win32.HWND, lParam: win32.LPARAM) callconv(.c) win32.BOOL {
-    const walk = win32.lparamToPtr(Walk, lParam);
+    const walk = win32.lparamToPointer(Walk, lParam);
     walk.visit(walk.context, handles.windowIdOf(hwnd));
     return win32.TRUE;
 }

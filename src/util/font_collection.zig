@@ -2,7 +2,7 @@
 const std = @import("std");
 
 /// An sfnt's offset table, before its table records.
-const OFFSET_TABLE_LENGTH = 12;
+pub const OFFSET_TABLE_LENGTH = 12;
 const TABLE_RECORD_LENGTH = 16;
 /// A collection header's tag, version and face count, before its faces' offsets.
 const COLLECTION_HEADER_LENGTH = 12;

@@ -5,6 +5,7 @@ const process_priority = @import("../../../platform/process_priority.zig");
 const config = @import("../../../config.zig");
 const scout = @import("../../../clients/scout.zig");
 const settings_lock = @import("../../tools/settings_lock.zig");
+const settings_profiles = @import("../../tools/settings_profiles.zig");
 const ultra_potato = @import("../../tools/ultra_potato.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -23,12 +24,33 @@ pub const HAS_CPU_PRIORITY = process_priority.IS_SUPPORTED;
 const PotatoScan = union(enum) {
     not_scanned,
     failed,
-    found: struct {
-        arena: std.heap.ArenaAllocator,
-        /// Owned by `arena`.
-        profiles: []const ultra_potato.Profile,
-        selected_index: u32 = 0,
-    },
+    found: FoundProfiles,
+};
+
+const FoundProfiles = struct {
+    arena: std.heap.ArenaAllocator,
+    /// Owned by `arena`.
+    profiles: []const settings_profiles.Profile,
+    /// Of the dropdown's options, which All Profiles leads when hasAllOption.
+    selected_index: u32 = 0,
+
+    fn hasAllOption(self: *const FoundProfiles) bool {
+        return self.profiles.len > 1;
+    }
+
+    /// Null for All Profiles, or with none found.
+    fn picked(self: *const FoundProfiles) ?*const settings_profiles.Profile {
+        if (self.profiles.len == 0) return null;
+        if (!self.hasAllOption()) return &self.profiles[0];
+        return if (self.selected_index == 0) null else &self.profiles[self.selected_index - 1];
+    }
+
+    /// Leaves All Profiles picked if none is at `path`.
+    fn pick(self: *FoundProfiles, path: []const u8) void {
+        for (self.profiles, @intFromBool(self.hasAllOption())..) |profile, option| {
+            if (std.mem.eql(u8, profile.path, path)) self.selected_index = @intCast(option);
+        }
+    }
 };
 
 const BackupScan = struct {
@@ -47,7 +69,7 @@ const LockScan = struct {
     state: settings_lock.LockState,
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     potato: PotatoScan = .not_scanned,
     /// Done before the next frame's dropdown, since a rescan frees the names this frame drew.
@@ -76,12 +98,12 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 fn cpuPriority(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSharedSection(context, "CPU Priority", "How much of the PC each EVE client gets. Undone when EVE-Maj Preview exits.", &style.section);
-    const speed = window.session.global().child("cpu_priority");
-    try window.bind.toggle(context, speed, "raise_focused_client", "Raise the Focused Client's Priority");
+    const cpu_priority = window.session.global().child("cpu_priority");
+    try window.bind.toggle(context, cpu_priority, "raise_focused_client", "Raise the Focused Client's Priority");
     try window.widgets.hintText(context, .src(@src()), "Above Normal CPU priority for the client you're in.");
-    try window.bind.toggle(context, speed, "lower_background_clients", "Lower Background Clients' Priority");
+    try window.bind.toggle(context, cpu_priority, "lower_background_clients", "Lower Background Clients' Priority");
     try window.widgets.hintText(context, .src(@src()), "Below Normal CPU priority for the others, once you stop switching.");
-    try window.bind.toggle(context, speed, "background_efficiency_mode", "Efficiency Mode for Background Clients");
+    try window.bind.toggle(context, cpu_priority, "background_efficiency_mode", "Efficiency Mode for Background Clients");
     try window.widgets.hintText(context, .src(@src()), "Less power and heat; their thumbnails may update less smoothly.");
     try window.widgets.hintText(context, .src(@src()), "Characters excluded from CPU Priority are never slowed down.");
     try section.close(context);
@@ -161,6 +183,7 @@ fn backupSelect(window: *Window, context: *ui.Frame, key: ui.Key, path: []const 
         value.* = @intCast(index);
     }
     scan.selected_index = @min(scan.selected_index, scan.backups.len - 1);
+    widgets.syncSelect(context, key, scan.selected_index);
     const response = try context.interact(SelectInput(u32){ .key = key, .labels = labels, .values = values, .initial_selected = scan.selected_index, .style = try widgets.fittedSelect(context, labels), .parts = .{ .popup = &style.select_popup } });
     if (response.selected) |selected| scan.selected_index = selected.value;
     try window.widgets.nameSelect(context, key, labels[scan.selected_index]);
@@ -183,43 +206,49 @@ fn potatoSelect(window: *Window, context: *ui.Frame) !?[]const []const u8 {
         return null;
     }
     const arena = context.arena();
-    const has_all = found.profiles.len > 1;
+    const has_all = found.hasAllOption();
     const option_count = found.profiles.len + @intFromBool(has_all);
     const labels = try arena.alloc([]const u8, option_count);
     const values = try arena.alloc(u32, option_count);
     if (has_all) labels[0] = lang.text("All Profiles");
     for (found.profiles, @intFromBool(has_all)..) |profile, index| labels[index] = profile.label;
     for (values, 0..) |*value, index| value.* = @intCast(index);
+    widgets.syncSelect(context, key, found.selected_index);
     const response = try context.interact(SelectInput(u32){ .key = key, .labels = labels, .values = values, .initial_selected = found.selected_index, .style = try widgets.fittedSelect(context, labels), .parts = .{ .popup = &style.select_popup } });
     if (response.selected) |selected| found.selected_index = selected.value;
-    try window.widgets.nameSelect(context, key, labels[@min(found.selected_index, labels.len - 1)]);
+    try window.widgets.nameSelect(context, key, labels[found.selected_index]);
 
+    if (found.picked()) |profile| return try arena.dupe([]const u8, &.{profile.path});
     const all_paths = try arena.alloc([]const u8, found.profiles.len);
     for (found.profiles, all_paths) |profile, *path| path.* = profile.path;
-    if (has_all and found.selected_index == 0) return all_paths;
-    const index = found.selected_index - @intFromBool(has_all);
-    return all_paths[index .. index + 1];
+    return all_paths;
 }
 
 fn scanPotato(window: *Window) void {
     window.performance.is_potato_rescan_due = false;
+    const scanned: PotatoScan = if (scanProfiles(window)) |found| .{ .found = found } else |err| blk: {
+        slog.err("Failed to scan EVE settings profiles: {}", .{err});
+        break :blk .failed;
+    };
     switch (window.performance.potato) {
         .found => |*found| found.arena.deinit(),
         .not_scanned, .failed => {},
     }
-    const environ_map = config.environMap() orelse {
-        slog.err("Failed to scan EVE settings profiles: the environment isn't loaded yet", .{});
-        window.performance.potato = .failed;
-        return;
-    };
+    window.performance.potato = scanned;
+}
+
+/// Keeps the picked profile picked when it's still there.
+fn scanProfiles(window: *Window) !FoundProfiles {
+    const environ_map = config.environMap() orelse return error.MissingEnvironment;
     var arena: std.heap.ArenaAllocator = .init(window.allocator);
-    const profiles = ultra_potato.scanProfiles(arena.allocator(), window.session.appContext().io, environ_map) catch |err| {
-        arena.deinit();
-        slog.err("Failed to scan EVE settings profiles: {}", .{err});
-        window.performance.potato = .failed;
-        return;
-    };
-    window.performance.potato = .{ .found = .{ .arena = arena, .profiles = profiles } };
+    errdefer arena.deinit();
+    const profiles = try settings_profiles.scan(arena.allocator(), window.session.appContext().io, environ_map);
+    var found: FoundProfiles = .{ .arena = arena, .profiles = profiles };
+    switch (window.performance.potato) {
+        .found => |*previous| if (previous.picked()) |profile| found.pick(profile.path),
+        .not_scanned, .failed => {},
+    }
+    return found;
 }
 
 /// Done before the dropdown is drawn, since it frees the paths the last scan drew; selects the newest.

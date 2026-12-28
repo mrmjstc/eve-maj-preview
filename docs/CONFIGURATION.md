@@ -7,7 +7,7 @@ Every setting EVE-Maj Preview reads, by file and JSON key. The config dialog wri
 - [Files](#files)
 - [Loading rules](#loading-rules)
 - [Value formats](#value-formats)
-- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
+- [Profile](#profile): [top level](#top-level) · [thumbnail](#thumbnail) · [thumbnail.characterNameText](#thumbnailcharacternametext) · [thumbnail.systemNameText](#thumbnailsystemnametext) · [thumbnail.quickGroupBadgeText](#thumbnailquickgroupbadgetext) · [thumbnail.sessionTimerText](#thumbnailsessiontimertext) · [thumbnail.alertText](#thumbnailalerttext) · [thumbnail.combatText](#thumbnailcombattext) · [thumbnail.miningText](#thumbnailminingtext) · [thumbnail.bountyText](#thumbnailbountytext) · [thumbnail.resourcesText](#thumbnailresourcestext) · [thumbnail.pingText](#thumbnailpingtext) · [notifications](#notifications) · [timer](#timer) · [display](#display) · [listView](#listview) · [historyPanel](#historypanel) · [mapPanel](#mappanel) · [mapPanel.colors](#mappanelcolors) · [intelPanel](#intelpanel) · [intel](#intel) · [thumbnailSpaces](#thumbnailspaces) · [snapping](#snapping) · [panelSnapping](#panelsnapping) · [interaction](#interaction) · [exclusion](#exclusion) · [checkMark](#checkmark) · [autoMinimize](#autominimize) · [autoMovePosition](#automoveposition) · [closeAll](#closeall) · [combat](#combat) · [mining](#mining) · [bounty](#bounty) · [resources](#resources) · [ping](#ping) · [travel](#travel) · [hotkeys](#hotkeys) · [hotkeyGroups](#hotkeygroups) · [characters](#characters) · [systemColors](#systemcolors) · [chatAlerts](#chatalerts) · [windowFilters](#windowfilters)
 - [Global settings](#global-settings): [chatlog](#chatlog)
 - [Command line and protocol](#command-line-and-protocol)
 
@@ -48,7 +48,8 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 8 migrates on load: `thumbnail.notifications` splits, its `position`/`offset_x`/`offset_y`/`font_name`/`font_size`/`font_weight`/`bg_color` going to `thumbnail.alertText` and the rest to `notifications`; `combat`'s, `mining`'s, `bounty`'s, `resources`' and `ping`'s text settings move to `thumbnail.combatText`, `miningText`, `bountyText`, `resourcesText` and `pingText`, `enabled` becoming `shown`; `mapPanel.intelShrinkSec`/`intelShowClear` move to `intel.shrinkSec`/`showClear`, and `historyPanel`'s `fontName`/`fontSize`/`fontWeight`/`showTimestamp`/`mergeEnabled`/`mergeWindowSec` are copied into `intelPanel`; a key already in its new section wins.
 - `formatVersion` below 9 migrates on load: the snake_case keys of `thumbnail`'s rate and alert texts, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `notifications`, `chatAlerts` and `windowFilters` become camelCase (`type_configs` becomes `typeConfigs`), and `m3RateUnit`, `iskRateUnit`, `thresholdMode` and a chat alert's `kind` are capitalized (`minute` becomes `Minute`).
 - `formatVersion` below 10 migrates on load: the `position`, `offsetX`, `offsetY`, `fontName`, `fontSize`, `fontWeight` and `bgColor` of `thumbnail`'s alert, mining, bounty, resources and ping texts move into their `style`; `combatText`'s `incoming`- and `outgoing`-prefixed keys move into `incoming` and `outgoing` without the prefix, their style keys into `style`, and `showIncoming`/`showOutgoing` become their `shown`.
-- `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`, and `showSystemConnections`/`systemConnectionJumps`/`systemConnectionMapWidth`/`systemConnectionMapHeight`/`showSystemConnectionIntel` become `systemNameText`'s `showConnections`/`connectionJumps`/`connectionMapWidth`/`connectionMapHeight`/`showConnectionIntel`.
+- `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, and `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`.
+- `formatVersion` below 12 migrates on load: `thumbnail.miningText.showLasers` becomes `showTrend` and `listView.showMiningLasers` becomes `showMiningTrend`; a `mining.idleAlertWindowSeconds` still at the old default `30` is removed, so it takes the new one.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -63,7 +64,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | **offset** | Pixels from the anchor, −500–500 |
 | **opacity** | 51–255 (255 = opaque) |
 | **text style** | An object: `position` (position), `offsetX` and `offsetY` (offset; by default 5 px in from each edge the position touches, plus any offset its table gives), `fontName` (default `"Geist"`), `fontSize` (font size, default `12`), `fontWeight` (weight, default `Regular`) `bgColor` (colour, default `0xCC000000`) and `bgCornerRadius` (0–50 px, default `4`; corners touching the thumbnail's edges stay square). A text's table gives its own default place, which a `style` saved in part keeps. |
-| **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: x −23040–30720, y −12960–17280. |
+| **pixels** | Logical (96 DPI) pixels, scaled per monitor. Saved screen positions: −32768–32767. |
 
 **Key names** (case-insensitive): `F1`–`F24`, `A`–`Z`, `0`–`9`, `Numpad0`–`Numpad9`, `NumpadAdd` `NumpadSubtract` `NumpadMultiply` `NumpadDivide` `NumpadDecimal`, `Left` `Right` `Up` `Down`, `PageUp` `PageDown` `Home` `End` `Insert` `Delete`, `Space` `Tab` `Enter` `Backspace` `Pause` `CapsLock` `NumLock` `ScrollLock` `PrintScreen` `Menu`, `;` `=` `,` `-` `.` `/` `` ` `` `[` `\` `]` `'` (shifted forms `:` `<` `_` `>` `?` `~` `{` `|` `}` `"` also accepted), `VolumeMute` `VolumeDown` `VolumeUp` `MediaNext` `MediaPrevious` `MediaStop` `MediaPlayPause`, `MButton` `XButton1` `XButton2` `WheelUp` `WheelDown`, and bare `Ctrl` `Alt` `Shift` `Win` as the trigger key.
 
@@ -76,7 +77,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
-| `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
+| `formatVersion` | int | `12` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 
 Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
@@ -156,19 +157,14 @@ The character's name, or its `characters[].displayName`.
 
 ### thumbnail.systemNameText
 
-The character's system (needs chatlog monitoring), or a small gate map of it.
+The character's system (needs chatlog monitoring).
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
 | `color` | colour | `0x00FFFFFF` | | |
 | `usesUniqueColors` | bool | `false` | | Generated colour for systems without a `systemColors` entry. |
-| `style` | text style | `BottomLeft` | | Also the gate map's place and font. |
-| `showConnections` | bool | `false` | | Replaces the name with a small gate map of the system and its neighbours; systems off the gate map (wormholes) keep the name. |
-| `connectionJumps` | int | `1` | 1–3 | Gates out from the system; stops at the region's edge. |
-| `connectionMapWidth` | int | `180` | 80–3840 | |
-| `connectionMapHeight` | int | `140` | 60–2160 | Names that don't fit are left out. |
-| `showConnectionIntel` | bool | `true` | | Circle systems named in intel channels, as the map does. Needs a `chatAlerts` intel rule. |
+| `style` | text style | `BottomLeft` | | |
 
 ### thumbnail.quickGroupBadgeText
 
@@ -223,7 +219,7 @@ The thumbnails' mining rate text; what's measured, and the rates' units, are in 
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
 | `showIskRate` | bool | `true` | | Second line, priced from the [ore table](#global-settings). |
-| `showLasers` | bool | `true` | | After the m³ rate, on its line: `●` per cycling laser, `○` per idle one, once the [mining](#mining) tracker has seen lasers cycle. |
+| `showTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the m³ rate, on its line; see [mining](#mining). |
 | `showPrefix` | bool | `true` | | `M:` |
 | `color` | colour | `0xFF7E98E7` | | |
 | `style` | text style | `BottomRight` | | |
@@ -319,6 +315,7 @@ A key left out takes that type's own default.
 | `MiningStopped` | Mining | See [mining](#mining) | | |
 | `CargoFull` | Mining | `Ship's cargo hold is full`, then not again until ore goes in or is compressed | `{module}` | |
 | `CrystalBroke` | Mining | Mining crystal depleted | `{module}`, `{crystal}` | |
+| `LaserOutOfRange` | Mining | A mining laser stopped because the ship strayed beyond its range | `{module}` | |
 | `TakingDamage` | Combat | See [combat](#combat) | | |
 | `AttackedByPlayer` | Combat | See [combat](#combat) | `{attacker}` | |
 | `EnergyNeutralized` | Combat | A neut or nosferatu used on you, by a player or an NPC, even one that drained 0 GJ | `{attacker}` | |
@@ -384,7 +381,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
 | `x`, `y` | int | `10`, `10` | screen | Saved when dragged while `rememberPosition` is on. One that leaves less than a 50 px square of the panel on every monitor is shown on the nearest monitor instead and stays saved, so it goes back once that monitor is. |
-| `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Also set from the header's ⋯ menu. |
+| `order` | enum | `ConfiguredCharacters` | `ConfiguredCharacters` `Tracked` `Alphabetical` | Custom, Found and A–Z. `ConfiguredCharacters` is `characters` order, with login screens last. Also set from the header's ⋯ menu. |
 | `collapsed` | bool | `false` | | Folded to its header, by its chevron or a double-click; the header then shows the active client and any alerts. |
 | `groupBySystem` | bool | `false` | | Rows under a heading per system, systems in the order of their first row. Also set from the header's ⋯ menu. |
 | `lockPosition` | bool | `false` | | The header no longer drags the list. Also set from the header's ⋯ menu. |
@@ -409,7 +406,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `notificationChipColor` | colour? | `null` | | For types without `chipColor`. `null` = a shade of the border colour. |
 | `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.combatText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
-| `showMiningLasers` | bool | `true` | | After the mining rate, `●` per cycling laser and `○` per idle one, as on the thumbnails. |
+| `showMiningTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the mining rate, as on the thumbnails. |
 | `incomingDpsColor` | colour | `0xFFE05A4E` | | |
 | `outgoingDpsColor` | colour | `0xFF68CA6B` | | |
 | `miningRateColor` | colour | `0xFF7E98E7` | | |
@@ -424,7 +421,8 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | |
+| `show` | bool | `false` | | Turns the panel on. Showing it from the tray or a hotkey turns this on too. |
+| `hidden` | bool | `false` | | Set by hiding the panel from the tray, a hotkey or its ⋯ menu, which leaves `show` on. The tray, a hotkey or turning the panel off and on again shows it. |
 | `x`, `y` | int | `10`, `250` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `300` | 100–3840 | |
 | `height` | int | `400` | 60–2160 | |
@@ -436,6 +434,7 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 | `hideWhenNoEveFocus` | bool | `false` | | Hide while no EVE client has focus; this app's own windows count as focus. The tray toggle or hotkey shows it until EVE next has focus. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
 | `opacity` | int | `255` | opacity | |
+| `clickThrough` | bool | `false` | | The mouse goes to whatever is beneath the panel, so its buttons and dragging stop working. `hotkeys.hotkeyTogglePanelClickThrough` or the tray pauses it. |
 | `fontName` | string | `"Geist"` | | |
 | `fontSize` | int | `12` | font size | |
 | `fontWeight` | enum | `Regular` | weight | |
@@ -448,11 +447,12 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 
 ### mapPanel
 
-The Map: a schematic of one region, or up to four side by side (Ctrl+click a region or an exit to add it), with live stats, client positions and chat intel. Its Layers button turns each overlay on and off; clicking Kills or NPC in the metric bar again switches to Pods or NPC delta. Also toggled from the tray.
+The Map: a schematic of one region, or up to four side by side (Ctrl+click a region or an exit to add it), with live stats, client positions and chat intel. Its Layers button turns each overlay on and off; clicking Kills, NPC or Sov in the metric bar again switches to Pods, NPC delta or ADM. Also toggled from the tray.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | Closing the map's window, or hiding it from the tray or a hotkey, hides it until shown again or the app restarts, leaving this on. |
+| `show` | bool | `false` | | Turns the map on. Showing it from the tray or a hotkey turns this on too. |
+| `hidden` | bool | `false` | | Set by closing the map's window, or hiding it from the tray or a hotkey, which leaves `show` on. The tray, a hotkey, an Intel Panel row or turning the map off and on again shows it. |
 | `x`, `y` | int | `330`, `60` | screen | A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `760` | 520–3840 | Inside the window's frame. Saved when the window is resized. |
 | `height` | int | `600` | 374–2160 | Inside the window's frame, title bar included. Saved when the window is resized. |
@@ -464,18 +464,22 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `hideWhenNoEveFocus` | bool | `false` | | As `historyPanel.hideWhenNoEveFocus`. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
 | `opacity` | int | `255` | opacity | |
+| `clickThrough` | bool | `false` | | As `historyPanel.clickThrough`. Meanwhile the map is a borderless window with no taskbar button. |
+| `mapOnly` | bool | `false` | | While `clickThrough` is on and not paused, draws only what's on the map (systems, gates, names, intel, characters and whatever the show settings add), without the background, buttons, legends and lists. |
 | `fontName` | string | `"Geist"` | | Names on the map only. Its cards, buttons and tooltips use the configuration window's font, Geist, and its colours. |
 | `fontSize` | int | `12` | font size | Names on the map only. |
 | `fontWeight` | enum | `Bold` | weight | Names on the map only. |
 | `regionId` | int | `10000002` | | The first region shown, by CCP's ID; The Forge by default. Set by picking a region. |
 | `extraRegionId1` … `3` | int | `0` | | Further regions shown beside it, by CCP's ID; `0` for none. Set by Ctrl+clicking a region or an exit. |
+| `compactMaps` | bool | `true` | | Fit regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, each keeps a box of its own, well apart from the others. |
+| `showRegionDividers` | bool | `true` | | Draw a smooth line between regions shown together, as far from the systems either side as it can be. Systems shown past the regions' borders count as part of the region they sit beside. With `mapOnly`, each line fades out just past the regions. |
 | `borderJumps` | int | `0` | 0–5 | Also show the systems this many jumps into neighboring regions, beside the gates leading there and named for their region. `0` for none. |
 | `followActive` | bool | `true` | | Open the active client's region when it leaves those shown. Needs log monitoring. |
 | `wheelOpensNewEden` | bool | `true` | | Scrolling out past the fit, after a pause in the wheel, opens New Eden. Off, only the map's title and zoom-out button open it. |
-| `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
+| `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `Adm`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `Adm` colours each sov hub's system by its Activity Defense Multiplier, 1.0 to 6.0, and each region on the New Eden map by its hubs' average. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
 | `trafficSpan` | enum | `Hour` | `Hour`, `Day`, `Week` | How far back ship, pod and NPC kills and jumps reach, from the span bar beside the metric bar. Past `Hour` the figures are Eve Stars' sums, so they need `evestarsToken` and `liveStats`; Eve Stars keeps kills 30 days and jumps 7, and only from 14 November 2026. `NpcDelta` always uses the last hour. |
 | `showCharacterNames` | bool | `true` | | Tag each system with a client in it; more than one shows as a count. |
-| `liveStats` | bool | `true` | | Fetch kills, jumps, sovereignty, faction warfare, sov campaigns and incursions from ESI, and storms and Thera's and Turnur's connections from EVE-Scout, every 15 minutes while the panel shows; also each sov-holding alliance's logo, once, for its colour. |
+| `liveStats` | bool | `true` | | Fetch kills, jumps, sovereignty, sov hubs' ADMs and vulnerability windows, faction warfare, sov campaigns and incursions from ESI, and storms and Thera's and Turnur's connections from EVE-Scout, every 15 minutes while the panel shows; also each sov-holding alliance's logo, once, for its colour. |
 | `showStorms` | bool | `true` | | Mark metaliminal storms and the gates they cover. Needs `liveStats`. Off only hides them. |
 | `showIncursions` | bool | `true` | | Mark incursions, the systems they infest and where they stage. Needs `liveStats`. Off only hides them. |
 | `showSovTimers` | bool | `true` | | Square each system with a sov campaign, with a countdown to its start beside its name, then the defender's score once it runs. Needs `liveStats`. Off only hides them. |
@@ -491,13 +495,54 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
 | `peeredSystemIds` | int[] | `[]` | up to 32 | Systems just past a region, by CCP's ID, each showing up to 5 jumps past the region through it alone whenever a region it borders shows. Set by Shift+clicking a gate leading out of the map or a system just past it; a 33rd drops the earliest. |
 
+### mapPanel.colors
+
+The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus keep the app's own look. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `listView.activeColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `backgroundColor` | colour | `0xFF111214` | Also the dark edge around names, markers and lines. |
+| `gridDotColor` | colour | `0xFF232428` | |
+| `systemNameColor` | colour | `0xFFBAB8B2` | Systems with nothing happening in them, and region names on the New Eden map. |
+| `highlightedNameColor` | colour | `0xFFE8E6E1` | Systems under the mouse, with a client or intel in them, or in jump range. |
+| `selectedNameColor` | colour | `0xFFFFFFFF` | |
+| `regionNameColor` | colour | `0xFF6B6E75` | The large names behind a region's systems. |
+| `clientColor` | colour | `0xFFE8E6E1` | Clients whose character has no colour of its own. |
+| `selectedSystemColor` | colour | `0xFF404145` | The disc behind the selected system. |
+| `selectionRingColor` | colour | `0xFFE8E6E1` | Around the selected and hovered system or region. |
+| `highlightedGateColor` | colour | `0xFFD6D3CB` | The selected and hovered systems' gates. |
+| `pingColor` | colour | `0xFFFFFFFF` | The ripple on a system picked from the search or a list. |
+| `localGateColor` | colour | `0xFF5C5E64` | Gates within a constellation, and the lines between regions on the New Eden map. |
+| `constellationGateColor` | colour | `0xFF6E5A7A` | Gates between constellations, drawn dashed. |
+| `regionGateColor` | colour | `0xFFD3C49C` | Gates between regions, drawn dashed where both ends show, and the names beside them. |
+| `regionDividerColor` | colour | `0xFF2A2B2F` | Lines between regions shown together, with `showRegionDividers` on. |
+| `ansiblexColor` | colour | `0xFF4ED8A8` | |
+| `wormholeColor` | colour | `0xFF9AA4FF` | Thera's and Turnur's wormholes, and the ring around Turnur. |
+| `deepestNullColor` | colour | `0xFF8E0A12` | Security -1.0; levels above it blend into `security00Color`. |
+| `security00Color`, `security01Color`, `security02Color`, `security03Color`, `security04Color`, `security05Color`, `security06Color`, `security07Color`, `security08Color`, `security09Color`, `security10Color` | colour | `0xFFF00000`, `0xFFD73000`, `0xFFF04800`, `0xFFF06000`, `0xFFD77700`, `0xFFEFEF00`, `0xFF8FEF2F`, `0xFF00F000`, `0xFF00EF47`, `0xFF48F0C0`, `0xFF2FEFEF` | Security 0.0 to 1.0, in tenths. |
+| `quietColor` | colour | `0xFF808182` | No kills or jumps, no holder, no sov hub, or no figures yet. |
+| `lowActivityColor`, `highActivityColor` | colour | `0xFFE1C747`, `0xFFFF3B30` | The fewest and most kills or jumps on the map; the rest blend. |
+| `smallDropColor`, `largeDropColor` | colour | `0xFF6FA8DC`, `0xFF3D6FF2` | NPC kills fallen since the hour before, least and most; the rest blend. |
+| `alliance1Color`, `alliance2Color`, `alliance3Color`, `alliance4Color`, `alliance5Color`, `alliance6Color`, `alliance7Color`, `alliance8Color`, `alliance9Color`, `alliance10Color` | colour | `0xFF4F9DFF`, `0xFFFF7A59`, `0xFF54D18C`, `0xFFE8C547`, `0xFFC77DFF`, `0xFF3FD0D8`, `0xFFFF6FAE`, `0xFF9CCB3B`, `0xFFB08D6E`, `0xFF8E9BFF` | Alliances without a logo's colour, the largest on the map first. |
+| `otherHolderColor` | colour | `0xFF96948F` | Alliances past those ten. |
+| `lowAdmColor`, `highAdmColor` | colour | `0xFFFF7A2E`, `0xFF3FCF7F` | Sov hubs at ADM 1.0 and 6.0; the rest blend. |
+| `electricStormColor`, `exoticStormColor`, `gammaStormColor`, `plasmaStormColor` | colour | `0xFF3FE0E0`, `0xFFB58CFF`, `0xFF66E07F`, `0xFFFF9D45` | |
+| `incursionColor` | colour | `0xFFB5F23A` | |
+| `sovTimerColor` | colour | `0xFF5CB8FF` | |
+| `killColor` | colour | `0xFFFF6E40` | |
+| `intelColor`, `clearIntelColor` | colour | `0xFFFF4B3E`, `0xFFFFD23F` | A system named in intel, and one called clear. |
+| `routeColor` | colour | `0xFFFFC857` | |
+| `avoidedColor` | colour | `0xFFFFFFFF` | The cross on systems your routes avoid. |
+| `jumpRangeColor`, `outOfRangeColor` | colour | `0xFFFF4FD8`, `0xFF2A2B2F` | |
+
 ### intelPanel
 
-The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
+The Intel Panel lists every report that names a system in a channel an intel rule follows, at any distance, against the nearest client. It uses the default wording, whatever a rule's `customText` or `textColor`. A rule's exclusions don't apply here: `clr` and `nv` lines list too, though they stay off the map and don't alert. Clicking a row opens its system on the map and pings it, showing a hidden map as the tray toggle does; a map that's turned off stays off. Right-clicking a row opens a menu on its system: the pilots the report links, on zKillboard (with `lookUpPilots` on), Set Destination, as on the map, Show on Map while the map is on, the system's page on each site, and Copy System. The map's Intel card opens the map's own menu instead, with those pilots added. Also toggled from the tray or a hotkey, which shows a hidden map too while the panel is `attached`. Clearing the history clears both.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `show` | bool | `false` | | Reports are collected whether or not this is on. Intel never goes to the Alert History panel. |
+| `show` | bool | `false` | | Turns the panel on. Showing it from the tray or a hotkey turns this on too. Reports are collected whether or not this is on. Intel never goes to the Alert History panel. |
+| `hidden` | bool | `false` | | Set by hiding the panel, or its card on the map, from the tray, a hotkey or its ⋯ menu, which leaves `show` on. The tray, a hotkey or turning the panel off and on again shows it. |
 | `attached` | bool | `true` | | Draw it as a card over the map, below its search, showing 2 to 6 reports as they fit, with a Kills tab beside it while `mapPanel.showKills` is on; the settings below marked *detached* don't apply. Turned off, the panel stays up with no character logged in, like the tray toggle. |
 | `x`, `y` | int | `1100`, `60` | screen | *Detached.* A place off every monitor is handled as [listView](#listview)'s is. |
 | `width` | int | `340` | 160–3840 | *Detached.* |
@@ -510,6 +555,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 | `hideWhenNoEveFocus` | bool | `false` | | *Detached.* As `historyPanel.hideWhenNoEveFocus`. |
 | `hideDebounceMs` | int | `500` | 0–5000 | *Detached.* Delay before hiding. |
 | `opacity` | int | `255` | opacity | *Detached.* Inside the map it takes the map's. |
+| `clickThrough` | bool | `false` | | *Detached.* As `historyPanel.clickThrough`. Inside the map it takes the map's. |
 | `fontName` | string | `"Geist"` | | *Detached.* |
 | `fontSize` | int | `12` | font size | *Detached.* |
 | `fontWeight` | enum | `Regular` | weight | *Detached.* |
@@ -517,17 +563,18 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 | `mergeEnabled` | bool | `false` | | Merge identical back-to-back reports into one row marked `×N`; also the map's Intel card. |
 | `mergeWindowSec` | int | `10` | 1–300 | Max gap to merge. |
 | `colorSystemNames` | bool | `true` | | Draw each row's system in its name colour: `systemColors`, then unique colours if on, then the default. Doesn't need a rule's `colorSystemName`. |
+| `lookUpPilots` | bool | `false` | | While the panel shows, alone or as the map's card, asks ESI which names linked in the reports are pilots, so a report's menu can open them on zKillboard. The names of characters with a client running aren't sent. |
 | `range` | enum | `All` | `OneJump` `FiveJumps` `TenJumps` `All` | *Detached.* Lists only reports this close to the nearest client; set by the range filter. Reports no client can reach show only under `All`. |
 | `muteSounds` | bool | `false` | | Silences intel alerts' sound and speech; the detached panel's speaker button. |
 
 ### intel
 
-How chat intel marks systems, on the map (`mapPanel.showIntel`) and on the thumbnails' connection maps (`thumbnail.systemNameText.showConnectionIntel`).
+How chat intel marks systems on the map (`mapPanel.showIntel`).
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
 | `shrinkSec` | int | `300` | 1–900 | Seconds an intel pin shows, its halo shrinking all the while. |
-| `showClear` | bool | `true` | | Turn a live pin yellow and restart its shrink when intel calls its system `clear` or `clr`, even if the rule excludes those words. Only the first system a message names is cleared. Off, those messages are ignored. |
+| `showClear` | bool | `true` | | Turn a live pin `mapPanel.colors.clearIntelColor` and restart its shrink when intel calls its system `clear` or `clr`, even if the rule excludes those words. Only the first system a message names is cleared. Off, those messages are ignored. |
 
 ### thumbnailSpaces
 
@@ -543,8 +590,8 @@ Screen rectangles whose characters' thumbnails are auto-sized into a grid. Used 
 | `takesUnassigned` | bool | `false` | | Append unassigned characters after its own. |
 | `takesLoginScreen` | bool | `false` | | Append login-screen clients last. |
 | `x`, `y` | int? | `null` | screen | |
-| `width` | int? | `null` | 1–53760 | |
-| `height` | int? | `null` | 1–30240 | |
+| `width` | int? | `null` | 1–65535 | |
+| `height` | int? | `null` | 1–65535 | |
 | `order` | enum | `Characters` | `Characters` `HotkeyGroups` | `HotkeyGroups`: by group order in `hotkeyGroups`, then member order. |
 | `direction` | enum | `RowFirst_LTR_TTB` | `RowFirst_LTR_TTB` `RowFirst_RTL_TTB` `RowFirst_LTR_BTT` `RowFirst_RTL_BTT` `ColumnFirst_TTB_LTR` `ColumnFirst_TTB_RTL` `ColumnFirst_BTT_LTR` `ColumnFirst_BTT_RTL` | Start corner and fill axis. |
 | `spacing` | int | `0` | 0–200 | Gap between cells. |
@@ -656,7 +703,7 @@ Per-character opt-out: `characters[].excludeFromCloseAll`.
 
 ### combat
 
-Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. `misses you completely` counts as a 0-damage incoming hit. Your own misses count only as shots for `StoppedShooting`, not toward DPS. Repairs, boosts and transfers are ignored.
+Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. Misses don't affect DPS: an enemy's (`misses you completely`) counts only as a hit for `TakingDamage`, and your own only as a shot for `StoppedShooting`. Repairs, boosts and transfers are ignored.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -673,7 +720,13 @@ Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](
 
 ### mining
 
-m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker runs while either shows the rate or `MiningIdle` or `MiningStopped` is on. It also learns the laser cycle and how many lasers are fitted from the yields' timing; a `CargoFull`, `CrystalBroke` or `AsteroidDepleted` line stops a laser. Undocking or changing system forgets them, and a laser idle for 5 minutes no longer counts as fitted.
+m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker runs while either shows the rate or `MiningIdle` or `MiningStopped` is on. It also learns the laser cycle, again whenever boosts change it, and how many lasers are fitted from the yields' timing, ignoring yields under a quarter of a full cycle's as mining drones'; a `CargoFull`, `CrystalBroke`, `AsteroidDepleted` or `LaserOutOfRange` line stops a laser, except a mining drone's `AsteroidDepleted`. Undocking or changing system forgets them, and a laser idle for 5 minutes no longer counts as fitted.
+
+The trend compares what the lasers mining yield at full cycles with its average over about `windowSeconds`, so critical successes and cut-short yields don't move it, and shows once the cycle is learned:
+
+- `▼` (red) as soon as one of those lines stops a laser, once a laser has missed its cycle and another has kept to it since, or while every laser is overdue. It clears when every laser mines again.
+- `▲` (green) while they yield over 20% more than the average, as after a laser starts again or a boost shortens the cycle.
+- `=` (green) otherwise.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -681,8 +734,8 @@ m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; res
 | `updateIntervalMs` | int | `1000` | 1000–10000 | |
 | `m3RateUnit` | enum | `Hour` | `Hour` `Minute` | The m3 rate's period, on thumbnails and the Client List. |
 | `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | |
-| `idleAlertWindowSeconds` | int | `30` | 30–240 | **0 = default.** `MiningIdle` (Laser Idle) fires once when a laser has been idle this long while another keeps mining; rearms once none is. Not for a laser stopped by Crystal Broke, Cargo Full or Asteroid Depleted. |
-| `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events; rearms on mining. |
+| `idleAlertWindowSeconds` | int | `15` | 10–240 | **0 = default.** `MiningIdle` fires once when a laser has been idle this long, a cycle or so later if it was stopped or cut short first, as it may have started again; rearms once every laser mines again. It also fires when every laser stops; if the log gives no reason, only once they had kept two steady cycles. Not after `CargoFull` or `CrystalBroke`. |
+| `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events, or once a yield is overdue if the learned laser cycle is longer; rearms on mining. |
 
 ### bounty
 
@@ -752,6 +805,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `hotkeyClearNotificationHistory` | keys | | Clear the alert history. |
 | `hotkeyToggleMapPanel` | keys | | Show/hide the map panel. |
 | `hotkeyToggleIntelPanel` | keys | | Show/hide the intel panel. |
+| `hotkeyTogglePanelClickThrough` | keys | | Pause `clickThrough` on every panel that has it on, and resume it. The pause isn't saved, and ends when `clickThrough` is turned on for another panel. |
 
 ### hotkeyGroups
 
@@ -766,14 +820,14 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `temporaryMembership` | bool | `false` | Members aren't saved; the group starts empty each launch. |
 | `showBadge` | bool | `false` | Show the group on members' [group badge](#thumbnail). |
 | `includeNotLoggedIn` | bool | `false` | Append login-screen clients, oldest logout first. |
-| `stopAtEnds` | bool | `false` | Stop at the first/last member instead of wrapping; pressing again refocuses it. |
+| `stopAtEnds` | bool | `false` | Stop at the first/last running member instead of wrapping; pressing again refocuses it. |
 | `sameSystemFirst` | bool | `false` | Cycle each system's members together, systems in the order of their first member. Needs log monitoring. |
 
 Groups sharing a `forwardKey` (or `backwardKey`) cycle as one list in group order. Login-screen clients are appended if any shares `includeNotLoggedIn`; ends stop only if all set `stopAtEnds`; the whole list is ordered by system if any sets `sameSystemFirst`. One group's forward key can't be another's backward key.
 
 ### characters
 
-Matched by exact `name`. Positions are saved automatically on drag.
+Matched by exact `name`. Each character is added as its client logs in, or when a profile without it is switched to. Their order is the Client List's Custom order, also followed by the cycle-all-clients hotkeys and by thumbnail spaces whose `order` is `Characters`. Positions are saved automatically on drag.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -863,7 +917,7 @@ On macOS the default `executable_names` entry is `EVE.app/Contents/Resources/bui
 | `hideCharacterNames` | bool | `false` | Show your characters as `Pilot 1`, `Pilot 2` and on, numbered in the order the app first meets them this run, everywhere but the configuration window: thumbnails, the Client List, drag outlines, the Map Panel, alerts, Alert History and the Intel Panel, and speech. Their names in game text, such as a fleet invite from your main, are swapped too. Turning it on hides the names already in the histories; turning it off leaves them hidden there. |
 | `language` | enum | `en` | `en` `de` `es` `fr` `pl` `pt` `ru`. Dialog and on-screen hints. |
 | `advancedMode` | bool | `false` | Show the dialog's advanced settings. |
-| `simpleMode` | bool | `false` | Offer only the basics in the config dialog: the Overview without Get Started, its What's On only for thumbnails and the Client List, Display Mode with a few thumbnail settings in the same sections, borders included (Lock Thumbnail Positions among them, the inverse of `interaction.enableDragging`; flipping Show Live Preview there turns `thumbnail.blankDimsBorder` on) and Client List settings, characters' names, hotkeys, appearance and colors, a few hotkeys (cycling every client, Minimize All, visibility and Suspend), hotkey groups' cycle keys and members, General's Language, Always on Top, Show Character Portraits, Run on Startup and update settings, and About. Overrides `advancedMode`. While on, the app also ignores what it hides, without changing those settings: cycle exclusions, check marks and per-character exclusions, the Map, Intel and Alert History panels, alerts for game events (feedback for the user's own actions, such as Profile Switch, still shows), Travel Mode, Auto-Minimize, auto-moving windows, `cpuPriority`, Thumbnail Spaces, the game logs (`chatlog.enabled`) and Group by System, and every hotkey its pages don't show; the tray menu leaves out their items. |
+| `simpleMode` | bool | `false` | Offer only the basics in the config dialog: the Overview without Get Started, its What's On only for thumbnails and the Client List, Display Mode with a few thumbnail settings in the same sections, borders included (Lock Thumbnail Positions among them, the inverse of `interaction.enableDragging`; flipping Show Live Preview there turns `thumbnail.blankDimsBorder` on) and Client List settings, characters' names, hotkeys, appearance and colors, a few hotkeys (cycling every client, Minimize All, visibility and Suspend), hotkey groups' cycle keys and members, General's Language, Always on Top, Show Character Portraits, Run on Startup and update settings, and About. Overrides `advancedMode`. While on, the app also ignores what it hides, without changing those settings: cycle exclusions, check marks and per-character exclusions, the Map, Intel and Alert History panels, alerts for game events (feedback for the user's own actions, such as Profile Switch, still shows), Travel Mode, Auto-Minimize, auto-moving windows, `cpuPriority`, Thumbnail Spaces, the game logs (`chatlog.enabled`) and Group by System, and every hotkey its pages don't show; the tray and taskbar menus leave out their items. |
 | `alwaysOnTop` | bool | `true` | Keep the config dialog on top. |
 | `showPortraits` | bool | `false` | Show characters' portraits in the configuration window, fetched from EVE's image server by character ID. |
 | `moveOnProfileSwitch` | bool | `false` | On a profile switch, move running clients to the new profile's saved window positions. |
@@ -898,8 +952,8 @@ On macOS the default `executable_names` entry is `EVE.app/Contents/Resources/bui
 | `oreTable` | `[{name, price}]` | `[]` | ISK/unit overrides, 0–1e12. A name also covers its grade variants (`Veldspar` → `Veldspar II-Grade`). Others use built-in Jita prices. |
 | `orePriceRefresh` | enum | `Never` | `Never`, `OneDay`, `SevenDays`, `ThirtyDays`. Prices older than this, or never fetched, are fetched again in the background and saved. Checked hourly, and only while no EVE client is open. |
 | `orePricesFetchedAtSeconds` | int | `0` | Unix time of the last price fetch. |
-| `evestarsEnabled` | bool | `true` | Off, the map drops its right-click destinations and Avoid System, whatever `evestarsToken` holds. |
-| `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's right-click destinations, Spread Over Constellation, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
+| `evestarsEnabled` | bool | `true` | Off, the map and Intel Panel drop their right-click destinations, and the map its Avoid System, whatever `evestarsToken` holds. |
+| `evestarsToken` | string | `""` | Eve Stars API token. Set, it adds the map's and Intel Panel's right-click destinations, and to the map Spread Over Constellation, Show Route, Avoid System and Ansiblex gates. Routes avoid the account's saved avoid list, which Avoid System changes; a read-only token can't. Always saved empty: the token goes in `evestarsTokenProtected`. One typed in here by hand is read and encrypted when the app starts. Left out of the log. |
 | `evestarsTokenProtected` | string | `""` | `evestarsToken` encrypted with Windows DPAPI, in base64. Only the Windows account that saved it can decrypt it, so after moving this file to another account or PC, enter the token again. |
 
 ### chatlog
@@ -920,7 +974,8 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | Argument | Effect |
 |---|---|
 | `--profile <file>`, `-p <file>` | Load this profile instead of `lastUsedProfile`. |
-| `--config` | Open the config dialog. Any second launch forwards this to the running instance. |
+| `--config` | Open the config dialog. A second launch that names no other window forwards this to the running instance. |
+| `--map`, `--intel`, `--history` | Turn on the map, the Intel Panel or Alert History and bring it forward, in the running instance if there is one. An Intel Panel attached to the map opens the map with it. Does nothing in Simple Mode. |
 | `--protocol <url>` | Forward a protocol URL to the running instance and exit. |
 
 `evemajpreview://` URLs are forwarded to the running instance and dropped if none is running. While `autoRegisterProtocol` is on, registered under `HKCU\Software\Classes\evemajpreview` (no admin) with the current executable's path; re-registered at startup if the exe has moved. Turning it off, or uninstalling, removes the handler if it points at this copy. Names are percent-encoded (`%20` for a space); `+` is kept as written. URLs that close clients or exit the app run only with their [`protocolLinks`](#global-settings) setting on.
@@ -932,6 +987,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `evemajpreview://hotkey/<action>` | Run a global hotkey action. |
 | `evemajpreview://group/<action>/<group>` | Run a [hotkey group](#hotkeygroups) action on the group with that name (case-insensitive). |
 | `evemajpreview://config` | Open the config dialog. |
+| `evemajpreview://map`, `evemajpreview://intel`, `evemajpreview://history` | As `--map`, `--intel` and `--history`. Unlike the `hotkey/toggle_…` actions, they never hide a panel already shown. |
 
 | Group action | Same as |
 |---|---|
@@ -966,3 +1022,4 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `clear_notification_history` | `hotkeyClearNotificationHistory` |
 | `toggle_map_panel` | `hotkeyToggleMapPanel` |
 | `toggle_intel_panel` | `hotkeyToggleIntelPanel` |
+| `toggle_panel_click_through` | `hotkeyTogglePanelClickThrough` |

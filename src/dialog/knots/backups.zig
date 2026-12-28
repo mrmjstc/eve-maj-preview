@@ -20,7 +20,7 @@ const MODAL_KEY: ui.Key = .str("knots.backups");
 const ACTIONS_KEY: ui.Key = .str("knots.backups.actions");
 const ROW_KEY: ui.Key = .str("knots.backups.row");
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     is_open: bool = false,
     /// Holds the backup names; replaced on each scan, freed in deinit.

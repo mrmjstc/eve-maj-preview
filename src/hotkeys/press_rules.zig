@@ -13,7 +13,7 @@ pub const FocusFilter = struct {
     is_required: bool = false,
     /// Matches anywhere, so the suspend hotkey still resumes outside EVE.
     exempt_id: ?c_int = null,
-    /// Every tracked window, window-filter matches included, as HotkeyManager.foregroundEveWindow counts them.
+    /// Every tracked window, window-filter matches included, as Commands.foregroundEveWindow counts them.
     windows: [MAX_FOCUS_WINDOWS]WindowId = undefined,
     window_count: usize = 0,
 

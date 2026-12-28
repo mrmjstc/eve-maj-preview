@@ -38,7 +38,7 @@ pub const UNNAMED_GROUP_FORMAT = "Hotkey Group {n}";
 
 const GroupKey = struct { field: []const u8, label: []const u8, hint: []const u8 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     /// The name typed into the add-member box; owned, freed in deinit.
     new_member: std.ArrayList(u8) = .empty,
@@ -100,8 +100,8 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     }
 
     if (window.widgets.reorderFinish(context, GROUP_ROW_KEY, groups.len)) |moved| {
-        profile.move("hotkey_groups", moved.from, moved.before);
-        window.kept.hotkey_groups.selected.afterMove(moved.from, moved.before);
+        profile.move("hotkey_groups", moved.from_index, moved.before_index);
+        window.kept.hotkey_groups.selected.afterMove(moved.from_index, moved.before_index);
     }
 }
 
@@ -183,15 +183,15 @@ fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u
     if (new_name) |name| if (name.len == 0) return;
     for (0..profile.target.thumbnail_spaces.items.len) |space_index| {
         const space = profile.item("thumbnail_spaces", space_index);
-        const at = space.target.groupIndex(old_name) orelse continue;
+        const group_index = space.target.groupIndex(old_name) orelse continue;
         const renamed = new_name orelse {
-            space.remove("groups", at);
+            space.remove("groups", group_index);
             continue;
         };
         if (space.target.groupIndex(renamed) != null) {
-            space.remove("groups", at);
+            space.remove("groups", group_index);
         } else {
-            space.setStringAt("groups", at, renamed);
+            space.setStringAt("groups", group_index, renamed);
         }
     }
 }
@@ -214,7 +214,7 @@ fn members(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     }
     try list.close(context);
     if (removed_index) |member_index| group.remove("characters", member_index);
-    if (window.widgets.reorderFinish(context, MEMBER_ROW_KEY, names.len)) |moved| group.move("characters", moved.from, moved.before);
+    if (window.widgets.reorderFinish(context, MEMBER_ROW_KEY, names.len)) |moved| group.move("characters", moved.from_index, moved.before_index);
 }
 
 fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {

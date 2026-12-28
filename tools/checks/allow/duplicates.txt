@@ -10,9 +10,6 @@ map/*.zig std.json.parseFromSliceLeaky([]const Row, arena.allocator(), body  # p
 # Each importer lists the sections its source app has, in the same shape but with that app's own titles and hints.
 config/import/*.zig .title = "Character Colors & Hotkeys"  # importer section tables
 
-# Filling and outlining a mask walk its pixels alike, but each works out a pixel's coverage its own way.
-util/pixel_buffer.zig const steps = mask.depth[pixel_y * mask.width + pixel_x];  # fillMask/outlineMask
-
 # The detail pages open with the same header, over different fields.
 dialog/knots/tabs/system_colors.zig widgets.openDetailHeader  # detail
 dialog/knots/tabs/window_filters.zig widgets.openDetailHeader  # filterDetail

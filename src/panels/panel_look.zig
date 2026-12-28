@@ -1,9 +1,11 @@
 //! What the panels share so they match: ages, when they show and what their redraws hash; no I/O.
 const std = @import("std");
-const panels = @import("../config/panels.zig");
 
 /// Fits relativeTime's longest result.
 pub const TIME_TEXT_MAX = 24;
+
+/// The panels App keeps for the whole run.
+pub const Kind = enum { history, intel, map };
 
 /// What a panel's auto-hide watches, read once a tick.
 pub const Presence = struct {
@@ -11,9 +13,9 @@ pub const Presence = struct {
     is_eve_focused: bool,
 };
 
-/// When a panel shows, given its auto-hide settings and the tray toggle's override.
+/// When a panel shows, given its auto-hide settings and whether the user asked for it anyway.
 pub const Visibility = struct {
-    /// Set by force() or a detached Intel Panel: shows the panel with no character logged in, until the last one logs out.
+    /// Shows the panel with no character logged in, once forced or just taken out of the map; cleared when the last character logs out.
     is_forced_visible: bool = false,
     /// Set by force(): shows the panel while EVE is unfocused, until EVE next has focus.
     is_focus_forced: bool = false,
@@ -21,8 +23,6 @@ pub const Visibility = struct {
     had_characters: bool = false,
     /// When EVE lost focus, in ms since boot; null while it has it.
     focus_lost_ms: ?u64 = null,
-    /// Set by dismiss(): hidden, with its setting left on, until force() or release().
-    is_dismissed: bool = false,
 
     pub const Conditions = struct {
         hides_without_characters: bool,
@@ -33,16 +33,16 @@ pub const Visibility = struct {
     };
 
     pub fn allows(self: Visibility, conditions: Conditions) bool {
-        if (self.is_dismissed) return false;
         if (conditions.hides_without_characters and !conditions.any_character_logged_in and !self.is_forced_visible) return false;
         if (!conditions.hides_without_focus or self.is_focus_forced) return true;
         const lost_ms = self.focus_lost_ms orelse return true;
         return conditions.now_ms -| lost_ms < conditions.hide_delay_ms;
     }
 
-    /// `allows`, read from a panel's settings section, which has hide_when_no_characters, hide_when_no_eve_focus and hide_debounce_ms.
+    /// `allows` for a wanted panel; `settings` is its section, which has show, hidden, hide_when_no_characters, hide_when_no_eve_focus and hide_debounce_ms.
     pub fn allowsFor(self: Visibility, settings: anytype, any_character_logged_in: bool, now_ms: u64) bool {
-        return self.allows(.{
+        // A panel can be hidden or turned off some time before its window is torn down.
+        return isWanted(settings) and self.allows(.{
             .hides_without_characters = settings.hide_when_no_characters,
             .any_character_logged_in = any_character_logged_in,
             .hides_without_focus = settings.hide_when_no_eve_focus,
@@ -51,23 +51,15 @@ pub const Visibility = struct {
         });
     }
 
-    /// The tray toggle or hotkey asked for the panel, past whatever would hide it.
+    /// The user asked for the panel, so it shows past whatever would hide it, even a hide delay already running.
     pub fn force(self: *Visibility) void {
         self.is_forced_visible = true;
         self.is_focus_forced = true;
-        self.is_dismissed = false;
     }
 
     pub fn release(self: *Visibility) void {
         self.is_forced_visible = false;
         self.is_focus_forced = false;
-        self.is_dismissed = false;
-    }
-
-    /// The close button, tray toggle or hotkey hid the panel for this session.
-    pub fn dismiss(self: *Visibility) void {
-        self.release();
-        self.is_dismissed = true;
     }
 
     /// Per tick.
@@ -82,6 +74,11 @@ pub const Visibility = struct {
         }
     }
 };
+
+/// Whether a panel is turned on and the user hasn't hidden it; `settings` is its section, which has show and hidden.
+pub fn isWanted(settings: anytype) bool {
+    return settings.show and !settings.hidden;
+}
 
 /// How long ago, e.g. "just now", "5m ago" or "2h ago".
 pub fn relativeTime(buffer: *[TIME_TEXT_MAX]u8, elapsed_ms: u64) []const u8 {
@@ -112,6 +109,7 @@ pub fn hashSettings(hasher: *std.hash.Wyhash, value: anytype) void {
 }
 
 const testing = std.testing;
+const panels = @import("../config/panels.zig");
 
 const FOCUS_HIDE: Visibility.Conditions = .{
     .hides_without_characters = false,
@@ -196,17 +194,20 @@ test "forcing a panel keeps it up until EVE next has focus, then auto-hide resum
     try testing.expect(!visibility.allows(focusHideAt(9800)));
 }
 
-test "a dismissed panel stays hidden whatever the conditions, until forced" {
+test "a panel turned off or hidden by the user stays hidden, even one the tray had forced" {
     var visibility: Visibility = .{};
-    visibility.dismiss();
-    try testing.expect(!visibility.allows(.{ .hides_without_characters = false, .any_character_logged_in = true }));
     visibility.force();
-    try testing.expect(visibility.allows(.{ .hides_without_characters = false, .any_character_logged_in = true }));
+    var settings: panels.MapPanel = .{ .show = false };
+    try testing.expect(!visibility.allowsFor(&settings, true, 0));
+    settings.show = true;
+    try testing.expect(visibility.allowsFor(&settings, true, 0));
+    settings.hidden = true;
+    try testing.expect(!visibility.allowsFor(&settings, true, 0));
 }
 
 test "allowsFor reads the auto-hide settings of a panel's section" {
     var visibility: Visibility = .{};
-    const settings: panels.HistoryPanel = .{ .hide_when_no_characters = true, .hide_when_no_eve_focus = true, .hide_debounce_ms = 500 };
+    const settings: panels.HistoryPanel = .{ .show = true, .hide_when_no_characters = true, .hide_when_no_eve_focus = true, .hide_debounce_ms = 500 };
     try testing.expect(!visibility.allowsFor(&settings, false, 0));
     visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1000);
     try testing.expect(visibility.allowsFor(&settings, true, 1400));

@@ -9,7 +9,7 @@ const slog = log.Scoped("matching_files");
 pub const MAX_NAME_LENGTH = win32.MAX_PATH * 3;
 
 pub const MatchingFiles = struct {
-    handle: win32.HANDLE,
+    handle: win32.HFINDFILE,
     find_data: win32.WIN32_FIND_DATAW,
     has_pending: bool,
     name_buffer: [MAX_NAME_LENGTH]u8 = undefined,
@@ -21,15 +21,15 @@ pub const MatchingFiles = struct {
             return null;
         };
         defer allocator.free(search);
-        const wide_search = std.unicode.utf8ToUtf16LeAllocZ(allocator, search) catch |err| {
+        const terminated_search = std.unicode.utf8ToUtf16LeAllocZ(allocator, search) catch |err| {
             slog.warn("Failed to convert the search path for '{s}' to UTF-16: {}", .{ dir, err });
             return null;
         };
-        defer allocator.free(wide_search);
+        defer allocator.free(terminated_search);
 
         var files: MatchingFiles = .{ .handle = undefined, .find_data = undefined, .has_pending = true };
-        files.handle = win32.FindFirstFileW(wide_search.ptr, &files.find_data);
-        if (files.handle == win32.INVALID_HANDLE_VALUE) {
+        files.handle = win32.FindFirstFileW(terminated_search.ptr, &files.find_data);
+        if (win32.isInvalidHandle(files.handle)) {
             // No match at all is also INVALID_HANDLE_VALUE.
             const error_code = win32.GetLastError();
             if (error_code != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to list '{s}': error {}", .{ search, error_code });
@@ -45,7 +45,11 @@ pub const MatchingFiles = struct {
     pub fn next(self: *MatchingFiles) ?[]const u8 {
         while (true) {
             if (!self.has_pending) {
-                if (!win32.toBool(win32.FindNextFileW(self.handle, &self.find_data))) return null;
+                if (!win32.toBool(win32.FindNextFileW(self.handle, &self.find_data))) {
+                    const error_code = win32.GetLastError();
+                    if (error_code != win32.ERROR_NO_MORE_FILES) slog.warn("Failed to list a folder's files: error {}", .{error_code});
+                    return null;
+                }
             }
             self.has_pending = false;
             if (self.find_data.dwFileAttributes & win32.FILE_ATTRIBUTE_DIRECTORY != 0) continue;

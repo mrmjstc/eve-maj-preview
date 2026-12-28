@@ -3,17 +3,6 @@ const std = @import("std");
 const detached_process = @import("detached_process.zig");
 
 const PIPE_NAME = "eve-maj-preview-console";
-
-// std.c doesn't declare it.
-extern "c" fn mkfifo(path: [*:0]const u8, mode: std.c.mode_t) c_int;
-
-/// One way to start a terminal running a command.
-const Launch = struct {
-    program: [:0]const u8,
-    /// What comes before the command; null for a terminal that takes it bare.
-    command_flag: ?[:0]const u8,
-};
-
 /// Tried in order after $TERMINAL: Debian's chosen terminal, then each desktop's own.
 const LAUNCHES = [_]Launch{
     .{ .program = "x-terminal-emulator", .command_flag = "-e" },
@@ -28,10 +17,21 @@ const LAUNCHES = [_]Launch{
     .{ .program = "xterm", .command_flag = "-e" },
 };
 
+// std.c doesn't declare it.
+extern "c" fn mkfifo(path: [*:0]const u8, mode: std.c.mode_t) c_int;
+
+/// One way to start a terminal running a command.
+const Launch = struct {
+    program: [:0]const u8,
+    /// What comes before the command; null for a terminal that takes it bare.
+    command_flag: ?[:0]const u8,
+};
+
 /// The pipe's write end, which the app also holds open for reading, so lines written before the terminal starts wait for it; guarded by the log's mutex.
 var g_pipe: std.c.fd_t = -1;
+/// Guarded by the log's mutex.
 var g_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
-/// Borrows from g_path_buffer.
+/// Borrows from g_path_buffer; guarded by the log's mutex.
 var g_path: [:0]const u8 = "";
 
 /// True if the app's standard error is a terminal, which needs no window of its own.

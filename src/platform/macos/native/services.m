@@ -205,7 +205,7 @@ static atomic_bool g_is_silenced;
 
 void services_silence(void) { atomic_store(&g_is_silenced, true); }
 
-bool services_play_sound(const char *path, size_t path_length, float volume, double max_seconds,
+bool services_play_sound(const char *path, size_t path_length, float volume, double max_seconds, const atomic_bool *should_stop,
                          char *error_text, size_t error_capacity) {
     @autoreleasepool {
         NSString *file = string_from(path, path_length);
@@ -226,7 +226,7 @@ bool services_play_sound(const char *path, size_t path_length, float volume, dou
         }
         // Polled, as the delegate would need a run loop that the sound's thread doesn't run.
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:max_seconds];
-        while (player.isPlaying && deadline.timeIntervalSinceNow > 0 && !atomic_load(&g_is_silenced)) usleep(20000);
+        while (player.isPlaying && deadline.timeIntervalSinceNow > 0 && !atomic_load(should_stop)) usleep(20000);
         [player stop];
         return true;
     }

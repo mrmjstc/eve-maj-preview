@@ -9,10 +9,10 @@ const name_book = @import("name_book.zig");
 const stragglers = @import("../travel/stragglers.zig");
 const stack = @import("../notifications/stack.zig");
 const stats_mod = @import("../activity/stats.zig");
+const universe = @import("../map/universe.zig");
 const log = @import("../log.zig");
 
 const Config = config_mod.Config;
-const AutoColorStore = auto_colors_mod.AutoColorStore;
 const EveWindow = scout.EveWindow;
 const NameBook = name_book.NameBook;
 const NotificationStack = stack.NotificationStack;
@@ -57,6 +57,8 @@ pub const Client = struct {
     logged_in_at: clock.Ticks,
     /// Owned, or empty while unknown; only Roster writes it.
     system_name: []const u8 = "",
+    /// system_name on the map, found once as it changes; null while unknown or for a system without gates.
+    system: ?universe.SystemIndex = null,
     /// YYYYMMDD*1000000+HHMMSS of the event that set system_name; 0 if unreadable, which always applies.
     system_name_event_timestamp: u64 = 0,
     travel: stragglers.LeftBehindState = .{},
@@ -68,15 +70,17 @@ pub const Client = struct {
     stats: ActivityStats = .{},
     /// Catches a minimize or restore with no focus change; refreshMinimized keeps it current.
     was_minimized: bool = false,
-    /// When auto-minimize's delay counts from: the last tick it was active or minimized; only AutoMinimizer.check writes it after joining.
+    /// When auto-minimize's delay counts from: joining, a profile switch, or the last tick it was active or minimized, whichever is latest.
     inactive_since: clock.Ticks,
-    /// When auto-minimize last asked it to minimize, which it does whenever its thread gets to it; only AutoMinimizer.check writes it.
+    /// When auto-minimize last asked it to minimize, which its own thread does later; only AutoMinimizer.check writes it.
     minimize_requested_at: ?clock.Ticks = null,
     /// Owned; the character's stand-in while names are hidden, else the profile's display name, else a copy of character_name.
     display_name: []const u8 = "",
-    /// Null at the login screen or with "Unique Character Name Colors" off; callers fall back to their default.
+    /// Null at the login screen, or with no colour of the character's own and unique colours off; callers fall back to their default.
     character_color: ?u32 = null,
     is_excluded_from_minimize: bool = false,
+    /// Whether Roster.names has character_name; until it does, each sync tries to number it.
+    is_numbered: bool = false,
     /// From joining or a rename until refreshConfig reads the profile for the new name.
     is_config_stale: bool = true,
     /// What the last sync did to it, for App to act on before the next.
@@ -122,8 +126,10 @@ pub const Roster = struct {
                 client.revision +%= 1;
             }
         }
-        for (windows) |window| {
-            if (window.is_eve_client and !scout.isGenericCharacterName(window.character_name)) self.numberName(window.character_name);
+        for (self.clients.items) |*client| {
+            if (client.is_numbered or !client.is_eve_client or scout.isGenericCharacterName(client.character_name)) continue;
+            self.numberName(client.character_name);
+            client.is_numbered = self.names.labelFor(client.character_name) != null;
         }
     }
 
@@ -174,6 +180,7 @@ pub const Roster = struct {
         const copy = try self.allocator.dupe(u8, system_name);
         self.allocator.free(client.system_name);
         client.system_name = copy;
+        client.system = universe.findSystem(copy);
         client.system_name_event_timestamp = event_timestamp;
         if (jumped_at_ms) |now_ms| client.travel.recordJump(now_ms);
         client.revision +%= 1;
@@ -181,7 +188,7 @@ pub const Roster = struct {
     }
 
     /// A client whose display name can't be copied stays stale, for the next refresh to retry.
-    pub fn refreshConfig(self: *Roster, config: *const Config, auto_colors: *AutoColorStore, refresh: Refresh) void {
+    pub fn refreshConfig(self: *Roster, config: *const Config, auto_colors: *auto_colors_mod.Store, refresh: Refresh) void {
         // Characters that may not be running, which drag outlines name.
         if (refresh == .all) {
             for (config.characters.items) |character| self.numberName(character.name);
@@ -195,7 +202,7 @@ pub const Roster = struct {
         }
     }
 
-    /// `setter` is an ActivityStats setter, which says whether anything shown changed.
+    /// `setter` is an ActivityStats setter, which returns whether a value changed.
     pub fn updateStats(self: *Roster, window: WindowId, comptime setter: anytype, args: anytype) void {
         const client = self.mutableByWindow(window) orelse return;
         if (@call(.auto, setter, .{&client.stats} ++ args)) client.revision +%= 1;
@@ -279,13 +286,13 @@ pub const Roster = struct {
     }
 
     fn indexOf(self: *const Roster, window: WindowId) ?usize {
-        for (self.clients.items, 0..) |client, index| {
+        for (self.clients.items, 0..) |*client, index| {
             if (client.window == window) return index;
         }
         return null;
     }
 
-    fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *AutoColorStore) void {
+    fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *auto_colors_mod.Store) void {
         const display_name = config.displayName(client.character_name);
         const character_color = if (scout.isGenericCharacterName(client.character_name)) null else auto_colors.characterNameColor(config, client.character_name);
         const is_name_changed = !std.mem.eql(u8, display_name, client.display_name);
@@ -308,6 +315,7 @@ pub const Roster = struct {
         if (client.system_name.len == 0) return;
         self.allocator.free(client.system_name);
         client.system_name = "";
+        client.system = null;
         client.system_name_event_timestamp = 0;
         client.revision +%= 1;
     }
@@ -342,7 +350,7 @@ pub const Roster = struct {
             .is_eve_client = window.is_eve_client,
             .character_name = name,
             .logged_in_at = window.logged_in_at,
-            .inactive_since = clock.Ticks.now(),
+            .inactive_since = .now(),
             .last_sync = .joined,
         }) catch |err| {
             slog.err("Failed to add '{s}' to the roster: {}", .{ window.character_name, err });
@@ -364,6 +372,7 @@ pub const Roster = struct {
         const is_logout = is_now_generic and !was_generic;
         self.allocator.free(client.character_name);
         client.character_name = name;
+        client.is_numbered = false;
         client.is_config_stale = true;
         client.revision +%= 1;
         if (was_generic and !is_now_generic) client.last_sync = .logged_in;
@@ -551,6 +560,21 @@ test "a system update sets the system and bumps the revision; a jump records its
     try testing.expectEqual(4_000, client.travel.last_jump_ms);
 }
 
+test "a client's place on the map follows its system's name, and goes with it" {
+    var roster: Roster = .init(testing.allocator);
+    defer roster.deinit();
+    roster.sync(&.{testWindow(1, "Alpha", 500)});
+    const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
+    try roster.updateSystem(.fromInt(1), "Jita", 0, null);
+    try testing.expectEqual(universe.findSystem("Jita"), client.system);
+    try roster.updateSystem(.fromInt(1), "Nowhere", 0, null);
+    try testing.expectEqual(null, client.system);
+
+    try roster.updateSystem(.fromInt(1), "Jita", 0, null);
+    roster.clearLogReadings();
+    try testing.expectEqual(null, client.system);
+}
+
 test "a system update older than the one shown is skipped, and an undated one always applies" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
@@ -604,6 +628,17 @@ test "clearing log readings empties every system and keeps travel" {
     try testing.expectEqualStrings("", roster.clients.items[0].system_name);
     try testing.expectEqual(4_000, roster.clients.items[0].travel.last_jump_ms);
     try testing.expectEqual(0, roster.clients.items[1].revision);
+}
+
+test "a client that changes character gets the new one numbered too" {
+    var roster: Roster = .init(testing.allocator);
+    defer roster.deinit();
+    roster.sync(&.{testWindow(1, "Alpha", 500)});
+    roster.sync(&.{testWindow(1, "EVE", 0)});
+    roster.sync(&.{testWindow(1, "Beta", 600)});
+
+    try testing.expectEqualStrings("Pilot 1", roster.names.labelFor("Alpha").?);
+    try testing.expectEqualStrings("Pilot 2", roster.names.labelFor("Beta").?);
 }
 
 test "a sync numbers the clients' characters in the order it meets them, but not a login screen" {

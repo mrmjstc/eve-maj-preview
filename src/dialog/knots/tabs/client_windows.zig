@@ -22,9 +22,15 @@ const Scan = struct {
     /// Owned by `arena`.
     names: []const []const u8,
     selected_index: u32 = 0,
+
+    /// Null with no client open.
+    fn selectedName(self: *const Scan) ?[]const u8 {
+        if (self.names.len == 0) return null;
+        return self.names[@min(self.selected_index, self.names.len - 1)];
+    }
 };
 
-/// One window's, reset as each opens.
+/// Reset each time the window opens.
 pub const State = struct {
     /// Open clients for Copy to All, scanned when the tab first shows and on ↻.
     sources: ?Scan = null,
@@ -120,7 +126,9 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     }
     const paired_width = try pairedButtonWidth(context);
     const set_all_style = try widgets.withWidth(context, if (source == null) &style.paired_disabled_button else &style.paired_button, paired_width);
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Copy to All"), .disabled = source == null, .style = set_all_style })).clicked) setAll(window, source);
+    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Copy to All"), .disabled = source == null, .style = set_all_style })).clicked) {
+        if (source) |name| setAll(window, name);
+    }
     try set_all.close(context);
     try window.widgets.hintText(context, .src(@src()), "Copies that window's position to every character.");
     const clear_all = try window.widgets.openBinding(context, .src(@src()), "Saved Positions");
@@ -183,6 +191,7 @@ fn sourceSelect(window: *Window, context: *ui.Frame) !?[]const u8 {
     }
     const values = try context.arena().alloc(u32, sources.names.len);
     for (values, 0..) |*value, index| value.* = @intCast(index);
+    widgets.syncSelect(context, key, sources.selected_index);
     const response = try context.interact(SelectInput(u32){
         .key = key,
         .labels = sources.names,
@@ -192,7 +201,7 @@ fn sourceSelect(window: *Window, context: *ui.Frame) !?[]const u8 {
         .parts = .{ .popup = &style.select_popup },
     });
     if (response.selected) |selected| sources.selected_index = selected.value;
-    const source = sources.names[@min(sources.selected_index, sources.names.len - 1)];
+    const source = sources.selectedName() orelse return null;
     try window.widgets.nameSelect(context, key, source);
     return source;
 }
@@ -209,7 +218,7 @@ fn scanSources(window: *Window) void {
 }
 
 fn scanOpenClients(window: *Window) !Scan {
-    const previous: ?[]const u8 = if (window.client_windows.sources) |sources| if (sources.names.len > 0) sources.names[@min(sources.selected_index, sources.names.len - 1)] else null else null;
+    const previous = if (window.client_windows.sources) |*sources| sources.selectedName() else null;
     var arena: std.heap.ArenaAllocator = .init(window.allocator);
     errdefer arena.deinit();
     const names = try positions.openClients(window.session, arena.allocator());
@@ -222,12 +231,8 @@ fn scanOpenClients(window: *Window) !Scan {
     return .{ .arena = arena, .names = names, .selected_index = selected_index };
 }
 
-fn setAll(window: *Window, source: ?[]const u8) void {
-    const name = source orelse {
-        window.status.show(.failure, "No open EVE clients found", .{});
-        return;
-    };
-    positions.setAll(window.session, name) catch |err| {
+fn setAll(window: *Window, source: []const u8) void {
+    positions.setAll(window.session, source) catch |err| {
         slog.err("Failed to set all character window positions: {}", .{err});
         window.status.show(.failure, "Failed to save: {err}", .{ .err = err });
         return;

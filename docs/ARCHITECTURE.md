@@ -67,9 +67,9 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 1. **Process setup:** Set per-monitor DPI awareness and install crash and panic handlers (`platform/windows/crash.zig`).
 2. **Working directory:** Set it to the exe's folder and move files from older layouts (see [File safety and migration](#file-safety-and-migration)).
-3. **Arguments:** Parse `--profile` / `-p`, `--config` and `--protocol <url>` (`arguments.zig`).
+3. **Arguments:** Parse `--profile` / `-p`, `--config`, `--map`, `--intel`, `--history` and `--protocol <url>` (`arguments.zig`).
 4. **Protocol forwarding:** With `--protocol`, forward the URL to the running instance over `WM_COPYDATA` and exit. Runs before the single-instance check, so links work while the app is running.
-5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, and exit.
+5. **Single instance:** Claim the `Global\EVE-Maj-Preview-SingleInstance` mutex. If it's taken, wait for the running instance's window, send it `evemajpreview://config` so its settings open, or the link for the panel its arguments name (`url.Window`), and exit.
    - A copy started with `--after-update` instead waits for the version it replaced to exit.
    - Once the mutex is held, `update/swap.zig` deletes what the last update left.
    - Only after this are unknown arguments rejected, so a second launch with bad arguments still brings up the running instance.
@@ -90,15 +90,16 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `chatlog.Monitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
    - Queue the character-ID backfill, and move clients if `move_on_startup` is on.
+   - Fill the taskbar button's menu through `control/taskbar_menu.zig`, which runs again after each Save, as its labels follow the language and Simple Mode drops the panels.
 9. **Focus grant:** Install it (`platform/windows/focus_grant.zig`).
-10. **Message loop:** With `--config`, or on the first run, open the configuration window, then run the `GetMessageA` loop until the app quits.
+10. **Message loop:** Open the window the arguments name through `protocol/run.zig`, and on the first run the configuration window. Then run the `GetMessageA` loop until the app quits.
 
 ### Teardown sequence
 
 `main_windows.zig`'s `defer`s run in reverse order of registration:
 
 1. **Process-wide services:** Uninstall the focus grant, shut down the sound and TTS workers, then wait for one-shot threads (see [Worker lifecycles and limits](#worker-lifecycles-and-limits)).
-2. **Dialog host:** `knots_host.deinit` runs before `App.deinit`, while the store it edits still lives.
+2. **Dialog host:** `dialog/knots/host.zig`'s `deinit` runs before `App.deinit`, while the store it edits still lives.
 3. **`App.deinit`:** Tears down everything `App` owns, the `ProfileStore` included, freeing each part before anything it borrows from. Also copes with a startup that failed partway.
 4. **`app.g_app`:** Set to null after `App.deinit`. Window procs and hooks that fire after this see null and do nothing.
 5. **Timer window:** Destroyed after `App.deinit`, which still stops its timers through it.
@@ -108,9 +109,9 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 - **Building:** `zig build linux`, on Linux, as it links libX11. `zig build check -Dtarget=x86_64-linux-gnu` type-checks it anywhere.
 - **Single instance:** after parsing the command line as `main_windows.zig` does, it claims `x11/single_instance.zig`'s X selection, which the server frees if the app dies.
-  - A later launch leaves its `--protocol` URL, or `evemajpreview://config`, on the instance's window for `protocol/run.zig` to run, and exits.
+  - A later launch leaves its `--protocol` URL, or the link for the window its arguments name, on the instance's window for `protocol/run.zig` to run, and exits.
   - `--after-update` polls the selection until the replaced copy lets go.
-- **Startup:** loads the settings and the profile, opens the configuration window on `--config` or a first run, and checks for and installs updates before starting the App as `main_windows.zig` does, splash included.
+- **Startup:** loads the settings and the profile, opens the window the arguments name and, on a first run, the configuration window, and checks for and installs updates before starting the App as `main_windows.zig` does, splash included.
 - **Loop:** runs `App` on the `EventLoop` (see [Main thread messages](#main-thread-messages-platformwindowsmessageszig)), which also watches the session bus (`linux/session_bus.zig`). A turn of it is `MainLoop.turn`, which the configuration window's wait also runs. SIGINT and SIGTERM end the loop, so App tears down.
 - **X events** go to:
   - the scout, the window manager and the foreground (`x11/foreground_watch.handleXEvent`, on `_NET_ACTIVE_WINDOW`);
@@ -135,11 +136,11 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`AutoColorStore`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`NotificationCenter`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
-| `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows shows them one by one. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
+| `rebuilt.thumbnail_set` | Built at startup, or on a reload after a build failed, then kept, since remaking its windows is slow. A Save only refills it, as the dialog has already previewed the changes. A profile switch restyles it in place, following a new view mode, then refills it. |
 | `rebuilt.chatlog_monitor` | Kept across reloads, paused while they run. Rebuilt only when the log folders change, and destroyed when log monitoring is turned off. |
 | `rebuilt.list_window` | Built and torn down with `thumbnail_set`, and by `followViewMode` when the view mode starts or stops showing it; `client_list` and `thumbnails_and_list` modes only. |
 
@@ -202,8 +203,8 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 
 Driven by `WM_TIMER` at `timer.scan_interval_ms` for 2 s after anything happens, and otherwise every 1 s (`control/tick_pace.zig`, pure, tested).
 - **What starts the fast tick (`App.wake`):** With no clients open, waking alone doesn't speed it up.
-  - Input, hotkeys and the app's own messages, seen in the message loop (`main_windows.zig`, through `control/windows/waking_messages.zig`). The cursor moving over the Client List or the History, Intel or Map panels doesn't count (`App.wakeForPointerMove`).
-  - On Linux, X input (`main_linux.zig`, through `control/x11/waking_events.zig`) and every mailbox post. The StatusNotifierItem tray's clicks arrive over D-Bus and wake it themselves.
+  - Input, hotkeys and the app's own messages, seen in the message loop (`main_windows.zig`, through `platform/windows/waking_messages.zig`). The cursor moving over the Client List or the History, Intel or Map panels doesn't count (`App.wakeForPointerMove`).
+  - On Linux, X input (`main_linux.zig`, through `platform/x11/waking_events.zig`) and every mailbox post. The StatusNotifierItem tray's clicks arrive over D-Bus and wake it themselves.
   - The foreground hook, `WM_COPYDATA`, and Scout's rename, minimize and destroy hooks.
   - A tick that finds a client joining, leaving or logging in or out.
 - **What keeps it fast (`App.isBusy`):** the dialog, a drag or a hover zoom. Also an alert that's flashing or about to expire, an auto-minimize about to fall due, a pending auto-move check, or CPU Priority settling.
@@ -215,36 +216,36 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 2. alert_effects.releaseUnused      on full-scan ticks only: stop audio threads no alert uses
 3. Scout.update(should_scan)        hook events, plus a full EnumWindows at least once a second
 4. Roster.sync / refreshConfig / setActive
-                                    mirror Scout's windows, read new names' settings, record the foreground window
+                                    mirror Scout's windows, list newly logged-in characters in the profile (character_list.addTo), read new names' settings, record the foreground window
 5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
 6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
 7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients) and doesn't peek at them (block_taskbar_peek): all on a setting change or Explorer restart, else new ones
-8. AutoColorStore.flushIfNoClients  save generated colours, once no client is left
+8. auto_colors.Store.flushIfNoClients
+                                    save generated colours, once no client is left
 9. membership.clearDeparted         drop the cycle exclusions and check marks of clients that logged out or closed
 10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
 11. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
 12. focus.afterActiveRefresh        record focus, resync cycle cursors
 13. Roster.expireAlerts             drop expired alerts; flashing ones redraw, and once more as the flash ends
 14. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
-15. ThumbnailSet.updateConnections  the thumbnails' connection maps, from the intel pins
-16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
-17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
-18. DialogHooks.follow_tick         the open dialog redraws after a login, logout or close (Characters tab) or a thumbnail move (Placement tab)
-19. ListWindow.render               the client list, when shown
-20. AutoMinimizer.check             minimize idle clients on the roster
-21. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
+15. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
+16. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
+17. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
+18. ListWindow.render               the client list, when shown
+19. AutoMinimizer.check             minimize idle clients on the roster
+20. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
                                     on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
-22. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-23. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
-24. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-25. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
-26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+24. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
+25. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+26. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+27. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–20 as `updateThumbnails`, 22 as `ingestLogs` and 23–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–19 as `updateThumbnails`, 21 as `ingestLogs` and 22–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -263,6 +264,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Eve Stars calls | `map/evestars_feed.zig` (one-shot per request: character list, send destination, route plan, Ansiblex list, avoid list read or change; at most one of each kind in flight) | A `Job` per kind, taken on the tick or the panel's 100 ms timer. |
 | Eve Stars activity | `map/activity_feed.zig` (one-shot every 10 min for the kill and jump totals over the picked span; see [Map data and feeds](#map-data-and-feeds-map) for a second, NPC-kill fetch) | A `Job` each, taken on the tick or the panel's 100 ms timer. |
 | Live sov campaigns | `map/campaigns_feed.zig` (one-shot every 10 s while a running sov timer is listed for the shown regions) | A `Job`, laid over the stats snapshot on the tick. |
+| Pilot lookups | `map/pilots_feed.zig` (one-shot when a new intel report links names ESI hasn't been asked about, while the Intel Panel or card shows and Look Up Pilots is on) | A `Job`, taken on the tick or an open menu's timer. |
 | zKillboard feed | `map/zkill_feed.zig` (one-shot runs while the Map Panel shows kills; see [Map data and feeds](#map-data-and-feeds-map)) | A `Job`, taken on the tick. Its read position and requested IDs (`Progress`) travel in the batch: a run holds them until main takes it. |
 
 The dialog helpers, ore prices and map feeds all run through `util/background.zig`. A feed uses a `Job` (one run at a time, newest result kept); the dialog helpers and ore prices use a `Queue` (results stacked). A run's thread is handed a counted cell, never a pointer to its owner, so the owner may be freed mid-run: whichever lets go last frees the cell and any result nobody took. Results pass through `util/handoff.zig`'s lock-free `Slot` and `Stack`, so neither thread waits on the other. `style_check.py`'s `thread-spawn` rule keeps new threads on it; the threads in the allow file are long-lived workers, or reach only globals and state kept for the app's run.
@@ -273,6 +275,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - Once a second, `alert_effects.releaseUnused` checks the profile with `rules.hasAudibleAlert`. If no alert would still speak (or play a sound), the speech (or sound) thread is stopped along with its engine, provided it has nothing queued.
   - `pushAlert` drops the oldest waiting alerts past a limit (`tts_max_waiting` for speech, 3 for sound), minor alerts first.
   - `push` (voice settings) is never dropped.
+  - At exit, whatever is queued is dropped and a playing sound is cut off, as `SoundPlayer.play` watches the worker's `should_exit`. A phrase being spoken is finished first.
 - **One-shot threads:** Started through `util/detached.zig`, mostly by way of `util/background.zig`, which counts them. At exit each entry point waits up to 2 s for them through `App.waitForBackgroundThreads`; if any are still running, it saves with `App.saveBeforeAbruptExit` and ends the process rather than freeing state they still hold.
 
 ### Cross-thread data
@@ -312,19 +315,19 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 
 ### Thumbnails and rendering
 
-- **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `AutoColorStore`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
+- **`thumbnail/set.zig` (`ThumbnailSet`):** Owns the `ThumbnailWindow` list (linear search; a few dozen at most), keeps it in step with `Scout`, schedules layout, owns the `Renderer` and `DragOverlays`, and borrows App's `auto_colors.Store`. Callers outside `thumbnail/` reach the hover zoom and drag overlays through its methods.
 - **`thumbnail/window.zig` (`ThumbnailWindow`):** One per client in `thumbnails` and `thumbnails_and_list` modes, keyed by `source_window` to its roster client. Its two windows are a `platform/thumbnail_windows.zig` `Pair`, which the hover zoom, arrange, drag and snapping also go through rather than an `HWND`:
   1. The picture, with the client's live preview (`platform/live_preview.zig`), or a plain fill when live preview is off for that character, which `Pair.setBackground` keeps on the window: painted on `WM_ERASEBKGND` on Windows, the window's own background on X11. `applyLivePreview()` starts or stops it when settings change.
-  2. The overlay on top (border, texts, connection map, alerts), drawn into the pair's `OverlayBitmap` and shown with `present`.
+  2. The overlay on top (border, texts, alerts), drawn into an `OverlayBitmap` that every overlay of its size shares (`thumbnail/overlay_tools.zig`) and shown with `present`. X11 can lose what a window shows, so an exposed overlay is drawn again.
   - In `client_list` and `nothing` modes the set holds no thumbnails.
   - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails.
   - A thumbnail's render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` works it out on each render.
   - Hover isn't a render state: `is_hovered`, which only `ThumbnailSet.setHovered` writes, swaps in the hover border alone, redrawing just that thumbnail.
 - Two `ThumbnailWindow` fields belong to other modules, which alone write them: `render_cache` to `thumbnail/overlay.zig`, and `is_dragged` to `drag/thumbnail.zig`, which also alone writes `ThumbnailSet.drag_grab`.
 - **Rendering:**
-  - `thumbnail/renderer.zig`: owns `FontCache` and `HoverZoom`; skips a redraw when `RenderSettings` are unchanged.
+  - `thumbnail/renderer.zig`: owns the overlays' `Tools` (the `FontCache` and shared bitmaps) and `HoverZoom`; skips a redraw when `RenderSettings` are unchanged.
   - `thumbnail/look.zig` (pure, tested): decides `RenderSettings`, everything the overlay shows, from the profile and a `Subject` (the thumbnail's state as plain values). Settings are compared by walking their fields at comptime, so a newly added field is never left out of the comparison.
-  - `thumbnail/overlay.zig`: reads what only Win32 can tell (DPI, client size, minimized, the clock) into that `Subject`, then paints.
+  - `thumbnail/overlay.zig`: reads what only the OS can tell (DPI, client size, minimized, the clock) into that `Subject`, then paints.
     - Its `render_cache` points into the thumbnail's strings rather than copying them. So those strings are only replaced through `ThumbnailWindow.replaceText`, which clears `render_cache.settings` first so the cache never reads a freed string.
   - `thumbnail/draw.zig`: text, border and exclusion primitives; text goes through `platform/text.zig`'s `Pen`, so it compiles for Linux too.
   - `thumbnail/hover_zoom.zig` + `layout/zoom.zig`: click-through enlarged copy under the cursor.
@@ -344,18 +347,20 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - **Units:** panels lay out, draw and save their sizes in units of `CONTENT_SCALE` pixels: 1 on Windows and X11, a point's 2 on macOS, where a panel is then the size its settings say and sharp on a Retina screen. `PanelWindow` and `PanelClass` turn window sizes, frames and pointer positions into units, and the canvas, the fonts (`UNMADE_FONT`), the icons and the map's name sprites draw at the scale. Places on the screen (`bounds`, saved positions, snapping, where a ⋯ menu opens) stay in pixels.
   - **Sizes:** `setMinimumSize` holds a normal window to a least size on both OSes (the Map Panel's window procedure answers Windows' `WM_GETMINMAXINFO` with `minimumOuterSize`). `refreshHz` reads the screen's refresh rate (none on X11), and `HAS_NATIVE_FRAME` says whether the OS draws the frame and its rounded corners, and `HAS_SYSTEM_BUTTONS` whether it puts its own buttons on the title bar.
   - **Windows** (`windows/panel_window.zig`): the client list, History and Intel panels are borderless layered overlays presented through `UpdateLayeredWindowIndirect`. `initNative` makes the Map Panel a normal window painted on `WM_PAINT`, whose caption's room goes to its client area (`calcClientArea`).
-  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it, and `move_loop.zig` snaps the move loop. On macOS the bar has no buttons of its own: the window keeps the system's close, minimize and zoom buttons, and the mark and title line up beside them (`systemButtons`).
+  - **Map Panel's title bar:** `panels/title_bar.zig` draws it in the client area to match the configuration window's. Its buttons take `WindowEvent`s (`handleEvent`) and act through `PanelWindow`'s `minimize`, `toggleMaximized` and `requestClose`. On Windows, `map_panel/windows/title_bar_frame.zig` hit-tests it and draws it again over the bar Windows paints when a new map is activated, and `move_loop.zig` snaps the move loop. On macOS the bar has no buttons of its own: the window keeps the system's close, minimize and zoom buttons, and the mark and title line up beside them (`systemButtons`).
   - **X11** (`x11/panel_window.zig`): a panel is an override-redirect ARGB window. The Map Panel is a managed one without the window manager's frame (Motif hints), which takes the keyboard and closes through `WM_DELETE_WINDOW`. Its edges hand resizes to the window manager (`_NET_WM_MOVERESIZE`), and the title bar asks the map to drag it itself (`starts_drag`), so it snaps as the other panels do.
+  - **Click-through map:** `MapPanelWindow.replacePanel` swaps the Map Panel's normal window for an overlay over its client area, and back, since a window manager may not honour a managed window's empty input shape. `frameInset` gives the offset between the two places. The old window goes only once the new one is drawn, and Windows shows a normal window see-through until its first paint, so nothing flashes between them. On X11 the overlay goes under the thumbnails and other panels, where the normal window is kept (`ceiling.lowestShown`). With `map_only` the overlay's bitmap starts clear instead of filled, and `Painter.is_map_only` stops after the names and characters' tags, with a dark edge under the lines and intel rings. The cards are still measured, so the systems don't move when a pause brings them back.
   - **X11 events:** a registry maps each window to its owner. The main loop hands X events to `handleXEvent`, which also turns key presses into `key_press` and `text_input`, and panel timers, which run on the `EventLoop` under IDs above App's, to `handleTimer`. A resize counts as ended once the size has settled (`move_ended`).
-- `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. Toggling an attached Intel Panel shows the map too.
+- `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. It also owns `Destinations`, the Eve Stars state behind every panel's menu on a system. Toggling an attached Intel Panel shows the map too. `click_through.zig` (pure, tested) says which panels let the mouse through, and holds the hotkey's and tray's pause.
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
   - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
+  - Its Custom order is the profile's `characters` order, which Cycle All Clients and thumbnail spaces ordered by characters follow too. It's reordered in the Characters tab's roster, which the setting links to.
 - Shared by the panels in `panels/`:
   - `panel_chrome.zig`: draws the fonts, header, frame and text that the Client List and the History, Intel and Map panels share, so they can't drift apart. Text goes through its `Writer`, a `platform/text.zig` pen with a selected font; `drawSpaced` tracks the map's legend headings.
   - `panel_look.zig` (pure, tested): what the panels share: how ages read, when the panels show, and `hashSettings`, which hashes a whole settings section into a render signature so no setting is left out.
-  - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` setting.
+  - `panel_lifecycle.zig`: creates and destroys those panels' windows from their `show` and `hidden` settings. Hiding one, from the tray, a hotkey, the map's X or a panel's ⋯ menu, sets `hidden` and leaves `show` on, so it stays hidden after a restart, and keeps the window, with its zoom or new rows, until the next `sync`.
   - `panel_header.zig` (pure, tested) + `header_panel.zig`: the header (chevron, title, buttons) and window procedure the Client List, History and Intel panels share: header drag (the panel moves itself with the pointer captured, `drag.PointerDrag`, rather than through Windows' move loop), double-click to collapse (`double_click.zig`, shared with the map's title bar), snapping, saving where they landed; it hands each panel's `handleEvent` the `WindowEvent`s its header leaves.
   - `panel_menu.zig` + `panel_menu_look.zig` (pure, tested): the `⋯` menu, a borderless topmost window of its own, shared by those three panels.
   - `panel_place.zig`: shows a panel whose place is off every monitor on the nearest one, without changing what's saved.
@@ -363,14 +368,17 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `history_look.zig` (pure, tested): the history rows' sizes, category chips, text, and which repeated entries merge into one row. Shared with the dialog's preview.
   - `history_rows.zig`: draws those rows, for `HistoryPanel`, `IntelPanel` (`panels/intel_panel.zig`) and the Map Panel's Intel card.
   - `intel_look.zig` (pure, tested): the detached Intel Panel's range filter, distance pills, faded old reports and row sizes.
-  - `history_window.zig`: `HistoryWindow(Content)`, the window the History and Intel panels share (setup, header, menu, render); each panel's `Content` adds its own rows' state, drawing and clicks.
-  - `popup_menu.zig` + `popup_look.zig`: a menu with two levels of submenu, plus tooltip placement; used by the Map Panel. It's drawn inside the panel because `TrackPopupMenu` needs the foreground, which panels never take.
+  - `history_window.zig`: `HistoryWindow(Content)`, the window the History and Intel panels share (setup, header, menu, render); each panel's `Content` adds its own rows' state, drawing and clicks, and the Intel Panel's a right-click menu.
+  - `popup_menu.zig` + `popup_look.zig`: a menu with two levels of submenu, plus tooltip placement. The Map Panel draws it inside itself, and the Intel Panel and Linux's tray in a window of its own, because `TrackPopupMenu` needs the foreground, which panels never take. `layOut` places the lists without drawing them, to size such a window.
+  - `system_menu.zig` (pure, tested) + `system_menu_actions.zig`: a system's right-click menu, its rows and submenus and what pressing each asks for, and the part of that any panel can do: copying, opening sites and pilots, the route's settings and Eve Stars' sends. What only one panel can do comes back to it as a `PanelAction`.
+  - `system_menu_window.zig`: that menu in a window of its own, for the Intel Panel, which is too small to hold it. The window covers every list the menu could open, clear between them, so it doesn't move as submenus open.
+  - `destinations.zig` (tested): `Destinations`, the panels' Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates and saved avoid list, the planned route, a spread over a constellation (one send per system, one after another), and how each call turned out. That avoid list is the only one; profiles don't keep one.
   - `segmented.zig` (pure, tested): the segmented control shared by the Map Panel's metric bar, the Intel Panel's range filter and the `⋯` menu.
   - `glyphs.zig` (pure, tested): the one icon set, built at compile time from strokes on a 16-unit grid with a 1.5 px line, so no image files ship. `dialog/knots/glyphs.zig` lays them out for the dialog.
 
 ## Map Panel
 
-`panels/map_panel.zig` (`MapPanel`) is owned by `App`'s `Panels`, so it survives `ThumbnailSet` rebuilds. It holds the feeds and their latest results (stats snapshot, logo colours, zKillboard kills, Eve Stars state), the window's lifecycle, and when it redraws. Its window class is per OS: `map_panel/windows.zig` has its own window procedure for Windows' frame, title bar and move loop; `map_panel/x11.zig` goes through `PanelClass`. Intel pins it only reads, from `App`'s `Intel`.
+`panels/map_panel.zig` (`MapPanel`) is owned by `App`'s `Panels`, so it survives `ThumbnailSet` rebuilds. It holds the feeds and their latest results (stats snapshot, logo colours, zKillboard kills), the window's lifecycle, and when it redraws. Its window class is per OS: `map_panel/windows.zig` has its own window procedure for Windows' frame, title bar and move loop; `map_panel/x11.zig` goes through `PanelClass`. Intel pins it only reads, from `App`'s `Intel`.
 
 ### Panel UI and state (`panels/map/`)
 
@@ -386,10 +394,10 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `tooltips.zig` | Draws the tooltips and the Eve Stars notice. |
 | `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
 | `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. |
-| `menu.zig` | *(pure, tested)* The right-click menus on a system and a region, and the Layers checklist. |
+| `menu.zig` | *(pure, tested)* The right-click menu on a region, and the Layers checklist; a system's is `panels/system_menu.zig`. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
-| `look.zig` | *(pure, tested)* Sizes, colours, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
+| `look.zig` | *(pure, tested)* Sizes, colours blended from the profile's `config.MapColors`, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
 | `coloring.zig` | *(pure, tested)* How markers and gates take their colour from the metric shown. |
 | `metric_segments.zig` | *(pure, tested)* Which metrics each metric bar segment shows, and the value a metric reads from a system. |
 | `ownership.zig` | *(pure, tested)* Who holds the shown systems and regions, ranked, and each holder's colour. |
@@ -397,7 +405,6 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `wormhole_list.zig` | *(pure, tested)* The Thera and Turnur card's list, one hub a tab, sorted by region. |
 | `pinned_list.zig` | *(pure, tested)* The Pinned card's list, from the profile's pinned system IDs, in the order pinned. |
 | `timer_list.zig` | *(pure, tested)* The sov timer card's list, soonest first. |
-| `destinations.zig` | The panel's Eve Stars route state: which characters can be sent a destination, the account's Ansiblex gates and saved avoid list, the planned route, a spread over a constellation (one send per system, one after another), and how each call turned out. That avoid list is the only one; profiles don't keep one. |
 | `traffic.zig` | Owns the Eve Stars activity feed for the panel: keeps the latest kill and jump totals for each span, and fills in the NPC delta's missing hour (see **NPC delta** under [Map data and feeds](#map-data-and-feeds-map)). |
 
 ### Map data and feeds (`map/`)
@@ -408,19 +415,25 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 |---|---|
 | `universe.zig` | Reads the embedded map, `universe.bin`: every system, gate and region. `tools/build_universe.py` rebuilds it from CCP's static data after a game update changes the map. |
 | `system_names.zig` | Systems' Chinese, Japanese, Korean and other translated names mapped to English, from the embedded `system_names.bin`, which `build_universe.py` also writes. |
-| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions side by side, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates between regions curve around systems in the way. Also places exits and portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end), applies zoom and pan, and places labels. |
+| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions packed together, or kept apart with Compact Maps off, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits, portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end) and the lines dividing regions, applies zoom and pan, and places labels. |
+| `packing.zig` | Where several regions sit on a compact map: each keeps CCP's shape, moved as a whole into the others' empty space, for short gates, a map drawn large, and roughly the directions they lie in New Eden. |
+| `dividers.zig` | The smooth lines dividing regions shown together. Finds where the nearest region changes, joins that into lines, then settles each between staying smooth and keeping to the middle of its gap. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
-| `markers.zig` | The marks both the Map Panel and the thumbnails' connection map draw, so they look the same: system markers, rings, gate colours, exits and intel halos. |
-| `security.zig` | A system's security as the game shows it, colour and text, for the map, client list, dialog preview and thumbnails. |
+| `markers.zig` | The marks the Map Panel draws: system markers, rings, gates, exits and intel halos. |
+| `security.zig` | A system's security as the game shows it, colour and text, for the map, client list, dialog preview and thumbnails. The map passes the profile's colours; the client list, its preview and the Intel Panel's menu `EVE_COLORS`. |
 | `search.zig` | Names in the embedded map. |
 | `jump_range.zig` | Ship jump ranges and the systems in reach, by the embedded map's true 3D positions. |
-| `stats.zig` + `stats_feed.zig` | The `Snapshot` of per-system figures: ESI's kills, jumps and sovereignty, and the NPC delta (see below). Also gathers incursions (`incursions.zig`), sov campaigns (`campaigns.zig`), faction warfare (`faction_warfare.zig`), and EVE-Scout's storms (`storms.zig`) and wormholes (`wormholes.zig`). |
+| `stats.zig` + `stats_feed.zig` | The `Snapshot` of per-system figures: ESI's kills, jumps and sovereignty, and the NPC delta (see below). Also gathers incursions (`incursions.zig`), sov campaigns (`campaigns.zig`), sov hubs' ADMs and vulnerability windows (`sov_hubs.zig`), faction warfare (`faction_warfare.zig`), and EVE-Scout's storms (`storms.zig`) and wormholes (`wormholes.zig`). |
 | `campaigns_feed.zig` | A running sov timer's scores, refreshed every 10 s between snapshots. |
 | `zkill.zig` + `zkill_feed.zig` | zKillboard's live kills, and the names of their ships and victims. |
 | `holder_colors.zig` | Sovereignty colours: fixed for NPC factions, picked from logos for alliances. |
-| `connections.zig` | The systems a few gates out from a client's system, and the intel pinned on them, for the thumbnails' connection map. |
+| `range_view.zig` | Range View's circle: each system in reach at its true distance and bearing from the middle, with crowded ones turned apart around it, never nearer or further. |
+| `jump_tree.zig` | Jump Tree's rows: the systems each number of gate jumps out, ordered so few gates cross and spaced to fill the panel, with crowded rows stepping down through levels so names fit. |
+| `system_map.zig` | `SystemMap`: Range View or Jump Tree, whichever is open. `layout.zig` gathers from it in place of regions while `Layout.system_map` is set. |
 | `nearest.zig` | Which positions are nearest a system by gate jumps, ties kept. Used by the chatlog worker's intel routing and the Intel Panel's "N jumps from X", each with its own range and filter. |
-| `intel.zig` | `Intel` on `App`: intel's one owner, holding the pins (`intel_pins.zig`) and the report history. Read by the Map Panel, Intel Panel, `Notifier` and the thumbnails' connection map. |
+| `intel.zig` | `Intel` on `App`: intel's one owner, holding the pins (`intel_pins.zig`) and the report history. Read by the Map Panel, Intel Panel and `Notifier`. |
+| `linked_names.zig` | *(pure, tested)* The names an intel message links. The log marks a link only by the two spaces after it, so the chatlog worker reads them before it collapses the spaces, and leaves out the user's own characters. |
+| `pilots.zig` + `pilots_feed.zig` | Which of those names are pilots: ESI's answers, kept for the session, on `Panels` for both panels' menus. A name counts only spelled as ESI has it, and not if it's also an item's, since a missed pilot is better than a wrong one. |
 | `evestars.zig` + `evestars_feed.zig` | The Eve Stars route API: sends, route plans, the Ansiblex list and the saved avoid list. |
 | `constellation_split.zig` | Which system of a sov timer's constellation each character is sent to, for Spread Over Constellation. |
 | `activity.zig` + `activity_feed.zig` | Eve Stars' per-system kills and jumps, totalled over the span picked in the panel (ESI only gives the last hour), and its NPC kills for the last two single hours. |
@@ -433,7 +446,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 
 - Hover, panning and the mouse wheel redraw straight from their own messages, since waiting for the tick could mean a second's lag when idle. Redraws are capped at the screen's refresh rate; when a mouse move is skipped by that cap, a short timer draws its final position.
 - `PanelWindow.present` paints immediately instead of invalidating, because Windows holds back `WM_PAINT` while the mouse keeps moving.
-- A pan or zoom only recomputes positions. The systems and gates themselves are gathered again only when the shown regions change.
+- A pan or zoom only recomputes positions. The systems and gates themselves are gathered again only when the regions, Range View or Jump Tree shown change, or, as Jump Tree fills the panel, when the panel is resized while it's open.
 - System names come from `LabelSprites`, so a frame blends them rather than drawing text; region names and client tags are drawn through the panel's `Writer`.
 - Labels are placed after a render has measured the cards and legends drawn over the map, so names avoid them. They're placed again only when the set of systems with sov timers changes.
 - A new intel pin or kill, or a system picked from the search, plays a ripple animation on its own fast timer, which stops once no ripple is playing.
@@ -461,7 +474,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - `hotkeys/plan.zig` (pure, tested):
   - `Plan`: which hotkeys a profile binds, in registration order (globals first). The registered `Plan` owns its actions' index slices until `unregisterAll`.
   - `pressVerdict`: whether a press runs.
-  - `conflicts`: combos bound more than once, where only the first to register would get the key. Several characters, or several groups' forward or backward keys, may share one combo on purpose: the press then cycles through them, so that isn't a conflict. The dialog refuses to save with conflicts, and registration logs a warning.
+  - `conflicts`: combos that more than one of `build`'s entries binds, where only the first to register would get the key. Hotkeys Simple Mode hides aren't planned, so they don't conflict there. Several characters, or several groups' forward or backward keys, may share one combo on purpose: the press then cycles through them, so that isn't a conflict. The dialog refuses to save with conflicts, and registration logs a warning.
 - `hotkeys/commands.zig` (`Commands`): `run`, the one switch on `HotkeyAction`, and `runGlobal` / `runGroup` / `runGroupAt` for the tray and protocol links.
 - `hotkeys/cycling.zig`: picks the client each cycle hotkey activates, with the decisions in `cycle_order.zig` (pure, tested). Each cycle's current position lives in `App.cycle`, reset whenever the hotkey manager is recreated.
 - `control/focus.zig` (`focus.Tracker`): follows the foreground through `platform/foreground_watch.zig` (an `EVENT_SYSTEM_FOREGROUND` hook on Windows, `_NET_ACTIVE_WINDOW` on X11). Sets `Roster.active`; informs the thumbnail set, auto-minimize and cycling; and auto-hides thumbnails after focus leaves EVE.
@@ -534,8 +547,8 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `chatlog/routing.zig` (pure, tested): which client an alert goes to (the nearest clients, else the character whose log it came from, else an unmuted stand-in), and which system reports count. A repeated undock or Local report is dropped but a jump never is, and only gate jumps raise a notification.
   - `notifications/gamelog_events.zig` (`classify`, pure): line → `Notification`. Lines are stripped of markup first, which turns a translated name into the English hint the game marks it with.
   - `activity/lines.zig` (pure): combat, mining and bounty parsers, feeding `activity/tracker.zig`'s sliding-window rates. When a combat line's words aren't English, the colour of its amount says whether damage was taken or dealt. In every language that colour also marks energy lost to a neut or nosferatu, and the ticker and ship after an attacker's name mark a player. Mining is valued from `activity/ores.zig`'s volumes and price snapshot (pure).
-  - `activity/lasers.zig` (pure, tested): learns the laser cycle from yield timing, then how many lasers are mining and fitted, for Laser Idle and the laser circles. It forgets them after 5 idle minutes, and the worker resets it on undock or a system change. Each mining tracker window holds one.
-  - `activity/laser_glyphs.zig` (pure, tested): draws those circles, filled while a laser cycles and a ring while idle. They're sized to the text's font, so they look alike in every font. The thumbnails, the Client List and the dialog's previews share it.
+  - `activity/lasers.zig` (pure, tested): learns the laser cycle from yield timing, again whenever boosts change it, then how many lasers are mining and fitted, for Mining Idle and the trend. Neither count is shown, since the log never says which laser a yield came from. Yields far smaller than a laser's are mining drones' and are ignored. A laser counts as idle once the game logs its stop, or on `isProvenIdle`: another laser has kept to the cycle since, and no cut-short cycle could explain the gap. When every laser goes quiet at once, `areAllIdle` needs two steady cycles first, or the pauses between drones' yields would raise the alert. The logged reason decides whether Mining Idle follows (`tracker.zig`'s `LoggedStop`). It forgets them after 5 idle minutes, and the worker resets it on undock or a system change. Each mining tracker window holds one.
+  - `activity/trend_mark.zig` (pure, tested): draws the trend `MiningWindow.trend` works out, a green ▲ or = or a red ▼ after the mining rate, as rows of pixels sized to the text's font, so it looks alike in every font. The thumbnails and the Client List draw it; the dialog's previews share its shape.
   - `session_starts` backdates a character's login (Session Timer) via `Scout.backdateLogin`; the roster mirrors it on its next sync.
 - **Main-thread samplers (`activity/`):**
   - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled.
@@ -548,9 +561,9 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 - `notifications/notification.zig`: types, categories, placeholders, default text. `template.zig` (pure) fills `{name}` placeholders in custom text.
 - `notifications/notifier.zig` (`Notifier`): how anything raises an alert (trackers, Travel Mode, hotkeys, the dialog's Test button, `App` itself), obtained from `App.notifier()`. It holds only pointers into `App`, not into the `ThumbnailSet`, so alerts still work while thumbnails are being rebuilt or are turned off.
 - `notifications/dispatch.zig`: shows a notification on a roster client if `rules.zig` (pure) allows it, and adds sound, speech, history and notified-queue entries. `stack.zig` holds a client's on-screen alerts and throttle timestamps, kept on the roster.
-- `notifications/alert_effects.zig` (`AlertEffects`, kept on `NotificationCenter`): speech and sound, plus the session-only audio mute.
+- `notifications/alert_effects.zig` (`AlertEffects`, kept on `center.Center`): speech and sound, plus the session-only audio mute.
 - The chatlog worker queues `Notification` payloads; text is rendered on the main thread.
-- `notifications/center.zig` (`NotificationCenter` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), and `AlertEffects`.
+- `notifications/center.zig` (`Center` on `App`): what outlives a notification on its client, and so survives `ThumbnailSet` rebuilds. That's the history (`history.zig`, a ring buffer of the last 30), the queue the cycle-to-notified hotkey walks (`notified_queue.zig`), and `AlertEffects`.
 - The panels sit on `App.persistent` beside what they list, as `panels` (`panels/panels.zig`, `Panels`): the History Panel (`panels/history_panel.zig`) lists `notifications`' history, and the Intel Panel (`panels/intel_panel.zig`) `intel`'s reports. So `notifications/` and `map/` import no panel code.
 - `travel/`: Travel Mode's left-behind check, which alerts characters still in a system the rest of their group has moved on from. `left_behind.zig` runs it every 2 s from the tick; `stragglers.zig` (pure) works out the group's system and who's behind.
 
@@ -558,7 +571,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 
 `config.zig` defines `Config` and re-exports every settings type; other modules import only it.
 
-- One file per section (`thumbnail.zig`, `display.zig`, `panels.zig`, `intel.zig`, `behavior.zig`, `activity.zig`, `notifications.zig`, `chatlog.zig`, `characters.zig`, `hotkeys.zig`, `spaces.zig`, ...). Types holding saved settings are named for their section, reached as `config.Xxx`, and a thumbnail text's section `XxxText`, its font, background and place in a `style` generated by `TextStyle` with that text's defaults.
+- One file per section (`thumbnail.zig`, `display.zig`, `panels.zig`, `map_colors.zig` (with its ready-made sets in `map_palettes.zig`, pure and tested), `intel.zig`, `behavior.zig`, `activity.zig`, `notifications.zig`, `chatlog.zig`, `characters.zig`, `hotkeys.zig`, `spaces.zig`, ...). Types holding saved settings are named for their section, reached as `config.Xxx`, and a thumbnail text's section `XxxText`, its font, background and place in a `style` generated by `TextStyle` with that text's defaults.
 - What a feature does is configured in its own section (`notifications`, `intel`, `combat`, `mining`, ...), which every view reads. A view's section holds only how that view draws it (`thumbnail.alert_text`, `thumbnail.combat_text`, ...).
 - **Serialization and validation:**
   - `wire.zig`: generates each section's JSON shape, and its encode, decode, free and clone functions, from the struct's fields at comptime. A section opts in with `pub const Wire = wire.Wire(Self)`. Fields save under camelCase keys (`jsonName`) and enum tags in TitleCase (`jsonTag`), so a snake_case field `font_size` saves as `fontSize`.
@@ -571,7 +584,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
 - **`store.zig` (`ProfileStore`):** the only writer of the running profile.
   - `live`: what the app shows, including unsaved dialog edits. Read by `ThumbnailSet` and panels.
   - `saved`: what's on disk. Read by setup-once consumers: `Scout` filters, hotkey bindings, chatlog, trackers, the tick timer.
-  - Runtime changes (drags, tray toggles, group membership, pinned systems) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .start_x = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
+  - Runtime changes (drags, tray toggles, group membership, pinned systems, characters listed at login) apply to both and save immediately. `update` takes a struct literal mirroring `Config`'s nesting, e.g. `.{ .display = .{ .start_x = 10 } }`; `updateSection` takes one for a single named section. (These aren't `patch.zig` ops.)
   - `commit` (Save) clones `live` → `saved`; `discard` clones `saved` → `live`.
 - **Other modules:**
   - `patch.zig`: path-addressed `set` / `insert` / `remove` / `move` ops; keyed lists (`characters`, `hotkeyGroups`, `thumbnailSpaces`) are addressed by a runtime `id`, which `assignIds` gives each item from the `ProfileStore`'s `Ids` counter. Imports are applied as these ops.
@@ -592,7 +605,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 
 - `knots/host.zig`: window lifecycle, nested loop, close prompt, saved position.
   - Every save goes through `saveChanges`, which refuses while `plan.conflicts` finds hotkey conflicts.
-  - Anything that replaces documents or touches the app is posted as a `knots_command` event and runs between frames.
+  - Anything that replaces documents or touches the app is posted as a `knots_command` event, one of `dialog/command.zig`'s `Command`s, and runs between frames.
 - `platform/dialog_window.zig` (`DialogWindow`): the OS's side of the window. It routes input to the host first: the close, move end, focus loss and timers as `WindowEvent`s, and a hotkey field's recording as `key_capture.CaptureInput`s, which keep the key details recording needs (Windows' fake Shift before Shift+Numpad).
   - On Windows it subclasses knots' window.
   - On X11 it's knots' `Config.event_filter`, and the window's timers run on the main loop. Its place is saved as it closes, as X11 says nothing when a move ends.
@@ -607,9 +620,10 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - A replaced string is freed one frame later, since the current frame may still be drawing it.
   - The session is dirty when the profile differs from what's saved, or when a Save that included global changes failed.
   - `save()` hands `App` the dirty flag and the global draft. `App` adopts a copy, so if the save fails, the draft still holds what the user typed.
-- `knots/form.zig`: lays out the title bar, sidebar, open tab, footer and prompts. The sidebar groups the tabs under App, Clients, Display, Input and Alerts, with the Simple | Standard switch (`simple_mode`) and the profile button at its foot; the window opens on App's Overview tab each time. Simple Mode offers only the tabs `Tab.isSimple` names, which trim themselves to their basics; a panel's settings link switches it to Standard. At runtime `restart` copies `Global.simple_mode` into the running profile's unsaved `Config.is_simple_mode` (`ProfileStore.setSimpleMode`), and each feature Simple Mode hides asks one of `Config`'s `allows…` methods (`Global.readsGameLogs` and `cpuPriorityInEffect` for global ones), so its settings stay saved for Standard; tools/checks/style_check.py keeps the flag's other reads to the tray. Under a scrolling tab it lists that tab's sections from the frame before, which `widgets.listSections` records, to jump to; `knots/tab.zig` declares the tabs and categories, which the settings search indexes by too.
+- `knots/form.zig`: lays out the title bar, sidebar, open tab, footer and prompts. The sidebar groups the tabs under App, Clients, Display, Map, Input and Alerts, with the Simple | Standard switch (`simple_mode`) and the profile button at its foot; the window opens on App's Overview tab each time. Simple Mode offers only the tabs `Tab.isSimple` names, which trim themselves to their basics; a panel's settings link switches it to Standard. At runtime `restart` copies `Global.simple_mode` into the running profile's unsaved `Config.is_simple_mode` (`ProfileStore.setSimpleMode`), and each feature Simple Mode hides asks one of `Config`'s `allows…` methods (`Global.readsGameLogs` and `cpuPriorityInEffect` for global ones), so its settings stay saved for Standard; tools/checks/style_check.py keeps the flag's other reads to the tray. Under a scrolling tab it lists that tab's sections from the frame before, which `widgets.listSections` records, to jump to; `knots/tab.zig` declares the tabs and categories, which the settings search indexes by too.
 - `knots/tabs/` has one file per tab, plus sections kept in their own files: `panel_settings.zig`, `window_filters.zig`, `chatlog.zig`, and `client_list.zig` (drawn on the Appearance tab). `widgets.openSharedSection` tags a section whose settings every profile shares.
 - `knots/widgets.zig`, `bind.zig`, `style.zig`: layout pieces, setting-bound controls, and styles built on `palette.zig`.
+- `knots/find_box.zig`: the search box Ctrl+F floats over the open tab, and its steps from match to match. `search.zig` (tested) is the index behind it, built by drawing every tab once out of sight, and hides the sections and tabs that don't match. What a list draws only for its selected item is captured by hand, such as `chips.captureSettings`.
 - `knots/roster.zig`: a list tab's rows, each clicked to select what the details beside it show. `selection.zig` (pure, tested): which item that is, kept as the list shrinks or reorders.
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
 - Window chrome and prompts in `knots/`:
@@ -626,6 +640,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - `region_select.zig`: a full-screen overlay for drawing a thumbnail space. Its window is `platform/region_window.zig`'s `RegionWindow`: a layered popup on Windows, an ARGB override-redirect window holding the keyboard on X11. Its math is in `region_math.zig`.
   - `ultra_potato.zig`: patches EVE's graphics YAML, and keeps dated backups of it to restore.
   - `settings_lock.zig`: locks an EVE settings profile by marking its files read-only.
+  - `settings_profiles.zig`: finds the EVE settings profiles both of those work on, and labels each apart from the rest.
 
 ## Module dependencies
 
@@ -661,7 +676,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 |---|---|
 | `arguments.zig` | *(pure)* The command line, parsed once into what `main_windows.zig` acts on. |
 | `log.zig` | Buffered rotating file log, `Scoped(name)`, and the debug console through `platform/debug_console.zig`: a console Windows allocates (`windows/debug_console.zig`), or on Linux a terminal window reading a named pipe (`linux/debug_terminal.zig`), unless the app was started from a terminal. The backends never log, as they run under the log's lock. |
-| `palette.zig` | The app's colours, sizes and fonts; the overlay panels, the map's markers and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
+| `palette.zig` | The app's colours, sizes and fonts; the overlay panels, the map's default colours and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
 | `app_mark.zig` | The app's mark, drawn by the tray icon, the Map Panel's title bar and the update splash. |
 | `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
 | `update/` | Update Now, and What's New's changelog (see [Updates](#updates-update)). |
@@ -681,7 +696,8 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 ### Tray (`tray.zig`, `tray/`)
 
 - `tray/menu.zig` lists the menu's entries from App's state as it opens, and runs the one picked (`Commands`). Its toggles run as hotkey actions through `App.commands().runGlobal`.
-- **Windows** (`tray/windows.zig`): the icon through `Shell_NotifyIconA`, the entries as a Win32 popup menu.
+- `tray/notice.zig`: the one desktop notification saying that the app is still running in the tray, sent through `tray.Icon.notify` when a first run's settings window closes. `Global.endFirstRun` saves the settings file first, so it can't show again.
+- **Windows** (`tray/windows.zig`): the icon through `Shell_NotifyIconW`, the entries as a Win32 popup menu.
 - **Linux** (`tray/x11.zig`): where a StatusNotifierWatcher runs (Plasma, GNOME's AppIndicator extension, waybar), it registers a StatusNotifierItem (`tray/linux/status_notifier.zig`).
   - Its menu is served as a dbusmenu, numbered by `tray/menu_layout.zig` *(pure)*.
   - The mark is sent at each size a tray may draw it unscaled.
@@ -690,7 +706,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 
 ### Shared helpers (`util/`)
 
-- **Threads:** spawning with a 1 MB stack (`threads.zig`), one-shot background threads (`detached.zig`), runs that share only a counted cell with their owner (`background.zig`) and lock-free hand-off to main (`handoff.zig`).
+- **Threads:** spawning with a 1 MB stack, or on Windows 64 KB that grows as it's used (`threads.zig`), one-shot background threads (`detached.zig`), runs that share only a counted cell with their owner (`background.zig`) and lock-free hand-off to main (`handoff.zig`).
 - **Drawing:** pixel buffers (`pixel_buffer.zig`, `rgba.zig`), changed-row hashes (`dirty_rows.zig`), points, sizes, rectangles and DPI scaling (`geometry.zig`), and colour math and OKLab picks (`color.zig`).
 - **Text:** strings (`strings.zig`), number format (`format.zig`), UTF-8 cutting (`utf8.zig`), owned text that can cross threads (`fixed_text.zig`) and wildcard matching (`glob.zig`).
 - **Time:** tick scheduling (`schedule.zig`) and UTC time to Unix seconds (`time.zig`).
@@ -706,10 +722,12 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/clock.zig` | The local time, from Windows (`windows/clock.zig`) or libc's `localtime_r` (`linux/clock.zig`), which stamps the log and Ultra Potato's backups; and `Ticks`, monotonic milliseconds since boot, which every timeout and debounce measures. |
 | `platform/fonts.zig` | Bundled Cascadia and Geist: `bundledFace`, the face a font setting naming one draws in, and `fallbackFace`, Geist, for a font that can't be found. |
 | `platform/system_fonts.zig` | The installed font a font setting names, as its file's bytes. On Windows (`windows/system_fonts.zig`) GDI matches the face, substituting as it always has, and `GetFontData` reads it, with `util/font_collection.zig` picking a font collection's face; Linux looks none up. |
-| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes, rendered at its canvases' `scale`) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `system_fonts.zig` finds, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
+| `platform/font_files.zig` | Not a facade: the installed font files in use, each read once through `system_fonts.zig` and shared by every `CachedFont` naming that font and weight, then freed with the last. Main thread only. |
+| `platform/text.zig` | Not a facade, but shared by both OSes: `Font`, `CachedFont` (a font remade only when its setting changes, rendered at its canvases' `scale`) and `Pen`, which measures and draws text into an overlay's canvas through FreeType. A setting draws in its bundled face, else the installed font `font_files.zig` gives, else Geist; a bold or italic the face lacks is faked. Thumbnails, panels, the drag ghosts and hint, and the region select draw through it. |
 | `platform/run_on_startup.zig` | Starting at sign-in, set or removed by `external_settings.apply`: the Run registry key on Windows, an XDG autostart entry on Linux. `STARTS_WITH_WINDOWS` picks the General tab's wording. |
 | `platform/process_priority.zig` | Another process's priority class and power throttling, for CPU Priority: Windows only (`windows/process_priority.zig`); `linux/process_priority.zig` refuses, as Linux won't raise a lowered priority back without root. |
 | `platform/taskbar_list.zig` | Marking windows fullscreen for Explorer's taskbar (`ITaskbarList2`, `windows/taskbar_list.zig`) and blocking peeks at them from its previews (`DWMWA_DISALLOW_PEEK`); Linux desktops have no counterpart. |
+| `platform/jump_list.zig` | The app's entries in its taskbar button's right-click menu (`ICustomDestinationList`, `windows/jump_list.zig`), each a shortcut that starts the exe with one argument. Windows keeps them after the app exits; Linux and macOS have no counterpart. |
 | `platform/protocol_handler.zig` | Registering the `evemajpreview://` handler; see [Drag and protocol links](#drag-and-protocol-links). |
 | `platform/virtual_keys.zig` | VK codes, `KEY_NAMES`, mouse-chord encoding. |
 | `platform/keyboard_layout.zig` | What keys type on the user's layout, for `virtual_keys.zig`'s key names and typed keys: `MapVirtualKeyW` and `VkKeyScanW` on Windows (`windows/keyboard_layout.zig`); X11 (`x11/keyboard_layout.zig`) reads no layout and names keys by the US one. |
@@ -720,6 +738,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/key_capture.zig` | `CaptureInput`: the keys, side buttons and wheel a recording hotkey field binds, decoded from the OS's messages by each OS's `dialog_window.zig`. |
 | `platform/shell.zig` | Opening an http(s) link or a folder in its default app: ShellExecute on Windows (`windows/shell.zig`); on Linux `xdg-open` (`linux/shell.zig`), started through `linux/detached_process.zig`, forked twice so it outlives the call and leaves no zombie. |
 | `platform/documents_folder.zig` | The Documents folder EVE logs into, which fills an empty log folder setting: the shell's known folder on Windows, falling back to `USERPROFILE` (`windows/documents_folder.zig`); on Linux a Wine or Proton prefix's (`linux/documents_folder.zig`, through `linux/wine_documents.zig`). `findForProcess` is a running client's prefix, always null on Windows. |
+| `platform/local_app_data.zig` | The folders EVE keeps its settings under: `LOCALAPPDATA` on Windows (`windows/local_app_data.zig`); on Linux every Wine or Proton prefix's that has any (`linux/local_app_data.zig`, through `linux/wine_documents.zig`); Application Support on macOS (`macos/local_app_data.zig`). |
 | `platform/detached_start.zig` | Starting a program that outlives the app from its own folder, as an update hands over to the new build or its installer: ShellExecute on Windows (`windows/detached_start.zig`); on Linux `linux/detached_process.zig`'s double fork, which changes into the folder before exec (`linux/detached_start.zig`). |
 | `platform/read_only_file.zig` | Whether a file can be written to, which the EVE settings lock and Ultra Potato Mode set: the read-only attribute on Windows (`windows/read_only_file.zig`), the write permissions on Linux (`linux/read_only_file.zig`), where unlocking gives back only the owner's. |
 | `platform/secrets.zig` | The Eve Stars token kept to the user: DPAPI with the app's entropy on Windows (`windows/secrets.zig`). Linux has nothing comparable, so `IS_ENCRYPTED` is false and the settings files `atomic_file.zig` writes are owner-only (`FILE_PERMISSIONS`). |
@@ -733,6 +752,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/splash.zig` | A click-through image centred on the primary screen, which `update/progress_splash.zig` shows a startup update's progress in: a layered popup on Windows (`windows/splash.zig`), an ARGB override-redirect window on X11 (`x11/splash.zig`). |
 | `platform/live_preview.zig` | `LivePreview`: a live, scaled copy of a client drawn into one of the app's windows, for thumbnails and the hover zoom. A DWM thumbnail on Windows, which a DWM restart drops: `isLost` says so, and the thumbnails start it again; on X11 the client's Composite pixmap scaled by XRender, redrawn on Damage events and named again when the client is mapped or resized, since that replaces its pixmap. |
 | `platform/process_usage.zig` | A process's CPU time and memory, and each client's video memory: `GetProcessTimes`, `GetProcessMemoryInfo` and PDH's GPU Process Memory counters on Windows; `/proc/<pid>/stat` and `statm` on Linux, with VRAM from the `drm-memory-vram` fdinfo of each DRM device the process holds open (counted once per `drm-client-id`), unknown where the driver doesn't report it, as NVIDIA's doesn't. |
+| `platform/heap.zig` | Giving the C heap's unused memory back to the OS, which the settings window does as it closes: `HeapOptimizeResources` on Windows; `malloc_zone_pressure_relief` on macOS; nothing on Linux, where glibc trims by itself. |
 | `platform/tcp_connections.zig` | The server a process is connected to on a port: `GetExtendedTcpTable` on Windows; on Linux `/proc/net/tcp`'s established connections matched to the socket inodes in `/proc/<pid>/fd`. Wine opens a socket in wineserver and hands the client its own fd once it first sends or receives, so a connected client's socket is in its fd table. |
 | `platform/icmp_echo.zig` | Unprivileged ICMP echoes, one in flight per host: `IcmpSendEcho2` with an event on Windows; on Linux a non-blocking ping socket connected to each host, which `net.ipv4.ping_group_range` must allow the user's groups to open. |
 | `platform/windows/crash.zig` | Vectored and unhandled exception handlers, panic handler, minidump. |
@@ -752,7 +772,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 - **`platform/window_id.zig` (`WindowId`):** another app's window as shared code holds it: an `HWND` on Windows, an X11 window on Linux. Scout, the roster, thumbnails, notifications, panels and hotkeys all hold it.
   - It answers what shared code asks of a window (`exists`, `isMinimized`, `foreground`) and does what it asks (`minimize`, `restore`, `moveTo`, `activate`, `requestClose`), through `windows/window_id.zig` or `x11/window_id.zig`.
   - `OwnWindow`, its sibling, is one of the app's own windows as input arrives on it, which thumbnails, panels, drags and pointer capture pass around.
-  - Neither type knows the handle it holds. Windows code converts through `windows/handles.zig` (`windowIdOf`, `hwndOf`, and `MonitorId`'s), and style_check's facade-backend-import rule keeps a facade from importing a backend outside its selector.
+  - Neither type knows the handle it holds. Windows code converts through `windows/handles.zig` (`windowIdOf`, `hwndOf`, and `MonitorId`'s) and X11 code through `x11/handles.zig` (`windowIdOf`, `windowOf`, and `MonitorId`'s), and style_check's facade-backend-import rule keeps a facade from importing a backend outside its selector.
 - **`platform/monitor_id.zig` (`MonitorId`):** a display as shared code holds it: an `HMONITOR` on Windows, an XRandR monitor's name on X11.
   - It offers `list`, `primary`, `forWindow(window)`, `nearestTo(point)`, `rect`, `workRect`, `dpi`, `desktopRect` and `systemDpi`, answered by `windows/monitor_id.zig` or `x11/monitor_id.zig`.
   - `list` keeps the OS's order, which `Display.monitor_index` counts in: enumeration order on Windows, the primary first on X11.
@@ -760,17 +780,17 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
   - **On X11** (`x11/displays.zig`), lookups run every tick, so the monitor list is kept until XRandR reports a change or a second passes (virtual monitors added with xrandr send no event). The work area is `_NET_WORKAREA` clipped to the monitor, and DPI is the desktop's `Xft.dpi` (`x11/resources.zig`, pure), the same on every monitor.
 - **`platform/thumbnail_windows.zig`:** a thumbnail's windows.
   - `Pair`: a thumbnail's or the hover zoom's two windows, the live preview's picture and the overlay above it, with what thumbnails ask of them (show, place, size, opacity, click-through, present).
-  - `Batch`: many moves applied together.
+  - `Batch`: many moves, or new thumbnails shown, applied together. `ThumbnailSet` keeps new ones hidden until they're placed and drawn, then shows them in one batch; X11 can't draw to a hidden window (`DRAWS_WHILE_HIDDEN`), so there each shows as it's made.
   - `Handler`: what input and window messages on any pair do, which `registerClasses` takes.
   - **Windows:** two layered popups, whose window procedures call the `Handler`, placed with `DeferWindowPos`.
   - **X11:** override-redirect windows, the overlay an ARGB one, with opacity through `_NET_WM_WINDOW_OPACITY`, click-through as an empty XFixes input shape, and the source client in a window property. `handleNativeEvent` decodes X events for the `Handler`.
 - **`platform/overlay_bitmap.zig` (`OverlayBitmap`):** the premultiplied pixels a layered window shows, which thumbnails, panels, the region select, the drag ghosts and the tray icon draw into, with `pen()` for their text.
   - A DIB section in its own memory DC on Windows (`windows/gdi_overlay.zig`); plain memory on X11 (`plain_bitmap.zig`), which `argb_window.zig` uploads.
-  - Each bitmap keeps its rows' hashes as last shown (`util/dirty_rows.zig`, pure), so a thumbnail's overlay sends only the band of rows that changed: `UpdateLayeredWindowIndirect`'s dirty rectangle on Windows, part of the image through `XPutImage` on X11.
+  - Each thumbnail keeps its overlay's row hashes as last shown (`util/dirty_rows.zig`, pure), so it sends only the band of rows that changed: `UpdateLayeredWindowIndirect`'s dirty rectangle on Windows, part of the image through `XPutImage` on X11.
 
 ### X11 backend (`platform/x11/`)
 
-- `xlib.zig` declares the Xlib calls the app links. `connection.zig` holds the one display connection, its atoms and property reads, and the WM_CLASS that marks the app's own windows.
+- `xlib.zig` declares the Xlib calls the app links, each kind of XID an enum of its own, so a window can't pass for an atom or a pixmap. `connection.zig` holds the one display connection, its atoms and property reads, and the WM_CLASS that marks the app's own windows.
 - `window_scan.zig` finds clients through `_NET_CLIENT_LIST` (front to back by `_NET_CLIENT_LIST_STACKING` where the window manager keeps it), each window's process, and `/proc`, and turns watched windows' events into the scout's reports.
   - A window's process comes from the X server first (`client_process.zig`, X-Resource's QueryClientIds over a libxcb connection of its own, declared in `xcb.zig`), then `_NET_WM_PID`, which inside a Flatpak, such as Flatpak Steam's, is an ID in the sandbox's own process namespace that the host's `/proc` doesn't know.
 - `window_states.zig` keeps those windows' minimized and destroyed states from the same events, so `WindowId.isMinimized` and `exists` don't ask the server each tick.
@@ -788,11 +808,11 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 
 - `proc.zig`: what `/proc` says about a process: its program, its environment, and when it started.
 - `desktop_entry.zig` *(pure, tested)*: the autostart and link-handler desktop entries' text, and the default handler `mimeapps.list` names. `desktop_files.zig` saves them, rewritten only when this executable has moved; `xdg_dirs.zig` *(pure)* finds XDG's config and data homes.
-- `wine_documents.zig`: where EVE under Wine or Proton logs.
+- `wine_documents.zig`: where EVE under Wine or Proton logs, and keeps its settings (`findLocalAppData`, which looks in every one of the prefixes below).
   - It looks in the Documents of `WINEPREFIX`, each Steam library's Proton prefix (from Steam's library list), each Lutris or Bottles prefix, and `~/.wine`, for whichever has `EVE/logs`, under whichever Windows user it's in.
   - `findForProcess` reads a running client's prefix from its `/proc` environment, which `chatlog/log_folders.zig` uses while a log folder is missing.
 - `dbus.zig`, `session_bus.zig`: libdbus's declarations, and `Bus`, the app's private session bus connection, opened by `main_linux.zig` and dispatched from its loop. Blocking calls run under a 2 s timeout, signals are offered to each `listen` handler, objects are served through `serve`, and `Writer`/`Reader` handle a message's values.
-- `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed.
+- `desktop_notification.zig`: a notification through the freedesktop notification service on that bus, shown until it's closed or for as long as the desktop chooses.
 - `vulkan_packages.zig` *(pure, tested)*: the distribution's family from `os-release`'s `ID` and `ID_LIKE`, and its package manager's command and Vulkan packages, the same ones `install.sh` names.
 
 ### macOS backend (`platform/macos/`)

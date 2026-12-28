@@ -41,13 +41,11 @@ camelCase  # the naming convention saved keys use
 sRGB  # colour space
 GitHub  # releases API host
 JavaScript  # the web importer's source
-aDashboard  # adashboard.info
 SemiBold  # a font face name
 AutoHotkey  # hotkey syntax the importers read
 EverMore  # a predecessor app
 MultiPreview  # a predecessor app
 ZoomAnchor  # EVE-O Preview's setting
-ClientsOrder  # EVE-O Preview's setting
 connectionId  # EVE's core_public__.yaml key shape
 device  # EVE's core_public__.yaml section
 days_from_civil  # Howard Hinnant's algorithm
