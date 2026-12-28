@@ -376,13 +376,15 @@ fn selectTab(window: *Window, context: *ui.Frame, tab: Tab) void {
 fn footer(window: *Window, context: *ui.Frame) !void {
     const bar = Rect{ .key = .src(@src()), .style = &style.footer };
     _ = try bar.open(context);
+    const has_unsaved_changes = window.session.isDirty();
+    if (has_unsaved_changes) window.status.clearSaved();
     // Copied: a dialog drawn later this frame may rewrite the status buffer.
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try context.arena().dupe(u8, window.status.text()), .style = switch (window.status.kind()) {
         .info => &style.status_info,
-        .success => &style.status_success,
+        .success, .saved => &style.status_success,
         .failure => &style.status_failure,
     } });
-    if (window.session.isDirty()) try context.e(.{
+    if (has_unsaved_changes) try context.e(.{
         Rect{ .key = .src(@src()), .style = &style.unsaved_chip },
         .{
             Text{ .selectable = false, .key = .src(@src()), .content = "●", .style = &style.unsaved_dot },

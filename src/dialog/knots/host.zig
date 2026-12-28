@@ -468,7 +468,7 @@ pub const Host = struct {
             }
             return false;
         };
-        self.showStatus(.success, "Changes saved", .{});
+        self.showStatus(.saved, "Changes saved", .{});
         return true;
     }
 

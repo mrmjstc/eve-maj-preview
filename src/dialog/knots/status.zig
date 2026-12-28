@@ -12,7 +12,13 @@ const SHOW_MS = 5000;
 /// Longer, so an error can be read in full.
 const FAILURE_SHOW_MS = 10000;
 
-pub const Kind = enum { info, success, failure };
+pub const Kind = enum {
+    info,
+    success,
+    /// What Save shows: a success that stops being true with the next edit.
+    saved,
+    failure,
+};
 
 pub const Status = struct {
     /// Only the first `length` bytes are written; the one past MAX_LENGTH shows whether a cut lands inside a character.
@@ -40,13 +46,18 @@ pub const Status = struct {
         self.is_new = false;
         if (self.length == 0) return null;
         return switch (self.shown_kind) {
-            .info, .success => SHOW_MS,
+            .info, .success, .saved => SHOW_MS,
             .failure => FAILURE_SHOW_MS,
         };
     }
 
     pub fn clear(self: *Status) void {
         self.length = 0;
+    }
+
+    /// For once something is edited again.
+    pub fn clearSaved(self: *Status) void {
+        if (self.shown_kind == .saved) self.clear();
     }
 
     /// Borrows from `self` until the next show or clear.
@@ -74,4 +85,14 @@ test "a message of exactly MAX_LENGTH is shown whole" {
     var status: Status = .{};
     status.show(.info, "{name}", .{ .name = letters[0..] });
     try testing.expectEqual(MAX_LENGTH, status.text().len);
+}
+
+test "an edit clears what Save showed, but no other message" {
+    var status: Status = .{};
+    status.show(.saved, "Changes saved", .{});
+    status.clearSaved();
+    try testing.expectEqualStrings("", status.text());
+    status.show(.success, "Added", .{});
+    status.clearSaved();
+    try testing.expectEqualStrings("Added", status.text());
 }
