@@ -31,6 +31,7 @@
 - Laser Idle is now Mining Idle: it also fires when every laser stops, such as after a rock runs out, and waits 15 seconds by default instead of 30, or as few as 10
 
 ### Fixed
+- Client List: Group by System headings ignoring the system color settings, Unique Colors included
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
 - The Map coming back after a restart once closed or hidden (thanks Z4NR34L), and only flashing up when an Intel Panel row is clicked while it's hidden
 - Map: gate lines and Ansiblex arcs running through systems they don't connect, and planned routes not following Ansiblex arcs

@@ -548,7 +548,8 @@ pub const ListWindow = struct {
         const text_height = writer.lineHeight();
         const y = line.top + @divTrunc(line.height() - text_height, 2);
         const right = panel_width - list_look.PADDING_X;
-        const client = &clients[self.rows.items[line.first_row_index]];
+        const client_index = self.rows.items[line.first_row_index];
+        const client = &clients[client_index];
         const system_name = client.system_name;
         var heading_buffer: [HEADING_TEXT_MAX]u8 = undefined;
         const heading = if (system_name.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(&heading_buffer, system_name[0..@min(system_name.len, heading_buffer.len)]);
@@ -560,7 +561,8 @@ pub const ListWindow = struct {
         const text_right = count_left - list_look.GROUP_HEADING_GAP;
 
         var x = list_look.PADDING_X;
-        x += writer.drawFitted(heading, x, y, list_look.MUTED, text_right - x);
+        const heading_color = if (system_name.len == 0) list_look.MUTED else self.looks.items[client_index].system_color;
+        x += writer.drawFitted(heading, x, y, heading_color, text_right - x);
         if (self.config.list_view.show_system_security) security_suffix: {
             const system = client.system orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;

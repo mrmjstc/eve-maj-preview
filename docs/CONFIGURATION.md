@@ -396,8 +396,8 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `indicatorStyle` | enum | `Dot` | `Dot` `Square` `None` | |
 | `showSystemName` | bool | `true` | | |
 | `showSystemSecurity` | bool | `false` | | The system's security beside its name, in EVE's colours. |
-| `systemNameColor` | colour | `0xFF8B8F96` | | |
-| `useUniqueSystemColors` | bool | `false` | | |
+| `systemNameColor` | colour | `0xFF8B8F96` | | Also colours the headings while `groupBySystem` is on. |
+| `useUniqueSystemColors` | bool | `false` | | As above. |
 | `useUniqueCharacterNameColors` | bool | `false` | | The list's own in every view mode. |
 | `activeColor` | colour? | `null` | | Active row's dot, tint and name; `null` = `accentColor`. |
 | `useUniqueActiveColors` | bool | `true` | | Character's generated colour as its active colour. |

@@ -369,6 +369,7 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
     _ = try heading.open(context);
     const text_size = look.scaled(palette.SMALL_FONT_SIZE);
     const title = if (first.system.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(try arena.alloc(u8, first.system.len), first.system);
+    const title_color = if (first.system.len == 0) list_look.MUTED else look.system_colors[rows[0]];
 
     // The security toggle edits the headings too, so the system part's group heading opens System Names.
     const is_system_part = for (rows) |index| {
@@ -378,7 +379,7 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
     const title_group = Rect{ .key = key.indexed(1), .style = title_style };
     var part: ?panel_preview.Part = null;
     if (is_system_part) part = try openPart(window, context, look, title_style.*, list_look.PANEL, .systems, true) else _ = try title_group.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, title_color, text_size, .{}) });
     if (look.shows_security and first.system.len > 0) {
         const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), first.security_tenths);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(&security.EVE_COLORS, first.security_tenths), text_size, .{}) });
