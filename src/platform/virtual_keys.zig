@@ -189,6 +189,15 @@ const KEY_NAMES: []const KeyName = blk: {
     break :blk list;
 };
 
+/// What the mouse's buttons and wheel are shown as; a profile still names them as KEY_NAMES does.
+const MOUSE_DISPLAY_NAMES = [_]KeyName{
+    .{ .vk_code = VK_MBUTTON, .name = "Middle Mouse" },
+    .{ .vk_code = VK_XBUTTON1, .name = "Mouse 4" },
+    .{ .vk_code = VK_XBUTTON2, .name = "Mouse 5" },
+    .{ .vk_code = VK_WHEELUP, .name = "Wheel Up" },
+    .{ .vk_code = VK_WHEELDOWN, .name = "Wheel Down" },
+};
+
 pub fn extractVk(combo: u32) u32 {
     return combo & VK_MASK;
 }
@@ -226,20 +235,17 @@ pub fn numpadForNavigation(vk_code: u32) ?u32 {
 }
 
 pub fn keyName(vk_code: u32) ?[]const u8 {
-    for (KEY_NAMES) |key| {
-        if (key.vk_code == vk_code) return key.name;
-    }
-    return null;
+    return nameOf(vk_code, KEY_NAMES);
 }
 
-/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else keyName's. `buffer` backs the character.
+/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else its own. `buffer` backs the character.
 pub fn displayKeyName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
     if (isLayoutKey(vk_code)) {
         if (keyboard_layout.typedCharacter(vk_code)) |character| {
             if (characterLabel(character, buffer)) |label| return label;
         }
     }
-    return keyName(vk_code);
+    return nameOf(vk_code, &MOUSE_DISPLAY_NAMES) orelse keyName(vk_code);
 }
 
 /// e.g. "Ctrl+F9"; a key without a name is written "VK<hex>".
@@ -258,16 +264,14 @@ pub fn parseVirtualKey(key_text: []const u8) ?u32 {
     return parseCombo(key_text, parseBaseKey);
 }
 
-/// parseVirtualKey for typed text: a lone character is the key that types it on this thread's layout, as writeDisplayKey shows it.
+/// parseVirtualKey for text as writeDisplayKey shows it: a lone character is the key that types it on this thread's layout.
 pub fn parseTypedKey(key_text: []const u8) ?u32 {
     return parseCombo(key_text, parseTypedBaseKey);
 }
 
 /// A KEY_NAMES name, writeVirtualKey's "VK<hex>", or an alias hand-edited profiles use: a shifted OEM character, "Control", "LWin", "RWin".
 pub fn parseBaseKey(key_text: []const u8) ?u32 {
-    for (KEY_NAMES) |key| {
-        if (std.ascii.eqlIgnoreCase(key.name, key_text)) return key.vk_code;
-    }
+    if (keyNamed(key_text, KEY_NAMES)) |vk_code| return vk_code;
 
     if (key_text.len > 2 and std.ascii.startsWithIgnoreCase(key_text, "VK")) {
         const vk_code = std.fmt.parseInt(u8, key_text[2..], 16) catch return null;
@@ -293,6 +297,20 @@ pub fn parseBaseKey(key_text: []const u8) ?u32 {
     if (std.ascii.eqlIgnoreCase(key_text, "control")) return VK_CONTROL;
     if (std.ascii.eqlIgnoreCase(key_text, "lwin") or std.ascii.eqlIgnoreCase(key_text, "rwin")) return VK_LWIN;
 
+    return null;
+}
+
+fn nameOf(vk_code: u32, names: []const KeyName) ?[]const u8 {
+    for (names) |key| {
+        if (key.vk_code == vk_code) return key.name;
+    }
+    return null;
+}
+
+fn keyNamed(key_text: []const u8, names: []const KeyName) ?u32 {
+    for (names) |key| {
+        if (std.ascii.eqlIgnoreCase(key.name, key_text)) return key.vk_code;
+    }
     return null;
 }
 
@@ -363,7 +381,7 @@ fn parseModifierToken(token: []const u8) ?u32 {
     return null;
 }
 
-/// A character typeable on this thread's layout, else what parseBaseKey makes of the text.
+/// A character typeable on this thread's layout or a MOUSE_DISPLAY_NAMES name, else what parseBaseKey makes of the text.
 fn parseTypedBaseKey(key_text: []const u8) ?u32 {
     if (loneCharacter(key_text)) |character| {
         if (keyboard_layout.keyTyping(character)) |vk_code| return vk_code;
@@ -371,7 +389,7 @@ fn parseTypedBaseKey(key_text: []const u8) ?u32 {
             if (keyboard_layout.keyTyping(GREEK_TONOS)) |vk_code| return vk_code;
         }
     }
-    return parseBaseKey(key_text);
+    return keyNamed(key_text, &MOUSE_DISPLAY_NAMES) orelse parseBaseKey(key_text);
 }
 
 fn loneCharacter(key_text: []const u8) ?u21 {
@@ -472,6 +490,21 @@ test "writeVirtualKey writes back what parseVirtualKey reads" {
     var buffer: [64]u8 = undefined;
     for ([_][]const u8{ "Ctrl+Shift+F9", "Alt+Numpad5", "Ctrl+Alt+Shift+Win+PageDown", "XButton1", "Shift+;", "Ctrl+<", "Ctrl+VKE9" }) |text| {
         try testing.expectEqualStrings(text, try formatKey(&buffer, parseVirtualKey(text).?));
+    }
+}
+
+test "a mouse button is shown and typed by its everyday name but keeps its saved one" {
+    var saved_buffer: [64]u8 = undefined;
+    var shown_buffer: [64]u8 = undefined;
+    for ([_][2][]const u8{ .{ "MButton", "Middle Mouse" }, .{ "XButton1", "Mouse 4" }, .{ "Ctrl+XButton2", "Ctrl+Mouse 5" }, .{ "Shift+WheelUp", "Shift+Wheel Up" }, .{ "WheelDown", "Wheel Down" } }) |names| {
+        const saved, const shown = names;
+        const combo = parseVirtualKey(saved).?;
+        var writer: std.Io.Writer = .fixed(&shown_buffer);
+        try writeDisplayKey(&writer, combo);
+        try testing.expectEqualStrings(shown, writer.buffered());
+        try testing.expectEqual(combo, parseTypedKey(shown).?);
+        try testing.expectEqual(combo, parseTypedKey(saved).?);
+        try testing.expectEqualStrings(saved, try formatKey(&saved_buffer, combo));
     }
 }
 
