@@ -213,14 +213,12 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
 /// Wide enough for its widest entry, so it fits any profile name and translation.
 fn menuWidth(window: *Window, context: *ui.Frame, caption_text: []const u8, labels: *const MenuLabels) !f32 {
     const item_padding = comptime style.menu_item.padding.?;
-    const item_gap = comptime style.menu_item.gap.?;
     const caption_padding = comptime style.menu_caption.padding.?;
     const panel_padding = comptime style.menu.padding.?;
-    const lead = item_padding.left() + glyphs.ICON_SIZE + item_gap;
+    const lead = comptime item_padding.left() + glyphs.ICON_SIZE + style.menu_item.gap.?;
     var widest = caption_padding.left() + try widgets.textWidth(context, caption_text, &style.tab_category_text) + caption_padding.right();
     for (profiles.list(window)) |profile_name| {
-        const label_width = try widgets.textWidth(context, profiles.displayName(profile_name), &style.menu_label);
-        widest = @max(widest, lead + style.PROFILE_SWATCH_SIZE + item_gap + label_width + item_padding.right());
+        widest = @max(widest, lead + try widgets.textWidth(context, profiles.displayName(profile_name), &style.menu_label_current) + item_padding.right());
     }
     for (labels.values) |label| {
         widest = @max(widest, lead + try widgets.textWidth(context, label, &style.menu_label) + item_padding.right());
@@ -235,13 +233,11 @@ fn profileItem(window: *Window, context: *ui.Frame, index: usize, name: []const 
     const response = try button.openResponse(context);
     const shown_name = profiles.displayName(name);
     try context.ui().setAccessibilityName(response.id, shown_name);
-    if (is_running) {
-        try glyph(context, widgets.partKey(key, .glyph), .check, context.ui().theme.primary);
-    } else {
-        try context.e(Rect{ .key = widgets.partKey(key, .glyph), .style = &style.menu_glyph });
-    }
+    const swatch_box = Rect{ .key = widgets.partKey(key, .glyph), .style = &style.menu_swatch_box };
+    _ = try swatch_box.open(context);
     try swatch(context, widgets.partKey(key, .swatch), accent);
-    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = shown_name, .style = if (is_running or response.hovered) &style.menu_label_lit else &style.menu_label });
+    try swatch_box.close(context);
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = shown_name, .style = if (is_running) &style.menu_label_current else if (response.hovered) &style.menu_label_lit else &style.menu_label });
     try button.close(context);
     return closesMenu(window, context, response.clicked);
 }

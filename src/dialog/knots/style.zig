@@ -727,7 +727,7 @@ pub const profile_name: Style = .{ .width = .grow(), .foreground = .{ .color = T
 /// knots' select sizes its chevron to 10px at the dialog's text size.
 pub const SELECT_CHEVRON_SIZE = 10;
 pub const select_chevron: Style = .{ .width = .fixed(SELECT_CHEVRON_SIZE), .height = .fixed(SELECT_CHEVRON_SIZE) };
-pub const PROFILE_SWATCH_SIZE = 12;
+const PROFILE_SWATCH_SIZE = 12;
 /// A profile's accent colour beside its name; the caller sets its colour.
 pub const profile_swatch: Style = .{ .width = .fixed(PROFILE_SWATCH_SIZE), .height = .fixed(PROFILE_SWATCH_SIZE), .radius = .{ .fixed = SMALL_RADIUS } };
 
@@ -740,7 +740,7 @@ pub const menu: Style = .{
     .border_color = .{ .color = BORDER_STRONG },
     .radius = .md,
 };
-/// The small heading over a menu's entries, lined up with their text.
+/// The small heading over a menu's entries, lined up with their glyphs.
 pub const menu_caption: Style = .{ .width = .grow(), .padding = .init(6, 8, 4, 8) };
 /// A menu entry: a Button, so the whole row is clickable; as tall as the panels' menu rows.
 pub const menu_item: Style = .{
@@ -762,11 +762,14 @@ pub const menu_item_disabled: Style = menu_item.with(.{ .hover = &.{ .state_laye
 pub const menu_item_tip: Style = .{ .width = .grow() };
 pub const menu_label: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT_SECONDARY } };
 pub const menu_label_lit: Style = menu_label.with(.{ .foreground = .{ .color = TEXT } });
+pub const menu_label_current: Style = menu_label_lit.with(.{ .font = FONT_SEMIBOLD });
 pub const menu_label_danger: Style = menu_label.with(.{ .foreground = .{ .color = DESTRUCTIVE } });
 pub const menu_label_disabled: Style = menu_label.with(.{ .foreground = .{ .color = BORDER_STRONG } });
 /// Around a separator between a menu's groups of entries.
 pub const menu_divider: Style = .{ .width = .grow(), .padding = .xy(2, 4) };
 pub const menu_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
+/// Around a profile's swatch, so its name lines up with the labels of the entries with glyphs.
+pub const menu_swatch_box: Style = menu_glyph.with(.{ .justify = .center, .@"align" = .center });
 
 /// Under a field whose value can't be used, saying why.
 pub const field_error: Style = hint.with(.{ .foreground = .{ .color = ERROR } });

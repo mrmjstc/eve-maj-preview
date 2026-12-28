@@ -1500,7 +1500,9 @@ pub fn openModal(context: *ui.Frame, key: ui.Key, is_open: *bool, panel_style: *
 pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, width: f32) !Dialog {
     const extent = context.input().logical_extent;
     const max_x = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.width)) - width - POPOVER_MARGIN);
-    const x = std.math.clamp(if (anchor.x() <= max_x) anchor.x() else anchor.x() + anchor.w() - width, POPOVER_MARGIN, max_x);
+    // The profile button sits closer to the window's edge than the margin.
+    const min_x = @min(POPOVER_MARGIN, anchor.x());
+    const x = std.math.clamp(if (anchor.x() <= max_x) anchor.x() else anchor.x() + anchor.w() - width, min_x, max_x);
     const bottom = @max(POPOVER_MARGIN, @as(f32, @floatFromInt(extent.height)) - anchor.y() + MENU_GAP);
     // The backdrop's padding is how far the panel sits from the window's bottom-left corner.
     const backdrop = try context.arena().create(ui.Style);
