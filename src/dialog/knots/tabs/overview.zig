@@ -92,7 +92,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_simple_mode = window.session.global().get("simple_mode");
     // Setup turns on Log Monitoring and its overlays, which Simple Mode ignores.
     if (!is_simple_mode) try gettingStarted(window, context);
-    try needsAttention(window, context, is_simple_mode);
+    try needsAttention(window, context);
     try yourGroups(window, context);
     try whatsOn(window, context, is_simple_mode);
 }
@@ -135,27 +135,19 @@ fn gettingStarted(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 }
 
-/// Left out while nothing does.
-fn needsAttention(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
+/// Left out while no hotkeys conflict; Get Started already says when Log Monitoring is off.
+fn needsAttention(window: *Window, context: *ui.Frame) !void {
     const arena = context.arena();
-    const global = window.session.global().target;
-    const profile = window.session.profile().target;
     const conflicts = try hotkey.findConflicts(window.session, arena);
-    const has_alerts_without_logs = !is_simple_mode and profile.notifications.enabled and !global.chatlog.enabled;
-    if (conflicts.len == 0 and !has_alerts_without_logs) return;
+    if (conflicts.len == 0) return;
 
     const section = try window.widgets.openSection(context, "Needs Attention", "", &style.section);
-    if (conflicts.len > 0) {
-        var key_name: std.Io.Writer.Allocating = .init(arena);
-        try hotkey.writeCombos(&key_name.writer, conflicts[0..1]);
-        var holders: std.Io.Writer.Allocating = .init(arena);
-        try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
-        const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
-        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .tab = .hotkeys });
-    }
-    if (has_alerts_without_logs) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", chatlog.PLACE);
-    }
+    var key_name: std.Io.Writer.Allocating = .init(arena);
+    try hotkey.writeCombos(&key_name.writer, conflicts[0..1]);
+    var holders: std.Io.Writer.Allocating = .init(arena);
+    try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
+    const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
+    try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .tab = .hotkeys });
     try section.close(context);
 }
 

@@ -1494,7 +1494,6 @@
   "Needs Attention": "Requer Atenção",
   "{key} is used by {holders}, so changes can't be saved until one is changed.": "{key} é usado por {holders}, então as alterações não podem ser salvas até que um seja trocado.",
   "Go to Hotkeys": "Ir para Atalhos",
-  "Alerts are on, but Log Monitoring is off, so game events can't alert you.": "Os alertas estão ativados, mas o Monitoramento de Logs está desligado, então os eventos do jogo não podem alertar você.",
   "Your Groups": "Seus Grupos",
   "Characters you cycle through with a key. Click one to edit it.": "Personagens que você alterna com uma tecla. Clique em um para editá-lo.",
   "No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients.": "Ainda não há grupos de atalhos. Um grupo e uma tecla Próximo é como a maioria dos jogadores troca de cliente.",

@@ -1494,7 +1494,6 @@
   "Needs Attention": "Needs Attention",
   "{key} is used by {holders}, so changes can't be saved until one is changed.": "{key} is used by {holders}, so changes can't be saved until one is changed.",
   "Go to Hotkeys": "Go to Hotkeys",
-  "Alerts are on, but Log Monitoring is off, so game events can't alert you.": "Alerts are on, but Log Monitoring is off, so game events can't alert you.",
   "Your Groups": "Your Groups",
   "Characters you cycle through with a key. Click one to edit it.": "Characters you cycle through with a key. Click one to edit it.",
   "No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients.": "No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients.",
