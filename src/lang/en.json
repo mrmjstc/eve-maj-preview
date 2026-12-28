@@ -284,6 +284,8 @@
   "polls": "polls",
   "alerts": "alerts",
   "characters": "characters",
+  "s": "s",
+  "min": "min",
   "times": "times",
   "columns": "columns",
   "row": "row",
