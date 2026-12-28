@@ -4,13 +4,13 @@ const REPO = "mrmjstc/eve-maj-preview";
 
 // From the README's Performance table: CPU in ms per second (shown as % of one core), memory in MB.
 const BENCHMARKS = [
-  { tool: "EVE-Maj Preview", ours: true, idle: 0.53, logs: 1.07, switching: 1.91, memory: 11 },
-  { tool: "EVE-APM Preview 0.9.9", idle: 0.88, logs: 2.53, switching: 4.21, memory: 14 },
-  { tool: "EVE-X-Preview 1.7.0.8", idle: 14.02, logs: 14.28, switching: 16.66, memory: 18 },
-  { tool: "EVE-IW-Preview 0.20.22", idle: 13.45, logs: 29.95, switching: 25.05, memory: 121 },
-  { tool: "EVE-O Preview 10.1.0.34", idle: 18.25, logs: 17.14, switching: 36.33, memory: 148 },
-  { tool: "Nicotine 0.6.0", note: "doesn't read logs", idle: 23.63, logs: 23.68, switching: 24.96, memory: 65 },
-  { tool: "EVE-MultiPreview 3.1.15", idle: 8.25, logs: 60.56, switching: 46.94, memory: 146 },
+  { tool: "EVE-Maj Preview 1.0.12", ours: true, idle: 0.4, logs: 0.89, switching: 1.66, memory: 6 },
+  { tool: "EVE-APM Preview 0.9.9", idle: 0.92, logs: 2.63, switching: 4.07, memory: 14 },
+  { tool: "EVE-X-Preview 1.7.0.8", idle: 15.13, logs: 15.29, switching: 18.59, memory: 18 },
+  { tool: "EVE-O Preview 10.1.0.34", idle: 16.61, logs: 15.9, switching: 31.53, memory: 188 },
+  { tool: "Nicotine 0.6.0", note: "doesn't read logs", idle: 22.75, logs: 22.89, switching: 24.03, memory: 66 },
+  { tool: "EVE-IW-Preview 0.20.36", idle: 13.66, logs: 31.28, switching: 28.17, memory: 121 },
+  { tool: "EVE-MultiPreview 3.1.23", idle: 7.46, logs: 53.38, switching: 41.04, memory: 156 },
 ];
 
 const CPU_UNIT = "Share of one CPU core in use";
@@ -104,7 +104,7 @@ function renderTable() {
 }
 
 function setupMetricTabs() {
-  const buttons = document.querySelectorAll(".segmented button[data-metric]");
+  const buttons = document.querySelectorAll(".metric-tabs button");
   for (const button of buttons) {
     button.addEventListener("click", () => {
       for (const other of buttons) other.setAttribute("aria-selected", String(other === button));

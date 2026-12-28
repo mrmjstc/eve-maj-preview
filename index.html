@@ -73,10 +73,10 @@
             <span class="dl-meta">macOS 14 or later</span>
           </div>
           <div class="dl-buttons">
-            <a class="btn btn-primary" data-file="macos-arm64.dmg" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Apple silicon .dmg</a>
-            <a class="btn" data-file="macos-x86_64.dmg" href="https://github.com/mrmjstc/eve-maj-preview/releases/latest">Intel .dmg</a>
+            <a class="btn btn-primary" href="https://github.com/z4nr34l/eve-maj-preview/releases/latest/download/eve-maj-preview-macos-arm64.dmg">Apple silicon .dmg</a>
+            <a class="btn" href="https://github.com/z4nr34l/eve-maj-preview/releases/latest/download/eve-maj-preview-macos-x86_64.dmg">Intel .dmg</a>
           </div>
-          <p class="dl-note">Open it and drag the app to Applications.</p>
+          <p class="dl-note">Open it and drag the app to Applications. Built and signed by <a href="https://github.com/z4nr34l/eve-maj-preview/releases">ZanReal</a>.</p>
         </div>
       </div>
     </div>
@@ -159,14 +159,14 @@
 
     <div class="stats">
       <div class="stat"><span class="stat-value">0.1%</span><span class="stat-label">of one CPU core, even with chat and combat busy</span></div>
-      <div class="stat"><span class="stat-value">11 MB</span><span class="stat-label">of memory with 20 clients open</span></div>
+      <div class="stat"><span class="stat-value">6 MB</span><span class="stat-label">of memory with 20 clients open</span></div>
       <div class="stat"><span class="stat-value">6 MB</span><span class="stat-label">download, with nothing else to install</span></div>
     </div>
 
     <div class="chart-card">
       <div class="chart-head">
         <h3 id="chart-title">While chat and combat are busy</h3>
-        <div class="segmented" role="tablist" aria-label="Measurement">
+        <div class="segmented metric-tabs" role="tablist" aria-label="Measurement">
           <button type="button" role="tab" data-metric="idle">Idle</button>
           <button type="button" role="tab" data-metric="logs" aria-selected="true">Chat and combat</button>
           <button type="button" role="tab" data-metric="switching">Switching clients</button>
@@ -188,7 +188,7 @@
       </details>
     </div>
 
-    <p class="fine">Measured on a test machine running 20 stand-in EVE clients, a minute of each activity, taking the middle of 3 runs. Nicotine doesn't track chat or combat. <a href="https://github.com/mrmjstc/eve-maj-preview/tree/main/docs/benchmarks">Full results</a>.</p>
+    <p class="fine">Measured on a test machine running 20 stand-in EVE clients, a minute of each activity, taking the middle of 3 runs. EVE-Maj Preview was a development build. Nicotine doesn't track chat or combat, so its figure there is about the same as when idle. <a href="https://github.com/mrmjstc/eve-maj-preview/blob/dev/docs/benchmarks/cpu.csv">Full results</a>.</p>
   </div>
 </section>
 
