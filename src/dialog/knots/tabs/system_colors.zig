@@ -11,7 +11,6 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
-const Text = ui.component.Text;
 const ProfileRef = session.Ref(config.Config);
 const Window = window_mod.Window;
 
@@ -24,20 +23,17 @@ pub const Kept = struct {
 
 /// Both thumbnails and the client list colour system names by these.
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "System Colors", "Give chosen solar systems' names their own color on thumbnails and in the client list.", &style.section);
     const profile = window.session.profile();
     const count = profile.target.system_colors.items.len;
+    const section = try window.widgets.openSection(context, "System Colors", "Give chosen solar systems' names their own color on thumbnails and in the client list.", if (count == 0) &style.section else &style.card_columns_fit);
     if (count == 0) {
         if (try window.widgets.emptyListRow(context, .src(@src()), "No system colors yet.", "Add System Color")) addEntry(window, context, profile);
         try section.close(context);
         return;
     }
     window.kept.system_colors.selected.clamp(count);
-    const master_detail = Rect{ .key = .src(@src()), .style = &style.master_detail };
-    _ = try master_detail.open(context);
     try roster(window, context, profile);
     try detail(window, context, profile, window.kept.system_colors.selected.index);
-    try master_detail.close(context);
     try section.close(context);
 }
 
@@ -50,7 +46,7 @@ fn addEntry(window: *Window, context: *ui.Frame, profile: ProfileRef) void {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const entries = profile.target.system_colors.items;
-    const list = try window.widgets.openRoster(context, .str("knots.system_color.roster"), &style.roster_fixed, true);
+    const list = try window.widgets.openCardRoster(context, .str("knots.system_color.roster"), true);
     const arena = context.arena();
     for (entries, 0..) |entry, index| {
         const row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.system_color.row").indexed(index), index == window.kept.system_colors.selected.index, null);
@@ -70,22 +66,15 @@ fn rowName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usiz
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
     const entry = profile.item("system_colors", index);
-    const stack = Rect{ .key = .src(@src()), .style = &style.detail_fit };
-    _ = try stack.open(context);
-
-    const header = try window.widgets.openDetailHeader(context, .src(@src()), null);
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Systems"), .style = &style.inline_label });
-    try window.bind.textBox(context, entry, "system_name", "e.g. Jita, Amarr or J######");
-    const removed = try window.widgets.removeButton(context, ui.Key.str("knots.system_color.remove").indexed(index));
-    try header.close(context);
-
+    const card = try window.widgets.openSubsection(context, .str("knots.system_color.detail"), "", "");
+    const removed = try window.bind.textWithRemove(context, entry, "system_name", "Systems", "e.g. Jita, J######");
     const color_row = try window.widgets.openBinding(context, ui.Key.str("knots.system_color.color").indexed(index), "Color");
     try window.bind.colorBox(context, entry, "color");
     try color_row.close(context);
     try window.widgets.hintText(context, .src(@src()), "The color these systems' names are drawn in; it beats Unique System Colors.");
     // Always shown, unlike a field hint: the wildcards are easy to miss otherwise.
     try window.widgets.paragraph(context, .src(@src()), "Separate names with commas. Wildcards: * any text, ? one character, # one digit, so J###### is every wormhole. Exact names beat wildcards.");
-    try stack.close(context);
+    try card.close(context);
 
     if (removed) {
         profile.remove("system_colors", index);

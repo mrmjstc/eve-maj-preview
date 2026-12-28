@@ -952,7 +952,7 @@
   "New System Color": "Новый цвет системы",
   "Add System Color": "Добавить цвет системы",
   "Systems": "Системы",
-  "e.g. Jita, Amarr or J######": "напр. Jita, Amarr или J######",
+  "e.g. Jita, J######": "напр. Jita, J######",
   "Separate names with commas. Wildcards: * any text, ? one character, # one digit, so J###### is every wormhole. Exact names beat wildcards.": "Разделяйте имена запятыми. Маски: * любой текст, ? один символ, # одна цифра, поэтому J###### — это любой вормхол. Точные имена важнее шаблонов.",
   "New Filter": "Новый фильтр",
   "Preferences": "Настройки",

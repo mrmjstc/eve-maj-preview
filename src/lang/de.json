@@ -952,7 +952,7 @@
   "New System Color": "Neue Systemfarbe",
   "Add System Color": "Systemfarbe hinzufügen",
   "Systems": "Systeme",
-  "e.g. Jita, Amarr or J######": "z. B. Jita, Amarr oder J######",
+  "e.g. Jita, J######": "z. B. Jita, J######",
   "Separate names with commas. Wildcards: * any text, ? one character, # one digit, so J###### is every wormhole. Exact names beat wildcards.": "Namen mit Kommas trennen. Platzhalter: * beliebiger Text, ? ein Zeichen, # eine Ziffer – J###### trifft also jedes Wurmloch. Exakte Namen haben Vorrang vor Platzhaltern.",
   "New Filter": "Neuer Filter",
   "Preferences": "Einstellungen",

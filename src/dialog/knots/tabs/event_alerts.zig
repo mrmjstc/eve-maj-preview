@@ -422,7 +422,7 @@ fn rosterStyle(context: *ui.Frame) !*const ui.Style {
     const row_gap = comptime style.roster_row.gap.?;
     const around = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + style.EVENT_DOT_SIZE + 2 * row_gap + style.ROSTER_MARKER_SIZE;
     const width = std.math.clamp(@ceil(widest + around), style.ROSTER_WIDTH, style.ROSTER_MAX_WIDTH);
-    return widgets.withWidth(context, &style.roster_in_card, width);
+    return widgets.withWidth(context, &style.roster, width);
 }
 
 fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8) !void {

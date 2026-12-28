@@ -952,7 +952,7 @@
   "New System Color": "New System Color",
   "Add System Color": "Add System Color",
   "Systems": "Systems",
-  "e.g. Jita, Amarr or J######": "e.g. Jita, Amarr or J######",
+  "e.g. Jita, J######": "e.g. Jita, J######",
   "Separate names with commas. Wildcards: * any text, ? one character, # one digit, so J###### is every wormhole. Exact names beat wildcards.": "Separate names with commas. Wildcards: * any text, ? one character, # one digit, so J###### is every wormhole. Exact names beat wildcards.",
   "New Filter": "New Filter",
   "Preferences": "Preferences",

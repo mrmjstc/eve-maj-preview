@@ -245,15 +245,14 @@ pub const FieldGroup = struct {
     }
 };
 
-/// What openRoster returns: the caller draws its rows, then close draws the footer.
+/// What openCardRoster returns: the caller draws its rows, then close draws the footer.
 pub const Roster = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
     key: ui.Key,
+    card: Rect,
     frame: Rect,
     rows: ScrollPane,
-    /// openCardRoster's card around the frame.
-    card: ?Rect = null,
 
     /// The column holding the rows inside their scroll pane, for ReorderList.liftedStyle.
     pub fn rowsKey(self: Roster) ui.Key {
@@ -272,7 +271,7 @@ pub const Roster = struct {
         if (footer.has_open_clients and try self.widgets.addOpenClientsButton(context, self.key.indexed(4), &style.icon_button)) action = .add_open_clients;
         try bar.close(context);
         try self.frame.close(context);
-        if (self.card) |card| try card.close(context);
+        try self.card.close(context);
         // Added rows go last.
         if (action != .none) self.widgets.scrollToEnd(context, self.paneKey());
         return action;
@@ -664,21 +663,14 @@ pub const Widgets = struct {
         self.widenRosters(context, if (badge > 0) needed + gap + badge else needed);
     }
 
-    /// A master list whose rows scroll, or fit when `is_filling` is false, above a pinned footer of add buttons.
-    pub fn openRoster(self: *Widgets, context: *ui.Frame, key: ui.Key, frame_style: *const ui.Style, is_filling: bool) !Roster {
-        const frame = Rect{ .key = key, .style = try withWidth(context, frame_style, self.carried.roster_width) };
-        _ = try frame.open(context);
-        const rows = try self.openScrollPane(context, key.indexed(1), if (is_filling) style.roster_scroll else style.roster_fit);
-        return .{ .widgets = self, .key = key, .frame = frame, .rows = rows };
-    }
-
-    /// openRoster in a card of its own, beside a column of subsections.
+    /// A master list in its own card, whose rows scroll, or fit when `is_filling` is false, above a pinned footer of add buttons.
     pub fn openCardRoster(self: *Widgets, context: *ui.Frame, key: ui.Key, is_filling: bool) !Roster {
         const card = Rect{ .key = key.indexed(5), .style = &style.roster_card };
         _ = try card.open(context);
-        var list = try self.openRoster(context, key, &style.roster_in_card, is_filling);
-        list.card = card;
-        return list;
+        const frame = Rect{ .key = key, .style = try withWidth(context, &style.roster, self.carried.roster_width) };
+        _ = try frame.open(context);
+        const rows = try self.openScrollPane(context, key.indexed(1), if (is_filling) style.roster_scroll else style.roster_fit);
+        return .{ .widgets = self, .key = key, .card = card, .frame = frame, .rows = rows };
     }
 
     /// Centred where the list and details would be: `title`, `message`, then the caller's buttons; the caller closes it.
@@ -720,18 +712,6 @@ pub const Widgets = struct {
         try context.ui().setAccessibilityName(button_key.hash(), label);
         try tip.close(context);
         return is_clicked;
-    }
-
-    /// A detail pane's top row, whose rule replaces the next row's divider, led by `label` in the detail rows' label column; the caller closes it.
-    pub fn openDetailHeader(self: *Widgets, context: *ui.Frame, key: ui.Key, label: ?[]const u8) !Rect {
-        const header = Rect{ .key = key, .style = &style.detail_header };
-        _ = try header.open(context);
-        self.open.section_row_count = 0;
-        if (label) |text| {
-            const shown = lang.text(text);
-            try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = try self.detailLabelStyle(context, shown) });
-        }
-        return header;
     }
 
     /// A card with its own heading inside an open section, which settings search counts it under; an empty `title` shows no heading.

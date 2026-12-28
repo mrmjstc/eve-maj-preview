@@ -323,7 +323,7 @@ pub const Bind = struct {
         }
         const items: []const []const u8 = ref.get(field).items;
         try edit.follow(try std.mem.join(arena, ", ", items));
-        try edit.draw(context, &style.text_input, lang.text(placeholder));
+        try edit.draw(context, if (self.widgets.isAligned()) &style.text_input_aligned else &style.text_input, lang.text(placeholder));
     }
 
     pub fn slider(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, options: SliderOptions) !void {

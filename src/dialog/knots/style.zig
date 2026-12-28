@@ -249,7 +249,7 @@ pub const section_intro_inset: Style = section_intro.with(.{ .padding = fill_tab
 /// Fits Characters' Add Character and Add Open Clients buttons in English; widgets widens it for longer translations.
 pub const ROSTER_WIDTH = 170;
 pub const ROSTER_MAX_WIDTH = 240;
-/// An inset well, darker than its section, rather than another bordered box.
+/// No fill of its own, since roster_card around it already sets it apart.
 pub const roster: Style = .{
     .width = .fixed(ROSTER_WIDTH),
     .height = .grow(),
@@ -257,10 +257,9 @@ pub const roster: Style = .{
     .overflow = .hidden,
     .gap = 2,
     .padding = .all(4),
-    .background = .{ .color = BACKGROUND },
     .radius = .md,
 };
-/// widgets.openRoster's rows, scrolling above its footer.
+/// widgets.openCardRoster's rows, scrolling above its footer.
 pub const roster_rows: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = 2, .overflow = .scroll_y };
 pub const roster_rows_fit: Style = .{ .width = .grow(), .direction = .column, .gap = 2 };
 /// The scrollbar draws over its pane, so the gutter keeps it off the rows' badges and markers.
@@ -383,16 +382,6 @@ pub const field_group_label: Style = .{ .padding = .init(6, 0, 0, ROW_INSET) };
 /// Short of detail_label by its rows' inset, so a group's row labels line up with plain detail rows' controls.
 pub const field_group_label_text: Style = detail_label.with(.{ .width = .fixed(DETAIL_LABEL_WIDTH - ROW_INSET) });
 pub const field_group_column: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
-
-pub const detail_header: Style = .{
-    .width = .grow(),
-    .direction = .row,
-    .@"align" = .center,
-    .gap = 8,
-    .padding = .init(0, ROW_INSET, 8, ROW_INSET),
-    .border_width = .edges(0, 0, 1, 0),
-    .border_color = .{ .color = BORDER },
-};
 
 pub const text_input: Style = .{
     .width = .grow(),
@@ -1184,29 +1173,22 @@ pub const icon_button_danger_text: Style = icon_button.with(.{
 pub const icon_button_disabled_text: Style = icon_button_disabled.with(.{ .font_size = .{ .px = 15 } });
 pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
 
-/// A roster beside its details outside a filling tab, both fitting their content; the roster sits as far from the card's side as from its top.
-pub const master_detail: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .padding = .init(0, 0, 0, section.padding.?.top() - section.padding.?.left()) };
 /// A section's card made bare, holding its own carded list beside a column of carded subsections.
 pub const card_columns: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = CONTENT_MARGIN };
 /// A roster card beside card_columns' subsections; with roster's padding, its rows sit as far in as a section's.
 pub const roster_card: Style = section.with(.{ .width = .fit(), .height = .grow(), .padding = .all(4) });
-/// A roster alone in roster_card, which already sets it apart, so it needs no well.
-pub const roster_in_card: Style = roster.with(.{ .background = .transparent });
 /// Subsections down a detail pane, spaced like a tab's sections.
 pub const subsection_scroll: ScrollPane = .{
     .pane = &detail_scroll_pane,
     .scrolling = &detail_scroll_pane,
     .content = &subsection_column,
 };
-/// Subsections down a detail pane that grows to fit them, for a section in a scrolling tab.
+/// Subsections in a column that grows to fit them, for a section in a scrolling tab.
 pub const subsection_column: Style = .{ .width = .grow(), .direction = .column, .gap = SECTION_GAP };
-/// card_columns in a scrolling tab, as tall as its subsections.
-pub const card_columns_fit: Style = card_columns.with(.{ .height = .fit() });
+/// card_columns in a scrolling tab, as tall as its subsections; short ones still leave the list room for six rows.
+pub const card_columns_fit: Style = card_columns.with(.{ .height = .{ .kind = .fit, .min = 230 } });
 /// widgets.openSubsectionGroup's column, spaced like subsection_scroll.
 pub const subsection_group: Style = group.with(.{ .gap = SECTION_GAP });
-/// A roster in a scrolling tab whose rows scroll inside it, so adding one doesn't push it off the bottom.
-pub const roster_fixed: Style = roster.with(.{ .height = .fixed(220) });
-pub const detail_fit: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 /// A roster row's small trailing text, e.g. a filter's Disabled.
 pub const roster_badge: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 /// Lighter, since MUTED is too faint on a selected row's fill.

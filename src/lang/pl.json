@@ -952,7 +952,7 @@
   "New System Color": "Nowy kolor systemu",
   "Add System Color": "Dodaj kolor systemu",
   "Systems": "Systemy",
-  "e.g. Jita, Amarr or J######": "np. Jita, Amarr lub J######",
+  "e.g. Jita, J######": "np. Jita, J######",
   "Separate names with commas. Wildcards: * any text, ? one character, # one digit, so J###### is every wormhole. Exact names beat wildcards.": "Rozdziel nazwy przecinkami. Znaki wieloznaczne: * dowolny tekst, ? jeden znak, # jedna cyfra (J###### to każdy wormhole). Dokładne nazwy mają pierwszeństwo przed symbolami wieloznacznymi.",
   "New Filter": "Nowy filtr",
   "Preferences": "Preferencje",
