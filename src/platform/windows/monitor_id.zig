@@ -1,4 +1,5 @@
 //! MonitorId's lookups, answered by Win32.
+const std = @import("std");
 const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const monitor_id = @import("../monitor_id.zig");
@@ -11,6 +12,7 @@ const WindowId = window_id.WindowId;
 const slog = log.Scoped("monitor_id");
 
 pub const VIRTUALIZES_DPI = true;
+pub const PIXELS_PER_POINT = 1;
 
 const ListContext = struct {
     buffer: []MonitorId,
@@ -31,6 +33,27 @@ pub fn rect(monitor: MonitorId) ?geometry.Rect {
 
 pub fn workRect(monitor: MonitorId) ?geometry.Rect {
     return win32.monitorWorkRect(handles.hmonitorOf(monitor));
+}
+
+/// From its EDID or driver; a laptop's own screen often has none.
+pub fn name(monitor: MonitorId, buffer: *[monitor_id.NAME_CAPACITY]u8) ?[]const u8 {
+    var device_buffer: [win32.CCHDEVICENAME]u16 = undefined;
+    const device_name = win32.monitorDevice(handles.hmonitorOf(monitor), &device_buffer) orelse return null;
+    var paths: [monitor_id.MAX_COUNT]win32.DISPLAYCONFIG_PATH_INFO = undefined;
+    const active_paths = win32.activeDisplayPaths(&paths) catch |err| switch (err) {
+        error.AccessDenied => return null,
+        error.LookupFailed => return "",
+    };
+    for (active_paths) |path| {
+        var source: [win32.CCHDEVICENAME]u16 = undefined;
+        const source_name = win32.displaySourceDevice(path.sourceInfo, &source) orelse continue;
+        if (!std.mem.eql(u16, source_name, device_name)) continue;
+        var friendly: [win32.MONITOR_NAME_UNITS]u16 = undefined;
+        const friendly_name = win32.displayTargetName(path.targetInfo, &friendly) orelse return "";
+        const length = std.unicode.utf16LeToUtf8(buffer, friendly_name) catch return "";
+        return buffer[0..length];
+    }
+    return "";
 }
 
 pub fn dpi(monitor: MonitorId) u32 {

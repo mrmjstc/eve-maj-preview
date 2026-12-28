@@ -1533,5 +1533,20 @@
   "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.": "O haz que se ordenen en una cuadrícula con Espacios de miniaturas, en la pestaña Colocación.",
   "The Overview tab shows anything left to set up.": "La pestaña Resumen muestra lo que falta por configurar.",
   "EVE-Maj Preview is still running": "EVE-Maj Preview sigue en ejecución",
-  "Find it in the system tray by the clock. Double-click the icon to open settings. This is the only time the app will send a notification like this.": "Está en la bandeja del sistema, junto al reloj. Haz doble clic en el icono para abrir la configuración. Un aviso así solo aparece una vez."
+  "Find it in the system tray by the clock. Double-click the icon to open settings. This is the only time the app will send a notification like this.": "Está en la bandeja del sistema, junto al reloj. Haz doble clic en el icono para abrir la configuración. Un aviso así solo aparece una vez.",
+  "Monitor Setups": "Configuraciones de monitores",
+  "Each set of monitors keeps its own places, which come back by themselves when you connect it.": "Cada conjunto de monitores conserva su propia disposición, que vuelve sola al conectarlo.",
+  "Remember Places per Monitor Setup": "Recordar la disposición por configuración de monitores",
+  "Puts thumbnails and panels back where they were on the monitors now connected, and client windows too if their position is restored on login. Applies to every profile.": "Devuelve las miniaturas y los paneles a donde estaban en los monitores conectados ahora, y también las ventanas de los clientes si su posición se restaura al iniciar sesión. Se aplica a todos los perfiles.",
+  "Setup in Use": "Configuración en uso",
+  "Known once you save": "Se conocerá al guardar",
+  "Recognized by its monitors. Give it any name, e.g. Desk.": "Se reconoce por sus monitores. Ponle el nombre que quieras, p. ej. Escritorio.",
+  "Unnamed Setup": "Configuración sin nombre",
+  "Copy Places From": "Copiar disposición de",
+  "Copy": "Copiar",
+  "No places kept for another setup": "No hay disposición de otra configuración",
+  "Places copied": "Disposición copiada",
+  "Replaces this profile's places on the setup in use with the ones it keeps for that setup.": "Sustituye la disposición de este perfil en la configuración en uso por la que guarda para la elegida.",
+  "Other Setup": "Otra configuración",
+  "Used again once its monitors are connected. Removing it drops the places every profile keeps for it.": "Vuelve a usarse al conectar sus monitores. Al quitarla se borra la disposición que todos los perfiles guardan para ella."
 }

@@ -11,6 +11,7 @@
 - Map: a Reset View button beside the region's name goes back to one region at its normal zoom, from New Eden, Range View, Jump Tree or several regions
 - Map: click Sov again to color systems by ADM; a system's tooltip gives its ADM and when its sov hub is vulnerable
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
+- Monitor Setups, on by default: thumbnails, panels, spaces and client windows keep separate places for each set of monitors, which come back by themselves when you connect it; name, copy and remove setups on the Placement tab
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Windows: Open Map, Open Intel Panel, Open Alert History and Open Configuration in the taskbar button's right-click menu
 - Mining: a green ▲ after the rate while it climbs, a green = while it's steady and a red ▼ while a laser is idle
