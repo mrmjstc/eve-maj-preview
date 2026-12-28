@@ -3,24 +3,29 @@ const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
+const widgets = @import("../widgets.zig");
+const chatlog = @import("chatlog.zig");
 const panel_settings = @import("panel_settings.zig");
 const window_mod = @import("../window.zig");
 
 const IntelRef = session.Ref(config.IntelPanel);
 const Window = window_mod.Window;
 
+const PANEL_TITLE = "Intel Panel";
+pub const PANEL_PLACE: widgets.Place = .{ .tab = .intel, .section = widgets.sectionKey(PANEL_TITLE) };
+
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     const ref = profile.child("intel_panel");
     const is_map_shown = profile.target.map_panel.show;
     if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Intel comes from EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", .general);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Intel comes from EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     } else if (!hasIntelRule(profile.target)) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Intel needs a chat event of the Intel type, which names your intel channels.", "Go to Chat Events", .chat_alerts);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Intel needs a chat event of the Intel type, which names your intel channels.", "Go to Chat Events", .{ .tab = .chat_alerts });
     }
     const has_own_window = ref.get("show") and !ref.get("attached");
     if (!is_map_shown and !has_own_window) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "The map is off, so intel has nowhere to show.", "Go to Map Options", .map_panel);
+        try window.widgets.noticeWithButton(context, .src(@src()), "The map is off, so intel has nowhere to show.", "Go to Map Options", .{ .tab = .map_panel });
     }
     try onTheMap(window, context, is_map_shown);
     try intelPanel(window, context, ref);
@@ -52,7 +57,7 @@ fn onTheMap(window: *Window, context: *ui.Frame, is_map_shown: bool) !void {
 }
 
 fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
-    const section = try window.widgets.openSection(context, "Intel Panel", "Lists every report from your intel channels, beside the map or on its own.", &style.section);
+    const section = try window.widgets.openSection(context, PANEL_TITLE, "Lists every report from your intel channels, beside the map or on its own.", &style.section);
     try window.bind.toggle(context, ref, "show", "Enable Intel Panel");
     try window.widgets.hintText(context, .src(@src()), "Lists reports at any distance.");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("show"));

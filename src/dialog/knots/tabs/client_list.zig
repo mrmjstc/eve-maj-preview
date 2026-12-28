@@ -31,6 +31,7 @@ const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
 const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
 const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
 const SECTION_TITLE = "Client List";
+pub const PLACE: widgets.Place = .{ .tab = .appearance, .section = widgets.sectionKey(SECTION_TITLE) };
 /// The panel menu's own words, so the two name each order alike.
 const ORDER_LABELS = blk: {
     var labels: [panel_menu_look.ORDER_COUNT][]const u8 = undefined;
@@ -58,7 +59,7 @@ const NAME_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
 const SYSTEM_PART_INDEX = for (SAMPLES, 0..) |sample, index| {
     if (sample.is_system_part) break index;
 } else unreachable;
-const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel, .settings_section = widgets.sectionKey(SECTION_TITLE) };
+const INITIAL_PICKER: panel_preview.Picker(Part) = .{ .part_key = .str("knots.client_list.part"), .selected = .panel, .settings_section = PLACE.section.? };
 
 /// What a click on the preview selects: the panel itself, then one per text, as on the thumbnail preview.
 const Part = enum {
@@ -166,8 +167,6 @@ const StatRows = struct {
     tracker: []const u8,
     /// Null for DPS, always per second.
     unit: ?struct { field: []const u8, label: []const u8, hint: []const u8 } = null,
-    /// Incoming DPS's only, as on the thumbnail preview.
-    has_excluded_weapons: bool = false,
     /// Mining's only.
     trend_field: ?[]const u8 = null,
 };
@@ -290,7 +289,7 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 /// The list's order, grouping and columns.
 fn arrangement(window: *Window, context: *ui.Frame, list_view: ListRef, shows_grouping: bool) !void {
     if (list_view.get("order") == .configured_characters) {
-        if (try window.bind.segmentedWithLink(context, list_view, "order", "Order", &ORDER_LABELS, "Edit Order \u{203A}")) window.widgets.requestTab(context, .characters);
+        if (try window.bind.segmentedWithLink(context, list_view, "order", "Order", &ORDER_LABELS, "Edit Order \u{203A}")) window.widgets.requestPlace(context, .{ .tab = .characters });
     } else {
         try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
     }
@@ -709,7 +708,6 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             .prefix_hint = "Puts IN: before the number so it's easy to tell apart.",
             .color_field = "incoming_dps_color",
             .tracker = "combat",
-            .has_excluded_weapons = true,
         }),
         .outgoing_dps => try statSettings(window, context, list_view, .{
             .show_field = "show_outgoing_dps",
@@ -781,9 +779,5 @@ fn sharedSettings(window: *Window, context: *ui.Frame, list_index: usize, compti
     if (rows.unit) |unit| {
         try window.bind.segmented(context, tracker, unit.field, unit.label, &.{ "Minute", "Hour" });
         try window.widgets.hintText(context, .str(key ++ ":unit"), unit.hint);
-    }
-    if (rows.has_excluded_weapons) {
-        try window.bind.text(context, tracker, "damage_alert_excluded_weapons", "Exclude Weapons", "e.g. Smartbomb, Warp Scrambler");
-        try window.widgets.hintText(context, .str(key ++ ":weapons"), "Weapon names to ignore, separated by commas. Stops only the Taking Damage and Attacked by Player alerts; the damage still counts.");
     }
 }

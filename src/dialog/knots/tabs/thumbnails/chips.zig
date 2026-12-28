@@ -7,6 +7,7 @@ const session = @import("../../session.zig");
 const bind = @import("../../bind.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
+const mining = @import("../mining.zig");
 const panel_preview = @import("../panel_preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -97,13 +98,6 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show IN: Prefix", .hint = "Puts IN: before the number so it's easy to tell apart." } },
             RATE_WINDOW,
             UPDATE_INTERVAL,
-            .{ .text = .{
-                .field = "damage_alert_excluded_weapons",
-                .label = "Exclude Weapons",
-                .placeholder = "e.g. Smartbomb, Warp Scrambler",
-                .hint = "Weapon names to ignore, separated by commas. Stops only the Taking Damage and Attacked by Player alerts; the damage still counts.",
-                .tracks = true,
-            } },
         } ++ STYLE_ROWS),
     },
     .outgoing_dps = .{
@@ -139,7 +133,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
             RATE_WINDOW,
             UPDATE_INTERVAL,
             .{ .segmented = .{ .field = "m3_rate_unit", .label = "m3 Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows m3 mined per minute or per hour.", .tracks = true } },
-            .{ .toggle = .{ .field = "show_isk_rate", .label = "Show ISK Rate", .hint = "Uses the Mining tab's ore prices; fetch or enter them first." } },
+            .{ .toggle = .{ .field = "show_isk_rate", .label = "Show ISK Rate", .link = .{ .label = "Ore Prices \u{203A}", .target = mining.PLACE }, .hint = "Uses the General tab's ore prices; fetch or enter them first." } },
             .{ .segmented = .{ .field = "isk_rate_unit", .label = "ISK Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows ISK earned per minute or per hour.", .tracks = true } },
         } ++ STYLE_ROWS),
     },
@@ -217,14 +211,16 @@ pub const Part = enum {
 /// The settings struct a chip's fields live in.
 pub const Section = enum { character_name_text, system_name_text, quick_group_badge_text, session_timer_text, notifications, alert_text, combat, combat_text, combat_incoming, combat_outgoing, mining, mining_text, bounty, bounty_text, resources, resources_text, ping, ping_text };
 
+/// Beside a toggle's switch, to settings it needs that are kept elsewhere.
+const RowLink = struct { label: []const u8, target: widgets.Place };
+
 /// One row of a text's settings; a `hint` is a tooltip on the label, and a row that `tracks` binds the chip's tracking_section.
 pub const Row = union(enum) {
     /// A setting of the chip's section, or of `section` when given; `disables_color` greys out the colour row while it's on.
-    toggle: struct { field: []const u8, label: []const u8, section: ?Section = null, disables_color: bool = false, hint: ?[]const u8 = null },
+    toggle: struct { field: []const u8, label: []const u8, section: ?Section = null, disables_color: bool = false, link: ?RowLink = null, hint: ?[]const u8 = null },
     number: struct { field: []const u8, label: []const u8, unit: []const u8, shows_seconds: bool = false, hint: ?[]const u8 = null, tracks: bool = false },
     /// `options` names each tag in declaration order.
     segmented: struct { field: []const u8, label: []const u8, options: []const []const u8, hint: ?[]const u8 = null, tracks: bool = false },
-    text: struct { field: []const u8, label: []const u8, placeholder: []const u8, hint: ?[]const u8 = null, tracks: bool = false },
     /// Same for All Texts, which copies font and background changes to every text.
     sync,
     /// Name, size and weight on a row, then text colour.
@@ -359,7 +355,7 @@ pub fn captureSettings(window: *Window) void {
     for (std.enums.values(Part)) |part| {
         for (CHIPS.get(part).rows) |row| switch (row) {
             .sync, .font, .background => {},
-            inline else => |setting| {
+            inline .toggle, .number, .segmented => |setting| {
                 window.search.captureText(lang.text(setting.label));
                 if (setting.hint) |hint| window.search.captureText(lang.text(hint));
             },
@@ -393,7 +389,11 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part) !v
             .toggle => |toggle| {
                 var toggle_ref = refFor(window, toggle.section orelse chip.section);
                 toggle_ref.index = panel_preview.INSPECTOR_INDEX;
-                try window.bind.toggle(context, toggle_ref, toggle.field, toggle.label);
+                if (toggle.link) |link| {
+                    if (try window.bind.toggleWithLink(context, toggle_ref, toggle.field, toggle.label, link.label)) window.widgets.requestPlace(context, link.target);
+                } else {
+                    try window.bind.toggle(context, toggle_ref, toggle.field, toggle.label);
+                }
                 if (toggle.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ toggle.field), hint);
                 if (toggle.disables_color and toggle_ref.get(toggle.field)) is_color_disabled = true;
                 if (comptime isSubGate(chip, toggle.field)) gate = try window.widgets.openGroup(context, .str("knots.chip.gate:" ++ chip.label), toggle_ref.get(toggle.field));
@@ -408,10 +408,6 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part) !v
             .segmented => |segmented| {
                 try window.bind.segmented(context, if (comptime segmented.tracks) tracking_ref else ref, segmented.field, segmented.label, segmented.options);
                 if (segmented.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ segmented.field), hint);
-            },
-            .text => |text| {
-                try window.bind.text(context, if (comptime text.tracks) tracking_ref else ref, text.field, text.label, text.placeholder);
-                if (text.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ text.field), hint);
             },
             .sync => {
                 // The style rows apply whether or not the sub-gate is on.
@@ -523,7 +519,7 @@ fn copyStyleToOthers(window: *Window, comptime source: Part) void {
 fn toggleLabel(comptime chip: Chip, comptime field: []const u8) []const u8 {
     for (chip.rows) |row| switch (row) {
         .toggle => |toggle| if (std.mem.eql(u8, toggle.field, field)) return toggle.label,
-        .number, .segmented, .text, .sync, .font, .background => {},
+        .number, .segmented, .sync, .font, .background => {},
     };
     @compileError(chip.label ++ " has no toggle for " ++ field);
 }

@@ -3,7 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
 const glyphs = @import("glyphs.zig");
-const tab = @import("tab.zig");
+const tab_mod = @import("tab.zig");
 const search_mod = @import("search.zig");
 const color_convert = @import("color_convert.zig");
 const reorder_math = @import("reorder_math.zig");
@@ -66,6 +66,13 @@ pub const Box = @FieldType(ui.State.Measured, "box");
 
 /// What the dialog draws inside a knots component, keyed by partKey.
 pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, trend_mark, keycap, wrapped, line };
+
+/// Where a link leads.
+pub const Place = struct {
+    tab: tab_mod.Tab,
+    /// A sectionKey to scroll to; null, or a section that isn't shown, stays at the tab's top.
+    section: ?ui.Key = null,
+};
 
 /// Whose settings a section holds.
 pub const SectionScope = enum { profile, all_profiles };
@@ -253,10 +260,6 @@ pub const Roster = struct {
         return self.paneKey().indexed(1);
     }
 
-    fn paneKey(self: Roster) ui.Key {
-        return self.key.indexed(1);
-    }
-
     /// Closes the rows, then draws the footer every master list shares; returns which of its buttons was clicked.
     pub fn close(self: Roster, context: *ui.Frame, footer: RosterFooter) !RosterAction {
         try self.rows.close(context);
@@ -273,6 +276,10 @@ pub const Roster = struct {
         // Added rows go last.
         if (action != .none) self.widgets.scrollToEnd(context, self.paneKey());
         return action;
+    }
+
+    fn paneKey(self: Roster) ui.Key {
+        return self.key.indexed(1);
     }
 };
 
@@ -479,8 +486,8 @@ const Pending = struct {
     scroll_to_end: [MAX_PENDING_SCROLLS]u64 = undefined,
     scroll_to_end_count: usize = 0,
     reorder: ?Reorder = null,
-    /// Set by requestTab; see takeRequestedTab.
-    requested_tab: ?tab.Tab = null,
+    /// Set by requestPlace; see takeRequestedPlace.
+    requested_place: ?Place = null,
     /// The section scrollTabToSection jumped to, whose heading flashes the accent colour.
     flash_section: ?u64 = null,
     flash_start_ms: i64 = 0,
@@ -608,7 +615,27 @@ pub const Widgets = struct {
 
     /// A label beside a column of aligned rows without dividers, e.g. a set of switches; the caller closes it.
     pub fn openFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
-        return self.openAnyFieldGroup(context, key, label, &style.field_group, &style.field_group_column);
+        // Among aligned rows it's divided and labelled like a row; detail panes divide their groups and share their label column themselves.
+        const is_among_rows = self.modes.is_aligned;
+        if (is_among_rows and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
+        self.open.last_labelled_row = null;
+        const row = Rect{ .key = key, .style = &style.field_group };
+        _ = try row.open(context);
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        // The group's label sits a row's inset in, so its column is that much narrower.
+        const label_width = if (is_among_rows) style.LABEL_WIDTH else blk: {
+            try self.fitDetailColumn(context, shown, style.ROW_INSET);
+            break :blk self.carried.detail_column;
+        };
+        const label_style = try withWidth(context, &style.field_group_label_text, label_width - style.ROW_INSET);
+        try boxedText(context, key.indexed(1), label, &style.field_group_label, label_style);
+        const column = Rect{ .key = key.indexed(2), .style = &style.field_group_column };
+        _ = try column.open(context);
+        const group: FieldGroup = .{ .widgets = self, .row = row, .column = column, .was_aligned = self.modes.is_aligned, .was_in_field_group = self.modes.is_in_field_group };
+        self.modes.is_aligned = true;
+        self.modes.is_in_field_group = true;
+        return group;
     }
 
     /// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
@@ -1081,8 +1108,8 @@ pub const Widgets = struct {
         try boxedText(context, key, content, &style.notice, &style.notice_text);
     }
 
-    /// notice with a button that opens `target`'s tab, the one that turns on what the notice says is off.
-    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: tab.Tab) !void {
+    /// notice with a button that opens `target`, which turns on what the notice says is off.
+    pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: Place) !void {
         self.open.last_labelled_row = null;
         const inset = Rect{ .key = key.indexed(3), .style = &style.fill_tab_inset };
         if (self.open.is_in_filling_tab) _ = try inset.open(context);
@@ -1092,19 +1119,19 @@ pub const Widgets = struct {
         const is_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = lang.text(button_label), .style = &style.notice_button })).clicked;
         try box.close(context);
         if (self.open.is_in_filling_tab) try inset.close(context);
-        if (is_clicked) self.requestTab(context, target);
+        if (is_clicked) self.requestPlace(context, target);
     }
 
-    /// Opens `target`'s tab once this frame's tab is drawn.
-    pub fn requestTab(self: *Widgets, context: *ui.Frame, target: tab.Tab) void {
-        self.pending.requested_tab = target;
+    /// Opens `target` once this frame's tab is drawn.
+    pub fn requestPlace(self: *Widgets, context: *ui.Frame, target: Place) void {
+        self.pending.requested_place = target;
         context.requestRedraw();
     }
 
-    /// The tab requestTab asked for since the last call, for form to open once the tab is drawn.
-    pub fn takeRequestedTab(self: *Widgets) ?tab.Tab {
-        defer self.pending.requested_tab = null;
-        return self.pending.requested_tab;
+    /// The place requestPlace asked for since the last call, for form to open once the tab is drawn.
+    pub fn takeRequestedPlace(self: *Widgets) ?Place {
+        defer self.pending.requested_place = null;
+        return self.pending.requested_place;
     }
 
     pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
@@ -1330,30 +1357,6 @@ pub const Widgets = struct {
             .top = mouse_y - drag.grab_y,
             .row_height = drag.row_height,
         };
-    }
-
-    fn openAnyFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, row_style: *const ui.Style, column_style: *const ui.Style) !FieldGroup {
-        // Among aligned rows it's divided and labelled like a row; detail panes divide their groups and share their label column themselves.
-        const is_among_rows = self.modes.is_aligned;
-        if (is_among_rows and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
-        self.open.last_labelled_row = null;
-        const row = Rect{ .key = key, .style = row_style };
-        _ = try row.open(context);
-        const shown = lang.text(label);
-        self.search.captureText(shown);
-        // The group's label sits a row's inset in, so its column is that much narrower.
-        const label_width = if (is_among_rows) style.LABEL_WIDTH else blk: {
-            try self.fitDetailColumn(context, shown, style.ROW_INSET);
-            break :blk self.carried.detail_column;
-        };
-        const label_style = try withWidth(context, &style.field_group_label_text, label_width - style.ROW_INSET);
-        try boxedText(context, key.indexed(1), label, &style.field_group_label, label_style);
-        const column = Rect{ .key = key.indexed(2), .style = column_style };
-        _ = try column.open(context);
-        const group: FieldGroup = .{ .widgets = self, .row = row, .column = column, .was_aligned = self.modes.is_aligned, .was_in_field_group = self.modes.is_in_field_group };
-        self.modes.is_aligned = true;
-        self.modes.is_in_field_group = true;
-        return group;
     }
 
     /// Inside a tooltip when last frame gave the row a hint.

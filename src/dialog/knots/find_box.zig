@@ -24,30 +24,13 @@ pub const State = struct {
     is_open: bool = false,
     /// The section Enter went to last.
     current: ?u64 = null,
-    arrival: ?Arrival = null,
-};
-
-/// A section to scroll to once a frame has measured it, since its tab or the sections above it may have just appeared.
-const Arrival = struct {
-    section: u64,
-    is_laid_out: bool = false,
 };
 
 /// Call before the tab is drawn, since a focused text box there takes every key.
 pub fn beginFrame(window: *Window, context: *ui.Frame) !void {
-    const find = &window.find_box;
-    if (find.arrival) |*arrival| {
-        if (arrival.is_laid_out) {
-            try window.widgets.scrollTabToSection(context, arrival.section);
-            find.arrival = null;
-        } else {
-            arrival.is_laid_out = true;
-            context.requestRedraw();
-        }
-    }
     // Not over a prompt, which takes all input.
     if (!isShortcutPressed(context) or !context.ui().acceptsInput(BOX_KEY.hash())) return;
-    find.is_open = true;
+    window.find_box.is_open = true;
     try widgets.focusTextInput(context, INPUT_KEY, window.search.query_text.items.len);
 }
 
@@ -102,7 +85,7 @@ pub fn close(window: *Window) void {
 fn closeInPlace(window: *Window, context: *ui.Frame) void {
     const found = window.search.matchOn(window.kept.form.tab, window.find_box.current);
     close(window);
-    if (found) |match| window.find_box.arrival = .{ .section = match.id };
+    if (found) |match| window.form.arrival = .{ .section = match.id };
     context.requestRedraw();
 }
 
@@ -110,7 +93,7 @@ fn closeInPlace(window: *Window, context: *ui.Frame) void {
 fn stepTo(window: *Window, context: *ui.Frame, direction: search.Direction) ?Tab {
     const match = window.search.step(window.kept.form.tab, window.find_box.current, direction) orelse return null;
     window.find_box.current = match.id;
-    window.find_box.arrival = .{ .section = match.id };
+    window.form.arrival = .{ .section = match.id };
     context.requestRedraw();
     return if (match.tab == window.kept.form.tab) null else match.tab;
 }

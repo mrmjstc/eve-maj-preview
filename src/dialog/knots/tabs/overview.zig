@@ -7,7 +7,11 @@ const positions = @import("../positions.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
+const chatlog = @import("chatlog.zig");
+const client_list = @import("client_list.zig");
+const client_windows = @import("client_windows.zig");
 const hotkey_groups = @import("hotkey_groups.zig");
+const intel = @import("intel.zig");
 const performance = @import("performance.zig");
 const setup = @import("../setup.zig");
 const tab = @import("../tab.zig");
@@ -70,15 +74,16 @@ const Feature = enum {
         };
     }
 
-    fn home(self: Feature) tab.Tab {
+    fn home(self: Feature) widgets.Place {
         return switch (self) {
-            .thumbnails, .client_list => .appearance,
-            .log_monitoring => .general,
-            .map => .map_panel,
-            .intel => .intel,
-            .alerts => .notifications,
-            .auto_minimize => .client_windows,
-            .cpu_priority => .performance,
+            .thumbnails => .{ .tab = .appearance },
+            .client_list => client_list.PLACE,
+            .log_monitoring => chatlog.PLACE,
+            .map => .{ .tab = .map_panel },
+            .intel => intel.PANEL_PLACE,
+            .alerts => .{ .tab = .notifications },
+            .auto_minimize => client_windows.AUTO_MINIMIZE_PLACE,
+            .cpu_priority => performance.CPU_PRIORITY_PLACE,
         };
     }
 };
@@ -146,10 +151,10 @@ fn needsAttention(window: *Window, context: *ui.Frame, is_simple_mode: bool) !vo
         var holders: std.Io.Writer.Allocating = .init(arena);
         try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
         const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
-        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .hotkeys);
+        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .tab = .hotkeys });
     }
     if (has_alerts_without_logs) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", .general);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", chatlog.PLACE);
     }
     try section.close(context);
 }
@@ -162,19 +167,19 @@ fn yourGroups(window: *Window, context: *ui.Frame) !void {
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients."), .style = &style.overview_empty_text });
         const is_clicked = (try context.interact(Button{ .key = .src(@src()), .label = lang.text("Make a Group"), .style = &style.plain_button })).clicked;
         try row.close(context);
-        if (is_clicked) window.widgets.requestTab(context, .hotkey_groups);
+        if (is_clicked) window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
         return section.close(context);
     }
     const logged_in_names = try positions.openClients(window.session, context.arena());
     for (groups[0..@min(groups.len, MAX_GROUPS_SHOWN)], 0..) |group, index| {
         if (try groupRow(window, context, &group, index, logged_in_names)) {
             window.kept.hotkey_groups.selected.index = index;
-            window.widgets.requestTab(context, .hotkey_groups);
+            window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
         }
     }
     if (groups.len > MAX_GROUPS_SHOWN) {
         const more = try lang.format(context.arena(), "{n} more on Hotkey Groups", .{ .n = groups.len - MAX_GROUPS_SHOWN });
-        if (try widgets.link(context, .src(@src()), more)) window.widgets.requestTab(context, .hotkey_groups);
+        if (try widgets.link(context, .src(@src()), more)) window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
     }
     try section.close(context);
 }
@@ -227,10 +232,10 @@ fn whatsOn(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
         if (is_simple_mode and !feature.isSimple()) continue;
         var is_on = isOn(window, feature);
         const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
-        const tab_name = try context.arena().print("{s} \u{203A}", .{lang.text(feature.home().label())});
+        const tab_name = try context.arena().print("{s} \u{203A}", .{lang.text(feature.home().tab.label())});
         const flipped = try window.widgets.switchRowWithLink(context, key, feature.label(), tab_name, &is_on);
         if (flipped.is_flipped) setOn(window, feature, is_on);
-        if (flipped.is_action_clicked) window.widgets.requestTab(context, feature.home());
+        if (flipped.is_action_clicked) window.widgets.requestPlace(context, feature.home());
     }
     try section.close(context);
 }

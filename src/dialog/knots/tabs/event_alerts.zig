@@ -12,6 +12,7 @@ const pickers = @import("../pickers.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
+const chatlog = @import("chatlog.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
@@ -29,6 +30,7 @@ const slog = log.Scoped("dialog_knots");
 const DEFAULT_TEXT_SIZE = 128;
 /// A chip's left and right borders together.
 const CHIP_BORDERS = 2;
+const EXCLUDE_WEAPONS_LABEL = "Exclude Weapons";
 
 /// Every type by category, then as declared, except the chat ones, which the Chat Events tab's rules set.
 const TYPES_IN_ORDER = blk: {
@@ -64,15 +66,17 @@ pub fn typeRef(window: *Window, notification_type: notification.Kind) TypeRef {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_enabled = window.session.profile().target.notifications.enabled;
     if (!is_enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Game Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Game Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .{ .tab = .notifications });
     } else if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", chatlog.PLACE);
     }
     const section = try window.widgets.openSection(context, "Game Events", "How each game event alerts you. Pick an event on the left to edit it.", &style.card_columns);
     const options = try window.widgets.openFillGroup(context, .src(@src()), is_enabled);
     const columns = Rect{ .key = .src(@src()), .style = &style.card_columns };
     _ = try columns.open(context);
     try typeRoster(window, context);
+    // Drawn only while one of its two events is selected, so the search would miss it.
+    window.search.captureText(lang.text(EXCLUDE_WEAPONS_LABEL));
     try typeDetail(window, context, window.kept.event_alerts.selected);
     try columns.close(context);
     try options.close(context);
@@ -184,6 +188,8 @@ fn trigger(window: *Window, context: *ui.Frame, notification_type: notification.
         try miningStoppedTrigger(window, context);
     } else if (notification_type == .stopped_shooting) {
         try stoppedShootingTrigger(window, context);
+    } else if (notification_type == .taking_damage or notification_type == .attacked_by_player) {
+        try damageTrigger(window, context);
     }
 }
 
@@ -232,6 +238,15 @@ fn stoppedShootingTrigger(window: *Window, context: *ui.Frame) !void {
     const group = try window.widgets.openSubsection(context, .str("knots.events.stopped_shooting"), "Detection", "");
     try window.bind.number(context, ref, "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long without a shot before the alert, once shooting has lasted 15 seconds. Misses and drones count as shots.");
+    try group.close(context);
+}
+
+/// The one setting both damage alerts share.
+fn damageTrigger(window: *Window, context: *ui.Frame) !void {
+    const ref = window.session.profile().child("combat");
+    const group = try window.widgets.openSubsection(context, .str("knots.events.damage"), "Detection", "");
+    try window.bind.text(context, ref, "damage_alert_excluded_weapons", EXCLUDE_WEAPONS_LABEL, "e.g. Smartbomb, Warp Scrambler");
+    try window.widgets.hintText(context, .src(@src()), "Weapon names to ignore, separated by commas. Stops only the Taking Damage and Attacked by Player alerts; the damage still counts.");
     try group.close(context);
 }
 
@@ -422,7 +437,7 @@ fn marker(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, tip: []const u8)
 
 fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type: notification.Kind) !void {
     const primary_sample = notification.sample(notification_type);
-    var alt_sample: ?@TypeOf(primary_sample) = null;
+    var alt_sample: ?notification.Notification = null;
     if (notification.altState(notification_type)) |state| {
         alt_sample = primary_sample;
         alt_sample.?.state = state;

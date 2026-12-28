@@ -4,6 +4,7 @@ const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const pickers = @import("../pickers.zig");
 const style = @import("../style.zig");
+const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
@@ -11,6 +12,9 @@ const Button = ui.component.Button;
 const Tooltip = ui.component.Tooltip;
 const ChatlogRef = session.Ref(config.Chatlog);
 const Window = window_mod.Window;
+
+const SECTION_TITLE = "Log Monitoring";
+pub const PLACE: widgets.Place = .{ .tab = .general, .section = widgets.sectionKey(SECTION_TITLE) };
 
 const DirectoryRow = struct {
     field: []const u8,
@@ -28,7 +32,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 fn monitoring(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
-    const section = try window.widgets.openSharedSection(context, "Log Monitoring", "Reads EVE's logs for systems, alerts, and combat, mining and bounty rates.", &style.section);
+    const section = try window.widgets.openSharedSection(context, SECTION_TITLE, "Reads EVE's logs for systems, alerts, and combat, mining and bounty rates.", &style.section);
     try window.bind.toggle(context, chatlog, "enabled", "Enable Log Monitoring");
     const options = try window.widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
     try directory(window, context, chatlog, .{

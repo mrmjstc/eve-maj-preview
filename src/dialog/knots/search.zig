@@ -175,7 +175,7 @@ pub const Search = struct {
 
 const testing = std.testing;
 
-/// Two sections on General, then one on Mining and one on Mouse; all but General's second mention opacity.
+/// Two sections on General, then one on Placement and one on Mouse; all but General's second mention opacity.
 fn indexed(query_text: []const u8) !Search {
     var search: Search = .init(testing.allocator);
     errdefer search.deinit();
@@ -185,7 +185,7 @@ fn indexed(query_text: []const u8) !Search {
     search.captureText("Opacity");
     search.captureSection(2);
     search.captureText("Language");
-    search.beginCapture(.mining);
+    search.beginCapture(.placement);
     search.captureSection(3);
     search.captureText("Text Opacity");
     search.beginCapture(.mouse);
@@ -198,7 +198,7 @@ fn indexed(query_text: []const u8) !Search {
 test "stepping goes through the matches of every tab and wraps at both ends" {
     var search = try indexed("opacity");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .mining, .id = 3 }, search.step(.general, 1, .forward));
+    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.step(.general, 1, .forward));
     try testing.expectEqual(Match{ .tab = .general, .id = 1 }, search.step(.mouse, 4, .forward));
     try testing.expectEqual(Match{ .tab = .mouse, .id = 4 }, search.step(.general, 1, .backward));
 }
@@ -206,8 +206,8 @@ test "stepping goes through the matches of every tab and wraps at both ends" {
 test "stepping starts at the open tab's first match, also from a section on another tab" {
     var search = try indexed("opacity");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .mining, .id = 3 }, search.step(.mining, null, .forward));
-    try testing.expectEqual(Match{ .tab = .mining, .id = 3 }, search.step(.mining, 1, .backward));
+    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.step(.placement, null, .forward));
+    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.step(.placement, 1, .backward));
 }
 
 test "stepping from the only match stays on it" {
@@ -227,7 +227,7 @@ test "a tab without a match has nothing to step from" {
 test "matchOn keeps a preferred section only while it matches" {
     var search = try indexed("opacity");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .mining, .id = 3 }, search.matchOn(.mining, 3));
+    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.matchOn(.placement, 3));
     try testing.expectEqual(Match{ .tab = .general, .id = 1 }, search.matchOn(.general, 2));
 }
 

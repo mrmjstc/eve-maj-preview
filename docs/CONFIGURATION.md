@@ -818,7 +818,7 @@ Four switches, then the global hotkeys; every `hotkey*` value is **keys**.
 | `minimizeKey` | keys | | Minimize every running member of the group. Can't be shared. |
 | `closeKey` | keys | | Close every running member of the group, ignoring Close All exclusions. Can't be shared. |
 | `temporaryMembership` | bool | `false` | Members aren't saved; the group starts empty each launch. |
-| `showBadge` | bool | `false` | Show the group on members' [group badge](#thumbnail). |
+| `showBadge` | bool | `true` | Show the group on members' [group badge](#thumbnail), which is itself off by default. |
 | `includeNotLoggedIn` | bool | `false` | Append login-screen clients, oldest logout first. |
 | `stopAtEnds` | bool | `false` | Stop at the first/last running member instead of wrapping; pressing again refocuses it. |
 | `sameSystemFirst` | bool | `false` | Cycle each system's members together, systems in the order of their first member. Needs log monitoring. |

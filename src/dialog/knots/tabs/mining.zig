@@ -1,4 +1,4 @@
-//! The configuration window's Mining tab: the ore prices the mining overlay's ISK rate uses; main thread only.
+//! The General tab's Ore / Ice / Gas Prices section, whose prices the mining overlay's ISK rate uses; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const ores = @import("../../../activity/ores.zig");
@@ -13,6 +13,9 @@ const Button = ui.component.Button;
 const Text = ui.component.Text;
 const Window = window_mod.Window;
 
+const SECTION_TITLE = "Ore / Ice / Gas Prices";
+pub const PLACE: widgets.Place = .{ .tab = .general, .section = widgets.sectionKey(SECTION_TITLE) };
+
 /// Reset each time the window opens.
 pub const State = struct {
     /// Not saved: the table starts hidden each time the window opens.
@@ -20,7 +23,7 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const prices_section = try window.widgets.openSharedSection(context, "Ore / Ice / Gas Prices", "\"Fetch Prices\" pulls current Jita buy prices from EVE's market.", &style.section);
+    const prices_section = try window.widgets.openSharedSection(context, SECTION_TITLE, "\"Fetch Prices\" pulls current Jita buy prices from EVE's market.", &style.section);
     try window.bind.segmented(context, window.session.global(), "ore_price_refresh", "Auto Refresh", &.{ "Never", "1 Day", "7 Days", "30 Days" });
     try window.widgets.separator(context, .str("knots.mining.separator.refresh"));
     try priceControls(window, context);

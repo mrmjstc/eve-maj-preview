@@ -41,7 +41,7 @@ const ColorSection = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const map_ref = window.session.profile().child("map_panel");
     if (!map_ref.get("show")) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Map Colors requires the map switched on in the Map Options tab.", "Go to Map Options", .map_panel);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Map Colors requires the map switched on in the Map Options tab.", "Go to Map Options", .{ .tab = .map_panel });
     }
     const ref = map_ref.child("colors");
     try palettePicker(window, context, map_ref);

@@ -40,7 +40,7 @@ const SECTIONS: std.StaticStringMap(SectionWords) = .initComptime(.{
     .{ "thumbnailSpaces", SectionWords{ .title = "Thumbnail Spaces", .hint = "Screen regions hotkey groups fill ({n})" } },
     .{ "timer", SectionWords{ .title = "Scan Timer", .hint = "Window scan interval" } },
     .{ "windowFilters", SectionWords{ .title = "Window Filters", .hint = "Window matching rules for other apps ({n})" } },
-    .{ "autoMovePosition", SectionWords{ .title = "Auto-Move Windows", .hint = "Moving game windows to their saved positions" } },
+    .{ "autoMovePosition", SectionWords{ .title = "Window Position", .hint = "Moving game windows to their saved positions" } },
     .{ "exclusion", SectionWords{ .title = "Cycle Exclusion", .hint = "Shift+click exclusion and excluded characters" } },
     .{ "checkMark", SectionWords{ .title = "Check Marks", .hint = "Ctrl+click check marks" } },
     .{ "travel", SectionWords{ .title = "Travel Alerts", .hint = "Alerts for characters left behind while traveling" } },

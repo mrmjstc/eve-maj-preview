@@ -193,10 +193,6 @@ const ENVELOPE = [_]Stroke{
     line(&.{ .{ 2, 3.5 }, .{ 14, 3.5 }, .{ 14, 12.5 }, .{ 2, 12.5 }, .{ 2, 3.5 } }),
     line(&.{ .{ 2, 3.5 }, .{ 8, 8.5 }, .{ 14, 3.5 } }),
 };
-const PICKAXE = [_]Stroke{
-    line(&.{ .{ 3.5, 3.5 }, .{ 7, 2.8 }, .{ 10, 3.4 }, .{ 12.6, 6 }, .{ 13.2, 9 }, .{ 12.5, 12.5 } }),
-    line(&.{ .{ 10, 6 }, .{ 2.5, 13.5 } }),
-};
 const TILES = [_]Stroke{
     line(&.{ .{ 2.5, 2.5 }, .{ 6.5, 2.5 }, .{ 6.5, 6.5 }, .{ 2.5, 6.5 }, .{ 2.5, 2.5 } }),
     line(&.{ .{ 9.5, 2.5 }, .{ 13.5, 2.5 }, .{ 13.5, 6.5 }, .{ 9.5, 6.5 }, .{ 9.5, 2.5 } }),
@@ -330,7 +326,6 @@ pub const Glyph = enum {
     keyboard,
     split_square,
     envelope,
-    pickaxe,
     tiles,
     clock,
     add,
@@ -432,7 +427,6 @@ fn strokesOf(glyph: Glyph) []const Stroke {
         .keyboard => &KEYBOARD,
         .split_square => &SPLIT_SQUARE,
         .envelope => &ENVELOPE,
-        .pickaxe => &PICKAXE,
         .tiles => &TILES,
         .clock => &CLOCK,
         .add => &ADD,

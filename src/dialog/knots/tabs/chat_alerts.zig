@@ -6,6 +6,7 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const roster_mod = @import("../roster.zig");
 const selection = @import("../selection.zig");
+const chatlog = @import("chatlog.zig");
 const event_alerts = @import("event_alerts.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
@@ -25,9 +26,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     const is_enabled = profile.target.notifications.enabled;
     if (!is_enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .notifications);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .{ .tab = .notifications });
     } else if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events reads EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", .general);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events reads EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
     const rule_count = profile.target.chat_alerts.items.len;
     const section = try window.widgets.openSection(context, "Chat Events", "Alert on messages in the chat channels you choose.", if (rule_count == 0) &style.fill_section else &style.card_columns);

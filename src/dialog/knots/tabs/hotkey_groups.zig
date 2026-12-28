@@ -124,15 +124,14 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
 
     const characters = try window.widgets.openSubsection(context, .str("knots.groups.characters"), "Characters", "The characters this group cycles through, in order.");
     // Temporary members are assigned while the app runs, so there's no list to edit.
-    const has_member_list = !group.get("temporary_membership");
-    if (has_member_list) {
+    if (!group.get("temporary_membership")) {
         try members(window, context, group);
+        try addMemberRow(window, context, group);
     } else {
         // Simple Mode neither shows nor registers the Assign Group key.
         const how = if (is_simple_mode) "Members are assigned while the app runs, with the Assign Group key. Switch to Standard to set it." else "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.";
         try window.widgets.paragraph(context, .src(@src()), how);
     }
-    if (has_member_list) try addMemberRow(window, context, group);
     try characters.close(context);
     try stack.close(context);
 
@@ -164,7 +163,7 @@ fn behavior(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
     try window.widgets.hintText(context, .src(@src()), "Changes made with Assign Group are undone on restart.");
     try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
-    try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails.");
+    try window.widgets.hintText(context, .src(@src()), "Shows the group's name on its characters' thumbnails, once Group Badge is on in the Appearance tab's Text Overlays.");
     try card.close(context);
 }
 

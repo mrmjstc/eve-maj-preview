@@ -41,7 +41,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Hotkey Groups**: Cycle or switch clients via keyboard shortcuts
 - **Thumbnail Spaces**: Screen areas that arrange each hotkey group's thumbnails for you
 - **Quick Groups**: Temporary hotkey groups
-- **Notified-Character Cycling**: Hotkey to jump between recently notified characters
+- **Alerted-Character Cycling**: Hotkey to jump between characters with a recent alert
 - **Per-Character Hotkeys**: Dedicated hotkey to jump straight to that character
 - **Auto-Minimize**: Minimizes inactive clients if needed, with per-character exclusions
 - **CPU Priority**: Gives the client you're on more of the PC than the ones in the background (Windows only)

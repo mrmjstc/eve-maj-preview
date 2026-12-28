@@ -33,7 +33,7 @@ const notification_history = @import("tabs/notification_history.zig");
 const map_panel = @import("tabs/map_panel.zig");
 const intel = @import("tabs/intel.zig");
 const map_colors = @import("tabs/map_colors.zig");
-const mining = @import("tabs/mining.zig");
+const client_list = @import("tabs/client_list.zig");
 const placement = @import("tabs/placement.zig");
 const window_mod = @import("window.zig");
 
@@ -47,16 +47,22 @@ const Tab = tab_mod.Tab;
 
 const MODE_KEY: ui.Key = .str("knots.simple_mode");
 
-/// Which tabs the sidebar offers this frame.
+/// Which tabs the sidebar offers this frame, and whether they show their advanced sections.
 const Offered = struct {
     is_simple: bool,
-    /// Advanced Mode; ignored in Simple Mode, which offers none of the advanced tabs.
+    /// Advanced Mode, which adds sections rather than tabs.
     is_advanced: bool,
 
     fn has(self: Offered, tab: Tab) bool {
-        if (self.is_simple) return tab.isSimple();
-        return self.is_advanced or !tab.isAdvanced();
+        return !self.is_simple or tab.isSimple();
     }
+};
+
+/// A section to scroll to once a frame has measured it, since its tab or the sections above it may have just appeared.
+const Arrival = struct {
+    /// Its key's hash.
+    section: u64,
+    is_laid_out: bool = false,
 };
 
 /// Reset each time the window opens.
@@ -66,6 +72,8 @@ pub const State = struct {
     listed_tab: ?Tab = null,
     /// The tabs in the search's index.
     indexed: ?Offered = null,
+    /// Where a link or the search is taking the open tab.
+    arrival: ?Arrival = null,
 };
 
 /// Kept from one opening of the window to the next.
@@ -84,6 +92,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.widgets.beginFrame();
     window.search.beginFrame();
     try window.hotkey.beginFrame(context);
+    try followArrival(window, context);
     try find_box.beginFrame(window, context);
     applyAccent(window, context);
     var offered: Offered = .{ .is_simple = window.session.global().get("simple_mode"), .is_advanced = window.session.global().get("advanced_mode") };
@@ -94,15 +103,15 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
             window.session.global().set("simple_mode", false);
             offered.is_simple = false;
         }
-        selectTab(window, context, switch (page) {
-            .client_list => .appearance,
-            .history_panel => .notification_history,
-            .intel_panel => .intel,
+        openPlace(window, context, switch (page) {
+            .client_list => client_list.PLACE,
+            .history_panel => .{ .tab = .notification_history },
+            .intel_panel => intel.PANEL_PLACE,
         });
     }
-    // Changing Simple or Advanced Mode can hide the open tab.
+    // Changing to Simple Mode can hide the open tab.
     if (!offered.has(window.kept.form.tab)) selectTab(window, context, .overview);
-    // Else a match on a tab no longer offered would reopen it.
+    // Else a match on a tab or section no longer offered would still count.
     if (!std.meta.eql(window.form.indexed, @as(?Offered, offered))) window.search.clearIndex();
     const size = context.input().logical_extent;
     // Style pointers must outlive the frame's layout, which the arena does.
@@ -159,10 +168,10 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     try footer(window, context);
     try main.close(context);
     try body.close(context);
-    if (window.widgets.takeRequestedTab()) |requested| {
+    if (window.widgets.takeRequestedPlace()) |requested| {
         // Else the search would switch straight back from a tab without a match.
         find_box.close(window);
-        selectTab(window, context, requested);
+        openPlace(window, context, requested);
     }
     if (try find_box.show(window, context)) |found| selectTab(window, context, found);
 
@@ -202,7 +211,6 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
         .event_alerts => try event_alerts.show(window, context),
         .chat_alerts => try chat_alerts.show(window, context),
         .notification_history => try notification_history.show(window, context),
-        .mining => try mining.show(window, context),
         .general => try general.show(window, context),
         .performance => try performance.show(window, context),
         .hotkeys => try hotkeys.show(window, context),
@@ -339,6 +347,22 @@ fn sectionLinks(window: *Window, context: *ui.Frame) !void {
         try item.close(context);
         if (response.clicked) try window.widgets.scrollTabToSection(context, link.id);
     }
+}
+
+fn openPlace(window: *Window, context: *ui.Frame, place: widgets.Place) void {
+    selectTab(window, context, place.tab);
+    window.form.arrival = if (place.section) |section| .{ .section = section.hash() } else null;
+}
+
+fn followArrival(window: *Window, context: *ui.Frame) !void {
+    const arrival = if (window.form.arrival) |*pending| pending else return;
+    if (arrival.is_laid_out) {
+        try window.widgets.scrollTabToSection(context, arrival.section);
+        window.form.arrival = null;
+        return;
+    }
+    arrival.is_laid_out = true;
+    context.requestRedraw();
 }
 
 /// The new tab starts at its top.

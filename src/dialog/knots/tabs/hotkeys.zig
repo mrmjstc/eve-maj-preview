@@ -1,4 +1,4 @@
-//! The configuration window's Hotkeys tab: every fixed hotkey and how hotkeys behave, plus the profile switching, app and URL ones; Simple Mode shows only a few. Main thread only.
+//! The configuration window's Hotkeys tab: every fixed hotkey and how hotkeys behave, plus the profile switching, app and URL ones, of which Simple Mode shows a few; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const global_mod = @import("../../../config/global.zig");
@@ -241,14 +241,14 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         const clients = try openSection(window, context, &filter, "Client Cycling", "Step through every open EVE client, in the loaded profile's Characters order.", .all_profiles);
         if (!is_bound_only) {
             try window.bind.toggle(context, global, "cycle_all_clients_respect_exclusions", "Skip Excluded Characters");
-            try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
+            try window.widgets.hintText(context, .src(@src()), "Leaves out characters excluded with Shift+Click or the Toggle Character Exclusion hotkey.");
         }
         try rows(window, context, global, &CLIENT_CYCLING_ROWS);
         try clients.close(context);
     }
 
     if (!is_bound_only or counts.special_cycling > 0) {
-        const cycling = try openSection(window, context, &filter, "Special Cycling", "Step through the excluded characters, or the ones that recently notified.", .profile);
+        const cycling = try openSection(window, context, &filter, "Special Cycling", "Step through the excluded characters, or the ones with a recent alert.", .profile);
         try rows(window, context, profile_hotkeys, &SPECIAL_CYCLING_ROWS);
         try cycling.close(context);
     }
@@ -353,7 +353,7 @@ fn closeAllSwitches(window: *Window, context: *ui.Frame) !void {
     const was_undivided = window.widgets.useUndividedRows(true);
     defer _ = window.widgets.useUndividedRows(was_undivided);
     try window.bind.toggle(context, close_all, "exclude_cycle_excluded_clients", "Skip Excluded Characters");
-    try window.widgets.hintText(context, .src(@src()), "Uses the excluded characters from the Mouse tab.");
+    try window.widgets.hintText(context, .src(@src()), "Leaves out characters excluded with Shift+Click or the Toggle Character Exclusion hotkey.");
     try window.bind.toggle(context, close_all, "exclude_login_screen_clients", "Skip Logged-Out Clients");
     try window.widgets.hintText(context, .src(@src()), "Leaves clients at the login screen running.");
 }

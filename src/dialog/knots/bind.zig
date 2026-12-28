@@ -146,6 +146,14 @@ pub const Bind = struct {
         if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, is_checked);
     }
 
+    /// toggle with a link before its switch; returns whether the link was clicked.
+    pub fn toggleWithLink(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, link_label: []const u8) !bool {
+        var is_checked: bool = ref.get(field);
+        const clicked = try self.widgets.switchRowWithLink(context, fieldKey(ref, field), label, link_label, &is_checked);
+        if (clicked.is_flipped) ref.set(field, is_checked);
+        return clicked.is_action_clicked;
+    }
+
     /// For a setting named for what it turns off, e.g. disable_update_checks: on while the setting is false.
     pub fn invertedToggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         var is_checked: bool = !ref.get(field);
@@ -442,6 +450,14 @@ pub const Bind = struct {
         return state.text.items;
     }
 
+    /// Opens the dropdown keyed `key` when its row's label was clicked; call before drawing it.
+    pub fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
+        if (!self.widgets.takeRowClick()) return;
+        // Drawn every frame, so it has a state by the time its label can be clicked; making one here would skip its initial selection.
+        const state = context.ui().state.get(.select_input, key.hash()) orelse return;
+        state.open = true;
+    }
+
     /// Just the box, without its row; clearing it unsets an optional setting.
     fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
         try self.styledNumberBox(context, ref, field, options, &style.number_input);
@@ -623,14 +639,6 @@ pub const Bind = struct {
     /// Focuses the box keyed `key` with its `text_length` bytes selected when its row's label was clicked; call before drawing it.
     fn claimRowClick(self: *Bind, context: *ui.Frame, key: ui.Key, text_length: usize) !void {
         if (self.widgets.takeRowClick()) try widgets_mod.focusTextInput(context, key, text_length);
-    }
-
-    /// Opens the dropdown keyed `key` when its row's label was clicked; call before drawing it.
-    pub fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
-        if (!self.widgets.takeRowClick()) return;
-        // Drawn every frame, so it has a state by the time its label can be clicked; making one here would skip its initial selection.
-        const state = context.ui().state.get(.select_input, key.hash()) orelse return;
-        state.open = true;
     }
 
     fn textState(self: *Bind, key: ui.Key) !*TextState {

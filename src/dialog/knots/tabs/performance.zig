@@ -20,6 +20,8 @@ const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
 pub const HAS_CPU_PRIORITY = process_priority.IS_SUPPORTED;
+const CPU_PRIORITY_TITLE = "CPU Priority";
+pub const CPU_PRIORITY_PLACE: widgets.Place = .{ .tab = .performance, .section = widgets.sectionKey(CPU_PRIORITY_TITLE) };
 
 const PotatoScan = union(enum) {
     not_scanned,
@@ -97,7 +99,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 fn cpuPriority(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSharedSection(context, "CPU Priority", "How much of the PC each EVE client gets. Undone when EVE-Maj Preview exits.", &style.section);
+    const section = try window.widgets.openSharedSection(context, CPU_PRIORITY_TITLE, "How much of the PC each EVE client gets. Undone when EVE-Maj Preview exits.", &style.section);
     const cpu_priority = window.session.global().child("cpu_priority");
     try window.bind.toggle(context, cpu_priority, "raise_focused_client", "Raise the Focused Client's Priority");
     try window.widgets.hintText(context, .src(@src()), "Above Normal CPU priority for the client you're in.");

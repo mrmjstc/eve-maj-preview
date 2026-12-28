@@ -6,7 +6,7 @@ const schedule = @import("../util/schedule.zig");
 /// How often the saved prices' age is checked; also how soon a failed refresh is tried again.
 const PRICE_CHECK_INTERVAL_MS: u64 = std.time.ms_per_hour;
 
-/// In the order the Mining tab lists them.
+/// In the order the General tab's price table lists them.
 pub const Category = enum { ore, ice, moons, gas };
 
 /// One mined material; built in, never saved.

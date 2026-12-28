@@ -1,4 +1,4 @@
-//! The configuration window's Client Windows tab: how EVE windows animate, minimize, return to their saved positions, sit with the Windows taskbar and keep focus, then, in Advanced Mode, how often and which windows are tracked; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows switch, minimize and return to their saved positions, then, in Advanced Mode, how often and which windows are tracked; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const taskbar_list = @import("../../../platform/taskbar_list.zig");
@@ -15,6 +15,9 @@ const Text = ui.component.Text;
 const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
+
+const AUTO_MINIMIZE_TITLE = "Auto-Minimize";
+pub const AUTO_MINIMIZE_PLACE: widgets.Place = .{ .tab = .client_windows, .section = widgets.sectionKey(AUTO_MINIMIZE_TITLE) };
 
 /// A list of names scanned from outside the settings, kept until the next scan.
 const Scan = struct {
@@ -43,26 +46,33 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    try animation(window, context);
+    try switching(window, context);
     try autoMinimize(window, context);
     try windowPosition(window, context);
-    if (taskbar_list.IS_SUPPORTED) try taskbar(window, context);
-    try focusProtection(window, context);
     if (!window.session.global().get("advanced_mode")) return;
     try scanning(window, context);
     try window_filters.show(window, context);
 }
 
-fn animation(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Animation", "How clients minimize and restore as you switch between them.", &style.section);
-    try window.bind.segmented(context, window.session.profile().child("interaction"), "animation_style", "Animation Style", &.{ "None", "Original" });
+fn switching(window: *Window, context: *ui.Frame) !void {
+    const section = try window.widgets.openSection(context, "Switching", "What happens as you switch between clients.", &style.section);
+    const ref = window.session.profile().child("interaction");
+    try window.bind.segmented(context, ref, "animation_style", "Animation Style", &.{ "None", "Original" });
     try window.widgets.hintText(context, .src(@src()), "Original plays Windows' own minimize and restore animation.");
+    try window.bind.toggle(context, ref, "block_focus_stealing", "Block Focus Stealing");
+    try window.widgets.hintText(context, .src(@src()), "Keeps a client you switch to in front until you click elsewhere or press Alt.");
+    if (taskbar_list.IS_SUPPORTED) {
+        try window.bind.toggle(context, ref, "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
+        try window.widgets.hintText(context, .src(@src()), "Puts the taskbar behind the active client, even one smaller than the screen.");
+        try window.bind.toggle(context, ref, "block_taskbar_peek", "Block Taskbar Peek");
+        try window.widgets.hintText(context, .src(@src()), "Stops thumbnails from disappearing behind a client while the mouse is over its taskbar preview. The small previews still work.");
+    }
     try section.close(context);
 }
 
 fn autoMinimize(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("auto_minimize");
-    const section = try window.widgets.openSection(context, "Auto-Minimize", "Minimizes EVE clients that have been in the background for a while.", &style.section);
+    const section = try window.widgets.openSection(context, AUTO_MINIMIZE_TITLE, "Minimizes EVE clients that have been in the background for a while.", &style.section);
     try window.bind.toggle(context, ref, "enabled", "Enable Auto-Minimize");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
     try window.bind.toggle(context, ref, "exempt_last_active_on_focus_loss", "Keep Last-Active Client Visible");
@@ -72,23 +82,6 @@ fn autoMinimize(window: *Window, context: *ui.Frame) !void {
     try options.close(context);
     try window.bind.toggle(context, ref, "start_minimized", "Start Clients Minimized");
     try window.widgets.hintText(context, .src(@src()), "Minimizes each client as it opens, even with Auto-Minimize off.");
-    try section.close(context);
-}
-
-fn taskbar(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Taskbar", "How the Windows taskbar behaves around clients.", &style.section);
-    const ref = window.session.profile().child("interaction");
-    try window.bind.toggle(context, ref, "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
-    try window.widgets.hintText(context, .src(@src()), "Puts the taskbar behind the active client, even one smaller than the screen.");
-    try window.bind.toggle(context, ref, "block_taskbar_peek", "Block Taskbar Peek");
-    try window.widgets.hintText(context, .src(@src()), "Stops thumbnails from disappearing behind a client while the mouse is over its taskbar preview. The small previews still work.");
-    try section.close(context);
-}
-
-fn focusProtection(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Focus", "Whether other programs can take focus from a client you switch to.", &style.section);
-    try window.bind.toggle(context, window.session.profile().child("interaction"), "block_focus_stealing", "Block Focus Stealing");
-    try window.widgets.hintText(context, .src(@src()), "Keeps a client you switch to in front until you click elsewhere or press Alt.");
     try section.close(context);
 }
 
@@ -134,7 +127,7 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     const clear_all = try window.widgets.openBinding(context, .src(@src()), "Saved Positions");
     const saved_count = savedPositionCount(window);
     try savedCount(window, context, saved_count);
-    if (try widgets.link(context, .src(@src()), lang.text("Go to Characters"))) window.widgets.requestTab(context, .characters);
+    if (try widgets.link(context, .src(@src()), lang.text("Go to Characters"))) window.widgets.requestPlace(context, .{ .tab = .characters });
     if (saved_count == 0) {
         _ = try context.interact(Button{ .key = .src(@src()), .label = lang.text("Clear All"), .disabled = true, .style = try widgets.withWidth(context, &style.paired_disabled_button, paired_width) });
     } else {

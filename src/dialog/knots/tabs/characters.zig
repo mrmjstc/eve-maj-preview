@@ -39,7 +39,7 @@ const THUMBNAIL_FLAGS = [_]Flag{
     .{ .field = "hide_from_client_list", .label = "Hide from Client List", .hint = "Its thumbnail still shows." },
 };
 const POSITION_FLAGS = [_]Flag{
-    .{ .field = "exclude_from_auto_move", .label = "Exclude from Auto-Move", .hint = "Its window is never moved to its saved position." },
+    .{ .field = "exclude_from_auto_move", .label = "Exclude from Restore Saved Position", .hint = "Its window is never moved to its saved position." },
 };
 const EXCLUSION_FLAGS = [_]Flag{
     .{ .field = "exclude_from_minimize", .label = "Exclude from Auto-Minimize", .hint = "This client is never minimized automatically." },

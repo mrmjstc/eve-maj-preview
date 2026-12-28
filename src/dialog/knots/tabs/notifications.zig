@@ -3,6 +3,7 @@ const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
+const chatlog = @import("chatlog.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
@@ -28,7 +29,7 @@ const Speed = struct { label: []const u8, rate: i8 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", .general);
+        try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", chatlog.PLACE);
     }
     try system(window, context);
     try speech(window, context);
@@ -42,8 +43,8 @@ fn system(window: *Window, context: *ui.Frame) !void {
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
     try window.bind.number(context, ref, "suppress_click_duration_ms", "Suppress After Click For", .{ .shows_seconds = true, .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "How long Suppress After Click, on each game event, holds back alerts for a character you click.");
-    try window.bind.number(context, ref, "notified_cycle_retention_seconds", "Keep in Notified Cycle For", .{ .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "How long after an alert a character stays in Notified Characters cycling.");
+    try window.bind.number(context, ref, "notified_cycle_retention_seconds", "Keep in Alerted Characters For", .{ .unit = "s" });
+    try window.widgets.hintText(context, .src(@src()), "How long after an alert the Alerted Characters hotkeys still reach a character.");
     try options.close(context);
     try section.close(context);
 }

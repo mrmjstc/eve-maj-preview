@@ -1,10 +1,11 @@
-//! The configuration window's General tab: log monitoring and the settings for the app itself, fewer of them in Simple Mode; main thread only.
+//! The configuration window's General tab: log monitoring, the settings for the app itself and ore prices, fewer of them in Simple Mode; main thread only.
 const ui = @import("ui");
 const run_on_startup = @import("../../../platform/run_on_startup.zig");
 const screen_capture = @import("../../../platform/screen_capture.zig");
 const shell = @import("../../../platform/shell.zig");
 const style = @import("../style.zig");
 const chatlog = @import("chatlog.zig");
+const mining = @import("mining.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
@@ -15,15 +16,15 @@ const PROTOCOL_DOCS_URL = "https://github.com/mrmjstc/eve-maj-preview/blob/main/
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_simple_mode = window.session.global().get("simple_mode");
-    // First, so the "Go to Log Monitoring" notices land on it.
     if (!is_simple_mode) try chatlog.show(window, context);
     try preferences(window, context, is_simple_mode);
     try streaming(window, context);
     try startup(window, context);
     try updates(window, context);
     if (is_simple_mode) return;
+    try mining.show(window, context);
     try protocolLinks(window, context);
-    if (window.session.global().get("advanced_mode")) try logging(window, context);
+    if (window.session.global().get("advanced_mode")) try appLog(window, context);
 }
 
 fn preferences(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
@@ -34,7 +35,7 @@ fn preferences(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void 
     // Simple Mode overrides Advanced Mode.
     if (!is_simple_mode) {
         try window.bind.toggle(context, global, "advanced_mode", "Advanced Mode");
-        try window.widgets.hintText(context, .src(@src()), "Shows extra, rarely changed settings and tabs.");
+        try window.widgets.hintText(context, .src(@src()), "Shows extra, rarely changed settings.");
     }
     const was_on_top = global.get("always_on_top");
     try window.bind.toggle(context, global, "always_on_top", "Always on Top");
@@ -100,9 +101,9 @@ fn protocolLinks(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 }
 
-fn logging(window: *Window, context: *ui.Frame) !void {
+fn appLog(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
-    const section = try window.widgets.openSharedSection(context, "Logging", "How much detail is written to the log file.", &style.section);
+    const section = try window.widgets.openSharedSection(context, "App Log", "How much detail is written to the log file.", &style.section);
     try window.bind.choice(context, global, "log_level", "Log Level");
     try window.widgets.hintText(context, .src(@src()), "Use Debug when reporting a problem.");
     try window.bind.toggle(context, global, "hide_names_in_logs", "Hide Names in Logs");
