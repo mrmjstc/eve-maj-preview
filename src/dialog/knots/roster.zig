@@ -1,16 +1,21 @@
 //! A master list's rows, each clicked to select what the details beside the list show; main thread only.
 const ui = @import("ui");
+const key_list = @import("../../config/key_list.zig");
+const hotkey = @import("hotkey.zig");
 const style = @import("style.zig");
 const widgets_mod = @import("widgets.zig");
 
 const Button = ui.component.Button;
 const Text = ui.component.Text;
+const KeyList = key_list.KeyList;
 
-/// Text after the name, e.g. a hotkey or a state.
+/// What follows the name: a word or a hotkey.
 pub const Badge = struct {
     /// Empty for none.
     text: []const u8 = "",
     is_warning: bool = false,
+    /// Drawn as key caps.
+    keys: KeyList = .empty,
 
     fn textStyle(self: Badge, is_selected: bool) *const ui.Style {
         if (self.is_warning) return &style.roster_badge_warning;
@@ -48,8 +53,17 @@ pub const Row = struct {
             .content = name,
             .style = nameStyle(.{ .is_selected = self.is_selected, .is_off = self.is_off }),
         });
-        if (badge.text.len > 0) try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .badge), .content = badge.text, .style = badge.textStyle(self.is_selected) });
-        try self.widgets.fitRosterRow(context, name, lead_width, badge.text);
+        var badge_width: f32 = 0;
+        if (badge.text.len > 0) {
+            const text_style = badge.textStyle(self.is_selected);
+            try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .badge), .content = badge.text, .style = text_style });
+            badge_width = try widgets_mod.textWidth(context, badge.text, text_style);
+        }
+        if (!badge.keys.isEmpty()) {
+            const room = try widgets_mod.rosterBadgeRoom(context, name, lead_width);
+            badge_width = try hotkey.showKeys(context, widgets_mod.partKey(key, .keycap), badge.keys, room);
+        }
+        try self.widgets.fitRosterRow(context, name, lead_width, badge_width);
         try self.button.close(context);
     }
 };

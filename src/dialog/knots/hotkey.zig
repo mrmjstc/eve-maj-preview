@@ -32,6 +32,11 @@ const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
 /// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".
 const MANUAL_TEXT_SIZE = 128;
+/// showKeys draws keys this narrow even in less room, so a plain key like F1 is never left out.
+const MIN_KEYS_WIDTH = 48;
+/// The cap standing for the keys showKeys leaves out.
+const LEFT_OUT_CAP = "\u{2026}";
+
 /// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
 const Recording = struct {
     id: u64,
@@ -289,16 +294,8 @@ pub const Recorder = struct {
 
     /// How wide field lays out `keys` with `keycaps`, with its + and, in Advanced Mode, its typing button.
     fn fieldWidth(self: *Recorder, context: *ui.Frame, keys: KeyList, keycaps: *const style.Keycaps) !f32 {
-        var width: f32 = 0;
-        var part_count: usize = 0;
-        for (keys.slice(), 0..) |combo, index| {
-            if (index > 0) {
-                width += try widgets_mod.textWidth(context, lang.text("or"), &keycaps.@"or");
-                part_count += 1;
-            }
-            width += try comboWidth(context, combo, keycaps);
-            part_count += 1;
-        }
+        var width = try combosWidth(context, keys.slice(), keycaps) + 2 * keycaps.size.combo_padding_x * @as(f32, @floatFromInt(keys.count));
+        var part_count: usize = @intFromBool(!keys.isEmpty());
         if (keys.count < key_list.MAX_KEYS) {
             width += comptime style.hotkey_add_gap.padding.?.left() + style.CONTROL_HEIGHT;
             part_count += 1;
@@ -493,6 +490,39 @@ pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
     try holder.close(context);
 }
 
+/// Read-only compact caps after a roster row's name; returns their width.
+/// `room`: keys past it make way for a … cap whose tooltip names them all.
+pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, room: f32) !f32 {
+    var shown = keys.slice();
+    const keycaps = &style.keycaps_compact;
+    const combo_gap = keycaps.size.combo_gap;
+    var width = try combosWidth(context, shown, keycaps);
+    while (shown.len > 0 and width > @max(room, MIN_KEYS_WIDTH)) {
+        shown = shown[0 .. shown.len - 1];
+        width = try capWidth(context, LEFT_OUT_CAP, keycaps);
+        if (shown.len > 0) width += try combosWidth(context, shown, keycaps) + combo_gap;
+    }
+    const holder = Rect{ .key = key, .style = try withGap(context, &style.roster_keys, combo_gap) };
+    _ = try holder.open(context);
+    for (shown, 0..) |combo, index| {
+        if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
+        const caps = Rect{ .key = key.indexed(COMBO_KEY_BASE + index), .style = &keycaps.caps };
+        _ = try caps.open(context);
+        try comboCaps(context, caps.key, combo, keycaps, false);
+        try caps.close(context);
+    }
+    if (shown.len < keys.count) {
+        var names: std.Io.Writer.Allocating = .init(context.arena());
+        try writeKeys(&names.writer, keys);
+        const tip = Tooltip{ .key = key.indexed(1), .content = names.written() };
+        _ = try tip.open(context);
+        try cap(context, widgets_mod.partKey(tip.key, .keycap), LEFT_OUT_CAP, &keycaps.cap, &keycaps.modifier_text);
+        try tip.close(context);
+    }
+    try holder.close(context);
+    return width;
+}
+
 fn planSettings(session: *session_mod.Session) plan.Settings {
     const profile = session.profile().target;
     return .{
@@ -575,9 +605,19 @@ fn modifierCaps(context: *ui.Frame, key: ui.Key, modifiers: u32, keycaps: *const
     return part_index;
 }
 
+/// `combos`' caps with an "or" between each two, without the padding a combo that can be edited has.
+fn combosWidth(context: *ui.Frame, combos: []const u32, keycaps: *const style.Keycaps) !f32 {
+    var width: f32 = 0;
+    for (combos, 0..) |combo, index| {
+        if (index > 0) width += try widgets_mod.textWidth(context, lang.text("or"), &keycaps.@"or") + 2 * keycaps.size.combo_gap;
+        width += try comboWidth(context, combo, keycaps);
+    }
+    return width;
+}
+
 fn comboWidth(context: *ui.Frame, combo: u32, keycaps: *const style.Keycaps) !f32 {
     const modifiers = vk.extractModifiers(combo);
-    var width = 2 * keycaps.size.combo_padding_x + try capWidth(context, try keyCapName(context, combo), keycaps);
+    var width = try capWidth(context, try keyCapName(context, combo), keycaps);
     var part_count: usize = 1;
     for (vk.MODIFIER_NAMES) |modifier| {
         if (modifiers & modifier.flag == 0) continue;

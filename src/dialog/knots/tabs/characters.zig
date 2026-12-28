@@ -5,7 +5,6 @@ const config = @import("../../../config.zig");
 const ranges = @import("../../../config/ranges.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
-const hotkey = @import("../hotkey.zig");
 const positions = @import("../positions.zig");
 const roster_mod = @import("../roster.zig");
 const selection = @import("../selection.zig");
@@ -101,15 +100,7 @@ fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Ch
     if (portrait) |image| try context.e(image);
     if (positions.isListed(logged_in_names, character.name)) try context.e(Rect{ .key = ui.Key.str("knots.roster.online").indexed(index), .style = &style.roster_online_ring });
     try portrait_box.close(context);
-    var badge: []const u8 = "";
-    if (!character.hotkey.isEmpty()) {
-        var text: std.Io.Writer.Allocating = .init(arena);
-        try text.writer.writeByte('[');
-        try hotkey.writeKeys(&text.writer, character.hotkey);
-        try text.writer.writeByte(']');
-        badge = text.written();
-    }
-    try row.close(context, try rosterName(window, context, index), style.ROSTER_PORTRAIT_SIZE, .{ .text = badge });
+    try row.close(context, try rosterName(window, context, index), style.ROSTER_PORTRAIT_SIZE, .{ .keys = character.hotkey });
 }
 
 fn rosterName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {

@@ -332,6 +332,8 @@ pub const overview_face: Style = .{ .width = .fixed(OVERVIEW_FACE_SIZE), .height
 
 pub const ROSTER_PORTRAIT_SIZE = 16;
 pub const roster_portrait: Style = .{ .width = .fixed(ROSTER_PORTRAIT_SIZE), .height = .fixed(ROSTER_PORTRAIT_SIZE), .radius = .sm };
+/// Around a roster row's key caps, which may overhang it, so a row with a hotkey is no taller than the rest.
+pub const roster_keys: Style = .{ .height = .fixed(ROSTER_PORTRAIT_SIZE), .direction = .row, .@"align" = .center };
 /// Holds a roster portrait, and roster_online_ring around it while that character is logged in.
 pub const roster_portrait_box: Style = .{ .width = .fixed(ROSTER_PORTRAIT_SIZE), .height = .fixed(ROSTER_PORTRAIT_SIZE) };
 /// Between a portrait and its online ring.
@@ -1331,7 +1333,7 @@ pub const keycaps: Keycaps = keycapsSized(.{
     .combo_padding_x = 6,
     .combo_gap = hotkey_row.gap.?,
 });
-/// For a hotkey whose combos would overrun its row at full size.
+/// For the character list, and for a hotkey whose combos would overrun its row at full size.
 pub const keycaps_compact: Keycaps = keycapsSized(.{
     .font_size = .{ .px = 9 },
     .gap = 2,

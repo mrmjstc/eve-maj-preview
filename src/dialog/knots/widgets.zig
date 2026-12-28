@@ -657,16 +657,11 @@ pub const Widgets = struct {
         self.modes.label_style = previous.label_style;
     }
 
-    /// Widens every master list, from the next frame, so `name` fits on one line beside `lead` (portrait or dot, 0 for none) and `badge` ("" for none).
-    pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: []const u8) !void {
-        const frame_padding = comptime style.roster.padding.?;
-        const row_padding = comptime style.roster_row.padding.?;
+    /// Widens every master list, from the next frame, to fit `name` on one line with `lead` before it and `badge` after it, each a width or 0 for none.
+    pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: f32) !void {
         const gap = comptime style.roster_row.gap.?;
-        const name_width = try textWidth(context, name, &style.roster_name_selected);
-        var needed = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
-        if (lead > 0) needed += lead + gap;
-        if (badge.len > 0) needed += gap + try textWidth(context, badge, &style.roster_badge);
-        self.widenRosters(context, needed);
+        const needed = try rosterRowWidth(context, name, lead);
+        self.widenRosters(context, if (badge > 0) needed + gap + badge else needed);
     }
 
     /// A master list whose rows scroll, or fit when `is_filling` is false, above a pinned footer of add buttons.
@@ -1624,6 +1619,11 @@ pub fn openRosterRow(context: *ui.Frame, row: Button) !Button.Response {
     return response;
 }
 
+/// The widest badge that leaves `name` on one line in the widest master list, below 0 when the name alone overruns it; `lead` as in fitRosterRow.
+pub fn rosterBadgeRoom(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
+    return style.ROSTER_MAX_WIDTH - try rosterRowWidth(context, name, lead) - comptime style.roster_row.gap.?;
+}
+
 /// Focuses the text input `key` with its `text_length` bytes selected, so typing replaces them; call before drawing it, once as its modal opens.
 pub fn focusTextInput(context: *ui.Frame, key: ui.Key, text_length: usize) !void {
     const ui_state = context.ui();
@@ -1766,6 +1766,15 @@ fn tintedGlyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label
     if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
     try button.close(context);
     return response.clicked and !is_disabled;
+}
+
+/// How wide a master list must be to show `name` on one line after `lead`, with nothing after it.
+fn rosterRowWidth(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
+    const frame_padding = comptime style.roster.padding.?;
+    const row_padding = comptime style.roster_row.padding.?;
+    const name_width = try textWidth(context, name, &style.roster_name_selected);
+    const width = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
+    return if (lead > 0) width + lead + comptime style.roster_row.gap.? else width;
 }
 
 /// Which of style.ACCENT_PRESETS `argb` is, alpha aside since the window draws the accent opaque.
