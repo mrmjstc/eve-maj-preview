@@ -124,7 +124,8 @@ function New-Installer([string]$Version, [switch]$Required) {
 function New-Checksums([string[]]$Paths) {
     $sumsPath = Join-Path $script:DistDir "SHA256SUMS.txt"
     $lines = foreach ($path in $Paths) { "$((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $path -Leaf)" }
-    Set-Content -Path $sumsPath -Value $lines -Encoding ascii
+    # LF, as sha256sum reads a CR as part of the file name.
+    Set-Content -Path $sumsPath -Value (($lines -join "`n") + "`n") -Encoding ascii -NoNewline
     return $sumsPath
 }
 
