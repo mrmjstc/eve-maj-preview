@@ -108,6 +108,12 @@ comptime {
     std.debug.assert(HEADER_HEIGHT == palette.TITLE_BAR_HEIGHT);
     std.debug.assert(CAPTION_BUTTON_WIDTH == palette.CAPTION_BUTTON_WIDTH);
 }
+comptime {
+    // Else Save would look like a button that removes something, or a message that it worked.
+    for (ACCENT_PRESETS) |accent| {
+        for ([_]u32{ palette.DESTRUCTIVE, palette.ERROR, palette.SUCCESS, palette.CAUTION }) |status| std.debug.assert(accent != status);
+    }
+}
 /// How far a section's text and controls sit in from its card's sides.
 const SECTION_EDGE = 12;
 /// Between sections: wider than a section's own gaps, so the space does the grouping.
@@ -774,7 +780,7 @@ pub const menu_swatch_box: Style = menu_glyph.with(.{ .justify = .center, .@"ali
 /// Under a field whose value can't be used, saying why.
 pub const field_error: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// The accents offered beside the rainbow picker when naming a profile; the first is Config's default.
-pub const ACCENT_PRESETS = [_]u32{ palette.ACCENT, 0xFF5EC9C9, 0xFF7FB3D9, 0xFFA988D1, 0xFF5EC98F, 0xFFD3673F, 0xFFD97AA0 };
+pub const ACCENT_PRESETS = [_]u32{ palette.ACCENT, 0xFF5EC9C9, 0xFF7FB3D9, 0xFFA988D1, 0xFFA3C95E, 0xFFE88C62, 0xFFD97AA0 };
 pub const accent_choices: Style = .{ .direction = .row, .@"align" = .center, .gap = 6 };
 const ACCENT_RING_SIZE = 24;
 const ACCENT_SWATCH_SIZE = 16;
