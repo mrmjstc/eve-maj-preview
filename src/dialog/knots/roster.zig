@@ -10,7 +10,12 @@ const Text = ui.component.Text;
 pub const Badge = struct {
     /// Empty for none.
     text: []const u8 = "",
-    text_style: *const ui.Style = &style.roster_badge,
+    is_warning: bool = false,
+
+    fn textStyle(self: Badge, is_selected: bool) *const ui.Style {
+        if (self.is_warning) return &style.roster_badge_warning;
+        return if (is_selected) &style.roster_badge_selected else &style.roster_badge;
+    }
 };
 
 /// Open from `open` until `close`; between them the caller draws what leads the name, e.g. a dot or portrait.
@@ -21,6 +26,8 @@ pub const Row = struct {
     is_selected: bool,
     /// Clicked while another row was selected; the caller selects this one.
     is_picked: bool,
+    /// Set before `close` to gray the name of something switched off.
+    is_off: bool = false,
 
     /// `lifted_style` while it's being dragged, otherwise the roster's own.
     pub fn open(widgets: *widgets_mod.Widgets, context: *ui.Frame, key: ui.Key, is_selected: bool, lifted_style: ?*const ui.Style) !Row {
@@ -39,13 +46,19 @@ pub const Row = struct {
             .selectable = false,
             .key = widgets_mod.partKey(key, .label),
             .content = name,
-            .style = if (self.is_selected) &style.roster_name_selected else &style.roster_name,
+            .style = nameStyle(.{ .is_selected = self.is_selected, .is_off = self.is_off }),
         });
-        if (badge.text.len > 0) try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .badge), .content = badge.text, .style = badge.text_style });
+        if (badge.text.len > 0) try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .badge), .content = badge.text, .style = badge.textStyle(self.is_selected) });
         try self.widgets.fitRosterRow(context, name, lead_width, badge.text);
         try self.button.close(context);
     }
 };
+
+/// Also for a row drawn without `Row`.
+pub fn nameStyle(row: struct { is_selected: bool, is_off: bool }) *const ui.Style {
+    if (row.is_selected) return &style.roster_name_selected;
+    return if (row.is_off) &style.roster_name_off else &style.roster_name;
+}
 
 /// What a dragged row's lifted style is built on.
 pub fn rowStyle(is_selected: bool) *const ui.Style {

@@ -282,7 +282,7 @@ pub const roster_row: Style = .{
     .gap = 6,
     .padding = .xy(6, 6),
     .background = .transparent,
-    .foreground = .{ .color = MUTED },
+    .foreground = .{ .color = TEXT_SECONDARY },
     .radius = .md,
     .hover = &.{ .background = .{ .color = SURFACE }, .foreground = .{ .color = TEXT }, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
@@ -296,6 +296,8 @@ pub const roster_row_selected: Style = roster_row.with(.{
 /// Wraps: knots doesn't clip text, so a long name would otherwise run under the row's badge.
 pub const roster_name: Style = .{ .width = .grow(), .wrap = true };
 pub const roster_name_selected: Style = roster_name.with(.{ .font = FONT_SEMIBOLD });
+/// A row's name while what it stands for is switched off.
+pub const roster_name_off: Style = roster_name.with(.{ .foreground = .{ .color = MUTED } });
 /// widgets.openEmptyState: centred in the space a list and its details would fill.
 pub const empty_state: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .justify = .center, .@"align" = .center, .gap = 8 };
 pub const empty_state_actions: Style = .{ .direction = .row, .gap = 8, .padding = .init(8, 0, 0, 0) };
@@ -923,6 +925,8 @@ pub const danger_primary_button: Style = primary_button.with(.{
 });
 
 pub const muted_text: Style = .{ .foreground = .{ .color = MUTED } };
+/// A number box's unit, since MUTED is too faint on the box's fill.
+pub const unit_text: Style = .{ .foreground = .{ .color = HINT_TEXT } };
 
 /// Stands in on a preview for each character's or system's own colour while a "unique colors" setting is on.
 pub const UNIQUE_SAMPLE: u32 = 0xFF5EC9C9;
@@ -1197,6 +1201,8 @@ pub const roster_fixed: Style = roster.with(.{ .height = .fixed(220) });
 pub const detail_fit: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 /// A roster row's small trailing text, e.g. a filter's Disabled.
 pub const roster_badge: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
+/// Lighter, since MUTED is too faint on a selected row's fill.
+pub const roster_badge_selected: Style = roster_badge.with(.{ .foreground = .{ .color = HINT_TEXT } });
 pub const roster_badge_warning: Style = roster_badge.with(.{ .foreground = .{ .color = CAUTION } });
 /// A heading over a run of roster rows, its text lined up with theirs.
 pub const roster_category: Style = .{ .width = .grow(), .padding = .init(8, 6, 2, 6) };

@@ -169,7 +169,7 @@ pub const Bind = struct {
                 try self.unitNumberBox(context, ref, field, unit, options);
             } else {
                 try self.numberBox(context, ref, field, options);
-                try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shownUnit(ref, field, unit, options), .style = &style.muted_text });
+                try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shownUnit(ref, field, unit, options), .style = &style.unit_text });
             }
         } else {
             try self.numberBox(context, ref, field, options);
@@ -183,7 +183,7 @@ pub const Bind = struct {
         const shown_unit = shownUnit(ref, field, unit, options);
         const box = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key.indexed(BOX_INDEX), shown_unit, try numberRoom(context, ref, field, options));
         try self.styledNumberBox(context, ref, field, options, &style.unit_field_input);
-        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_unit, .style = &style.muted_text });
+        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_unit, .style = &style.unit_text });
         try box.close(context);
     }
 
@@ -276,7 +276,7 @@ pub const Bind = struct {
         const shown_unit = lang.text(unit);
         const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.optionalValueBox(context, key, value, placeholder, &style.unit_field_input);
-        try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = shown_unit, .style = &style.muted_text });
+        try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = shown_unit, .style = &style.unit_text });
         try field_rect.close(context);
         return typed;
     }
@@ -547,7 +547,7 @@ pub const Bind = struct {
         const box_key = key.indexed(VALUE_BOX_INDEX);
         const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
         const typed = try self.valueBox(context, box_key, value, box_style);
-        if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = unit, .style = &style.muted_text });
+        if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = unit, .style = &style.unit_text });
         try field_rect.close(context);
         return typed;
     }
@@ -668,7 +668,7 @@ pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
 /// A number input and its unit in one box, outlined while `input_key` has focus; the caller adds both and closes it.
 fn openUnitField(context: *ui.Frame, key: ui.Key, input_key: ui.Key, shown_unit: []const u8, number_room: f32) !Rect {
     const is_focused = context.ui().focused(input_key.hash());
-    const unit_width = try widgets_mod.textWidth(context, shown_unit, &style.muted_text);
+    const unit_width = try widgets_mod.textWidth(context, shown_unit, &style.unit_text);
     const width = @max(style.NUMBER_WIDTH, @ceil(number_room + unit_width));
     const field_rect = Rect{ .key = key, .style = try widgets_mod.withWidth(context, if (is_focused) &style.unit_field_focused else &style.unit_field, width) };
     _ = try field_rect.open(context);

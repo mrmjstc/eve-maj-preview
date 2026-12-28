@@ -12,6 +12,7 @@ const pickers = @import("../pickers.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
+const roster_mod = @import("../roster.zig");
 const chatlog = @import("chatlog.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
@@ -133,19 +134,20 @@ fn typeShortLabel(notification_type: notification.Kind) []const u8 {
 /// Returns whether it was clicked.
 fn typeRow(window: *Window, context: *ui.Frame, notification_type: notification.Kind, is_selected: bool) !bool {
     const index = @backingInt(notification_type);
-    const row = Button{ .key = ui.Key.str("knots.events.row").indexed(index), .style = if (is_selected) &style.roster_row_selected else &style.roster_row };
+    const row = Button{ .key = ui.Key.str("knots.events.row").indexed(index), .style = roster_mod.rowStyle(is_selected) };
     const response = try widgets.openRosterRow(context, row);
     const shown = typeShortLabel(notification_type);
     window.search.captureText(shown);
     window.search.captureText(lang.text(englishLabel(notification_type)));
     try context.ui().setAccessibilityName(response.id, shown);
     const ref = typeRef(window, notification_type);
-    try context.e(Rect{ .key = ui.Key.str("knots.events.dot").indexed(index), .style = if (ref.get("enabled")) &style.event_dot_on else &style.event_dot_off });
+    const is_enabled: bool = ref.get("enabled");
+    try context.e(Rect{ .key = ui.Key.str("knots.events.dot").indexed(index), .style = if (is_enabled) &style.event_dot_on else &style.event_dot_off });
     try context.e(Text{
         .selectable = false,
         .key = ui.Key.str("knots.events.name").indexed(index),
         .content = shown,
-        .style = if (is_selected) &style.roster_name_selected else &style.roster_name,
+        .style = roster_mod.nameStyle(.{ .is_selected = is_selected, .is_off = !is_enabled }),
     });
     if (ref.get("tts_enabled")) try marker(context, ui.Key.str("knots.events.marker.tts").indexed(index), .speech, "Speaks aloud");
     if (ref.get("sound_enabled")) try marker(context, ui.Key.str("knots.events.marker.sound").indexed(index), .speaker, "Plays a custom sound");

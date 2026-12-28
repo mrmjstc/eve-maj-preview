@@ -70,9 +70,10 @@ fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const arena = context.arena();
     for (filters, 0..) |*filter, index| {
         if (isBuiltIn(filter)) continue;
-        const row: roster.Row = try .open(&window.widgets, context, ui.Key.str("knots.filter.row").indexed(index), index == window.window_filters.selected.index, null);
+        var row: roster.Row = try .open(&window.widgets, context, ui.Key.str("knots.filter.row").indexed(index), index == window.window_filters.selected.index, null);
         if (row.is_picked) window.window_filters.selected.index = index;
         const name = if (filter.name.len > 0) filter.name else try lang.format(arena, "New Filter {n}", .{ .n = index + 1 });
+        row.is_off = !filter.enabled;
         try row.close(context, name, 0, .{ .text = if (filter.enabled) "" else lang.text("Disabled") });
     }
     if (try list.close(context, .{ .add_label = "Add Window Filter" }) == .add) addFilter(window, profile);

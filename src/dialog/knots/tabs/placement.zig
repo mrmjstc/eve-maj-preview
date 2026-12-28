@@ -274,7 +274,7 @@ fn liveName(window: *Window, context: *ui.Frame, items: []const config.Thumbnail
 fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, index: usize, hue: u32, lifted_style: ?*const ui.Style) !void {
     const arena = context.arena();
     const space = &items[index];
-    const row: roster_mod.Row = try .open(&window.widgets, context, SPACE_ROW_KEY.indexed(index), space.id == window.kept.placement.selected_id, lifted_style);
+    var row: roster_mod.Row = try .open(&window.widgets, context, SPACE_ROW_KEY.indexed(index), space.id == window.kept.placement.selected_id, lifted_style);
     if (row.is_picked) window.kept.placement.selected_id = space.id;
     const dot_style = try arena.create(ui.Style);
     dot_style.* = style.space_dot.with(.{
@@ -290,8 +290,9 @@ fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.Thumbnail
     } else if (takerOf(items, index)) |taker| {
         badge = .{ .text = try arena.print("\u{2192} {s}", .{shownName(&items[taker])}) };
     } else if (spaces.rect(space) == null) {
-        badge = .{ .text = lang.text("No region"), .text_style = &style.roster_badge_warning };
+        badge = .{ .text = lang.text("No region"), .is_warning = true };
     }
+    row.is_off = !space.enabled;
     try row.close(context, name, style.SPACE_DOT_SIZE, badge);
 }
 
