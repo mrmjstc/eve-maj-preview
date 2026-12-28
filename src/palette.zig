@@ -54,6 +54,8 @@ pub const HINT_TEXT: u32 = 0xFFBAB8B2;
 /// Translucent black behind the hints and labels drawn over the desktop.
 pub const HINT_BACKGROUND: u32 = 0xC8000000;
 pub const ERROR: u32 = 0xFFE05A4E;
+/// A reading that's rising or holding steady.
+pub const POSITIVE: u32 = 0xFF5CC271;
 /// Actions that remove something, and a hovered close button.
 pub const DESTRUCTIVE: u32 = 0xFFD3673F;
 /// Data and warnings; yellower than the default accent's amber, so neither reads as a control.

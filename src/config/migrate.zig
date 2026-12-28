@@ -25,10 +25,14 @@ const CASE_VERSION = 9;
 /// Profiles from before this kept each rate and alert text's font, background and place beside its other settings; see stylesIntoSections.
 const STYLE_VERSION = 10;
 /// Profiles from before this kept the name, badge and timer texts' settings flat in thumbnail; see textsIntoSections.
-pub const TEXT_SECTIONS_VERSION = 11;
+const TEXT_SECTIONS_VERSION = 11;
+/// Profiles from before this showed a circle per laser, and waited 30 s before Mining Idle; see trendsFromLasers.
+pub const TREND_VERSION = 12;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
+/// What mining.idleAlertWindowSeconds defaulted to before TREND_VERSION.
+const OLD_IDLE_SECONDS = 30;
 /// Section and key of each colour that follows the accent when unset.
 const ACCENT_FOLLOWERS = [_]struct { section: []const u8, key: []const u8 }{
     .{ .section = "listView", .key = "activeColor" },
@@ -249,6 +253,7 @@ pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try camelFromSnake(arena, root);
     try stylesIntoSections(arena, root);
     try textsIntoSections(arena, root);
+    try trendsFromLasers(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -462,6 +467,26 @@ fn textsIntoSections(arena: std.mem.Allocator, root: *Value) !void {
     const thumbnail = root.object.getPtr("thumbnail") orelse return;
     if (thumbnail.* != .object) return;
     for (THUMBNAIL_TEXTS) |text| try prefixedIntoSection(arena, &thumbnail.object, text);
+}
+
+/// Whoever hid the laser circles gets the mark that replaced them hidden too; an alert wait still at the old default is unset, so it takes the new one.
+fn trendsFromLasers(arena: std.mem.Allocator, root: *Value) !void {
+    if (!isBefore(root, TREND_VERSION)) return;
+    if (root.object.getPtr("listView")) |list_view| try renameKey(arena, list_view, .{ .old = "showMiningLasers", .new = "showMiningTrend" });
+    if (root.object.getPtr("thumbnail")) |thumbnail| {
+        if (thumbnail.* == .object) {
+            if (thumbnail.object.getPtr("miningText")) |text| try renameKey(arena, text, .{ .old = "showLasers", .new = "showTrend" });
+        }
+    }
+    const mining = root.object.getPtr("mining") orelse return;
+    if (values.integerAt(mining.*, "idleAlertWindowSeconds") == OLD_IDLE_SECONDS) _ = mining.object.orderedRemove("idleAlertWindowSeconds");
+}
+
+/// A key already under its new name wins; nothing happens unless `section` holds an object.
+fn renameKey(arena: std.mem.Allocator, section: *Value, rename: Rename) !void {
+    if (section.* != .object) return;
+    const old = section.object.fetchOrderedRemove(rename.old) orelse return;
+    if (section.object.get(rename.new) == null) try section.object.put(arena, rename.new, old.value);
 }
 
 fn styleIntoSection(arena: std.mem.Allocator, text: *std.json.ObjectMap) !void {
@@ -1056,4 +1081,25 @@ test "a text setting already in its section wins, and a current profile's texts 
     );
     try testing.expectEqual(true, values.boolAt(current.object.get("thumbnail"), "showSessionTimer").?);
     try testing.expect(values.get(current.object.get("thumbnail"), "sessionTimerText") == null);
+}
+
+test "hidden laser circles become a hidden trend, and only the old default idle wait is unset" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const old = try migrated(arena.allocator(),
+        \\{"formatVersion":11,"thumbnail":{"miningText":{"showLasers":false}},"listView":{"showMiningLasers":false},"mining":{"idleAlertWindowSeconds":30}}
+    );
+    const text = values.get(old.object.get("thumbnail"), "miningText");
+    try testing.expectEqual(false, values.boolAt(text, "showTrend").?);
+    try testing.expect(values.get(text, "showLasers") == null);
+    try testing.expectEqual(false, values.boolAt(old.object.get("listView"), "showMiningTrend").?);
+    try testing.expect(values.get(old.object.get("mining"), "idleAlertWindowSeconds") == null);
+    const chosen = try migrated(arena.allocator(),
+        \\{"formatVersion":11,"mining":{"idleAlertWindowSeconds":45}}
+    );
+    try testing.expectEqual(45, values.integerAt(chosen.object.get("mining"), "idleAlertWindowSeconds").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":12,"mining":{"idleAlertWindowSeconds":30}}
+    );
+    try testing.expectEqual(30, values.integerAt(current.object.get("mining"), "idleAlertWindowSeconds").?);
 }

@@ -4,7 +4,7 @@ const ui = @import("ui");
 const list_look = @import("../../../panels/list_look.zig");
 const palette = @import("../../../palette.zig");
 const panel_header = @import("../../../panels/panel_header.zig");
-const laser_glyphs = @import("../../../activity/laser_glyphs.zig");
+const trend_mark = @import("../../../activity/trend_mark.zig");
 const glyphs = @import("../glyphs.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -30,8 +30,6 @@ const PART_RADIUS: f32 = 3;
 pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;
-/// The previews' mining sample: two of three fitted lasers cycling.
-pub const SAMPLE_LASERS: laser_glyphs.Lasers = .{ .active_count = 2, .fitted_count = 3 };
 
 /// A preview's stage across the top, then its parts list beside the selected part's settings; the caller fills it in that order and closes it.
 pub const Bench = struct {
@@ -340,25 +338,21 @@ pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, side: f3
     try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, color_convert.fromArgb(argb).value), .style = glyph_style });
 }
 
-/// Mining's lasers as the panels and thumbnails draw them beside text `font_size` real pixels tall, at `scale`.
-pub fn laserGlyphs(context: *ui.Frame, key: ui.Key, lasers: laser_glyphs.Lasers, font_size: i32, scale: f32, color: ui.Color.Input, opacity: f32) !void {
+/// The trend's mark, holding steady, as the panels and thumbnails draw it beside text `font_size` pixels tall in the preview.
+pub fn trendMark(context: *ui.Frame, key: ui.Key, font_size: f32, opacity: f32) !void {
     const arena = context.arena();
-    const size: laser_glyphs.Size = .forFont(@floatFromInt(font_size));
-    const row_style = try arena.create(ui.Style);
-    row_style.* = .{ .direction = .row, .@"align" = .center, .gap = scaled(scale, size.gap) };
-    const row = Rect{ .key = key, .style = row_style };
-    _ = try row.open(context);
-    const diameter = scaled(scale, size.diameter);
-    // Each circle carries the opacity, since a parent's doesn't reach its children.
-    const circle: ui.Style = .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 }, .opacity = opacity };
-    const filled = try arena.create(ui.Style);
-    filled.* = circle.with(.{ .background = color });
-    const ring = try arena.create(ui.Style);
-    ring.* = circle.with(.{ .border_width = .all(size.ring_thickness * scale), .border_color = color });
-    for (0..lasers.fitted_count) |index| {
-        try context.e(Rect{ .key = key.indexed(index + 1), .style = if (index < lasers.active_count) filled else ring });
+    const mark: trend_mark.Mark = .forFont(.steady, font_size);
+    var row_color = color_convert.fromArgb(mark.color()).value;
+    row_color[3] *= opacity;
+    var rows: std.ArrayList(Canvas.DrawCmd) = .empty;
+    for (0..@intCast(mark.height())) |index| {
+        const row: i32 = @intCast(index);
+        const inset = mark.rowInset(row) orelse continue;
+        try rows.append(arena, .{ .fill_rect = .{ .x = @floatFromInt(inset), .y = @floatFromInt(row), .w = @floatFromInt(mark.width - 2 * inset), .h = 1, .color = row_color } });
     }
-    try row.close(context);
+    const mark_style = try arena.create(ui.Style);
+    mark_style.* = .{ .width = .fixed(@floatFromInt(mark.width)), .height = .fixed(@floatFromInt(mark.height())) };
+    try context.e(Canvas{ .key = key, .commands = rows.items, .style = mark_style });
 }
 
 fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {

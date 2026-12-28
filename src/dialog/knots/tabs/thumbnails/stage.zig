@@ -4,7 +4,7 @@ const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
-const laser_glyphs = @import("../../../../activity/laser_glyphs.zig");
+const trend_mark = @import("../../../../activity/trend_mark.zig");
 const pixel_buffer = @import("../../../../util/pixel_buffer.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
@@ -215,23 +215,24 @@ fn showChip(window: *Window, context: *ui.Frame, comptime part: chips.Part, stag
     try ui_state.setAccessibilityName(response.id, lang.text(chip.label));
     const is_hovered = response.hovered;
     if (is_hovered) ui_state.requestCursor(.move);
-    const foreground: ui.Color.Input = if (is_shown) color_convert.solid(look.color) else .{ .color = style.TEXT };
+    const foreground: ui.Color = if (is_shown) color_convert.solid(look.color).color else style.TEXT;
+    const font_size = @as(f32, @floatFromInt(look.font_size)) * scale;
     const text_style = try arena.create(ui.Style);
     text_style.* = .{
         .font = switch (look.font_weight) {
             .regular, .italic => style.FONT_REGULAR,
             .bold, .bold_italic => style.FONT_SEMIBOLD,
         },
-        .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
-        .foreground = foreground,
+        .font_size = .{ .px = font_size },
+        .foreground = .{ .color = foreground },
     };
     const content = if (look.shows_prefix) try std.mem.concat(arena, u8, &.{ chip.prefix orelse "", chip.sample }) else chip.sample;
     const line_style = try arena.create(ui.Style);
-    line_style.* = .{ .direction = .row, .@"align" = .center, .gap = panel_preview.scaled(scale, laser_glyphs.TEXT_GAP) };
+    line_style.* = .{ .direction = .row, .@"align" = .center, .gap = panel_preview.scaled(scale, trend_mark.TEXT_GAP) };
     const line = Rect{ .key = widgets.partKey(key, .line), .style = line_style };
     _ = try line.open(context);
     try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = content, .style = text_style });
-    if (look.shows_lasers) try panel_preview.laserGlyphs(context, widgets.partKey(key, .lasers), panel_preview.SAMPLE_LASERS, look.font_size, scale, foreground, 1);
+    if (look.shows_trend) try panel_preview.trendMark(context, widgets.partKey(key, .trend_mark), font_size, 1);
     try line.close(context);
     // Hover, light and selection draw the accent outline instead.
     if (!is_shown and !is_hovered and !is_outlined) try widgets.dashedOutline(context, widgets.partKey(key, .outline), chip_size, padding);

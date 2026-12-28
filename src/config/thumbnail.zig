@@ -102,8 +102,8 @@ pub const MiningText = struct {
     shown: bool = false,
     /// A second line, priced from the ore table.
     show_isk_rate: bool = true,
-    /// A circle per fitted laser after the rate, filled while it cycles.
-    show_lasers: bool = true,
+    /// A ▲, = or ▼ after the rate, for where it's heading.
+    show_trend: bool = true,
     show_prefix: bool = true,
     color: u32 = activity.MINING_COLOR,
     style: TextStyle(.{ .position = .bottom_right }) = .{},

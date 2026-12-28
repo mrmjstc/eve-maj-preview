@@ -204,8 +204,8 @@ fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: sco
 fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
     const rates = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.computeRates, .{now}, .{ .m3 = 0.0, .isk = 0.0 });
     roster.updateStats(eve_window.window, ActivityStats.setMining, .{ rates.m3, rates.isk });
-    const laser_counts = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.laserCounts, .{now}, .{ .active_count = 0, .fitted_count = 0 });
-    roster.updateStats(eve_window.window, ActivityStats.setLasers, .{ laser_counts.active_count, laser_counts.fitted_count });
+    const trend = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.trend, .{now}, null);
+    roster.updateStats(eve_window.window, ActivityStats.setMiningTrend, .{trend});
 }
 
 fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {

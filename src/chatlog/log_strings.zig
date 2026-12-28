@@ -245,6 +245,17 @@ pub const CRYSTALS_BROKEN = [_]Pattern{
     .{ .literals = &.{ "", "自动关闭，因为它所装配到的", "被摧毁。" }, .slots = &.{ .source, .target } },
 };
 
+/// A miner stopping as its ship drifts out of range; source is the module.
+pub const MINING_RANGES = [_]Pattern{
+    .{ .literals = &.{ "", " schaltet ab, ohne Erz in Ihren Frachtraum zu befördern. Ihr Schiff ist in eine Entfernung von ", " m abgedriftet; die maximale Bergbau-Reichweite beträgt ", " m." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "El módulo ", " se desactiva sin transferir menas a tu bodega porque tu nave se ha alejado a ", " m de distancia, lo que está por encima de su alcance minero de ", " m." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", " : désactivation. Les minerais bruts n'ont pas été transférés dans votre soute de chargement, car votre vaisseau s'est éloigné à ", " m, au-delà de sa portée d'extraction de ", " m." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", " を停止します。ターゲットから ", " m 離れており、採掘範囲の ", " m を超えているため、鉱石をカーゴホールドに送れません。" }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", "은(는) 함선이 채굴 반경인 ", " m를 넘는 ", " m 거리에 있었기 때문에 화물실로 광물을 옮기지 않고서 비활성화되었습니다." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", " отключается, теряя руду в пространстве, так как вы отдалились на ", " м от цели, что превышает радиус действия в ", " м." }, .slots = &.{ .source, .other, .other } },
+    .{ .literals = &.{ "", "停止运转，没有将矿石转移到你的货柜舱，因为你的飞船已漂到了", "米远处，超出了", "米的采矿距离。" }, .slots = &.{ .source, .other, .other } },
+};
+
 /// A module out of charges; source is the module.
 pub const MODULES_OUT_OF_CHARGES = [_]Pattern{
     .{ .literals = &.{ "", " ist die Munition ausgegangen" }, .slots = &.{.source} },

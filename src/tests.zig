@@ -2,7 +2,7 @@
 const builtin = @import("builtin");
 
 test {
-    _ = @import("activity/laser_glyphs.zig");
+    _ = @import("activity/trend_mark.zig");
     _ = @import("activity/lasers.zig");
     _ = @import("activity/lines.zig");
     _ = @import("activity/ores.zig");

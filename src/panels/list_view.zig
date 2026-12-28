@@ -31,7 +31,7 @@ const template = @import("../notifications/template.zig");
 const stack = @import("../notifications/stack.zig");
 const roster_mod = @import("../clients/roster.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
-const laser_glyphs = @import("../activity/laser_glyphs.zig");
+const trend_mark = @import("../activity/trend_mark.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
@@ -776,9 +776,9 @@ fn drawPill(canvas: pixel_buffer.Canvas, writer: *Writer, slot: Slot, text: []co
     return left;
 }
 
-/// Each reading in its own colour, left to right, mining's lasers after its rate; stops at the first that won't fit before `right`.
+/// Each reading in its own colour, left to right, the trend's mark after mining's; stops at the first that won't fit before `right`.
 fn drawStats(canvas: pixel_buffer.Canvas, writer: *Writer, list_settings: *const config_mod.ListView, readings: []const list_look.StatReading, left: i32, y: i32, right: i32) void {
-    const laser_size: laser_glyphs.Size = .forFont(@floatFromInt(list_look.smallFontSize(list_settings.font_size)));
+    const font_size: f32 = @floatFromInt(list_look.smallFontSize(list_settings.font_size));
     var x = left;
     for (readings) |reading| {
         var stat_buffer: [list_look.STAT_TEXT_MAX]u8 = undefined;
@@ -786,19 +786,13 @@ fn drawStats(canvas: pixel_buffer.Canvas, writer: *Writer, list_settings: *const
         list_look.writeStat(&stat_writer, reading);
         const reading_text = stat_writer.buffered();
         const text_width = writer.width(reading_text);
-        const lasers_width = if (reading.fitted_laser_count == 0) 0 else laser_glyphs.TEXT_GAP + laser_size.width(reading.fitted_laser_count);
-        if (x + text_width + lasers_width > right) return;
-        const color = list_look.statColor(list_settings, reading.stat);
-        writer.draw(reading_text, x, y, color);
-        if (reading.fitted_laser_count > 0) drawLasers(canvas, writer, laser_size, reading, x + text_width + laser_glyphs.TEXT_GAP, y, color);
-        x += text_width + lasers_width + list_look.STAT_GAP;
+        const mark: ?trend_mark.Mark = if (reading.trend) |trend| .forFont(trend, font_size) else null;
+        const mark_width = if (mark) |known| trend_mark.TEXT_GAP + known.width else 0;
+        if (x + text_width + mark_width > right) return;
+        writer.draw(reading_text, x, y, list_look.statColor(list_settings, reading.stat));
+        if (mark) |known| known.draw(canvas, x + text_width + trend_mark.TEXT_GAP, y + @divTrunc(writer.lineHeight(), 2));
+        x += text_width + mark_width + list_look.STAT_GAP;
     }
-}
-
-/// Centred on the line of text at `y` in `writer`'s font.
-fn drawLasers(canvas: pixel_buffer.Canvas, writer: *Writer, size: laser_glyphs.Size, reading: list_look.StatReading, left: i32, y: i32, color: u32) void {
-    const lasers: laser_glyphs.Lasers = .{ .active_count = reading.active_laser_count, .fitted_count = reading.fitted_laser_count };
-    laser_glyphs.draw(canvas, size, lasers, left, y + @divTrunc(writer.lineHeight(), 2), color | 0xFF00_0000);
 }
 
 /// Length-prefixed, so swapping "Bob" and "BobBob" can't leave the hashed byte stream unchanged.

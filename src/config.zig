@@ -121,7 +121,7 @@ pub const Hotkeys = hotkeys_mod.Hotkeys;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.TEXT_SECTIONS_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.TREND_VERSION;
 
 pub const ShownColors = struct {
     system_name_color: u32,
@@ -475,7 +475,7 @@ pub const Config = struct {
         return self.thumbnail.combat_text.shown or (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
     }
 
-    /// Its rate is shown, or Laser Idle or Mining Stopped would fire.
+    /// Its rate is shown, or Mining Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
         const notifications = &self.notifications;
         const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
@@ -693,7 +693,7 @@ test "a tracker runs for the shown client list's rate without the thumbnails' ov
     try testing.expect(config.tracksMining());
 }
 
-test "the mining tracker runs for Laser Idle or Mining Stopped with no rate shown" {
+test "the mining tracker runs for Mining Idle or Mining Stopped with no rate shown" {
     var config = try testConfig(
         \\{"formatVersion": 9, "notifications": {"typeConfigs": {"MiningStopped": {"enabled": false}}}}
     );

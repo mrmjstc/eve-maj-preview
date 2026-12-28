@@ -49,6 +49,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 9 migrates on load: the snake_case keys of `thumbnail`'s rate and alert texts, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `notifications`, `chatAlerts` and `windowFilters` become camelCase (`type_configs` becomes `typeConfigs`), and `m3RateUnit`, `iskRateUnit`, `thresholdMode` and a chat alert's `kind` are capitalized (`minute` becomes `Minute`).
 - `formatVersion` below 10 migrates on load: the `position`, `offsetX`, `offsetY`, `fontName`, `fontSize`, `fontWeight` and `bgColor` of `thumbnail`'s alert, mining, bounty, resources and ping texts move into their `style`; `combatText`'s `incoming`- and `outgoing`-prefixed keys move into `incoming` and `outgoing` without the prefix, their style keys into `style`, and `showIncoming`/`showOutgoing` become their `shown`.
 - `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, and `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`.
+- `formatVersion` below 12 migrates on load: `thumbnail.miningText.showLasers` becomes `showTrend` and `listView.showMiningLasers` becomes `showMiningTrend`; a `mining.idleAlertWindowSeconds` still at the old default `30` is removed, so it takes the new one.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -76,7 +77,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
-| `formatVersion` | int | `11` | Read only to migrate; rewritten on save. |
+| `formatVersion` | int | `12` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 
 Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
@@ -218,7 +219,7 @@ The thumbnails' mining rate text; what's measured, and the rates' units, are in 
 |---|---|---|---|---|
 | `shown` | bool | `false` | | |
 | `showIskRate` | bool | `true` | | Second line, priced from the [ore table](#global-settings). |
-| `showLasers` | bool | `true` | | After the m³ rate, on its line: `●` per cycling laser, `○` per idle one, once the [mining](#mining) tracker has seen lasers cycle. |
+| `showTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the m³ rate, on its line; see [mining](#mining). |
 | `showPrefix` | bool | `true` | | `M:` |
 | `color` | colour | `0xFF7E98E7` | | |
 | `style` | text style | `BottomRight` | | |
@@ -314,6 +315,7 @@ A key left out takes that type's own default.
 | `MiningStopped` | Mining | See [mining](#mining) | | |
 | `CargoFull` | Mining | `Ship's cargo hold is full`, then not again until ore goes in or is compressed | `{module}` | |
 | `CrystalBroke` | Mining | Mining crystal depleted | `{module}`, `{crystal}` | |
+| `LaserOutOfRange` | Mining | A mining laser stopped because the ship strayed beyond its range | `{module}` | |
 | `TakingDamage` | Combat | See [combat](#combat) | | |
 | `AttackedByPlayer` | Combat | See [combat](#combat) | `{attacker}` | |
 | `EnergyNeutralized` | Combat | A neut or nosferatu used on you, by a player or an NPC, even one that drained 0 GJ | `{attacker}` | |
@@ -404,7 +406,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `notificationChipColor` | colour? | `null` | | For types without `chipColor`. `null` = a shade of the border colour. |
 | `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.combatText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
-| `showMiningLasers` | bool | `true` | | After the mining rate, `●` per cycling laser and `○` per idle one, as on the thumbnails. |
+| `showMiningTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the mining rate, as on the thumbnails. |
 | `incomingDpsColor` | colour | `0xFFE05A4E` | | |
 | `outgoingDpsColor` | colour | `0xFF68CA6B` | | |
 | `miningRateColor` | colour | `0xFF7E98E7` | | |
@@ -718,7 +720,13 @@ Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](
 
 ### mining
 
-m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker runs while either shows the rate or `MiningIdle` or `MiningStopped` is on. It also learns the laser cycle and how many lasers are fitted from the yields' timing; a `CargoFull`, `CrystalBroke` or `AsteroidDepleted` line stops a laser. Undocking or changing system forgets them, and a laser idle for 5 minutes no longer counts as fitted.
+m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; residue ignored), for [thumbnail.miningText](#thumbnailminingtext) and the Client List; the tracker runs while either shows the rate or `MiningIdle` or `MiningStopped` is on. It also learns the laser cycle, again whenever boosts change it, and how many lasers are fitted from the yields' timing, ignoring yields under a quarter of a full cycle's as mining drones'; a `CargoFull`, `CrystalBroke`, `AsteroidDepleted` or `LaserOutOfRange` line stops a laser, except a mining drone's `AsteroidDepleted`. Undocking or changing system forgets them, and a laser idle for 5 minutes no longer counts as fitted.
+
+The trend compares what the lasers mining yield at full cycles with its average over about `windowSeconds`, so critical successes and cut-short yields don't move it, and shows once the cycle is learned:
+
+- `▼` (red) as soon as one of those lines stops a laser, once a laser has missed its cycle and another has kept to it since, or while every laser is overdue. It clears when every laser mines again.
+- `▲` (green) while they yield over 20% more than the average, as after a laser starts again or a boost shortens the cycle.
+- `=` (green) otherwise.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -726,8 +734,8 @@ m³ and ISK rates from gamelog `(mining)` lines (normal and critical yields; res
 | `updateIntervalMs` | int | `1000` | 1000–10000 | |
 | `m3RateUnit` | enum | `Hour` | `Hour` `Minute` | The m3 rate's period, on thumbnails and the Client List. |
 | `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | |
-| `idleAlertWindowSeconds` | int | `30` | 30–240 | **0 = default.** `MiningIdle` (Laser Idle) fires once when a laser has been idle this long while another keeps mining; rearms once none is. Not for a laser stopped by Crystal Broke, Cargo Full or Asteroid Depleted. |
-| `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events; rearms on mining. |
+| `idleAlertWindowSeconds` | int | `15` | 10–240 | **0 = default.** `MiningIdle` fires once when a laser has been idle this long, a cycle or so later if it was stopped or cut short first, as it may have started again; rearms once every laser mines again. It also fires when every laser stops; if the log gives no reason, only once they had kept two steady cycles. Not after `CargoFull` or `CrystalBroke`. |
+| `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events, or once a yield is overdue if the learned laser cycle is longer; rearms on mining. |
 
 ### bounty
 

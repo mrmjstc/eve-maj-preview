@@ -131,11 +131,11 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
         .tracking_section = .mining,
         .show_field = "shown",
         .sub_gate_field = "show_isk_rate",
-        .lasers_field = "show_lasers",
+        .trend_field = "show_trend",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show M: Prefix", .hint = "Puts M: before the rate so it's easy to tell apart." } },
-            .{ .toggle = .{ .field = "show_lasers", .label = "Show Lasers", .hint = "A circle per fitted laser, filled while it cycles." } },
+            .{ .toggle = .{ .field = "show_trend", .label = "Show Trend", .hint = "A green up arrow while the rate climbs, a green = while it's steady, and a red down arrow while a laser is idle." } },
             RATE_WINDOW,
             UPDATE_INTERVAL,
             .{ .segmented = .{ .field = "m3_rate_unit", .label = "m3 Per", .options = &.{ "Minute", "Hour" }, .hint = "Shows m3 mined per minute or per hour.", .tracks = true } },
@@ -253,8 +253,8 @@ pub const Chip = struct {
     unique_field: ?[]const u8 = null,
     /// A toggle that dims the rows after it, up to STYLE_ROWS, while it's off.
     sub_gate_field: ?[]const u8 = null,
-    /// A toggle that adds sample lasers after the sample.
-    lasers_field: ?[]const u8 = null,
+    /// A toggle that adds the trend's mark after the sample.
+    trend_field: ?[]const u8 = null,
     /// What its settings say while Log Monitoring is off; null for a text the logs don't drive.
     chatlog_notice: ?[]const u8 = null,
     rows: []const Row,
@@ -273,7 +273,7 @@ pub const Look = struct {
     /// The switch that has to be turned on for it to show, in English; null while it's shown.
     off_switch: ?[]const u8,
     shows_prefix: bool,
-    shows_lasers: bool,
+    shows_trend: bool,
 };
 
 /// Kept from one opening of the window to the next.
@@ -321,7 +321,7 @@ pub fn look(window: *Window, comptime part: Part) Look {
         .background_corner_radius = style_ref.get("bg_corner_radius"),
         .off_switch = off_switch,
         .shows_prefix = if (chip.prefix != null) ref.get("show_prefix") else false,
-        .shows_lasers = if (chip.lasers_field) |field| ref.get(field) else false,
+        .shows_trend = if (chip.trend_field) |field| ref.get(field) else false,
     };
 }
 

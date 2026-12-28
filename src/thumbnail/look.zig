@@ -281,10 +281,7 @@ fn shownStats(thumbnail_config: *const config_mod.Thumbnail, stats: *const Activ
     if (mining.shown) {
         shown.mining_rate = stats.shownMining();
         if (mining.show_isk_rate) shown.mining_isk_rate = stats.shownMiningIsk();
-        if (mining.show_lasers) {
-            shown.active_laser_count = stats.active_laser_count;
-            shown.fitted_laser_count = stats.fitted_laser_count;
-        }
+        if (mining.show_trend) shown.mining_trend = stats.mining_trend;
     }
     if (thumbnail_config.bounty_text.shown) shown.bounty_isk_rate = stats.shownBounty();
     if (resources.shown) {
@@ -819,8 +816,7 @@ test "the overlay gets only the readings its texts show" {
         .mining_rate = 3,
         .mining_isk_rate = 900,
         .bounty_isk_rate = 70,
-        .active_laser_count = 1,
-        .fitted_laser_count = 2,
+        .mining_trend = .down,
         .cpu_percent = 4,
         .ram_mb = 1024,
         .vram_mb = 256,
@@ -840,13 +836,13 @@ test "the overlay gets only the readings its texts show" {
     thumbnail.ping_text.shown = true;
     try testing.expectEqual(stats, renderSettings(&config, &subject).stats);
     thumbnail.mining_text.show_isk_rate = false;
-    thumbnail.mining_text.show_lasers = false;
+    thumbnail.mining_text.show_trend = false;
     thumbnail.resources_text.show_ram = false;
     thumbnail.resources_text.show_vram = false;
     const some = renderSettings(&config, &subject).stats;
     try testing.expectEqual(3, some.mining_rate);
     try testing.expectEqual(null, some.mining_isk_rate);
-    try testing.expectEqual(0, some.fitted_laser_count);
+    try testing.expectEqual(null, some.mining_trend);
     try testing.expectEqual(4, some.cpu_percent);
     try testing.expectEqual(0, some.ram_mb);
     try testing.expect(!some.has_vram);

@@ -13,6 +13,8 @@
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Windows: Open Map, Open Intel Panel, Open Alert History and Open Configuration in the taskbar button's right-click menu
+- Mining: a green ▲ after the rate while it climbs, a green = while it's steady and a red ▼ while a laser is idle
+- Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
 - Settings window: Ctrl+F searches the settings of every tab
 - A one-time notification on a new install that the app is still running in the system tray, once the settings window closes
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
@@ -25,6 +27,8 @@
 - Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
+- Mining: removed the circle per laser, which could miscount them
+- Laser Idle is now Mining Idle: it also fires when every laser stops, such as after a rock runs out, and waits 15 seconds by default instead of 30, or as few as 10
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when placed far from the primary monitor (thanks Z4NR34L)
@@ -34,6 +38,8 @@
 - Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
 - Crashes from a very large Thumbnail Size, a border too wide for its thumbnail or a saved position far past any screen
 - Suspend Hotkeys: hotkeys turning back on after a Save or profile switch, and keys not working in other programs after recording one
+- Mining Idle going wrong with mining drones out, when boosts change the cycle time, or with lasers firing out of step
+- Mining Stopped going off between yields when a laser's cycle is longer than its wait
 - Hotkey groups that stop at their ends: cycling doing nothing once the last client has closed
 - Simple Mode refusing a Save over a hotkey it hides, and a long refusal message hiding Save or closing the settings window
 - Ultra Potato Mode acting on another EVE profile or backup than the one shown, after a refresh or after deleting a backup

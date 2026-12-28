@@ -323,9 +323,8 @@ pub const Interpreter = struct {
         else
             gamelog_events.classify(stripped_text) orelse return;
         const notification_type = notification.notification_type;
-        const stops_laser = notification_type == .cargo_full or notification_type == .crystal_broke or notification_type == .asteroid_depleted;
-        if (stops_laser) {
-            if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{now}, {});
+        if (loggedStop(notification)) |stop| {
+            if (self.mining_tracker) |tracker| tracker.query(file.character_name, tracker_mod.MiningWindow.stopLaser, .{ now, stop }, {});
         }
         if (notification_type == .mining_compression) file.is_hold_full = false;
         if (notification_type == .cargo_full) {
@@ -349,7 +348,7 @@ pub const Interpreter = struct {
         const amount: f32 = @floatFromInt(parsed.amount);
         const m3 = amount * @as(f32, @floatCast(volume_per_unit));
         const isk = amount * @as(f32, @floatCast(price_per_unit));
-        const laser_yield: ?lasers.Yield = if (parsed.is_critical) null else .{ .amount = parsed.amount, .ore_hash = std.hash.Wyhash.hash(0, parsed.name()) };
+        const laser_yield: ?lasers.Yield = if (parsed.is_critical) null else .{ .m3 = m3, .ore_hash = std.hash.Wyhash.hash(0, parsed.name()) };
         tracker.addEntry(file.character_name, .{ m3, isk, now, laser_yield }) catch |err| {
             slog.warn("Failed to record mining entry for '{s}': {}", .{ file.character_name, err });
         };
@@ -363,6 +362,15 @@ pub const Interpreter = struct {
         };
     }
 };
+
+/// Null for a line that stops no laser, including a mining drone's empty rock, which reads like a laser's.
+fn loggedStop(notification: notification_mod.Notification) ?tracker_mod.LoggedStop {
+    const notification_type = notification.notification_type;
+    if (notification_type == .cargo_full or notification_type == .crystal_broke) return .stays_quiet;
+    if (notification_type != .asteroid_depleted and notification_type != .laser_out_of_range) return null;
+    const is_drone = std.mem.find(u8, notification.source orelse "", "Drone") != null;
+    return if (is_drone) null else .raises_idle_alert;
+}
 
 const testing = std.testing;
 const NOW: clock.Ticks = .{ .ms = 1_000_000 };
@@ -533,9 +541,13 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    // Three lasers over three cycles, so theirs is learned.
+    for ([_]u64{ 0, 12_000, 24_000 }) |cycle_start_ms| {
+        for (0..3) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + cycle_start_ms + index * 200 }, lasers.Yield{ .m3 = 100, .ore_hash = 1 } });
+    }
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
-    const later: clock.Ticks = .{ .ms = NOW.ms + 1_000 };
+    try testing.expectEqual(3, window.lasers.laser_count);
+    const later: clock.Ticks = .{ .ms = NOW.ms + 25_000 };
 
     fixture.interpreter.interpret(&file, CARGO_FULL_LINE, later);
     fixture.interpreter.interpret(&file, CARGO_FULL_LINE, later);
@@ -543,6 +555,30 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
 
     fixture.interpreter.interpret(&file, "[ 2026.12.04 18:05:00 ] (None) Undocking from Some Station to Floseswin solar system.", later);
     try testing.expectEqual(0, window.lasers.laser_count);
+}
+
+test "a laser's empty rock or drifting out of range stops it, but a mining drone's empty rock only alerts" {
+    for ([_]struct { []const u8, notification_mod.Kind, ?tracker_mod.LoggedStop }{
+        .{ "[ 2026.08.12 19:58:03 ] (notify) Modulated Strip Miner II deactivates as it finds the resource it was harvesting a pale shadow of its former glory.", .asteroid_depleted, .raises_idle_alert },
+        .{ "[ 2026.08.12 20:00:26 ] (notify) Modulated Strip Miner II deactivates without transfering ore to your cargo hold because your ship has strayed to a distance of 30725.48 m, beyond its mining range of 19500.00 m.", .laser_out_of_range, .raises_idle_alert },
+        .{ "[ 2026.08.29 16:55:03 ] (notify) 'Excavator' Ice Harvesting Drone deactivates as it finds the resource it was harvesting a pale shadow of its former glory.", .asteroid_depleted, null },
+    }) |case| {
+        const line, const expected_kind, const expected_stop = case;
+        var fixture: Fixture = undefined;
+        fixture.init();
+        defer fixture.deinit();
+        var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+        defer mining.deinit();
+        fixture.interpreter.setTrackers(null, &mining, null);
+        var file = gamelog("Alpha");
+        try mining.addEntry("Alpha", .{ 10, 0, NOW, lasers.Yield{ .m3 = 100, .ore_hash = 1 } });
+        const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
+
+        fixture.interpreter.interpret(&file, line, .{ .ms = NOW.ms + 1_000 });
+        try testing.expectEqual(1, fixture.queuedNotifications().len);
+        try testing.expectEqual(expected_kind, fixture.queuedNotifications()[0].notification.notification_type);
+        try testing.expectEqual(expected_stop, window.logged_stop);
+    }
 }
 
 test "a jump forgets the lasers mined with before it" {
@@ -553,7 +589,7 @@ test "a jump forgets the lasers mined with before it" {
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
-    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .amount = 100, .ore_hash = 1 } });
+    for (0..2) |index| try mining.addEntry("Alpha", .{ 10, 0, clock.Ticks{ .ms = NOW.ms + index * 200 }, lasers.Yield{ .m3 = 100, .ore_hash = 1 } });
     const window = mining.windows.getPtr("Alpha") orelse return error.TestExpectedWindow;
 
     fixture.interpreter.interpret(&file, JUMP_LINE, NOW);

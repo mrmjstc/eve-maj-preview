@@ -215,7 +215,7 @@ fn miningIdleTrigger(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("mining");
     const group = try window.widgets.openSubsection(context, .str("knots.events.mining_idle"), "Detection", "");
     try window.bind.number(context, ref, "idle_alert_window_seconds", "Idle Time", .{ .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "How long a laser can sit idle, while another keeps mining, before the alert.");
+    try window.widgets.hintText(context, .src(@src()), "How long a laser can sit idle before the alert.");
     try group.close(context);
 }
 
@@ -280,8 +280,9 @@ fn englishLabel(notification_type: notification.Kind) []const u8 {
         .hotkey_suspend => "Hotkeys Suspended/Resumed",
         .jump_cloning => "Jump Cloning",
         .jump_range => "Jump Range",
+        .laser_out_of_range => "Laser Out of Range",
         .mining_compression => "Mining Compression",
-        .mining_idle => "Laser Idle",
+        .mining_idle => "Mining Idle",
         .mining_stopped => "Mining Stopped",
         .observatory_decloak => "Observatory Decloak",
         .out_of_charges => "Out of Charges",
@@ -332,8 +333,9 @@ fn englishShortLabel(notification_type: notification.Kind) []const u8 {
         .hotkey_suspend => "Hotkey Suspend",
         .jump_cloning => "Jump Cloning",
         .jump_range => "Jump Range",
+        .laser_out_of_range => "Out of Range",
         .mining_compression => "Compression",
-        .mining_idle => "Laser Idle",
+        .mining_idle => "Mining Idle",
         .mining_stopped => "Mining Stopped",
         .observatory_decloak => "Obs Decloak",
         .out_of_charges => "Out of Charges",

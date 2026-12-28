@@ -2,11 +2,13 @@
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const lasers_mod = @import("lasers.zig");
+const stats = @import("stats.zig");
 const fixed_text = @import("../util/fixed_text.zig");
 const log = @import("../log.zig");
 
 const Ticks = clock.Ticks;
 const FixedText = fixed_text.FixedText;
+const MiningTrend = stats.MiningTrend;
 const slog = log.Scoped("activity_tracker");
 
 /// Ring-buffer capacity per character; a window holding more events is rated over the time the newest 512 span.
@@ -20,6 +22,9 @@ const FIRST_MOMENT_MS: u64 = 1 * std.time.ms_per_s;
 
 /// How long shots must span before their stopping alerts, so a lone volley doesn't; the setting's hint says "15 seconds" too.
 const SUSTAINED_FIRE_MS: u64 = 15 * std.time.ms_per_s;
+
+/// How far over its average the full rate can be and still count as steady; any lower shows rises that aren't real.
+const STEADY_SHARE: f32 = 0.2;
 
 const WindowSum = struct {
     total: f32 = 0,
@@ -178,17 +183,26 @@ pub const MiningEvent = struct {
 /// Per second, or null while the span is too short to trust (see WindowSum.rate).
 pub const MiningRates = struct { m3: ?f32, isk: ?f32 };
 
+/// What follows a stop the game logs while the laser stays idle.
+pub const LoggedStop = enum { raises_idle_alert, stays_quiet };
+
 pub const MiningWindow = struct {
     ring: Ring(MiningEvent),
     lasers: lasers_mod.Lasers = .{},
     /// Since when some lasers have sat idle while another mines, or zero.
     idle_since: Ticks = .{},
-    /// Set when the idle alert fires; cleared once no laser sits idle beside a mining one.
+    /// Set when the idle alert fires; cleared once every laser mines again.
     is_idle_alerted: bool = false,
-    /// Set when the game stops a laser for a reason it logs, which silences the idle alert; cleared like is_idle_alerted.
-    is_idle_explained: bool = false,
+    /// Why the game says a laser stopped, `stays_quiet` winning over `raises_idle_alert`; cleared once every laser mines again.
+    logged_stop: ?LoggedStop = null,
+    /// Set when a laser missed a cycle another kept to; cleared once every laser mines again, not when the rest stop too.
+    is_miss_proven: bool = false,
     /// When the stopped alert fired, or zero; cleared by the next yield.
     last_stopped_alert: Ticks = .{},
+    /// The lasers' full rate in m3 per second, averaged over about the window; null until there's a rate to average.
+    average_full_rate: ?f32 = null,
+    /// When `average_full_rate` was last brought up to date.
+    trend_updated: Ticks = .{},
 
     pub fn init(window_seconds: u32) MiningWindow {
         return .{ .ring = .init(window_seconds) };
@@ -202,21 +216,44 @@ pub const MiningWindow = struct {
     }
 
     /// A laser shut off by the game, e.g. for a full hold or a depleted asteroid.
-    pub fn stopLaser(self: *MiningWindow, now: Ticks) void {
+    pub fn stopLaser(self: *MiningWindow, now: Ticks, stop: LoggedStop) void {
         self.lasers.stop(now.ms);
-        self.is_idle_explained = true;
+        if (self.logged_stop != .stays_quiet) self.logged_stop = stop;
     }
 
     /// Forgets the ship's lasers, as after undocking, maybe in another ship, or changing system.
     pub fn resetLasers(self: *MiningWindow) void {
         self.lasers = .{};
         self.idle_since = .{};
-        self.is_idle_alerted = false;
-        self.is_idle_explained = false;
+        self.forgetStops();
     }
 
-    pub fn laserCounts(self: *MiningWindow, now: Ticks) lasers_mod.Counts {
-        return self.lasers.counts(now.ms);
+    /// Goes by full cycles, so a critical success or a cut-short yield can't move it; null without a learned cycle or a recent yield, unless a laser stopped.
+    pub fn trend(self: *MiningWindow, now: Ticks) ?MiningTrend {
+        const has_idle_laser = self.hasIdleLaser(now);
+        const laser_counts = self.lasers.counts(now.ms);
+        // Fewer cycling than fitted can also mean one is only late.
+        const is_down = has_idle_laser or laser_counts.active_count == 0;
+        const mining_count = if (is_down) laser_counts.active_count else laser_counts.fitted_count;
+        const elapsed_ms = now.elapsedSince(self.trend_updated);
+        self.trend_updated = now;
+        const full_rate = if (self.ring.isQuiet(now)) null else self.lasers.fullRate(mining_count);
+        const rate = full_rate orelse {
+            self.average_full_rate = null;
+            return if (has_idle_laser) .down else null;
+        };
+        const previous_average = self.average_full_rate orelse rate;
+        const elapsed_share = @as(f32, @floatFromInt(elapsed_ms)) / @as(f32, @floatFromInt(self.ring.window_ms));
+        const average = previous_average + (rate - previous_average) * (1 - @exp(-elapsed_share));
+        self.average_full_rate = average;
+        if (is_down) return .down;
+        return if (rate > average * (1 + STEADY_SHARE)) .up else .steady;
+    }
+
+    /// From when the game logs why a laser stopped, or another keeps to a cycle it missed, until every laser mines again.
+    fn hasIdleLaser(self: *MiningWindow, now: Ticks) bool {
+        self.updateIdle(now);
+        return self.logged_stop != null or self.is_miss_proven;
     }
 
     /// Warm-up runs to the newest yield, since yields come in cycles.
@@ -232,25 +269,50 @@ pub const MiningWindow = struct {
         return .{ .m3 = self.computeRate(now), .isk = self.computeIskRate(now) };
     }
 
-    /// True once when a laser has sat idle for `idle_ms` while another keeps mining; every laser stopping raises the stopped alert instead.
+    /// True once when a laser has sat idle for `idle_ms`, unless the game logged a stop that keeps the alert quiet.
     pub fn checkIdleAlert(self: *MiningWindow, now: Ticks, idle_ms: u64) bool {
-        const laser_counts = self.lasers.counts(now.ms);
-        if (laser_counts.active_count == 0 or laser_counts.active_count >= laser_counts.fitted_count) {
-            self.idle_since = .{};
-            self.is_idle_alerted = false;
-            self.is_idle_explained = false;
-            return false;
-        }
-        if (self.idle_since.isZero()) self.idle_since = now;
-        if (self.is_idle_alerted or self.is_idle_explained or now.elapsedSince(self.idle_since) < idle_ms) return false;
+        self.updateIdle(now);
+        if (self.is_idle_alerted or !self.hasSatIdle(now, idle_ms)) return false;
         self.is_idle_alerted = true;
         return true;
     }
 
-    /// True once when nothing has been mined for `stopped_window_ms`; the next yield re-arms it.
+    fn hasSatIdle(self: *const MiningWindow, now: Ticks, idle_ms: u64) bool {
+        const stop = self.logged_stop orelse return self.isProvenIdle(now, idle_ms) or self.lasers.areAllIdle(now.ms, idle_ms);
+        return switch (stop) {
+            .stays_quiet => false,
+            // The game logged the stop, so no other laser is needed as proof, only time for a restarted one to yield.
+            .raises_idle_alert => now.ms -| self.lasers.settledMs() >= idle_ms,
+        };
+    }
+
+    fn isProvenIdle(self: *const MiningWindow, now: Ticks, idle_ms: u64) bool {
+        return !self.idle_since.isZero() and self.lasers.isProvenIdle(self.idle_since.ms, now.ms, idle_ms);
+    }
+
+    fn updateIdle(self: *MiningWindow, now: Ticks) void {
+        const laser_counts = self.lasers.counts(now.ms);
+        if (laser_counts.active_count > 0 and laser_counts.active_count < laser_counts.fitted_count) {
+            if (self.idle_since.isZero()) self.idle_since = now;
+            if (self.isProvenIdle(now, 0)) self.is_miss_proven = true;
+            return;
+        }
+        self.idle_since = .{};
+        // A count of zero, or one not yet settled since the stop, doesn't show that the stopped laser is back.
+        if (laser_counts.active_count < laser_counts.fitted_count or now.ms < self.lasers.settledMs()) return;
+        self.forgetStops();
+    }
+
+    fn forgetStops(self: *MiningWindow) void {
+        self.is_idle_alerted = false;
+        self.logged_stop = null;
+        self.is_miss_proven = false;
+    }
+
+    /// True once when nothing has been mined for `stopped_window_ms`, or for a whole cycle if that's longer; the next yield re-arms it.
     pub fn checkStoppedAlert(self: *MiningWindow, now: Ticks, stopped_window_ms: u64) bool {
         if (self.ring.last_hit.isZero()) return false;
-        if (now.elapsedSince(self.ring.last_hit) < stopped_window_ms) return false;
+        if (now.elapsedSince(self.ring.last_hit) < @max(stopped_window_ms, self.lasers.overdueAfterMs())) return false;
         if (!self.last_stopped_alert.isZero()) return false;
         self.last_stopped_alert = now;
         return true;
@@ -461,11 +523,24 @@ fn mineSecondBySecond(window: *MiningWindow, start_ms: u64, laser_count: u64) us
     var now_ms = start_ms;
     while (now_ms < start_ms + EIGHT_CYCLES_MS) : (now_ms += 1_000) {
         if ((now_ms - start_ms) % MINING_CYCLE_MS == 0) {
-            for (0..laser_count) |index| window.addEntry(100, 0, ticksAt(now_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
+            for (0..laser_count) |index| window.addEntry(100, 0, ticksAt(now_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
         }
         if (window.checkIdleAlert(ticksAt(now_ms + 500), IDLE_MS)) alert_count += 1;
     }
     return alert_count;
+}
+
+/// Eight cycles from `start_ms`, `laser_count` lasers yielding in step; returns how many seconds each trend showed.
+fn readTrends(window: *MiningWindow, start_ms: u64, cycle_ms: u64, laser_count: u64) std.EnumArray(MiningTrend, usize) {
+    var trends: std.EnumArray(MiningTrend, usize) = .initFill(0);
+    var now_ms = start_ms;
+    while (now_ms < start_ms + 8 * cycle_ms) : (now_ms += std.time.ms_per_s) {
+        if ((now_ms - start_ms) % cycle_ms == 0) {
+            for (0..laser_count) |index| window.addEntry(100, 0, ticksAt(now_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
+        }
+        if (window.trend(ticksAt(now_ms + 500))) |trend| trends.getPtr(trend).* += 1;
+    }
+    return trends;
 }
 
 test "CombatWindow withholds a rate until hits span three seconds, only for a direction with hits" {
@@ -678,31 +753,176 @@ test "MiningWindow idle alert fires once when one of two lasers stops, and again
     try testing.expectEqual(1, mineSecondBySecond(&window, 1_000 + 3 * EIGHT_CYCLES_MS, 1));
 }
 
-test "MiningWindow idle alert stays quiet when every laser stops" {
+test "MiningWindow idle alert fires once when every laser stops without a reason, and again after they're back" {
     var window: MiningWindow = .init(60);
-    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
-    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 0));
+    for (0..2) |round| {
+        const start_ms = 1_000 + round * 2 * EIGHT_CYCLES_MS;
+        try testing.expectEqual(0, mineSecondBySecond(&window, start_ms, 2));
+        try testing.expectEqual(1, mineSecondBySecond(&window, start_ms + EIGHT_CYCLES_MS, 0));
+    }
 }
 
-test "MiningWindow shows a laser the game stops as idle at once, without the idle alert" {
+test "MiningWindow marks a laser stopped by a full hold as idle at once, without the idle alert" {
     var window: MiningWindow = .init(60);
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
-    for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
-    window.stopLaser(ticksAt(burst_ms + 1_000));
-    try testing.expectEqual(lasers_mod.Counts{ .active_count = 1, .fitted_count = 2 }, window.laserCounts(ticksAt(burst_ms + 1_500)));
+    for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
+    window.stopLaser(ticksAt(burst_ms + 1_000), .stays_quiet);
+    try testing.expect(window.hasIdleLaser(ticksAt(burst_ms + 1_500)));
     try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
+    try testing.expect(window.hasIdleLaser(ticksAt(burst_ms + EIGHT_CYCLES_MS)));
+    try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + EIGHT_CYCLES_MS, 2));
+    try testing.expect(!window.hasIdleLaser(ticksAt(burst_ms + 2 * EIGHT_CYCLES_MS)));
+}
+
+test "MiningWindow marks a laser that stops without a reason once the other yields without it" {
+    var window: MiningWindow = .init(60);
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+    const missed_ms = 1_000 + EIGHT_CYCLES_MS;
+    window.addEntry(100, 0, ticksAt(missed_ms), .{ .m3 = 100, .ore_hash = 1 });
+    try testing.expect(!window.hasIdleLaser(ticksAt(missed_ms + 5_000)));
+    window.addEntry(100, 0, ticksAt(missed_ms + MINING_CYCLE_MS), .{ .m3 = 100, .ore_hash = 1 });
+    try testing.expect(window.hasIdleLaser(ticksAt(missed_ms + MINING_CYCLE_MS + 1_000)));
+}
+
+test "MiningWindow keeps a laser that missed its cycle marked once the other stops too, until both mine again" {
+    var window: MiningWindow = .init(60);
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+    const missed_ms = 1_000 + EIGHT_CYCLES_MS;
+    _ = mineSecondBySecond(&window, missed_ms, 1);
+    const all_stopped_ms = missed_ms + EIGHT_CYCLES_MS;
+    try testing.expect(window.hasIdleLaser(ticksAt(all_stopped_ms + 60_000)));
+    _ = mineSecondBySecond(&window, all_stopped_ms + 61_000, 2);
+    try testing.expect(!window.hasIdleLaser(ticksAt(all_stopped_ms + 61_000 + EIGHT_CYCLES_MS)));
+}
+
+test "MiningWindow forgets an idle laser after five minutes without mining" {
+    var window: MiningWindow = .init(60);
+    _ = mineSecondBySecond(&window, 1_000, 2);
+    const missed_ms = 1_000 + EIGHT_CYCLES_MS;
+    _ = mineSecondBySecond(&window, missed_ms, 1);
+    try testing.expect(window.hasIdleLaser(ticksAt(missed_ms + EIGHT_CYCLES_MS)));
+    try testing.expect(!window.hasIdleLaser(ticksAt(missed_ms + EIGHT_CYCLES_MS + 5 * std.time.ms_per_min)));
+}
+
+test "MiningWindow stopped alert waits for a yield to be overdue on a cycle longer than its window" {
+    var window: MiningWindow = .init(60);
+    const cycle_ms = 68_000;
+    var now_ms: u64 = 1_000;
+    for (0..4) |_| {
+        for (0..2) |index| window.addEntry(1_000, 0, ticksAt(now_ms + index * 200), .{ .m3 = 1_000, .ore_hash = 1 });
+        now_ms += cycle_ms;
+    }
+    try testing.expect(!window.checkStoppedAlert(ticksAt(now_ms), STOPPED_MS));
+    try testing.expect(window.checkStoppedAlert(ticksAt(now_ms + 20_000), STOPPED_MS));
 }
 
 test "MiningWindow idle alert fires for an unexplained stop once every laser has mined again" {
     var window: MiningWindow = .init(60);
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
-    for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .amount = 100, .ore_hash = 1 });
-    window.stopLaser(ticksAt(burst_ms + 1_000));
+    for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
+    window.stopLaser(ticksAt(burst_ms + 1_000), .stays_quiet);
     try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS, 1));
     try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + EIGHT_CYCLES_MS, 2));
     try testing.expectEqual(1, mineSecondBySecond(&window, burst_ms + MINING_CYCLE_MS + 2 * EIGHT_CYCLES_MS, 1));
+}
+
+test "MiningWindow idle alert stays quiet when the game stops both lasers and one starts again" {
+    var window: MiningWindow = .init(60);
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+    const burst_ms = 1_000 + EIGHT_CYCLES_MS;
+    for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
+    window.stopLaser(ticksAt(burst_ms + 1_000), .stays_quiet);
+    window.stopLaser(ticksAt(burst_ms + 5_000), .stays_quiet);
+    try testing.expect(!window.checkIdleAlert(ticksAt(burst_ms + 6_000), IDLE_MS));
+    try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + 2 * MINING_CYCLE_MS, 1));
+}
+
+test "MiningWindow.trend is unknown at first, then steady through critical successes" {
+    var window: MiningWindow = .init(60);
+    window.addEntry(100, 0, ticksAt(1_000), .{ .m3 = 100, .ore_hash = 1 });
+    try testing.expectEqual(null, window.trend(ticksAt(2_000)));
+    _ = readTrends(&window, 1_000 + MINING_CYCLE_MS, MINING_CYCLE_MS, 2);
+    const start_ms = 1_000 + EIGHT_CYCLES_MS + MINING_CYCLE_MS;
+    window.addEntry(300, 0, ticksAt(start_ms), null);
+    try testing.expectEqual(EIGHT_CYCLES_MS / std.time.ms_per_s, readTrends(&window, start_ms, MINING_CYCLE_MS, 2).get(.steady));
+}
+
+test "MiningWindow.trend is down while a laser is idle, up as it mines again, then steady" {
+    var window: MiningWindow = .init(60);
+    _ = readTrends(&window, 1_000, MINING_CYCLE_MS, 2);
+    _ = readTrends(&window, 1_000 + EIGHT_CYCLES_MS, MINING_CYCLE_MS, 1);
+    try testing.expectEqual(.down, window.trend(ticksAt(1_000 + 2 * EIGHT_CYCLES_MS)));
+    const trends = readTrends(&window, 1_000 + 2 * EIGHT_CYCLES_MS, MINING_CYCLE_MS, 2);
+    try testing.expect(trends.get(.up) > 10);
+    try testing.expectEqual(.steady, window.trend(ticksAt(1_000 + 3 * EIGHT_CYCLES_MS)));
+}
+
+test "MiningWindow.trend is up for a while once a boost shortens the cycle" {
+    var window: MiningWindow = .init(60);
+    _ = readTrends(&window, 1_000, 30_000, 2);
+    const boosted_ms = 1_000 + 8 * 30_000;
+    try testing.expect(readTrends(&window, boosted_ms, MINING_CYCLE_MS, 2).get(.up) > 10);
+    _ = readTrends(&window, boosted_ms + EIGHT_CYCLES_MS, MINING_CYCLE_MS, 2);
+    try testing.expectEqual(.steady, window.trend(ticksAt(boosted_ms + 2 * EIGHT_CYCLES_MS)));
+}
+
+test "MiningWindow.trend is down once every laser is overdue, and gone once the rate is" {
+    var window: MiningWindow = .init(60);
+    _ = readTrends(&window, 1_000, MINING_CYCLE_MS, 2);
+    const last_yield_ms = 1_000 + EIGHT_CYCLES_MS - MINING_CYCLE_MS + 200;
+    try testing.expectEqual(.steady, window.trend(ticksAt(last_yield_ms + MINING_CYCLE_MS)));
+    try testing.expectEqual(.down, window.trend(ticksAt(last_yield_ms + MINING_CYCLE_MS + 5_000)));
+    try testing.expectEqual(null, window.trend(ticksAt(last_yield_ms + 60_000)));
+}
+
+test "MiningWindow idle alert fires once after the rock runs out under every laser, unless one stopped for another reason" {
+    for ([_]struct { LoggedStop, usize }{ .{ .raises_idle_alert, 1 }, .{ .stays_quiet, 0 } }) |case| {
+        const second_stop, const expected_count = case;
+        var window: MiningWindow = .init(60);
+        try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+        const burst_ms = 1_000 + EIGHT_CYCLES_MS;
+        for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
+        window.stopLaser(ticksAt(burst_ms + 1_000), .raises_idle_alert);
+        window.stopLaser(ticksAt(burst_ms + 1_000), second_stop);
+        try testing.expect(!window.checkIdleAlert(ticksAt(burst_ms + IDLE_MS), IDLE_MS));
+        try testing.expectEqual(expected_count, mineSecondBySecond(&window, burst_ms + 2_000, 0));
+    }
+}
+
+test "MiningWindow idle alert stays quiet when every laser mines again soon after its rock runs out" {
+    var window: MiningWindow = .init(60);
+    try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
+    const burst_ms = 1_000 + EIGHT_CYCLES_MS;
+    for (0..2) |index| {
+        window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
+        window.stopLaser(ticksAt(burst_ms + 1_000), .raises_idle_alert);
+    }
+    try testing.expectEqual(0, mineSecondBySecond(&window, burst_ms + 2 * MINING_CYCLE_MS, 2));
+}
+
+test "MiningWindow idle alert stays quiet while a laser moved to a new rock mines its first cycle" {
+    var window: MiningWindow = .init(60);
+    const cycle_seconds = 45;
+    const offset_seconds = 18;
+    const rock_gone_seconds = 8 * cycle_seconds + 40;
+    const moved_seconds = rock_gone_seconds + 20;
+    for (1..14 * cycle_seconds) |second| {
+        const now = ticksAt(second * 1_000);
+        const has_first_yielded = second % cycle_seconds == 0;
+        const has_second_yielded = if (second < rock_gone_seconds)
+            second > offset_seconds and (second - offset_seconds) % cycle_seconds == 0
+        else
+            second > moved_seconds and (second - moved_seconds) % cycle_seconds == 0;
+        if (has_first_yielded) window.addEntry(100, 0, now, .{ .m3 = 100, .ore_hash = 1 });
+        if (has_second_yielded) window.addEntry(100, 0, now, .{ .m3 = 100, .ore_hash = 1 });
+        if (second == rock_gone_seconds) {
+            window.addEntry(49, 0, now, .{ .m3 = 49, .ore_hash = 1 });
+            window.stopLaser(now, .raises_idle_alert);
+        }
+        try testing.expect(!window.checkIdleAlert(now, IDLE_MS));
+    }
 }
 
 test "MiningWindow forgets its fitted lasers on resetLasers" {
