@@ -108,8 +108,9 @@ pub fn showPinned(window: *Window, context: *ui.Frame) !void {
 /// The parts list beside the selected text's settings, for the Text Overlays section under its switch.
 pub fn showDesk(window: *Window, context: *ui.Frame) !void {
     var bench: panel_preview.Bench = try .open(context, BENCH_KEY);
-    try bench.openDesk(context, &style.bench_desk_flush);
-    try window.kept.stage.picker.partList(window, context, &partRows(window), partSwitch);
+    const part_rows = partRows(window);
+    try bench.openDesk(context, &style.bench_desk_flush, try panel_preview.Picker(chips.Part).listWidth(context, &part_rows));
+    try window.kept.stage.picker.partList(window, context, &part_rows, partSwitch);
     chips.captureSettings(window);
     try bench.openInspector(context);
     switch (window.kept.stage.picker.selected) {

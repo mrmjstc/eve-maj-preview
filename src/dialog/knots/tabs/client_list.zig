@@ -182,8 +182,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, SECTION_TITLE, "A compact panel of client names. Click a part to edit it.", &style.bench_section);
     var bench: panel_preview.Bench = try .open(context, BENCH_KEY);
     const look = try lookOf(context.arena(), profile, &bench);
-    try bench.openDesk(context, &style.bench_desk_flush);
-    try window.client_list.picker.partList(window, context, &partRows(&look), partSwitch);
+    const part_rows = partRows(&look);
+    try bench.openDesk(context, &style.bench_desk_flush, try panel_preview.Picker(Part).listWidth(context, &part_rows));
+    try window.client_list.picker.partList(window, context, &part_rows, partSwitch);
     try bench.openInspector(context);
     var inspector_ref = list_view;
     inspector_ref.index = panel_preview.INSPECTOR_INDEX;

@@ -236,7 +236,8 @@ fn indexTabs(window: *Window, context: *ui.Frame, offered: Offered) !void {
 }
 
 fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
-    const bar = Rect{ .key = .src(@src()), .style = try sidebarStyle(context, offered) };
+    const width = try sidebarWidth(context, offered);
+    const bar = Rect{ .key = .src(@src()), .style = try widgets.withWidth(context, &style.sidebar, width) };
     _ = try bar.open(context);
     const tabs = Rect{ .key = .src(@src()), .style = &style.sidebar_tabs };
     _ = try tabs.open(context);
@@ -258,7 +259,7 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
             });
         }
         try tabItem(window, context, tab);
-        if (tab == window.kept.form.tab and window.form.listed_tab == tab) try sectionLinks(window, context);
+        if (tab == window.kept.form.tab and window.form.listed_tab == tab) try sectionLinks(window, context, width);
     }
     try tabs.close(context);
     try modeSwitch(window, context, offered);
@@ -269,8 +270,8 @@ fn sidebar(window: *Window, context: *ui.Frame, offered: Offered) !void {
     try bar.close(context);
 }
 
-/// style.sidebar, widened to its longest tab or category name in the chosen language.
-fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
+/// style.SIDEBAR_WIDTH, widened to the longest tab or category name in the chosen language.
+fn sidebarWidth(context: *ui.Frame, offered: Offered) !f32 {
     const item_padding = comptime style.tab_item.padding.?;
     const category_padding = comptime style.tab_category.padding.?;
     const tabs_padding = comptime style.sidebar_tabs.padding.?;
@@ -286,10 +287,7 @@ fn sidebarStyle(context: *ui.Frame, offered: Offered) !*const ui.Style {
     // The mode control's padding matches the tabs', so they share one inset.
     comptime std.debug.assert(style.sidebar_mode.padding.?.left() == tabs_padding.left());
     widest = @max(widest, try widgets.fillingSegmentedWidth(context, &tab_mod.MODE_LABELS));
-    const width = std.math.clamp(@ceil(tabs_padding.left() + widest + tabs_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
-    const sized = try context.arena().create(ui.Style);
-    sized.* = style.sidebar.with(.{ .width = .fixed(width) });
-    return sized;
+    return std.math.clamp(@ceil(tabs_padding.left() + widest + tabs_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
 }
 
 fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
@@ -329,10 +327,13 @@ fn modeSwitch(window: *Window, context: *ui.Frame, offered: Offered) !void {
     try strip.close(context);
 }
 
-/// Under the open tab, its sections to jump to; one section has nothing to jump between.
-fn sectionLinks(window: *Window, context: *ui.Frame) !void {
+/// Under the open tab, its sections to jump to, cut short to the sidebar's width; one section has nothing to jump between.
+fn sectionLinks(window: *Window, context: *ui.Frame, sidebar_width: f32) !void {
     const links = window.widgets.sectionLinks();
     if (links.len < 2) return;
+    const tabs_padding = comptime style.sidebar_tabs.padding.?;
+    const link_padding = comptime style.tab_section.padding.?;
+    const room = sidebar_width - comptime (tabs_padding.left() + link_padding.left() + link_padding.right() + tabs_padding.right() + style.sidebar.border_width.?.max());
     for (links, 0..) |link, index| {
         const item = Button{ .key = ui.Key.str("knots.tab.section").indexed(index), .style = &style.tab_section };
         const response = try item.openResponse(context);
@@ -341,7 +342,7 @@ fn sectionLinks(window: *Window, context: *ui.Frame) !void {
         try context.e(Text{
             .selectable = false,
             .key = ui.Key.str("knots.tab.section.label").indexed(index),
-            .content = shown,
+            .content = try widgets.fittedText(context, shown, &style.tab_section_label, room),
             .style = if (response.hovered) &style.tab_section_label_lit else &style.tab_section_label,
         });
         try item.close(context);

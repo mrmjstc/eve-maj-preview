@@ -30,6 +30,14 @@ const PART_RADIUS: f32 = 3;
 pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;
+/// What a parts list's width holds besides a row's name: the paddings, gaps, dot and switch.
+const PART_NAME_SURROUND: f32 = blk: {
+    const list_padding = style.part_list.padding.?;
+    const button_padding = style.part_row_button.padding.?;
+    const in_list = list_padding.left() + list_padding.right() + style.part_list.border_width.?.max();
+    const in_button = button_padding.left() + button_padding.right() + style.PART_DOT_SIZE + style.part_row_button.gap.?;
+    break :blk in_list + in_button + style.part_row.gap.? + style.SWITCH_WIDTH + style.part_row.padding.?.right();
+};
 
 /// A preview's stage across the top, then its parts list beside the selected part's settings; the caller fills it in that order and closes it.
 pub const Bench = struct {
@@ -71,10 +79,10 @@ pub const Bench = struct {
         self.preview_row = row;
     }
 
-    /// Ends the stage, and starts the column the caller fills with Picker.partList.
-    pub fn closeStage(self: *Bench, context: *ui.Frame) !void {
+    /// Ends the stage, and starts the column the caller fills with Picker.partList; `list_width` is Picker.listWidth's.
+    pub fn closeStage(self: *Bench, context: *ui.Frame, list_width: f32) !void {
         try self.endStage(context);
-        try self.openDesk(context, &style.bench_desk);
+        try self.openDesk(context, &style.bench_desk, list_width);
     }
 
     /// Ends the stage alone, for a bench whose parts list sits on another bench.
@@ -85,11 +93,11 @@ pub const Bench = struct {
         self.stage = null;
     }
 
-    /// The parts list's column, which the caller fills with Picker.partList, beside the inspector to come, laid out by `desk_style`.
-    pub fn openDesk(self: *Bench, context: *ui.Frame, desk_style: *const ui.Style) !void {
+    /// The parts list's column, which the caller fills with Picker.partList, beside the inspector to come, laid out by `desk_style`; `list_width` is Picker.listWidth's.
+    pub fn openDesk(self: *Bench, context: *ui.Frame, desk_style: *const ui.Style, list_width: f32) !void {
         const desk = Rect{ .key = self.key.indexed(6), .style = desk_style };
         _ = try desk.open(context);
-        const part_list = Rect{ .key = self.key.indexed(1), .style = &style.part_list };
+        const part_list = Rect{ .key = self.key.indexed(1), .style = try widgets.withWidth(context, &style.part_list, list_width) };
         _ = try part_list.open(context);
         self.desk = desk;
         self.part_list = part_list;
@@ -257,12 +265,20 @@ pub fn Picker(comptime Kind: type) type {
             try window.widgets.scrollTabToSection(context, section.hash());
         }
 
+        /// Fits the longest of `rows`' names in the chosen language, within style's limits.
+        pub fn listWidth(context: *ui.Frame, rows: []const Row) !f32 {
+            var widest: f32 = 0;
+            for (rows) |row| widest = @max(widest, try widgets.textWidth(context, lang.text(row.label), &style.part_row_label_selected));
+            return std.math.clamp(@ceil(widest + PART_NAME_SURROUND), style.PART_LIST_WIDTH, style.PART_LIST_MAX_WIDTH);
+        }
+
         /// One row per part: its dot and name, which select it, then the switch `draw_switch` draws for it, named after the part.
         pub fn partList(self: *Self, window: *Window, context: *ui.Frame, rows: []const Row, comptime draw_switch: fn (*Window, *ui.Frame, Kind) anyerror!void) !void {
+            const name_room = try listWidth(context, rows) - PART_NAME_SURROUND;
             var lit_part: ?Kind = null;
             for (rows, 0..) |row, index| {
                 if (index > 0 and row.starts_group) try context.e(Rect{ .key = self.rowKey(row.part).indexed(3), .style = &style.part_list_divider });
-                if (try self.partRow(window, context, row, draw_switch)) lit_part = row.part;
+                if (try self.partRow(window, context, row, name_room, draw_switch)) lit_part = row.part;
             }
             if (lit_part != self.lit) {
                 self.lit = lit_part;
@@ -271,7 +287,7 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         /// Returns whether it's lit: the cursor is anywhere in last frame's box, since knots only hovers the innermost element.
-        fn partRow(self: *Self, window: *Window, context: *ui.Frame, row: Row, comptime draw_switch: fn (*Window, *ui.Frame, Kind) anyerror!void) !bool {
+        fn partRow(self: *Self, window: *Window, context: *ui.Frame, row: Row, name_room: f32, comptime draw_switch: fn (*Window, *ui.Frame, Kind) anyerror!void) !bool {
             const arena = context.arena();
             const ui_state = context.ui();
             const key = self.rowKey(row.part);
@@ -294,7 +310,7 @@ pub fn Picker(comptime Kind: type) type {
             dot.* = if (row.is_shown) style.part_dot.with(.{ .background = color_convert.solid(row.color) }) else style.part_dot_off;
             try context.e(Rect{ .key = widgets.partKey(key, .dot), .style = dot });
             const label_style = if (is_selected) &style.part_row_label_selected else if (row.is_shown) &style.part_row_label else &style.part_row_label_off;
-            try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = shown, .style = label_style });
+            try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = try widgets.fittedText(context, shown, label_style, name_room), .style = label_style });
             try button.close(context);
             const previous_name = window.widgets.useControlName(shown);
             try draw_switch(window, context, row.part);

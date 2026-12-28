@@ -211,11 +211,9 @@ pub const tab_glyph: Style = .{ .width = .fixed(glyphs.TAB_SIZE), .height = .fix
 pub const tab_section: Style = .{
     .width = .grow(),
     .justify = .start,
-    .padding = .init(3, 12, 3, tab_item.padding.?.left() + glyphs.TAB_SIZE + tab_item.gap.?),
+    .padding = .init(3, 6, 3, tab_item.padding.?.left() + glyphs.TAB_SIZE + tab_item.gap.?),
     .background = .transparent,
     .radius = .md,
-    // Clips a heading too long for the sidebar, which is sized to the tab names alone.
-    .overflow = .hidden,
     .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };
@@ -511,7 +509,7 @@ pub const switch_knob_off: Style = .{
 pub const switch_knob_on: Style = switch_knob_off.with(.{ .background = .accent });
 pub const SWITCH_ANIMATION_MS = 200;
 pub const SWITCH_TRAVEL = SWITCH_WIDTH - 2 * SWITCH_INSET - SWITCH_KNOB;
-const SWITCH_WIDTH = 30;
+pub const SWITCH_WIDTH = 30;
 const SWITCH_HEIGHT = 16;
 const SWITCH_INSET = 2;
 const SWITCH_KNOB = SWITCH_HEIGHT - 2 * SWITCH_INSET;
@@ -1056,8 +1054,9 @@ pub const bench_eye_on: Style = bench_eye.with(.{
     .foreground = .{ .color = TEXT },
 });
 pub const bench_eye_glyph: Style = .{ .width = .fixed(glyphs.TAB_SIZE), .height = .fixed(glyphs.TAB_SIZE) };
-/// Wide enough for the longest part's name and its switch.
+/// Wide enough for the longest part's name and its switch in English; panel_preview widens it for longer translations.
 pub const PART_LIST_WIDTH = 196;
+pub const PART_LIST_MAX_WIDTH = 250;
 /// A preview's parts, one per row, like a roster.
 pub const part_list: Style = .{
     .width = .fixed(PART_LIST_WIDTH),

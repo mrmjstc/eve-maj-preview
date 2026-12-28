@@ -117,8 +117,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const look = lookOf(context.arena(), profile, &bench);
     try bench.openStage(context, look.scale, &window.notification_history.picker.shows_off);
     try panel(window, context, profile, look);
-    try bench.closeStage(context);
-    try window.notification_history.picker.partList(window, context, &partRows(&profile.history_panel), partSwitch);
+    const part_rows = partRows(&profile.history_panel);
+    try bench.closeStage(context, try panel_preview.Picker(Part).listWidth(context, &part_rows));
+    try window.notification_history.picker.partList(window, context, &part_rows, partSwitch);
     try bench.openInspector(context);
     window.widgets.restartRows();
     var inspector_ref = ref;
