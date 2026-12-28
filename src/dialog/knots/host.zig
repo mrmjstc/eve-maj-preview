@@ -51,6 +51,10 @@ const slog = log.Scoped("dialog_knots");
 const WINDOW_TITLE = "EVE-Maj Preview Settings";
 /// In logical pixels, like designWidth's; knots has no zoom yet.
 const DESIGN_HEIGHT = 990;
+/// The least height, in logical pixels.
+const MIN_HEIGHT = 560;
+/// How much narrower than designWidth the window can be made before a row on the Characters tab runs past its card.
+const MAX_NARROWING = 24;
 const DEFAULT_POSITION: geometry.Point = .{ .x = 20, .y = 20 };
 /// On the window itself; clears the footer's status once it has shown long enough.
 const STATUS_TIMER_ID = 1;
@@ -394,6 +398,8 @@ pub const Host = struct {
         self.native.endPlacement();
 
         self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
+        // Not knots' own min_size, which can't follow the language or the monitor.
+        self.native.setMinimumSize(minimumSize(settings.language));
         self.app = &running.app;
         self.window = &window;
         self.is_present_mode_chosen = false;
@@ -537,6 +543,8 @@ pub const Host = struct {
         if (self.window == null) return;
         const language = self.session.global().get("language");
         if (language == self.window_language) return;
+        // Before widen, which the last language's minimum could stop short.
+        self.native.setMinimumSize(minimumSize(language));
         self.native.widen(@as(i32, @intCast(designWidth(language))) - @as(i32, @intCast(designWidth(self.window_language))));
         self.window_language = language;
         const app = self.app orelse return;
@@ -796,6 +804,11 @@ fn designWidth(language: Language) u32 {
         .es, .pt => 820,
         .de, .fr, .pl, .ru => 870,
     };
+}
+
+/// Follows designWidth, as the sidebar takes up what a longer language adds.
+fn minimumSize(language: Language) geometry.Size {
+    return .{ .width = @as(i32, @intCast(designWidth(language))) - MAX_NARROWING, .height = MIN_HEIGHT };
 }
 
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.

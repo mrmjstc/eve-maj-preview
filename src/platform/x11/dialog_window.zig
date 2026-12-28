@@ -146,6 +146,23 @@ pub const DialogWindow = struct {
         window_manager.activate(connection, window) catch |err| slog.warn("Failed to bring the configuration window forward: {}", .{err});
     }
 
+    /// Capped to the smallest monitor, as the window manager keeps one size wherever the window is moved.
+    pub fn setMinimumSize(self: *const DialogWindow, minimum: geometry.Size) void {
+        const window = self.window orelse return;
+        const connection = connection_mod.current() orelse return;
+        const scale = geometry.dpiToScale(displays.dpi());
+        var width = geometry.scalePixels(minimum.width, scale);
+        var height = geometry.scalePixels(minimum.height, scale);
+        var buffer: [displays.MAX_MONITORS]displays.Monitor = undefined;
+        for (displays.list(&buffer)) |monitor| {
+            width = @min(width, monitor.rect.width());
+            height = @min(height, monitor.rect.height());
+        }
+        const hints: xlib.XSizeHints = .{ .flags = xlib.PMinSize, .min_width = width, .min_height = height };
+        xlib.XSetWMNormalHints(connection.display, window, &hints);
+        connection.flush();
+    }
+
     pub fn widen(self: *const DialogWindow, change: i32) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;

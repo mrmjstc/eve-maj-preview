@@ -106,12 +106,6 @@ pub const PanelWindow = struct {
         };
     }
 
-    fn outerSize(width: i32, height: i32, dpi: u32) geometry.Size {
-        const rect = frameRect(width, height, dpi);
-        // No frame above, as calcClientArea gives the caption's room to the client area.
-        return .{ .width = rect.width(), .height = rect.bottom };
-    }
-
     pub fn clientSize(self: *const PanelWindow) geometry.Size {
         return .{ .width = self.width, .height = self.height };
     }
@@ -391,6 +385,12 @@ pub fn PanelClass(comptime Owner: type, comptime class_name: [*:0]const u8, comp
             return event_decoder.handledResult(event);
         }
     };
+}
+
+/// Around a client area that takes over the caption's room, as calcClientArea's and knots' do, so with no frame above it.
+pub fn outerSize(width: i32, height: i32, dpi: u32) geometry.Size {
+    const rect = frameRect(width, height, dpi);
+    return .{ .width = rect.width(), .height = rect.bottom };
 }
 
 /// By the DPI of the monitor there; the top needs none, as calcClientArea leaves no frame above the client area.

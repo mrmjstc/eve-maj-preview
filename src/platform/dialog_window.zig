@@ -103,6 +103,11 @@ pub const DialogWindow = struct {
         self.impl.focus();
     }
 
+    /// The smallest content a resize can leave, in logical pixels, or the monitor's size where that's smaller; only once attached.
+    pub fn setMinimumSize(self: *DialogWindow, minimum: geometry.Size) void {
+        self.impl.setMinimumSize(minimum);
+    }
+
     /// By `change` logical pixels, keeping its left edge unless that would push it off its monitor.
     pub fn widen(self: *const DialogWindow, change: i32) void {
         self.impl.widen(change);

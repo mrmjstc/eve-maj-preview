@@ -5,6 +5,7 @@ const event_decoder = @import("event_decoder.zig");
 const dialog_window = @import("../dialog_window.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const panel_window = @import("panel_window.zig");
 const screen_capture = @import("screen_capture.zig");
 const key_capture = @import("../key_capture.zig");
 const topmost = @import("topmost.zig");
@@ -28,6 +29,8 @@ pub const DialogWindow = struct {
     hwnd: ?win32.HWND = null,
     /// knots' window procedure, which the subclass forwards to.
     knots_proc: isize = 0,
+    /// The least client area in logical pixels, which WM_GETMINMAXINFO keeps a resize to.
+    minimum: geometry.Size = .{ .width = 0, .height = 0 },
     /// Where placeWindowHook puts the window knots creates, while it's being created.
     spawn_position: ?geometry.Point = null,
     spawn_hook: ?win32.HHOOK = null,
@@ -121,6 +124,20 @@ pub const DialogWindow = struct {
         _ = focus_grant.setForegroundWindow(hwnd);
     }
 
+    pub fn setMinimumSize(self: *DialogWindow, minimum: geometry.Size) void {
+        self.minimum = minimum;
+    }
+
+    /// With Windows' frame around it, and capped to the work area of the monitor it's on.
+    fn minimumOuterSize(self: *const DialogWindow, hwnd: win32.HWND) geometry.Size {
+        const dpi = win32.GetDpiForWindow(hwnd);
+        const scale = geometry.dpiToScale(dpi);
+        const outer = panel_window.outerSize(geometry.scalePixels(self.minimum.width, scale), geometry.scalePixels(self.minimum.height, scale), dpi);
+        const monitor: ?monitor_id.MonitorId = .forWindow(handles.windowIdOf(hwnd));
+        const work_area = (if (monitor) |found| found.workRect() else null) orelse return outer;
+        return .{ .width = @min(outer.width, work_area.width()), .height = @min(outer.height, work_area.height()) };
+    }
+
     pub fn widen(self: *const DialogWindow, change: i32) void {
         const hwnd = self.hwnd orelse return;
         var rect: geometry.Rect = undefined;
@@ -180,6 +197,11 @@ fn placeWindowHook(nCode: c_int, wParam: win32.WPARAM, lParam: win32.LPARAM) cal
 fn windowProc(hwnd: win32.HWND, msg: win32.UINT, wParam: win32.WPARAM, lParam: win32.LPARAM) callconv(.c) win32.LRESULT {
     // attach installs it, so there's always a window; without one there's no knots procedure to forward to either.
     const window = g_window orelse return win32.DefWindowProcA(hwnd, msg, wParam, lParam);
+    if (msg == win32.WM_GETMINMAXINFO) {
+        const minimum = window.minimumOuterSize(hwnd);
+        win32.lparamToPointer(win32.MINMAXINFO, lParam).ptMinTrackSize = .{ .x = minimum.width, .y = minimum.height };
+        return 0;
+    }
     const route = window.route;
     if (captureInput(msg, wParam, lParam)) |input| {
         if (route.handle(route.context, .{ .capture = input })) return 0;
