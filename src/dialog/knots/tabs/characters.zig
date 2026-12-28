@@ -63,8 +63,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const character_count = profile.target.characters.items.len;
     const section = try window.widgets.openSection(
         context,
-        "Character List",
-        "Settings for each character, added when they log in. Drag them into the order the Client List and the Logged-In Clients hotkeys use.",
+        "Characters",
+        "Added as they log in. Drag to set the order for the Client List and Logged-In Clients hotkeys.",
         if (character_count == 0) &style.fill_section else &style.card_columns,
     );
     if (character_count == 0) {
