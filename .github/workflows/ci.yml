@@ -26,10 +26,11 @@ jobs:
         run: python tools/checks/run_all.py --no-build
 
       # Tag runs can't read dev's cache, and a cold fetch of knots' git deps often drops the connection.
+      # -l downloads only what the app uses; --fetch=all would add knots' web and Wayland packages, which are on Codeberg.
       - name: Fetch dependencies
         shell: pwsh
         run: |
-          foreach ($pause in 0, 15, 30, 45, 60, 75) { Start-Sleep $pause; zig build --fetch=all; if ($LASTEXITCODE -eq 0) { exit 0 } }
+          foreach ($pause in 0, 15, 30, 45, 60, 75) { Start-Sleep $pause; zig build -l; if ($LASTEXITCODE -eq 0) { exit 0 } }
           exit 1
 
       - name: Type-check the app

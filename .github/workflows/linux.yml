@@ -20,9 +20,11 @@ jobs:
         with:
           version: 0.17.1
 
+      # -l downloads only what the app uses; --fetch=all would add knots' web and Wayland packages, which are on Codeberg.
+      # For gnu, as the app is only built for that; the musl tests need no packages.
       - name: Fetch dependencies
         run: |
-          for pause in 0 15 30 45 60 75; do sleep $pause; zig build --fetch=all -Dtarget=x86_64-linux-musl && exit 0; done
+          for pause in 0 15 30 45 60 75; do sleep $pause; zig build -l -Dtarget=x86_64-linux-gnu && exit 0; done
           exit 1
 
       - name: Run the unit tests
