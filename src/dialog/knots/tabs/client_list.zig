@@ -327,7 +327,7 @@ fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, l
         row.* = index;
     }
     try list_look.orderRows(arena, &rows, &names, .{ .order = list_settings.order, .configured = profile.characters.items, .groups_by_system = look.is_grouped });
-    // Room for the rates even while they're off, as their ghosts still show to be clicked.
+    // Room for the rates even while they're off, so the preview keeps its size as a rate or its ghost comes and goes.
     const row_height = look.sizes.stats_row_height;
     var lines: std.ArrayList(list_look.Line) = .empty;
     _ = try list_look.layOutLines(arena, &lines, &rows, &names, .{ .columns = column_count, .groups_by_system = look.is_grouped, .top = 0, .row_height = row_height });
@@ -472,7 +472,7 @@ fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, 
             } else {
                 try context.e(name);
             }
-            if (sample.stats.len > 0) try statsLine(window, context, sample.stats, key.indexed(5), look);
+            if (drawsAnyStat(window, sample.stats, look)) try statsLine(window, context, sample.stats, key.indexed(5), look);
             try lines.close(context);
             switch (sample.right) {
                 .system => try systemSlot(window, context, sample, look.system_colors[index], key.indexed(3), look),
@@ -543,6 +543,14 @@ fn pillPart(window: *Window, context: *ui.Frame, key: ui.Key, look: *const Look)
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = SAMPLE_NOTIFICATION, .style = try widgets.textStyle(arena, look.notification_color, look.small_size, .{ .opacity = opacity, .is_bold = true }) });
     try pill.close(context);
     try part.close(context);
+}
+
+/// Whether any of `stats` is drawn, if only as a ghost; without one, the name is centred in its row as on the panel.
+fn drawsAnyStat(window: *const Window, stats: []const list_look.Stat, look: *const Look) bool {
+    for (stats) |stat| {
+        if (!window.client_list.picker.stateOf(.ofStat(stat), look.stat_labels.get(stat).is_shown).isHidden()) return true;
+    }
+    return false;
 }
 
 /// A row's rates under its name, each the part that edits it.
