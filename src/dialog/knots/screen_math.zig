@@ -52,6 +52,13 @@ pub fn contains(box: Box, point: [2]f32) bool {
     return point[0] >= x and point[0] < x + width and point[1] >= y and point[1] < y + height;
 }
 
+/// Boxes that only touch don't overlap.
+pub fn overlaps(first: Box, second: Box) bool {
+    const is_across = first[0] < second[0] + second[2] and second[0] < first[0] + first[2];
+    const is_level = first[1] < second[1] + second[3] and second[1] < first[1] + first[3];
+    return is_across and is_level;
+}
+
 const testing = std.testing;
 
 const TWO_SIDE_BY_SIDE: Rect = .{ .left = -1920, .top = 0, .right = 1920, .bottom = 1080 };
@@ -84,4 +91,12 @@ test "contains takes the top-left edges but not the bottom-right" {
     try testing.expect(contains(box, .{ 10, 10 }));
     try testing.expect(!contains(box, .{ 30, 15 }));
     try testing.expect(!contains(box, .{ 15, 30 }));
+}
+
+test "boxes overlap when they share any area, not when only an edge meets" {
+    const box: Box = .{ 10, 10, 20, 20 };
+    try testing.expect(overlaps(box, .{ 25, 25, 20, 20 }));
+    try testing.expect(overlaps(box, .{ 15, 15, 5, 5 }));
+    try testing.expect(!overlaps(box, .{ 30, 10, 20, 20 }));
+    try testing.expect(!overlaps(box, .{ 15, 30, 5, 5 }));
 }

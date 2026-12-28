@@ -15,7 +15,6 @@ const DrawCmd = Canvas.DrawCmd;
 const Box = screen_math.Box;
 
 const MAX_WIDTH = 560;
-const MAX_HEIGHT = 120;
 const MAX_MONITORS = 16;
 const SAVED_POSITION_FILL_ALPHA = 0.25;
 /// Kept between a monitor's details and its box's sides, so a detail that won't fit is left out rather than touching them.
@@ -24,24 +23,64 @@ const DETAIL_MARGIN = 4;
 const NUMBER_LINE_HEIGHT = 16;
 /// A detail's line, gap included.
 const DETAIL_LINE_HEIGHT = 13;
+/// Between a box's sides and its name; less above and below in a box barely taller than the name.
+const NAME_INSET = 5;
+/// Narrower than this, a cut name would be little more than its "...", so it's left out.
+const MIN_CUT_NAME_WIDTH = 30;
+
+/// How much room a preview takes; the desktop's shape decides which of its sides reaches the limit.
+pub const Size = enum {
+    small,
+    /// Tall enough for names in most boxes.
+    large,
+
+    fn maxHeight(self: Size) f32 {
+        return switch (self) {
+            .small => 120,
+            .large => 240,
+        };
+    }
+};
+
+/// A line of a monitor's label.
+const Line = struct { text: []const u8, text_style: *const ui.Style };
+
+/// What a monitor shows in its middle.
+const MonitorLabel = struct {
+    /// Lives in the frame arena.
+    lines: []const Line,
+    /// Just the lines' own area, rather than the whole monitor.
+    box: Box,
+};
+
+/// A name in the corner of a box.
+const Name = struct {
+    /// Borrowed for the frame.
+    text: []const u8,
+    text_style: *const ui.Style,
+    /// Just the text's own area, rather than the box it names.
+    box: Box,
+};
 
 /// Built and shown within one frame; its slices live in the frame arena, so there's nothing to free.
 pub const ScreenMap = struct {
     key: ui.Key,
     frame: screen_math.Frame,
     commands: std.ArrayList(DrawCmd) = .empty,
+    /// A later one is shown instead of an earlier one it would cover.
+    names: std.ArrayList(Name) = .empty,
     /// Each monitor's box, primary first; borrows from the frame arena.
     screen_boxes: []const Box,
     /// Each monitor's size in desktop pixels, in screen_boxes' order; borrows from the frame arena.
     screen_sizes: []const geometry.Size,
 
     /// Draws the monitors, shrunk to fit their section; boxes added afterwards go over them.
-    pub fn init(context: *ui.Frame, key: ui.Key) !ScreenMap {
+    pub fn init(context: *ui.Frame, key: ui.Key, size: Size) !ScreenMap {
         const arena = context.arena();
         const desktop = monitors.desktopRect();
         var map: ScreenMap = .{
             .key = key,
-            .frame = .fit(desktop, try availableWidth(context, key), MAX_HEIGHT),
+            .frame = .fit(desktop, try availableWidth(context, key), size.maxHeight()),
             .screen_boxes = &.{},
             .screen_sizes = &.{},
         };
@@ -53,9 +92,9 @@ pub const ScreenMap = struct {
         }
         const screen_boxes = try arena.alloc(Box, screens.len);
         const screen_sizes = try arena.alloc(geometry.Size, screens.len);
-        for (screens, screen_boxes, screen_sizes) |screen, *screen_box, *size| {
+        for (screens, screen_boxes, screen_sizes) |screen, *screen_box, *screen_size| {
             screen_box.* = map.frame.box(screen);
-            size.* = screen.size();
+            screen_size.* = screen.size();
             try map.addBox(arena, screen_box.*, style.BACKGROUND.value, style.BORDER.value);
         }
         map.screen_boxes = screen_boxes;
@@ -83,6 +122,21 @@ pub const ScreenMap = struct {
         try self.addBox(context.arena(), box, fill_color, line_color);
     }
 
+    /// `text` in the top left of `box`, cut short to its width, or nothing if `box` is too small for it; borrows `text` for the frame.
+    pub fn addName(self: *ScreenMap, context: *ui.Frame, box: Box, text: []const u8, text_style: *const ui.Style) !void {
+        const line_height = try widgets.lineHeight(context, text_style);
+        const spare_height = box[3] - line_height;
+        if (spare_height < 0) return;
+        const room = box[2] - 2 * NAME_INSET;
+        const width = try widgets.textWidth(context, text, text_style);
+        if (width > room and room < MIN_CUT_NAME_WIDTH) return;
+        try self.names.append(context.arena(), .{
+            .text = try widgets.fittedText(context, text, text_style, room),
+            .text_style = text_style,
+            .box = .{ box[0] + NAME_INSET, box[1] + @min(NAME_INSET, @floor(spare_height / 2)), @min(width, room), line_height },
+        });
+    }
+
     /// The mouse on the preview while it's over it, else null; measured last frame.
     pub fn mousePoint(self: *const ScreenMap, ui_state: *ui.UI) ?[2]f32 {
         if (!ui_state.isHoveredWithin(self.key.hash())) return null;
@@ -100,37 +154,71 @@ pub const ScreenMap = struct {
         _ = try centered.open(context);
         const canvas = Canvas{ .key = self.key, .commands = self.commands.items, .style = map_style, .interactive = is_interactive };
         _ = try canvas.open(context);
+        const names = try self.shownNames(arena);
         const label_base = self.key.indexed(2);
         for (self.screen_boxes, 0..) |box, screen_index| {
+            const label = try self.monitorLabel(context, screen_index);
+            if (isUnderName(label.box, names)) continue;
+            const label_key = label_base.indexed(screen_index);
             const label_style = try arena.create(ui.Style);
             label_style.* = style.monitor_label.with(.{ .offset = .{ box[0], box[1] }, .width = .fixed(box[2]), .height = .fixed(box[3]) });
-            const label = Rect{ .key = label_base.indexed(screen_index), .style = label_style };
-            _ = try label.open(context);
-            try context.e(Text{
-                .selectable = false,
-                .key = label_base.indexed(screen_index).indexed(1),
-                .content = try arena.print("{d}", .{screen_index + 1}),
-                .style = &style.monitor_label_text,
-            });
-            const size = self.screen_sizes[screen_index];
-            var room = box[3] - NUMBER_LINE_HEIGHT;
-            const size_text = try arena.print("{d}\u{00D7}{d}", .{ size.width, size.height });
-            if (try detail(context, label_base.indexed(screen_index).indexed(2), size_text, box, &room)) {
-                if (screen_index == 0 and self.screen_boxes.len > 1) _ = try detail(context, label_base.indexed(screen_index).indexed(3), lang.text("Primary"), box, &room);
+            const lines = Rect{ .key = label_key, .style = label_style };
+            _ = try lines.open(context);
+            for (label.lines, 1..) |line, line_index| {
+                try context.e(Text{ .selectable = false, .key = label_key.indexed(line_index), .content = line.text, .style = line.text_style });
             }
-            try label.close(context);
+            try lines.close(context);
+        }
+        const name_base = self.key.indexed(3);
+        for (names, 0..) |name, name_index| {
+            const name_style = try arena.create(ui.Style);
+            name_style.* = name.text_style.with(.{ .offset = .{ name.box[0], name.box[1] } });
+            try context.e(Text{ .selectable = false, .key = name_base.indexed(name_index), .content = name.text, .style = name_style });
         }
         try canvas.close(context);
         try centered.close(context);
     }
 
-    /// Draws `text` under the number if it fits `box` and the `room` left below, so a small box shows only what fits; returns whether it did.
-    fn detail(context: *ui.Frame, key: ui.Key, text: []const u8, box: Box, room: *f32) !bool {
-        if (room.* < DETAIL_LINE_HEIGHT) return false;
-        if (try widgets.textWidth(context, text, &style.monitor_detail_text) > box[2] - 2 * DETAIL_MARGIN) return false;
-        room.* -= DETAIL_LINE_HEIGHT;
-        try context.e(Text{ .selectable = false, .key = key, .content = text, .style = &style.monitor_detail_text });
-        return true;
+    /// The names that don't run into one added after them.
+    fn shownNames(self: *const ScreenMap, arena: std.mem.Allocator) ![]const Name {
+        var shown: std.ArrayList(Name) = .empty;
+        var remaining = std.mem.reverseIterator(self.names.items);
+        while (remaining.next()) |name| {
+            if (!isUnderName(name.box, shown.items)) try shown.append(arena, name);
+        }
+        return shown.items;
+    }
+
+    fn isUnderName(box: Box, names: []const Name) bool {
+        for (names) |name| {
+            if (screen_math.overlaps(box, name.box)) return true;
+        }
+        return false;
+    }
+
+    /// The monitor's number, then its size and Primary while they fit its box, so a small box shows only what fits.
+    fn monitorLabel(self: *const ScreenMap, context: *ui.Frame, screen_index: usize) !MonitorLabel {
+        const arena = context.arena();
+        const box = self.screen_boxes[screen_index];
+        const size = self.screen_sizes[screen_index];
+        const details = [_][]const u8{ try arena.print("{d}\u{00D7}{d}", .{ size.width, size.height }), lang.text("Primary") };
+        const is_primary_of_several = screen_index == 0 and self.screen_boxes.len > 1;
+        const wanted_details = if (is_primary_of_several) &details else details[0..1];
+
+        var lines: std.ArrayList(Line) = .empty;
+        const number: Line = .{ .text = try arena.print("{d}", .{screen_index + 1}), .text_style = &style.monitor_label_text };
+        try lines.append(arena, number);
+        var width = try widgets.textWidth(context, number.text, number.text_style);
+        var height: f32 = NUMBER_LINE_HEIGHT;
+        for (wanted_details) |text| {
+            const detail: Line = .{ .text = text, .text_style = &style.monitor_detail_text };
+            const detail_width = try widgets.textWidth(context, detail.text, detail.text_style);
+            if (height + DETAIL_LINE_HEIGHT > box[3] or detail_width > box[2] - 2 * DETAIL_MARGIN) break;
+            try lines.append(arena, detail);
+            width = @max(width, detail_width);
+            height += DETAIL_LINE_HEIGHT;
+        }
+        return .{ .lines = lines.items, .box = .{ box[0] + (box[2] - width) / 2, box[1] + (box[3] - height) / 2, width, height } };
     }
 
     /// Its row's width, measured last frame, up to MAX_WIDTH; MAX_WIDTH until the row has been laid out once.

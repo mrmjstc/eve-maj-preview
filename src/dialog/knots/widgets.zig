@@ -1571,10 +1571,14 @@ pub fn syncSelect(context: *ui.Frame, key: ui.Key, selected_index: u32) void {
 /// How wide `text` draws in `text_style`'s font and size, in the window's logical pixels.
 pub fn textWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Style) !f32 {
     const ui_state = context.ui();
-    // Unset, text takes the theme's base size, as knots' own style resolution does.
-    const font_size = if (text_style.font_size) |size| size.resolve(&ui_state.theme) else ui_state.theme.font_size[1];
-    const layout = try ui_state.textLayout(text, font_size, text_style.font, 0);
+    const layout = try ui_state.textLayout(text, fontSize(ui_state, text_style), text_style.font, 0);
     return layout.width / ui_state.content_scale;
+}
+
+/// How tall a line of `text_style`'s text is, in the window's logical pixels.
+pub fn lineHeight(context: *ui.Frame, text_style: *const ui.Style) !f32 {
+    const ui_state = context.ui();
+    return ui_state.lineHeight(fontSize(ui_state, text_style), text_style.font);
 }
 
 /// How wide fillingSegmented needs to be to show each option in full.
@@ -1788,6 +1792,11 @@ fn describeColor(context: *ui.Frame, key: ui.Key, name: []const u8, argb: u32, i
         .name = name,
         .state = .{ .checked = is_chosen, .value_text = hex },
     });
+}
+
+/// The theme's base size while `text_style` sets none, as knots' own style resolution does.
+fn fontSize(ui_state: *const ui.UI, text_style: *const ui.Style) f32 {
+    return if (text_style.font_size) |size| size.resolve(&ui_state.theme) else ui_state.theme.font_size[1];
 }
 
 fn selectStyle(context: *ui.Frame, labels: []const []const u8, min_width: f32, max_width: f32) !*const ui.Style {

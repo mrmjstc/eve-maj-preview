@@ -986,6 +986,9 @@ pub const monitor_label: Style = .{ .position = .absolute, .direction = .column,
 pub const monitor_label_text: Style = .{ .font_size = .{ .px = 13 }, .foreground = .{ .color = MUTED } };
 /// A monitor's size and Primary under its number, a step quieter.
 pub const monitor_detail_text: Style = .{ .font_size = .xs, .foreground = .{ .color = BORDER_STRONG } };
+/// A thumbnail space's name in its box on a screen preview; ScreenMap.show sets its offset.
+pub const space_name: Style = .{ .position = .absolute, .font_size = .sm, .foreground = .{ .color = TEXT } };
+pub const space_name_off: Style = space_name.with(.{ .foreground = .{ .color = HINT_TEXT } });
 
 /// The thumbnail preview's frame: a 1px border, centred in its section.
 pub const stage_frame: Style = .{

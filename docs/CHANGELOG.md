@@ -23,6 +23,7 @@
 - Settings window: Map & Intel is now three tabs under a Map heading: Map Options, Intel and Map Colors
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: links go straight to the section they name, not just its tab
+- Settings window: the Placement tab's map is larger and names each thumbnail space, each in its own color
 - New hotkey groups show on thumbnails as soon as Group Badge is turned on; it stays off by default
 - The Notified Characters hotkeys are now called Alerted Characters
 - Map: gates leaving a constellation or region are dashed, and Ansiblex gates are solid arcs

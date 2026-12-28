@@ -13,6 +13,8 @@ const roster_mod = @import("../roster.zig");
 const hotkey_groups = @import("hotkey_groups.zig");
 const screen_map = @import("../screen_map.zig");
 const screen_math = @import("../screen_math.zig");
+const space_hues = @import("../space_hues.zig");
+const color_convert = @import("../color_convert.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
@@ -33,8 +35,8 @@ const slog = log.Scoped("dialog_knots");
 const SPACE_ROW_KEY: ui.Key = .str("knots.space.row");
 /// How faded a switched-off space is, in the list and on the map alike.
 const DISABLED_SPACE_ALPHA = 0.35;
-/// The selected region is filled stronger than the others, so it stands out on the map.
-const SELECTED_FILL_ALPHA: f32 = 0.3;
+/// The selected region is filled stronger than the others, so it stands out on the map; much stronger and its name gets hard to read.
+const SELECTED_FILL_ALPHA: f32 = 0.25;
 const UNSELECTED_FILL_ALPHA: f32 = 0.12;
 /// Fainter than the selected region's outline, for the same reason.
 const UNSELECTED_OUTLINE_ALPHA = 0.6;
@@ -228,16 +230,17 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     if (items.len == 0) {
         try widgets.boxedText(context, .src(@src()), "No spaces yet.", &style.roster_empty, &style.roster_empty_text);
     }
+    const hues = try space_hues.colors(context.arena(), items);
     const fixed_count = fixedCount(items);
     // Fixed rows don't join the drag, so nothing can be dropped above them.
     var order: widgets.ReorderList = .begin(&window.widgets, context, SPACE_ROW_KEY, items.len, fixed_count);
     for (0..items.len) |index| {
         if (index >= fixed_count) try window.widgets.reorderRow(context, SPACE_ROW_KEY, index);
-        if (try order.next(context, index)) try spaceRow(window, context, items, index, null);
+        if (try order.next(context, index)) try spaceRow(window, context, items, index, hues[index], null);
     }
     if (try order.end(context)) |lifted| {
         const lifted_style = try order.liftedStyle(context, list.rowsKey(), roster_mod.rowStyle(items[lifted].id == window.kept.placement.selected_id));
-        try spaceRow(window, context, items, lifted, lifted_style);
+        try spaceRow(window, context, items, lifted, hues[lifted], lifted_style);
     }
     const is_full = items.len >= spaces.MAX_SPACES;
     const action = try list.close(context, .{ .add_label = "Add Space", .is_add_disabled = is_full });
@@ -262,19 +265,24 @@ fn shownNameWith(space: *const config.ThumbnailSpace, own_name: []const u8) []co
     return if (own_name.len > 0) own_name else lang.text("Unnamed Space");
 }
 
+/// The name the list gives a space, as typed so far.
+fn liveName(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, index: usize) ![]const u8 {
+    return shownNameWith(&items[index], try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name"));
+}
+
 /// `lifted_style` while it's being dragged, otherwise the roster's own.
-fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, index: usize, lifted_style: ?*const ui.Style) !void {
+fn spaceRow(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, index: usize, hue: u32, lifted_style: ?*const ui.Style) !void {
     const arena = context.arena();
     const space = &items[index];
     const row: roster_mod.Row = try .open(&window.widgets, context, SPACE_ROW_KEY.indexed(index), space.id == window.kept.placement.selected_id, lifted_style);
     if (row.is_picked) window.kept.placement.selected_id = space.id;
     const dot_style = try arena.create(ui.Style);
     dot_style.* = style.space_dot.with(.{
-        .background = .{ .color = dotColor(context, space.id) },
+        .background = .{ .color = color_convert.fromArgb(hue) },
         .opacity = if (space.enabled) @as(f32, 1) else DISABLED_SPACE_ALPHA,
     });
     try context.e(Rect{ .key = ui.Key.str("knots.space.dot").indexed(index), .style = dot_style });
-    const name = shownNameWith(space, try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name"));
+    const name = try liveName(window, context, items, index);
     window.search.captureText(name);
     var badge: roster_mod.Badge = .{};
     if (!space.enabled) {
@@ -488,12 +496,6 @@ fn overlaps(context: *ui.Frame, items: []const config.ThumbnailSpace, index: usi
     }
 }
 
-/// Cycled by id rather than position, so a space keeps its colour while the list is reordered.
-fn dotColor(context: *ui.Frame, space_id: u32) ui.Color {
-    const palette = [_]ui.Color{ context.ui().theme.primary, style.SKY, style.PURPLE, style.SUCCESS };
-    return palette[space_id % palette.len];
-}
-
 /// The space's rectangle, then Draw while it has none or Edit to move or resize it, and × to clear it.
 fn regionRow(window: *Window, context: *ui.Frame, space_id: u32) !void {
     const current = region.rect(window.session, space_id);
@@ -516,7 +518,7 @@ fn regionRow(window: *Window, context: *ui.Frame, space_id: u32) !void {
 
 /// The selected region is drawn last, stronger and thicker; clicking a region selects its space.
 fn regionMap(window: *Window, context: *ui.Frame, items: []const config.ThumbnailSpace, initial_selected: ?usize) !void {
-    var map: ScreenMap = try .init(context, .str("knots.space.map"));
+    var map: ScreenMap = try .init(context, .str("knots.space.map"), .large);
     const ui_state = context.ui();
     var selected = initial_selected;
     if (regionUnderMouse(&map, ui_state, items, selected)) |index| {
@@ -529,13 +531,14 @@ fn regionMap(window: *Window, context: *ui.Frame, items: []const config.Thumbnai
     }
 
     const arena = context.arena();
+    const hues = try space_hues.colors(arena, items);
     for (0..items.len + 1) |pass| {
         // The selected space is drawn on the last pass, over the others.
         const index = if (pass < items.len) pass else selected orelse break;
         const is_selected = selected == index;
         if (pass < items.len and is_selected) continue;
         const box = regionBox(&map, &items[index]) orelse continue;
-        var fill_color = dotColor(context, items[index].id).value;
+        var fill_color = color_convert.fromArgb(hues[index]).value;
         var line_color = fill_color;
         const strength: f32 = if (items[index].enabled) 1 else DISABLED_SPACE_ALPHA;
         fill_color[3] = (if (is_selected) SELECTED_FILL_ALPHA else UNSELECTED_FILL_ALPHA) * strength;
@@ -543,13 +546,14 @@ fn regionMap(window: *Window, context: *ui.Frame, items: []const config.Thumbnai
         try map.addBox(arena, box, fill_color, line_color);
         // A second outline just inside doubles the selected region's border, unless the box is too small to inset.
         if (is_selected and box[2] > 4 and box[3] > 4) try map.addBox(arena, .{ box[0] + 1, box[1] + 1, box[2] - 2, box[3] - 2 }, @splat(0), line_color);
+        try map.addName(context, box, try liveName(window, context, items, index), if (items[index].enabled) &style.space_name else &style.space_name_off);
     }
     try map.show(context, true);
 }
 
 /// Every monitor in miniature with each hand-placed thumbnail: its saved position, else where it is now.
 fn thumbnailPositionMap(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    var map: ScreenMap = try .init(context, .str("knots.manual.map"));
+    var map: ScreenMap = try .init(context, .str("knots.manual.map"), .large);
     try savedPositions(context, &map, profile);
     try unsavedThumbnails(window, context, &map, profile);
     try map.show(context, false);
