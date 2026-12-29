@@ -120,10 +120,9 @@ fn scan(window: *Window) void {
     window.backups.scanned_revision = profiles.revision(window);
     if (window.backups.arena) |*arena| arena.deinit();
     window.backups.arena = .init(window.allocator);
-    const names = config.listProfileBackups(window.backups.arena.?.allocator(), window.session.appContext().io) catch |err| {
+    window.backups.backups = config.listProfileBackups(window.backups.arena.?.allocator(), window.session.appContext().io) catch |err| {
         slog.err("Failed to list profile backups: {}", .{err});
         window.backups.backups = &.{};
         return;
     };
-    window.backups.backups = names.items;
 }

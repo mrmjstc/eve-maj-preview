@@ -75,18 +75,14 @@ pub fn fetchOrePrices(allocator: std.mem.Allocator, arena: std.mem.Allocator, io
     var session: http_client.Session = try .init();
     defer session.deinit();
 
-    var type_ids = try resolveOreTypeIds(allocator, &session, names);
-    defer {
-        var it = type_ids.keyIterator();
-        while (it.next()) |key| allocator.free(key.*);
-        type_ids.deinit(allocator);
-    }
+    var scratch: std.heap.ArenaAllocator = .init(allocator);
+    defer scratch.deinit();
+    const type_ids = try resolveOreTypeIds(scratch.allocator(), &session, names);
 
     var results: std.ArrayList(Price) = .empty;
     defer results.deinit(allocator);
 
-    const lookups = try allocator.alloc(PriceLookup, type_ids.count());
-    defer allocator.free(lookups);
+    const lookups = try scratch.allocator().alloc(PriceLookup, type_ids.count());
     {
         var index: usize = 0;
         var it = type_ids.iterator();
@@ -126,19 +122,10 @@ pub fn fetchOrePrices(allocator: std.mem.Allocator, arena: std.mem.Allocator, io
     return .{ .items = copied };
 }
 
-/// ESI type IDs for each "Compressed <name>" from the public name resolver, leaving out unmatched names; the caller frees the keys and the map.
-fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.Session, names: []const []const u8) !std.StringHashMapUnmanaged(i64) {
-    var result: std.StringHashMapUnmanaged(i64) = .empty;
-    errdefer {
-        var it = result.keyIterator();
-        while (it.next()) |key| allocator.free(key.*);
-        result.deinit(allocator);
-    }
-    if (names.len == 0) return result;
+/// ESI type IDs for each "Compressed <name>" from the public name resolver, leaving out unmatched names; the map and its keys are in `arena`.
+fn resolveOreTypeIds(arena: std.mem.Allocator, session: *const http_client.Session, names: []const []const u8) !std.StringHashMapUnmanaged(i64) {
+    if (names.len == 0) return .empty;
 
-    var arena_state: std.heap.ArenaAllocator = .init(allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
     const prefixed = try arena.alloc([]const u8, names.len);
     for (names, prefixed) |name, *type_name| type_name.* = try arena.print("Compressed {s}", .{name});
 
@@ -156,17 +143,13 @@ fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.S
         return error.MissingInventoryTypes;
     };
 
+    var result: std.StringHashMapUnmanaged(i64) = .empty;
     for (inventory_types) |item| {
         const prefix = "Compressed ";
         if (!std.mem.startsWith(u8, item.name, prefix)) continue;
-        const base_name = item.name[prefix.len..];
-        if (result.contains(base_name)) continue;
-
-        const key = try allocator.dupe(u8, base_name);
-        errdefer allocator.free(key);
-        try result.put(allocator, key, item.id);
+        const entry = try result.getOrPut(arena, item.name[prefix.len..]);
+        if (!entry.found_existing) entry.value_ptr.* = item.id;
     }
-
     return result;
 }
 

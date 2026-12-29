@@ -40,7 +40,7 @@ pub const ThumbnailSet = struct {
     allocator: std.mem.Allocator,
     /// Searched linearly: there are only ever a few dozen.
     thumbnails: std.ArrayList(ThumbnailWindow),
-    /// Read-only: runtime changes go through `store`, reaching the running and saved copies.
+    /// Borrowed from `store`, which runtime changes go through, reaching the running and saved copies.
     config: *const config_mod.Config,
     /// Borrowed; outlives the thumbnail set.
     store: *config_mod.ProfileStore,

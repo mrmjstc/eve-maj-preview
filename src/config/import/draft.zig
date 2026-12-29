@@ -31,20 +31,30 @@ const MergedList = struct {
 
 /// English text and its {parameters}, which the config dialog translates and fills in.
 pub const Text = struct {
+    /// A literal.
     key: []const u8,
+    /// From the draft's arena.
     parameters: []const Parameter = &.{},
 };
 
 /// A part of a settings file the user can choose to import; `is_available` is false when the file has nothing for it.
 pub const Section = struct {
+    /// A literal.
     id: []const u8,
+    /// A literal.
     title: []const u8,
     hint: Text,
     is_available: bool,
 };
 
-/// `should_translate` marks `value` as English text to translate too, e.g. the label of the hotkey a note is about.
-pub const Parameter = struct { name: []const u8, value: []const u8, should_translate: bool = false };
+pub const Parameter = struct {
+    /// A literal.
+    name: []const u8,
+    /// A literal, or borrowed from the draft's arena or the file's text.
+    value: []const u8,
+    /// Marks `value` as English text to translate too, e.g. the label of the hotkey a note is about.
+    should_translate: bool = false,
+};
 
 /// The keys another tool binds to one hotkey, and whether any of them had to be left out.
 pub const BoundKeys = struct {

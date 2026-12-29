@@ -347,13 +347,12 @@ fn deleteBackup(window: *Window, backup_path: []const u8) void {
 
 fn applyPotato(window: *Window, paths: []const []const u8) void {
     window.performance.is_backup_rescan_due = true;
-    var arena: std.heap.ArenaAllocator = .init(window.allocator);
-    defer arena.deinit();
-    const results = ultra_potato.applyToFiles(arena.allocator(), window.session.appContext().io, paths) catch |err| {
+    const results = ultra_potato.applyToFiles(window.allocator, window.session.appContext().io, paths) catch |err| {
         slog.err("Failed to apply Ultra Potato Mode: {}", .{err});
         window.status.show(.failure, "Failed: {err}", .{ .err = err });
         return;
     };
+    defer window.allocator.free(results);
     var changed_count: usize = 0;
     var already_set_count: usize = 0;
     var first_failure: ?ultra_potato.ApplyResult = null;

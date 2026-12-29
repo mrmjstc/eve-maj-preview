@@ -20,8 +20,8 @@ const VramQuery = struct {
 pub const VideoMemory = struct {
     /// Null when the PDH counter couldn't be set up, so no process's use is known.
     query: ?VramQuery,
-    /// Reused between reads.
-    buffer: std.ArrayList(u8) = .empty,
+    /// Aligned for the counter items PDH writes at its start; reused between reads.
+    buffer: std.array_list.Aligned(u8, .of(win32.PDH_FMT_COUNTERVALUE_ITEM_A)) = .empty,
 
     pub fn init() VideoMemory {
         var opened_query: ?win32.PDH_HQUERY = null;
@@ -65,7 +65,7 @@ pub const VideoMemory = struct {
         var out_count: win32.DWORD = 0;
         if (win32.PdhGetFormattedCounterArrayA(vram_query.counter, win32.PDH_FMT_LARGE, &out_size, &out_count, self.buffer.items.ptr) != 0) return error.GetCounterArrayFailed;
 
-        const items: [*]win32.PDH_FMT_COUNTERVALUE_ITEM_A = @ptrCast(@alignCast(self.buffer.items.ptr));
+        const items: [*]win32.PDH_FMT_COUNTERVALUE_ITEM_A = @ptrCast(self.buffer.items.ptr);
         for (items[0..out_count]) |item| {
             if (item.FmtValue.CStatus != 0) continue;
             const process_id = parsePidFromInstanceName(std.mem.sliceTo(item.szName, 0)) orelse continue;

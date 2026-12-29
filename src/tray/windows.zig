@@ -20,6 +20,7 @@ pub const Owner = win32.HWND;
 const RETRY_INTERVAL_MS: u64 = 5000;
 
 pub const Icon = struct {
+    allocator: std.mem.Allocator,
     hwnd: win32.HWND,
     icon_data: win32.NOTIFYICONDATAW,
     owns_icon: bool,
@@ -32,6 +33,7 @@ pub const Icon = struct {
 
     pub fn init(allocator: std.mem.Allocator, hwnd: Owner) !Icon {
         var tray: Icon = .{
+            .allocator = allocator,
             .hwnd = hwnd,
             .icon_data = std.mem.zeroes(win32.NOTIFYICONDATAW),
             .owns_icon = false,
@@ -161,7 +163,7 @@ pub const Icon = struct {
             slog.err("Failed to get cursor position", .{});
             return;
         }
-        var arena: std.heap.ArenaAllocator = .init(self.commands.allocator);
+        var arena: std.heap.ArenaAllocator = .init(self.allocator);
         defer arena.deinit();
         const entries = self.commands.build(arena.allocator(), app) catch |err| {
             slog.err("Failed to build the tray menu: {}", .{err});

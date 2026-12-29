@@ -63,8 +63,8 @@ bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Sessio
 bare-catch map/stats_feed.zig session.fetch(  # Session.fetch logs every failure itself
 bare-catch map/zkill_feed.zig session.fetch(  # Session.fetch logs every failure itself
 bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure, and the empty batch still goes so the main thread waits
-bare-catch map/activity_feed.zig const last_hour = fetch(allocator, urls[0], header) catch return;  # the file's fetch logs its own failures
-bare-catch map/activity_feed.zig const two_hours = fetch(allocator, urls[1], header) catch return;  # the file's fetch logs its own failures
+bare-catch map/activity_feed.zig const last_hour = fetch(allocator, activity_mod.LAST_HOUR_URL, header) catch return;  # the file's fetch logs its own failures
+bare-catch map/activity_feed.zig const two_hours = fetch(allocator, activity_mod.TWO_HOURS_URL, header) catch return;  # the file's fetch logs its own failures
 catch-fallback * http_client.Session.init() catch return  # Session.init logs its own failure
 catch-fallback * session.fetch(  # Session.fetch logs every failure itself
 catch-fallback * session.send(  # Session.send logs every failure itself

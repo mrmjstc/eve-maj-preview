@@ -140,6 +140,7 @@ pub const SavedWindow = struct {
     size: ?WindowSize,
 };
 
+/// Each string in it, nested ones too, is its field's default literal or an owned copy, which deinit frees.
 pub const Config = struct {
     allocator: std.mem.Allocator,
     /// Owned; freed in deinit.

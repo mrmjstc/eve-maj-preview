@@ -85,7 +85,7 @@ pub const Character = struct {
     pub const Wire = wire.Wire(Character);
 };
 
-/// Name -> first index in the configured Characters list, for ranking thumbnails; caller owns the map.
+/// Name -> first index in the configured Characters list, for ranking thumbnails; caller owns the map, whose keys borrow from `characters`.
 pub fn buildCharacterOrderMap(characters: []const Character, allocator: std.mem.Allocator) !std.StringHashMapUnmanaged(usize) {
     var map: std.StringHashMapUnmanaged(usize) = .empty;
     errdefer map.deinit(allocator);

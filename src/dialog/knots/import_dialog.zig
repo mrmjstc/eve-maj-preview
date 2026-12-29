@@ -398,8 +398,8 @@ fn analyze(window: *Window, source_profile: ?[]const u8) void {
 
 fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
     const text = window.import_dialog.file_text orelse return;
-    const allocator = importArena(window);
-    const found = try importer.analyze(allocator, text, window.import_dialog.file_name, source_profile) orelse {
+    const arena = importArena(window);
+    const found = try importer.analyze(arena, text, window.import_dialog.file_name, source_profile) orelse {
         window.import_dialog.file_status = "Unrecognized settings file.";
         return;
     };
@@ -409,12 +409,12 @@ fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
             if (std.mem.eql(u8, chosen, name)) source_index = @intCast(index);
         }
     }
-    const sections = try allocator.alloc(Section, found.sections.len);
+    const sections = try arena.alloc(Section, found.sections.len);
     for (found.sections, sections) |section, *shown| {
         shown.* = .{
             .id = section.id,
             .title = lang.text(section.title),
-            .hint = try translate(allocator, section.hint),
+            .hint = try translate(arena, section.hint),
             .is_available = section.is_available,
             .is_chosen = section.is_available,
         };
@@ -429,25 +429,25 @@ fn analyzeFile(window: *Window, source_profile: ?[]const u8) !void {
     window.import_dialog.analysis = .{ .format = found.format, .profile_names = found.profile_names, .source_index = source_index, .sections = sections };
     window.import_dialog.file_status = switch (found.format) {
         .maj => "Detected EVE-Maj Preview profile file.",
-        .evex => try lang.format(allocator, "Detected an EVE-X Preview settings file with {n} profile(s).", .{ .n = found.profile_names.len }),
+        .evex => try lang.format(arena, "Detected an EVE-X Preview settings file with {n} profile(s).", .{ .n = found.profile_names.len }),
         .eveo => "Detected EVE-O Preview settings file.",
         .apm => "Detected EVE-APM Preview settings file.",
     };
 }
 
 /// Translates the English text, filling each {parameter} and translating the marked ones.
-fn translate(allocator: std.mem.Allocator, note: importer.Text) ![]const u8 {
-    var out: []const u8 = try allocator.dupe(u8, lang.text(note.key));
+fn translate(arena: std.mem.Allocator, note: importer.Text) ![]const u8 {
+    var out: []const u8 = try arena.dupe(u8, lang.text(note.key));
     for (note.parameters) |parameter| {
         const value = if (parameter.should_translate) lang.text(parameter.value) else parameter.value;
-        out = try replace(allocator, out, parameter.name, value);
+        out = try replace(arena, out, parameter.name, value);
     }
     return out;
 }
 
-fn replace(allocator: std.mem.Allocator, text: []const u8, name: []const u8, value: []const u8) ![]const u8 {
-    const token = try allocator.print("{{{s}}}", .{name});
-    return std.mem.replaceOwned(u8, allocator, text, token, value);
+fn replace(arena: std.mem.Allocator, text: []const u8, name: []const u8, value: []const u8) ![]const u8 {
+    const token = try arena.print("{{{s}}}", .{name});
+    return std.mem.replaceOwned(u8, arena, text, token, value);
 }
 
 fn importArena(window: *Window) std.mem.Allocator {

@@ -135,8 +135,9 @@ pub const Notification = struct {
 
 /// Null or empty uses the default wording.
 pub const CustomText = struct {
+    /// Borrowed.
     primary: ?[]const u8 = null,
-    /// Used when the notification is in its type's altState.
+    /// Borrowed; used when the notification is in its type's altState.
     alt: ?[]const u8 = null,
 };
 

@@ -106,16 +106,17 @@ pub const Entry = struct {
 
 /// The menu's profiles, which a profile item's ID indexes into, kept from one opening to the command it runs; main thread only.
 pub const Commands = struct {
-    allocator: std.mem.Allocator,
-    /// Owned, freed by deinit or the next build.
-    profiles: std.ArrayList([]const u8) = .empty,
+    /// Holds the profile names; reset by each build, freed in deinit.
+    profile_arena: std.heap.ArenaAllocator,
+    /// Borrows from profile_arena.
+    profiles: []const []const u8 = &.{},
 
     pub fn init(allocator: std.mem.Allocator) Commands {
-        return .{ .allocator = allocator };
+        return .{ .profile_arena = .init(allocator) };
     }
 
     pub fn deinit(self: *Commands) void {
-        self.freeProfiles();
+        self.profile_arena.deinit();
     }
 
     /// Borrows from `arena`, and from the profile list until the next build.
@@ -184,9 +185,9 @@ pub const Commands = struct {
     pub fn run(self: *const Commands, id: u16, app: *App) void {
         if (id >= ID_PROFILE_BASE and id < ID_PROFILE_BASE + MAX_PROFILE_ITEMS) {
             const index = id - ID_PROFILE_BASE;
-            if (index >= self.profiles.items.len) return;
-            slog.info("Profile selected from menu: {s}", .{self.profiles.items[index]});
-            app.requestProfileSwitch(self.profiles.items[index]);
+            if (index >= self.profiles.len) return;
+            slog.info("Profile selected from menu: {s}", .{self.profiles[index]});
+            app.requestProfileSwitch(self.profiles[index]);
             return;
         }
         if (groupCommand(id)) |command| {
@@ -218,28 +219,22 @@ pub const Commands = struct {
 
     /// Re-reads the profiles, so the list matches the folder each time the menu opens.
     fn profileEntries(self: *Commands, arena: std.mem.Allocator, io: std.Io, current_profile: []const u8) ![]const Entry {
-        self.freeProfiles();
-        self.profiles = config_mod.listProfiles(self.allocator, io) catch |err| blk: {
+        _ = self.profile_arena.reset(.retain_capacity);
+        self.profiles = config_mod.listProfiles(self.profile_arena.allocator(), io) catch |err| blk: {
             slog.err("Failed to enumerate profiles: {}", .{err});
-            break :blk .empty;
+            break :blk &.{};
         };
-        if (self.profiles.items.len == 0) {
+        if (self.profiles.len == 0) {
             const none = try arena.alloc(Entry, 1);
             none[0] = .{ .label = lang.text("(No profiles found)"), .is_enabled = false };
             return none;
         }
-        const shown = self.profiles.items[0..@min(self.profiles.items.len, MAX_PROFILE_ITEMS)];
+        const shown = self.profiles[0..@min(self.profiles.len, MAX_PROFILE_ITEMS)];
         const entries = try arena.alloc(Entry, shown.len);
         for (shown, entries, 0..) |profile, *entry, i| {
             entry.* = .{ .id = @intCast(ID_PROFILE_BASE + i), .label = config_mod.profileDisplayName(profile), .is_checked = std.mem.eql(u8, profile, current_profile) };
         }
         return entries;
-    }
-
-    fn freeProfiles(self: *Commands) void {
-        for (self.profiles.items) |profile| self.allocator.free(profile);
-        self.profiles.deinit(self.allocator);
-        self.profiles = .empty;
     }
 };
 

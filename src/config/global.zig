@@ -96,6 +96,7 @@ const LoadReport = struct {
     has_new_log_name_key: bool = false,
 };
 
+/// Each string in it, nested ones too, is its field's default literal or an owned copy, which deinit frees.
 pub const Global = struct {
     allocator: std.mem.Allocator,
     last_used_profile: []const u8 = files.DEFAULT_PROFILE,
@@ -504,7 +505,7 @@ pub const Global = struct {
         return wire.toWireAlloc(Global, allocator, self);
     }
 
-    /// The only way a Global is built, so its strings are always owned (see updateLastUsed).
+    /// The only way a Global is built, so its own strings start out as owned copies (see updateLastUsed).
     pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Global {
         var settings: Global = .{ .allocator = allocator };
         errdefer settings.deinit();

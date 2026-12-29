@@ -28,7 +28,7 @@ const TARGET_KEYS = [_][]const u8{
 };
 
 pub const ApplyResult = struct {
-    /// From applyToFiles' allocator; the caller frees it.
+    /// Borrows from applyToFiles' `paths`.
     path: []const u8,
     succeeded: bool,
     changed: bool,
@@ -47,7 +47,7 @@ pub const Stamp = struct {
 };
 
 pub const Backup = struct {
-    /// From listBackups' allocator; the caller frees it.
+    /// Borrows from listBackups' `arena`.
     path: []const u8,
     /// Null for the undated `.bak` older versions kept from before their first apply.
     taken_at: ?Stamp,
@@ -70,18 +70,10 @@ const PatchedLine = struct {
     changed: bool,
 };
 
-/// Caller frees the slice and each path.
+/// Caller frees the slice.
 pub fn applyToFiles(allocator: std.mem.Allocator, io: std.Io, paths: []const []const u8) ![]ApplyResult {
     const results = try allocator.alloc(ApplyResult, paths.len);
-    errdefer allocator.free(results);
-    var done_count: usize = 0;
-    errdefer for (results[0..done_count]) |result| allocator.free(result.path);
-
-    for (paths, results) |path, *result| {
-        result.* = try applyToOneFile(allocator, io, path);
-        done_count += 1;
-    }
-
+    for (paths, results) |path, *result| result.* = applyToOneFile(allocator, io, path);
     return results;
 }
 
@@ -138,48 +130,39 @@ pub fn deleteBackup(allocator: std.mem.Allocator, io: std.Io, backup_path: []con
     };
 }
 
-/// `path`'s backups, newest first. Caller frees the slice and each path.
-pub fn listBackups(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ![]Backup {
-    var backups: std.ArrayList(Backup) = .empty;
-    errdefer {
-        for (backups.items) |backup| allocator.free(backup.path);
-        backups.deinit(allocator);
-    }
+/// `path`'s backups, newest first, in `arena`.
+pub fn listBackups(arena: std.mem.Allocator, io: std.Io, path: []const u8) ![]const Backup {
     const dir_path = std.Io.Dir.path.dirname(path) orelse return error.InvalidPath;
     const file_name = std.Io.Dir.path.basename(path);
 
     var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
     defer dir.close(io);
 
+    var backups: std.ArrayList(Backup) = .empty;
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .file) continue;
         const name = parseBackupName(file_name, entry.name) orelse continue;
-        const backup_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ dir_path, entry.name });
-        errdefer allocator.free(backup_path);
+        const backup_path = try std.Io.Dir.path.join(arena, &.{ dir_path, entry.name });
         const taken_at: ?Stamp = switch (name) {
             .undated => null,
             .dated => |stamp| stamp,
         };
-        try backups.append(allocator, .{ .path = backup_path, .taken_at = taken_at });
+        try backups.append(arena, .{ .path = backup_path, .taken_at = taken_at });
     }
 
     std.mem.sort(Backup, backups.items, {}, isNewer);
-    return try backups.toOwnedSlice(allocator);
+    return backups.items;
 }
 
 fn matchesNewestBackup(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !bool {
-    const backups = try listBackups(allocator, io, path);
-    defer {
-        for (backups) |backup| allocator.free(backup.path);
-        allocator.free(backups);
-    }
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const backups = try listBackups(arena.allocator(), io, path);
     if (backups.len == 0) return false;
     const cwd = std.Io.Dir.cwd();
-    const current = try cwd.readFileAlloc(io, path, allocator, .limited(MAX_SETTINGS_FILE_SIZE));
-    defer allocator.free(current);
-    const newest = try cwd.readFileAlloc(io, backups[0].path, allocator, .limited(MAX_SETTINGS_FILE_SIZE));
-    defer allocator.free(newest);
+    const current = try cwd.readFileAlloc(io, path, arena.allocator(), .limited(MAX_SETTINGS_FILE_SIZE));
+    const newest = try cwd.readFileAlloc(io, backups[0].path, arena.allocator(), .limited(MAX_SETTINGS_FILE_SIZE));
     return std.mem.eql(u8, current, newest);
 }
 
@@ -203,38 +186,36 @@ fn relock(allocator: std.mem.Allocator, io: std.Io, path: []const u8) void {
     };
 }
 
-fn applyToOneFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !ApplyResult {
-    const path_copy = try allocator.dupe(u8, path);
-
+fn applyToOneFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ApplyResult {
     const original = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MAX_SETTINGS_FILE_SIZE)) catch |err| {
         slog.warn("Failed to read '{s}': {}", .{ path, err });
-        return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
+        return .{ .path = path, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };
     defer allocator.free(original);
 
     const outcome = patchYamlText(allocator, original) catch |err| {
         slog.warn("Failed to patch '{s}': {}", .{ path, err });
-        return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
+        return .{ .path = path, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };
     defer allocator.free(outcome.text);
 
     if (!outcome.changed) {
-        return .{ .path = path_copy, .succeeded = true, .changed = false, .error_message = null };
+        return .{ .path = path, .succeeded = true, .changed = false, .error_message = null };
     }
 
     _ = backUp(allocator, io, path) catch {
-        return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = "Failed to write backup" };
+        return .{ .path = path, .succeeded = false, .changed = false, .error_message = "Failed to write backup" };
     };
 
     const was_locked = unlockForWrite(allocator, io, path) catch |err| {
-        return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
+        return .{ .path = path, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };
     defer if (was_locked) relock(allocator, io, path);
     atomic_file.write(allocator, io, path, outcome.text) catch |err| {
-        return .{ .path = path_copy, .succeeded = false, .changed = false, .error_message = @errorName(err) };
+        return .{ .path = path, .succeeded = false, .changed = false, .error_message = @errorName(err) };
     };
 
-    return .{ .path = path_copy, .succeeded = true, .changed = true, .error_message = null };
+    return .{ .path = path, .succeeded = true, .changed = true, .error_message = null };
 }
 
 /// Null unless `entry_name` is a backup of `file_name`.

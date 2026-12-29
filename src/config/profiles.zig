@@ -160,29 +160,20 @@ pub fn parseBackupName(file_name: []const u8) BackupName {
     return .{ .name = stem[underscore_index + 1 ..], .saved_at_seconds = saved_at_seconds };
 }
 
-/// Backed-up profile file names, newest first; caller owns the list and its strings.
-pub fn listBackups(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]const u8) {
-    var names: std.ArrayList([]const u8) = .empty;
-    errdefer {
-        for (names.items) |name| allocator.free(name);
-        names.deinit(allocator);
-    }
-
-    const backup_dir = try path(allocator, BACKUP_DIR);
-    defer allocator.free(backup_dir);
-    var dir = std.Io.Dir.cwd().openDir(io, backup_dir, .{ .iterate = true }) catch |err| switch (err) {
-        error.FileNotFound => return names,
+/// Backed-up profile file names, newest first, in `arena`.
+pub fn listBackups(arena: std.mem.Allocator, io: std.Io) ![]const []const u8 {
+    var dir = std.Io.Dir.cwd().openDir(io, try path(arena, BACKUP_DIR), .{ .iterate = true }) catch |err| switch (err) {
+        error.FileNotFound => return &.{},
         else => return err,
     };
     defer dir.close(io);
 
+    var names: std.ArrayList([]const u8) = .empty;
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".json")) continue;
         files.hideProfileName(parseBackupName(entry.name).name);
-        const name = try allocator.dupe(u8, entry.name);
-        errdefer allocator.free(name);
-        try names.append(allocator, name);
+        try names.append(arena, try arena.dupe(u8, entry.name));
     }
 
     std.mem.sort([]const u8, names.items, {}, struct {
@@ -190,7 +181,7 @@ pub fn listBackups(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]co
             return std.mem.order(u8, first, second) == .gt;
         }
     }.newerFirst);
-    return names;
+    return names.items;
 }
 
 /// For startup: like loadExisting, but falls back to DEFAULT_PROFILE when that profile is missing or unusable.
@@ -210,51 +201,39 @@ pub fn loadExisting(allocator: std.mem.Allocator, io: std.Io, name: []const u8) 
     try validateName(name);
     try ensureDir(allocator, io);
 
-    var names = try list(allocator, io);
-    defer {
-        for (names.items) |listed| allocator.free(listed);
-        names.deinit(allocator);
-    }
-    const listed = listedSpelling(names.items, name) orelse return error.MissingProfile;
-
-    const profile_path = try path(allocator, listed);
-    defer allocator.free(profile_path);
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const names = try list(arena.allocator(), io);
+    const listed = listedSpelling(names, name) orelse return error.MissingProfile;
+    const profile_path = try path(arena.allocator(), listed);
 
     slog.info("Loading JSON config from: {s}", .{profile_path});
     return loadFile(allocator, io, profile_path, listed);
 }
 
-/// The profile file names in PROFILES_DIR, e.g. "default.json"; caller owns the list and its strings.
-pub fn list(allocator: std.mem.Allocator, io: std.Io) !std.ArrayList([]const u8) {
-    var names: std.ArrayList([]const u8) = .empty;
-    errdefer {
-        for (names.items) |name| allocator.free(name);
-        names.deinit(allocator);
-    }
-
+/// The profile file names in PROFILES_DIR, e.g. "default.json", in `arena`.
+pub fn list(arena: std.mem.Allocator, io: std.Io) ![][]const u8 {
     var dir = std.Io.Dir.cwd().openDir(io, files.PROFILES_DIR, .{ .iterate = true }) catch |err| {
         if (err == error.FileNotFound) {
             slog.debug("Profiles directory not found", .{});
-            return names;
+            return &.{};
         }
         return err;
     };
     defer dir.close(io);
 
     const global_settings_name = std.Io.Dir.path.basename(files.GLOBAL_SETTINGS_FILE);
+    var names: std.ArrayList([]const u8) = .empty;
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".json")) continue;
         if (std.mem.eql(u8, entry.name, global_settings_name)) continue;
         files.hideProfileName(entry.name);
-
-        const name = try allocator.dupe(u8, entry.name);
-        errdefer allocator.free(name);
-        try names.append(allocator, name);
+        try names.append(arena, try arena.dupe(u8, entry.name));
     }
 
     slog.debug("Found {} profile(s)", .{names.items.len});
-    return names;
+    return names.items;
 }
 
 /// `name`'s saved accentColor, read without loading the rest of the profile; null if the file doesn't set one.

@@ -266,7 +266,9 @@ fn members(window: *Window, context: *ui.Frame, draft: *Draft) !void {
         return;
     }
     var removed_index: ?usize = null;
-    for (draft.characters.items, 0..) |name, index| {
+    for (draft.characters.items, 0..) |character_name, index| {
+        // Copied, since its × frees the original before this frame is painted.
+        const name = try context.arena().dupe(u8, character_name);
         const key = MEMBER_KEY.indexed(index);
         const row = Rect{ .key = key, .style = &style.setup_member_row };
         _ = try row.open(context);

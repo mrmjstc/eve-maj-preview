@@ -5,6 +5,7 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 const Canvas = pixel_buffer.Canvas;
 
 pub const OverlayBitmap = struct {
+    /// Owned; freed in deinit.
     pixels: []u32,
     width: usize,
     height: usize,

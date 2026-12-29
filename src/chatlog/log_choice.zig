@@ -2,16 +2,11 @@
 const std = @import("std");
 
 pub const ChannelLog = struct {
-    /// Owned; freed in deinit.
+    /// In keepNewest's arena.
     channel: []const u8,
-    /// Owned; freed in deinit.
+    /// In keepNewest's arena.
     path: []const u8,
     timestamp: u64,
-
-    pub fn deinit(self: *ChannelLog, allocator: std.mem.Allocator) void {
-        allocator.free(self.channel);
-        allocator.free(self.path);
-    }
 };
 
 /// The newest `capacity` names offered, newest first, so a huge folder is never sorted or opened wholesale.
@@ -59,30 +54,24 @@ pub fn NewestNames(comptime capacity: usize) type {
 }
 
 /// Keeps `name` in `dir` as its channel's log unless one at least as new is already kept; searched linearly, as there are a few dozen channels at most.
-pub fn keepNewest(allocator: std.mem.Allocator, logs: *std.ArrayList(ChannelLog), dir: []const u8, channel: []const u8, timestamp: u64, name: []const u8) !void {
+/// `arena`: holds `logs` and what it keeps.
+pub fn keepNewest(arena: std.mem.Allocator, logs: *std.ArrayList(ChannelLog), dir: []const u8, channel: []const u8, timestamp: u64, name: []const u8) !void {
     for (logs.items) |*kept| {
         if (!std.mem.eql(u8, kept.channel, channel)) continue;
         if (timestamp <= kept.timestamp) return;
-        const path = try std.Io.Dir.path.join(allocator, &.{ dir, name });
-        allocator.free(kept.path);
-        kept.path = path;
+        kept.path = try std.Io.Dir.path.join(arena, &.{ dir, name });
         kept.timestamp = timestamp;
         return;
     }
 
-    const path = try std.Io.Dir.path.join(allocator, &.{ dir, name });
-    errdefer allocator.free(path);
-    const owned_channel = try allocator.dupe(u8, channel);
-    errdefer allocator.free(owned_channel);
-    try logs.append(allocator, .{ .channel = owned_channel, .path = path, .timestamp = timestamp });
+    try logs.append(arena, .{
+        .channel = try arena.dupe(u8, channel),
+        .path = try std.Io.Dir.path.join(arena, &.{ dir, name }),
+        .timestamp = timestamp,
+    });
 }
 
 const testing = std.testing;
-
-fn freeLogs(logs: *std.ArrayList(ChannelLog)) void {
-    for (logs.items) |*channel_log| channel_log.deinit(testing.allocator);
-    logs.deinit(testing.allocator);
-}
 
 test "newest names keep the newest few, newest first, whatever order they come in" {
     var newest: NewestNames(3) = .{};
@@ -114,24 +103,18 @@ test "a name as new as the oldest kept one doesn't push it out" {
 }
 
 test "keepNewest keeps only each channel's newest log" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
     var logs: std.ArrayList(ChannelLog) = .empty;
-    defer freeLogs(&logs);
-    try keepNewest(testing.allocator, &logs, "logs", "Corp", 20, "Corp_20.txt");
-    try keepNewest(testing.allocator, &logs, "logs", "Fleet", 10, "Fleet_10.txt");
-    try keepNewest(testing.allocator, &logs, "logs", "Corp", 30, "Corp_30.txt");
-    try keepNewest(testing.allocator, &logs, "logs", "Corp", 25, "Corp_25.txt");
+    try keepNewest(arena, &logs, "logs", "Corp", 20, "Corp_20.txt");
+    try keepNewest(arena, &logs, "logs", "Fleet", 10, "Fleet_10.txt");
+    try keepNewest(arena, &logs, "logs", "Corp", 30, "Corp_30.txt");
+    try keepNewest(arena, &logs, "logs", "Corp", 25, "Corp_25.txt");
 
     try testing.expectEqual(2, logs.items.len);
     try testing.expectEqualStrings("Corp", logs.items[0].channel);
     try testing.expectEqual(30, logs.items[0].timestamp);
     try testing.expect(std.mem.endsWith(u8, logs.items[0].path, "Corp_30.txt"));
     try testing.expectEqualStrings("Fleet", logs.items[1].channel);
-}
-
-test "keepNewest frees what it built when it can't keep a log" {
-    var failing: testing.FailingAllocator = .init(testing.allocator, .{ .fail_index = 1 });
-    var logs: std.ArrayList(ChannelLog) = .empty;
-    defer logs.deinit(failing.allocator());
-    try testing.expectError(error.OutOfMemory, keepNewest(failing.allocator(), &logs, "logs", "Corp", 20, "Corp_20.txt"));
-    try testing.expectEqual(0, logs.items.len);
 }

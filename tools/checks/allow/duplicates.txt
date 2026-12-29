@@ -19,9 +19,6 @@ dialog/knots/profile_menu.zig const actions = Rect{ .key = .src(@src()), .style 
 # Each panel tab's Layout section opens with the size row, then its own settings.
 dialog/knots/tabs/map_panel.zig try window.bind.sizeBoxes(context, ref, "width", "height");  # layout
 
-# The standard cleanup for a list of owned strings.
-config/profiles.zig for (names.items) |name| allocator.free(name);  # list/listBackups
-
 # Each map test file finds its regions by name; a shared lookup would be public code only tests use.
 map/layout.zig fn regionNamed  # test helper
 map/overview.zig fn regionNamed  # test helper

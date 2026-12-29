@@ -9,6 +9,7 @@ const pixel_buffer = @import("../../util/pixel_buffer.zig");
 pub const OverlayBitmap = struct {
     memory_hdc: win32.HDC,
     bitmap: win32.HBITMAP,
+    /// The bitmap's own memory, which goes with it.
     pixels: []u32,
     width: usize,
     height: usize,

@@ -1,4 +1,5 @@
 //! Snapping a dragged window to screen edges, other thumbnails, panels and saved (ghost) positions.
+const std = @import("std");
 const window_id = @import("../platform/window_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const geometry = @import("../util/geometry.zig");
@@ -9,7 +10,6 @@ const snap_math = @import("snap_math.zig");
 const log = @import("../log.zig");
 
 const ThumbnailSet = set.ThumbnailSet;
-const GhostGroup = ghost_groups.GhostGroup;
 const slog = log.Scoped("drag");
 
 /// Far past the panels and their menus open at once.
@@ -98,17 +98,14 @@ fn applyPanelEdgeSnapping(drag: Drag, threshold: i32) geometry.Point {
 fn applyGhostSnapping(thumbnail_set: *ThumbnailSet, drag: Drag, threshold: i32) geometry.Point {
     const character_name = if (thumbnail_set.thumbnailByWindow(drag.window)) |t| t.character_name else "";
 
-    // A drag without outlines has no cached groups, so it gets an uncached copy.
-    var owned_fallback: ?[]GhostGroup = null;
-    defer if (owned_fallback) |fallback| ghost_groups.freeGroups(thumbnail_set.allocator, fallback);
-
-    const groups: []const GhostGroup = thumbnail_set.dragGhostGroups() orelse blk: {
-        const fresh = ghost_groups.collect(thumbnail_set.allocator, thumbnail_set.config, character_name, monitors.scaleAt) catch |err| {
+    // For a drag without outlines, which has no cached groups.
+    var arena: std.heap.ArenaAllocator = .init(thumbnail_set.allocator);
+    defer arena.deinit();
+    const groups = thumbnail_set.dragGhostGroups() orelse blk: {
+        break :blk ghost_groups.collect(arena.allocator(), thumbnail_set.config, character_name, monitors.scaleAt) catch |err| {
             slog.warn("Failed to collect ghost positions to snap to: {}", .{err});
             return drag.position();
         };
-        owned_fallback = fresh;
-        break :blk fresh;
     };
 
     var dock: snap_math.Dock = .init(drag.x, drag.y, threshold);

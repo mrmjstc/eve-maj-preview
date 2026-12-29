@@ -10,18 +10,20 @@ const impl = switch (builtin.target.os.tag) {
 };
 
 pub const Request = struct {
+    /// Borrowed for the call.
     title: []const u8,
     /// Null picks a folder.
     filter: ?Filter = null,
-    /// Where the picker opens, when it exists; null for the picker's own choice.
+    /// Where the picker opens, when it exists, borrowed for the call; null for the picker's own choice.
     start_folder: ?[]const u8 = null,
     /// The window the picker stays above, even when it's topmost, as DialogWindow.pickerOwner gives it.
     owner: ?window_id.WindowId = null,
 };
 
 pub const Filter = struct {
+    /// Borrowed for the call.
     name: []const u8,
-    /// e.g. "*.wav;*.mp3".
+    /// e.g. "*.wav;*.mp3"; borrowed for the call.
     spec: []const u8,
 };
 

@@ -756,6 +756,14 @@ def check_idioms(s):
             if len(params) >= 2:
                 s.add(start, "bool-params", f"{name} takes {len(params)} bool parameters; use an options struct or enum")
         for i in range(start, end + 1):
+            freed = re.search(r"\bfor \((\w+)(?:\.items)?\) \|\*?\w+\| (?:\w+\.free|\w+\.deinit)\(", codes[i])
+            if re.search(r"\bwhile \(\w+\.next\(\)\) \|\w+\| \w+\.free\(", codes[i]):
+                freed = re.search(r"= (\w+)\.(?:key|value)Iterator\(\)", codes[i - 1])
+            is_deferred = freed and (re.match(r"\s*(?:err)?defer\b", codes[i]) or any(re.match(r"\s*(?:err)?defer \{", code) for code in codes[max(start, i - 2):i]))
+            # A test frees what the code it tests hands over, item by item where each is owned.
+            if is_deferred and "testing.allocator" not in codes[i] and any(re.search(r"\b(?:var|const) " + freed.group(1) + r"\b", code) for code in codes[start:i]):
+                s.add(i, "list-arena", f"'{freed.group(1)}' is built and thrown away here: give it an arena and free that, not each item (§5)")
+        for i in range(start, end + 1):
             m = re.search(r"\breturn (?:try\s+)?((?:\w+\.)*([A-Z]\w*))\.(\w+)\b", codes[i])
             if m and is_constructor(m.group(1), m.group(3)) and is_whole_value(codes[i], m.end(3)) and re.search(r"\)\s*[!?]*(?:\w+\.)*" + m.group(2) + r"\s*\{", sig) and not re.search(r"\b(catch|orelse)\b", statement_text(codes, i)):
                 s.add(i, "decl-literal", f"the return type gives the type: write `return .{m.group(3)}...`, not {m.group(1)}.{m.group(3)} (§6)")

@@ -82,11 +82,9 @@ pub const ActivityFeed = struct {
     }
 
     fn startNpcHours(self: *ActivityFeed, allocator: std.mem.Allocator, token: []const u8) !void {
-        const urls = try activity_mod.npcHoursUrls(allocator);
-        errdefer for (urls) |url| allocator.free(url);
         const header = try evestars.authorization(allocator, token);
         errdefer allocator.free(header);
-        try self.npc_hours.start(allocator, npcHoursThread, .{ urls, header });
+        try self.npc_hours.start(allocator, npcHoursThread, .{header});
     }
 };
 
@@ -117,16 +115,15 @@ fn totalsThread(run: TotalsJob.Run, url: []u8, header: []u8, span: TrafficSpan) 
     run.deliver(activity);
 }
 
-/// Owns `urls` and `header`.
-fn npcHoursThread(run: NpcHoursJob.Run, urls: [2][]u8, header: []u8) void {
+/// Owns `header`.
+fn npcHoursThread(run: NpcHoursJob.Run, header: []u8) void {
     const allocator = run.allocator();
-    defer for (urls) |url| allocator.free(url);
     defer allocator.free(header);
     // Logs its own failures.
-    const last_hour = fetch(allocator, urls[0], header) catch return;
+    const last_hour = fetch(allocator, activity_mod.LAST_HOUR_URL, header) catch return;
     defer allocator.free(last_hour);
     // Logs its own failures.
-    const two_hours = fetch(allocator, urls[1], header) catch return;
+    const two_hours = fetch(allocator, activity_mod.TWO_HOURS_URL, header) catch return;
     defer allocator.free(two_hours);
     const created = NpcHours.create(allocator, last_hour, two_hours) catch |err| {
         slog.warn("Failed to read Eve Stars' NPC kills by the hour: {}", .{err});

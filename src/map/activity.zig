@@ -11,6 +11,12 @@ const TrafficSpan = types.TrafficSpan;
 /// The newest hour and the one before, which NPC delta compares.
 const NPC_HOURS = 2;
 
+const URL_FORMAT = evestars.ACTIVITY_URL ++ "?hours={d}";
+/// Answers NpcHours.create's `last_hour_body`.
+pub const LAST_HOUR_URL = std.fmt.comptimePrint(URL_FORMAT, .{1});
+/// Answers NpcHours.create's `two_hours_body`.
+pub const TWO_HOURS_URL = std.fmt.comptimePrint(URL_FORMAT, .{NPC_HOURS});
+
 /// Eve Stars' sums over a span, by SystemIndex.
 pub const Activity = struct {
     allocator: std.mem.Allocator,
@@ -115,14 +121,7 @@ pub fn spanHours(span: TrafficSpan) u32 {
 
 /// Every system with anything in the last `hours`, totals only; caller frees.
 pub fn totalsUrl(allocator: std.mem.Allocator, hours: u32) ![]u8 {
-    return allocator.print(evestars.ACTIVITY_URL ++ "?hours={d}", .{hours});
-}
-
-/// The two NpcHours.create reads, the last hour's first; caller frees each.
-pub fn npcHoursUrls(allocator: std.mem.Allocator) ![2][]u8 {
-    const last_hour = try totalsUrl(allocator, 1);
-    errdefer allocator.free(last_hour);
-    return .{ last_hour, try totalsUrl(allocator, NPC_HOURS) };
+    return allocator.print(URL_FORMAT, .{hours});
 }
 
 /// Borrows from `arena`.
@@ -183,8 +182,6 @@ test "the addresses ask for the hours wanted" {
     const totals = try totalsUrl(testing.allocator, spanHours(.week));
     defer testing.allocator.free(totals);
     try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=168", totals);
-    const urls = try npcHoursUrls(testing.allocator);
-    defer for (urls) |url| testing.allocator.free(url);
-    try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=1", urls[0]);
-    try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=2", urls[1]);
+    try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=1", LAST_HOUR_URL);
+    try testing.expectEqualStrings(evestars.ACTIVITY_URL ++ "?hours=2", TWO_HOURS_URL);
 }

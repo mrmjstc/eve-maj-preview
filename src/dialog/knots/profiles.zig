@@ -66,13 +66,15 @@ pub const State = struct {
     unsaved: ?Unsaved = null,
     /// Bumped each time the profile list is re-read, i.e. after every action.
     revision: u32 = 0,
-    /// Profile file names, sorted; owned, refreshed after every action.
-    profiles: std.ArrayList([]const u8) = .empty,
-    /// Each profile's saved accent colour, in profiles' order.
-    accents: std.ArrayList(u32) = .empty,
+    /// Holds the profile list; replaced by each refresh, freed in deinit.
+    arena: ?std.heap.ArenaAllocator = null,
+    /// Profile file names, sorted; borrows from arena.
+    profiles: []const []const u8 = &.{},
+    /// Each profile's saved accent colour, in profiles' order; borrows from arena.
+    accents: []const u32 = &.{},
 
     pub fn deinit(self: *State, allocator: std.mem.Allocator) void {
-        self.freeProfiles(allocator);
+        self.freeProfiles();
         self.clearPending(allocator);
     }
 
@@ -86,23 +88,22 @@ pub const State = struct {
         self.unsaved = null;
     }
 
-    fn freeProfiles(self: *State, allocator: std.mem.Allocator) void {
-        for (self.profiles.items) |name| allocator.free(name);
-        self.profiles.deinit(allocator);
-        self.profiles = .empty;
-        self.accents.deinit(allocator);
-        self.accents = .empty;
+    fn freeProfiles(self: *State) void {
+        if (self.arena) |*arena| arena.deinit();
+        self.arena = null;
+        self.profiles = &.{};
+        self.accents = &.{};
     }
 };
 
 /// Borrows from the window's State until the next action runs.
 pub fn list(window: *Window) []const []const u8 {
-    return window.profiles.profiles.items;
+    return window.profiles.profiles;
 }
 
 /// Each listed profile's saved accent colour, in list's order; borrows like list.
 pub fn accents(window: *Window) []const u32 {
-    return window.profiles.accents.items;
+    return window.profiles.accents;
 }
 
 /// Queues `action` on `name` (a profile file name); a request made while another is pending replaces it.
@@ -200,7 +201,7 @@ pub fn existingProfile(window: *Window, arena: std.mem.Allocator, typed: []const
 
 /// The listed profile file name matching `file_name`, ignoring case; borrows from the profile list.
 pub fn listedName(window: *Window, file_name: []const u8) ?[]const u8 {
-    for (window.profiles.profiles.items) |name| {
+    for (window.profiles.profiles) |name| {
         if (std.ascii.eqlIgnoreCase(name, file_name)) return name;
     }
     return null;
@@ -214,25 +215,28 @@ pub fn revision(window: *Window) u32 {
 /// Rereads the profile list, as the window opens and after every action.
 pub fn refresh(window: *Window) void {
     window.profiles.revision +%= 1;
-    window.profiles.freeProfiles(window.allocator);
+    window.profiles.freeProfiles();
+    window.profiles.arena = .init(window.allocator);
+    const arena = window.profiles.arena.?.allocator();
     const io = window.session.appContext().io;
-    window.profiles.profiles = config.listProfiles(window.allocator, io) catch |err| blk: {
+    const names = config.listProfiles(arena, io) catch |err| {
         slog.err("Failed to list profiles: {}", .{err});
-        break :blk .empty;
-    };
-    std.mem.sort([]const u8, window.profiles.profiles.items, {}, alphabetically);
-    window.profiles.accents.ensureTotalCapacity(window.allocator, window.profiles.profiles.items.len) catch |err| {
-        slog.err("Failed to read the profiles' colours: {}", .{err});
-        window.profiles.freeProfiles(window.allocator);
         return;
     };
-    for (window.profiles.profiles.items) |name| {
+    const colors = arena.alloc(u32, names.len) catch |err| {
+        slog.err("Failed to read the profiles' colours: {}", .{err});
+        return;
+    };
+    std.mem.sort([]const u8, names, {}, alphabetically);
+    for (names, colors) |name, *color| {
         const accent = config.readProfileAccent(window.allocator, io, name) catch |err| blk: {
             slog.warn("Failed to read the colour of profile '{s}': {}", .{ name, err });
             break :blk null;
         };
-        window.profiles.accents.appendAssumeCapacity(accent orelse DEFAULT_ACCENT);
+        color.* = accent orelse DEFAULT_ACCENT;
     }
+    window.profiles.profiles = names;
+    window.profiles.accents = colors;
 }
 
 fn run(window: *Window, action: Action, name: []const u8, accent: ?u32, unsaved: ?Unsaved) !void {

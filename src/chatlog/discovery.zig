@@ -105,20 +105,20 @@ pub const LogFinder = struct {
         return self.findByHeader(dir, is_chatlog, character_name);
     }
 
-    /// Every channel but Local, from this session on, so a channel left long ago isn't followed; the caller owns the list and each log.
-    pub fn findChannels(self: *const LogFinder, character_name: []const u8, session_start_seconds: i64) std.ArrayList(ChannelLog) {
-        var logs: std.ArrayList(ChannelLog) = .empty;
-        const id = self.cachedId(character_name) orelse return logs;
+    /// Every channel but Local, from this session on, so a channel left long ago isn't followed; in `arena`.
+    pub fn findChannels(self: *const LogFinder, arena: std.mem.Allocator, character_name: []const u8, session_start_seconds: i64) []const ChannelLog {
+        const id = self.cachedId(character_name) orelse return &.{};
         defer self.allocator.free(id);
 
         var pattern_buffer: [64]u8 = undefined;
         const pattern = std.mem.print(&pattern_buffer, "*_{s}.txt", .{id}) catch |err| {
             slog.warn("Failed to build channel log search for character ID '{s}': {}", .{ id, err });
-            return logs;
+            return &.{};
         };
 
-        var files = MatchingFiles.open(self.allocator, self.io, self.chatlog_dir, pattern) orelse return logs;
+        var files = MatchingFiles.open(self.allocator, self.io, self.chatlog_dir, pattern) orelse return &.{};
         defer files.close();
+        var logs: std.ArrayList(ChannelLog) = .empty;
         while (files.next()) |name| {
             const file = lines.channelFile(name) orelse continue;
             if (std.mem.eql(u8, file.channel, lines.LOCAL_CHANNEL)) continue;
@@ -126,11 +126,11 @@ pub const LogFinder = struct {
             if (!std.mem.eql(u8, file_id, id)) continue;
             const started_at_seconds = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
             if (started_at_seconds < session_start_seconds) continue;
-            log_choice.keepNewest(self.allocator, &logs, self.chatlog_dir, file.channel, file.timestamp, name) catch |err| {
+            log_choice.keepNewest(arena, &logs, self.chatlog_dir, file.channel, file.timestamp, name) catch |err| {
                 slog.warn("Failed to remember the log of channel '{s}': {}", .{ file.channel, err });
             };
         }
-        return logs;
+        return logs.items;
     }
 
     /// Caller frees.

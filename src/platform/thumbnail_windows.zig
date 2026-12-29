@@ -43,7 +43,7 @@ pub const Handler = struct {
 };
 
 pub const CreateOptions = struct {
-    /// Null for no title, as the hover zoom's windows have.
+    /// Borrowed for the call; null for no title, as the hover zoom's windows have.
     title: ?[]const u8 = null,
     x: i32 = 0,
     y: i32 = 0,

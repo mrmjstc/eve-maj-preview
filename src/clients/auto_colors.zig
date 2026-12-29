@@ -185,6 +185,7 @@ pub const Store = struct {
         atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;
     }
 
+    /// Caller frees the slice; its names borrow from `store`.
     fn entriesToWire(allocator: std.mem.Allocator, store: *const color_mod.AutoColors) ![]const Entry {
         const saved = try allocator.alloc(Entry, store.entries.items.len);
         for (store.entries.items, saved) |entry, *saved_entry| {

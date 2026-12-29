@@ -391,12 +391,9 @@ pub const Monitor = struct {
         if (rules.rules.len == 0) return;
         const session_start_seconds = self.sessionStart(character_name) orelse return;
 
-        var logs = self.finder.findChannels(character_name, session_start_seconds);
-        defer {
-            for (logs.items) |*channel_log| channel_log.deinit(self.allocator);
-            logs.deinit(self.allocator);
-        }
-        for (logs.items) |channel_log| {
+        var arena: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena.deinit();
+        for (self.finder.findChannels(arena.allocator(), character_name, session_start_seconds)) |channel_log| {
             if (!rules.followsChannel(channel_log.channel)) continue;
             self.addLogFile(channel_log.path, character_name, channel_log.channel, true) catch |err| {
                 slog.err("Failed to follow channel '{s}' for '{s}': {}", .{ channel_log.channel, character_name, err });

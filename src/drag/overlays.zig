@@ -65,33 +65,33 @@ pub const DragOverlays = struct {
 
 /// Outlines every other saved position, named, for the length of a drag.
 const GhostOverlay = struct {
-    allocator: std.mem.Allocator,
+    /// Holds groups; reset by clearGroups, freed in deinit.
+    arena: std.heap.ArenaAllocator,
     window: OverlayWindow = .{},
     bitmap: ?OverlayBitmap = null,
-    /// Owned; set by show for the whole drag, so snapping needn't recompute it every mouse move, and null while hidden.
-    groups: ?[]GhostGroup = null,
+    /// Borrows from arena; set by show for the whole drag, so snapping needn't recompute it every mouse move, and null while hidden.
+    groups: ?[]const GhostGroup = null,
 
     fn init(allocator: std.mem.Allocator) GhostOverlay {
-        return .{ .allocator = allocator };
+        return .{ .arena = .init(allocator) };
     }
 
     fn deinit(self: *GhostOverlay) void {
-        self.clearGroups();
+        self.arena.deinit();
         if (self.bitmap) |*bitmap| bitmap.deinit();
         self.window.deinit();
     }
 
     /// Also run at the start of show, so snapping never reads a stale slice.
     fn clearGroups(self: *GhostOverlay) void {
-        const groups = self.groups orelse return;
-        ghost_groups.freeGroups(self.allocator, groups);
         self.groups = null;
+        _ = self.arena.reset(.free_all);
     }
 
     /// Once per drag, since the ghosts don't change during it.
     fn show(self: *GhostOverlay, font_cache: *FontCache, dpi: u32, config: *const Config, exclude_character: []const u8) void {
         self.clearGroups();
-        const groups = ghost_groups.collect(self.allocator, config, exclude_character, monitors.scaleAt) catch |err| {
+        const groups = ghost_groups.collect(self.arena.allocator(), config, exclude_character, monitors.scaleAt) catch |err| {
             slog.err("Failed to collect ghost positions: {}", .{err});
             return;
         };

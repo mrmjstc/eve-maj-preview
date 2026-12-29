@@ -127,13 +127,7 @@ pub const Alerts = struct {
             var it = source.object.iterator();
             while (it.next()) |entry| {
                 const notification_type = wire.tagFromJson(notification.Kind, entry.key_ptr.*) orelse continue;
-                const type_wire = try std.json.parseFromValue(Alert.Wire, allocator, entry.value_ptr.*, options);
-                defer type_wire.deinit();
-                var wire_value = type_wire.value;
-                // type_wire's arena is freed by the defer above, so its strings must be re-duped.
-                if (wire_value.soundPath) |sound_path| wire_value.soundPath = try allocator.dupe(u8, sound_path);
-                if (wire_value.customText) |custom_text| wire_value.customText = try allocator.dupe(u8, custom_text);
-                if (wire_value.customTextAlt) |custom_text_alt| wire_value.customTextAlt = try allocator.dupe(u8, custom_text_alt);
+                var wire_value = try std.json.innerParseFromValue(Alert.Wire, allocator, entry.value_ptr.*, options);
                 // A field left out takes this type's default rather than Alert's, as the two can differ.
                 const type_defaults = default_wire_map.get(notification_type);
                 inline for (@typeInfo(Alert.Wire).@"struct".field_names) |name| {
@@ -250,7 +244,7 @@ test "a type the file leaves out keeps its own defaults" {
     try testing.expectEqual(COMBAT_THROTTLE_MS, configs.get(.taking_damage).throttle_ms);
 }
 
-test "saved strings survive the per-type parse's arena" {
+test "a type's sound path and custom texts load" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     var configs = try parseTestConfigs(arena_state.allocator(),

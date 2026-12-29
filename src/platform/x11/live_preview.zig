@@ -18,6 +18,7 @@ pub const NativeEvent = *const xlib.XEvent;
 /// Needs the source's structure events selected, as ProcessWatch selects them, to follow it being restored or resized.
 pub const LivePreview = struct {
     source: xlib.Window,
+    /// Xlib's own, never freed.
     source_format: *const xlib.XRenderPictFormat,
     source_size: Size,
     /// None if the source was unmapped (minimized) when last named; kept through a later unmap, holding its last frame.
