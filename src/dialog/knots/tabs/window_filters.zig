@@ -107,7 +107,11 @@ fn filterDetail(window: *Window, context: *ui.Frame, profile: ProfileRef, index:
     try executables.close(context);
     try window.widgets.hintText(context, ui.Key.str("knots.filter.exes.hint").indexed(index), "Separate names with commas.");
     const detect = try window.widgets.openBinding(context, ui.Key.str("knots.filter.detect").indexed(index), "Detect");
-    if (try widgets.glyphButton(context, ui.Key.str("knots.filter.pick").indexed(index), .crosshair, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.window_filters.picker, index);
+    if (try widgets.glyphButton(context, ui.Key.str("knots.filter.pick").indexed(index), .crosshair, "Pick Running Window", &style.add_button, false)) {
+        window_picker.open(&window.status, window.allocator, &window.window_filters.picker, index);
+        // Window Filters is the tab's last section, so the picker opens below what's in view.
+        window.widgets.scrollToEnd(context, widgets.TAB_CONTENT_KEY);
+    }
     try detect.close(context);
     try window.widgets.hintText(context, ui.Key.str("knots.filter.detect.hint").indexed(index), "Pick an open window to fill in this filter.");
     try picker(window, context, profile, filter);
