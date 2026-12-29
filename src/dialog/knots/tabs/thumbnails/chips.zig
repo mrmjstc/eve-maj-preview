@@ -90,11 +90,8 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
         .section = .combat_incoming,
         .tracking_section = .combat,
         .show_field = "shown",
-        .enabled_section = .combat_text,
-        .enabled_field = "shown",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
-            .{ .toggle = .{ .field = "shown", .label = "Enable Combat Overlays", .section = .combat_text, .hint = "Turns on both incoming and outgoing damage." } },
             .{ .toggle = .{ .field = "show_prefix", .label = "Show IN: Prefix", .hint = "Puts IN: before the number so it's easy to tell apart." } },
             RATE_WINDOW,
             UPDATE_INTERVAL,
@@ -107,11 +104,8 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
         .section = .combat_outgoing,
         .tracking_section = .combat,
         .show_field = "shown",
-        .enabled_section = .combat_text,
-        .enabled_field = "shown",
         .chatlog_notice = NEEDS_LOGS,
         .rows = &([_]Row{
-            .{ .toggle = .{ .field = "shown", .label = "Enable Combat Overlays", .section = .combat_text, .hint = "Turns on both incoming and outgoing damage." } },
             .{ .toggle = .{ .field = "show_prefix", .label = "Show OUT: Prefix", .hint = "Puts OUT: before the number so it's easy to tell apart." } },
             RATE_WINDOW,
             UPDATE_INTERVAL,
@@ -209,15 +203,15 @@ pub const Part = enum {
 };
 
 /// The settings struct a chip's fields live in.
-pub const Section = enum { character_name_text, system_name_text, quick_group_badge_text, session_timer_text, notifications, alert_text, combat, combat_text, combat_incoming, combat_outgoing, mining, mining_text, bounty, bounty_text, resources, resources_text, ping, ping_text };
+pub const Section = enum { character_name_text, system_name_text, quick_group_badge_text, session_timer_text, notifications, alert_text, combat, combat_incoming, combat_outgoing, mining, mining_text, bounty, bounty_text, resources, resources_text, ping, ping_text };
 
 /// Beside a toggle's switch, to settings it needs that are kept elsewhere.
 const RowLink = struct { label: []const u8, target: widgets.Place };
 
 /// One row of a text's settings; a `hint` is a tooltip on the label, and a row that `tracks` binds the chip's tracking_section.
 pub const Row = union(enum) {
-    /// A setting of the chip's section, or of `section` when given; `disables_color` greys out the colour row while it's on.
-    toggle: struct { field: []const u8, label: []const u8, section: ?Section = null, disables_color: bool = false, link: ?RowLink = null, hint: ?[]const u8 = null },
+    /// `disables_color` greys out the colour row while it's on.
+    toggle: struct { field: []const u8, label: []const u8, disables_color: bool = false, link: ?RowLink = null, hint: ?[]const u8 = null },
     number: struct { field: []const u8, label: []const u8, unit: []const u8, shows_seconds: bool = false, hint: ?[]const u8 = null, tracks: bool = false },
     /// `options` names each tag in declaration order.
     segmented: struct { field: []const u8, label: []const u8, options: []const []const u8, hint: ?[]const u8 = null, tracks: bool = false },
@@ -242,10 +236,6 @@ pub const Chip = struct {
     tracking_section: ?Section = null,
     /// Its switch in the parts list.
     show_field: []const u8,
-    /// Where enabled_field is kept, when not in `section`.
-    enabled_section: ?Section = null,
-    /// A master switch, e.g. combat_text's `shown`, which has to be on too.
-    enabled_field: ?[]const u8 = null,
     unique_field: ?[]const u8 = null,
     /// A toggle that dims the rows after it, up to STYLE_ROWS, while it's off.
     sub_gate_field: ?[]const u8 = null,
@@ -295,12 +285,8 @@ pub fn look(window: *Window, comptime part: Part) Look {
     const switch_ref = switchRef(window, chip);
     const thumbnail = &window.session.profile().target.thumbnail;
     const is_unique = if (chip.unique_field) |field| ref.get(field) else false;
-    const is_enabled = if (chip.enabled_field) |field| refFor(window, chip.enabled_section orelse chip.section).get(field) else true;
-    const enabled_label: ?[]const u8 = comptime if (chip.enabled_field) |field| toggleLabel(chip, field) else null;
     const off_switch: ?[]const u8 = if (!thumbnail.show_text)
         "Enable Text Overlays"
-    else if (!is_enabled)
-        enabled_label
     else if (!switch_ref.get(chip.show_field))
         chip.label
     else
@@ -387,16 +373,14 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part) !v
     inline for (chip.rows) |row| {
         switch (row) {
             .toggle => |toggle| {
-                var toggle_ref = refFor(window, toggle.section orelse chip.section);
-                toggle_ref.index = panel_preview.INSPECTOR_INDEX;
                 if (toggle.link) |link| {
-                    if (try window.bind.toggleWithLink(context, toggle_ref, toggle.field, toggle.label, link.label)) window.widgets.requestPlace(context, link.target);
+                    if (try window.bind.toggleWithLink(context, ref, toggle.field, toggle.label, link.label)) window.widgets.requestPlace(context, link.target);
                 } else {
-                    try window.bind.toggle(context, toggle_ref, toggle.field, toggle.label);
+                    try window.bind.toggle(context, ref, toggle.field, toggle.label);
                 }
                 if (toggle.hint) |hint| try window.widgets.hintText(context, .str("knots.chip.hint:" ++ chip.label ++ ":" ++ toggle.field), hint);
-                if (toggle.disables_color and toggle_ref.get(toggle.field)) is_color_disabled = true;
-                if (comptime isSubGate(chip, toggle.field)) gate = try window.widgets.openGroup(context, .str("knots.chip.gate:" ++ chip.label), toggle_ref.get(toggle.field));
+                if (toggle.disables_color and ref.get(toggle.field)) is_color_disabled = true;
+                if (comptime isSubGate(chip, toggle.field)) gate = try window.widgets.openGroup(context, .str("knots.chip.gate:" ++ chip.label), ref.get(toggle.field));
             },
             .number => |number| {
                 try window.bind.number(context, if (comptime number.tracks) tracking_ref else ref, number.field, number.label, .{
@@ -455,7 +439,6 @@ fn SectionType(comptime section: Section) type {
         .notifications => config.Notifications,
         .alert_text => config.AlertText,
         .combat => config.Combat,
-        .combat_text => config.CombatText,
         .combat_incoming => @FieldType(config.CombatText, "incoming"),
         .combat_outgoing => @FieldType(config.CombatText, "outgoing"),
         .mining => config.Mining,
@@ -479,7 +462,6 @@ fn refFor(window: *Window, comptime section: Section) session.Ref(SectionType(se
         .notifications => profile.child("notifications"),
         .alert_text => profile.child("thumbnail").child("alert_text"),
         .combat => profile.child("combat"),
-        .combat_text => profile.child("thumbnail").child("combat_text"),
         .combat_incoming => profile.child("thumbnail").child("combat_text").child("incoming"),
         .combat_outgoing => profile.child("thumbnail").child("combat_text").child("outgoing"),
         .mining => profile.child("mining"),
@@ -513,15 +495,6 @@ fn copyStyleToOthers(window: *Window, comptime source: Part) void {
             inline for (SYNCED_FIELDS) |field| to.set(field, from.get(field));
         }
     }
-}
-
-/// The label of the chip's toggle for `field`.
-fn toggleLabel(comptime chip: Chip, comptime field: []const u8) []const u8 {
-    for (chip.rows) |row| switch (row) {
-        .toggle => |toggle| if (std.mem.eql(u8, toggle.field, field)) return toggle.label,
-        .number, .segmented, .sync, .font, .background => {},
-    };
-    @compileError(chip.label ++ " has no toggle for " ++ field);
 }
 
 fn isSubGate(comptime chip: Chip, comptime field: []const u8) bool {

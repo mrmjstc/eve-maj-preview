@@ -27,7 +27,9 @@ const STYLE_VERSION = 10;
 /// Profiles from before this kept the name, badge and timer texts' settings flat in thumbnail; see textsIntoSections.
 const TEXT_SECTIONS_VERSION = 11;
 /// Profiles from before this showed a circle per laser, and waited 30 s before Mining Idle; see trendsFromLasers.
-pub const TREND_VERSION = 12;
+const TREND_VERSION = 12;
+/// Profiles from before this had one switch for both DPS texts beside each one's own; see dpsSwitchesFromShared.
+pub const DPS_SWITCHES_VERSION = 13;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
@@ -254,6 +256,7 @@ pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try stylesIntoSections(arena, root);
     try textsIntoSections(arena, root);
     try trendsFromLasers(arena, root);
+    try dpsSwitchesFromShared(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -480,6 +483,20 @@ fn trendsFromLasers(arena: std.mem.Allocator, root: *Value) !void {
     }
     const mining = root.object.getPtr("mining") orelse return;
     if (values.integerAt(mining.*, "idleAlertWindowSeconds") == OLD_IDLE_SECONDS) _ = mining.object.orderedRemove("idleAlertWindowSeconds");
+}
+
+/// A DPS text needed both switches on, so one hidden by either stays hidden.
+fn dpsSwitchesFromShared(arena: std.mem.Allocator, root: *Value) !void {
+    if (!isBefore(root, DPS_SWITCHES_VERSION)) return;
+    const combat = valueAt(root, &.{ "thumbnail", "combatText" }) orelse return;
+    if (combat.* != .object) return;
+    const were_shown = values.boolAt(combat.*, "shown") orelse false;
+    for (DPS_TEXTS) |text| {
+        const section = try objectIn(arena, &combat.object, text.section) orelse continue;
+        const was_shown = values.boolAt(.{ .object = section.* }, "shown") orelse true;
+        try section.put(arena, "shown", .{ .bool = were_shown and was_shown });
+    }
+    _ = combat.object.orderedRemove("shown");
 }
 
 /// A key already under its new name wins; nothing happens unless `section` holds an object.
@@ -854,7 +871,7 @@ test "an old profile's combat and mining texts move to thumbnail, enabled as sho
     );
     const thumbnail = root.object.get("thumbnail").?;
     const combat_text = values.get(thumbnail, "combatText").?;
-    try testing.expectEqual(true, values.boolAt(combat_text, "shown").?);
+    try testing.expectEqual(true, values.boolAt(values.get(combat_text, "incoming"), "shown").?);
     try testing.expectEqual(16, values.integerAt(values.get(values.get(combat_text, "incoming"), "style"), "fontSize").?);
     const combat = root.object.get("combat").?;
     try testing.expect(values.get(combat, "enabled") == null);
@@ -892,10 +909,10 @@ test "a rate text setting already in thumbnail wins over its tracker's" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const root = try migrated(arena.allocator(),
-        \\{"formatVersion":7,"combat":{"enabled":true},"thumbnail":{"combatText":{"shown":false}}}
+        \\{"formatVersion":7,"ping":{"enabled":true},"thumbnail":{"pingText":{"shown":false}}}
     );
-    try testing.expectEqual(false, values.boolAt(values.get(root.object.get("thumbnail"), "combatText"), "shown").?);
-    try testing.expect(values.get(root.object.get("combat"), "enabled") == null);
+    try testing.expectEqual(false, values.boolAt(values.get(root.object.get("thumbnail"), "pingText"), "shown").?);
+    try testing.expect(values.get(root.object.get("ping"), "enabled") == null);
 }
 
 test "an old profile's intel pin settings move out of mapPanel, and a value already in intel wins" {
@@ -1021,8 +1038,8 @@ test "an old profile's text styles move into style, and combat's into incoming a
     try testing.expectEqualStrings("0x80000000", values.stringAt(values.get(ping, "style"), "bgColor").?);
     try testing.expect(values.get(ping, "fontSize") == null);
     const combat = values.get(thumbnail, "combatText");
-    try testing.expectEqual(true, values.boolAt(combat, "shown").?);
     const incoming = values.get(combat, "incoming");
+    try testing.expectEqual(true, values.boolAt(incoming, "shown").?);
     try testing.expectEqualStrings("0xFFFF0000", values.stringAt(incoming, "color").?);
     try testing.expectEqual(false, values.boolAt(incoming, "showPrefix").?);
     try testing.expectEqual(8, values.integerAt(values.get(incoming, "style"), "offsetY").?);
@@ -1102,4 +1119,29 @@ test "hidden laser circles become a hidden trend, and only the old default idle 
         \\{"formatVersion":12,"mining":{"idleAlertWindowSeconds":30}}
     );
     try testing.expectEqual(30, values.integerAt(current.object.get("mining"), "idleAlertWindowSeconds").?);
+}
+
+test "a DPS text stays shown only where both it and the shared switch were on" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const on = try migrated(arena.allocator(),
+        \\{"formatVersion":12,"thumbnail":{"combatText":{"shown":true,"outgoing":{"shown":false,"showPrefix":false}}}}
+    );
+    const combat = values.get(on.object.get("thumbnail"), "combatText");
+    try testing.expectEqual(true, values.boolAt(values.get(combat, "incoming"), "shown").?);
+    try testing.expectEqual(false, values.boolAt(values.get(combat, "outgoing"), "shown").?);
+    try testing.expectEqual(false, values.boolAt(values.get(combat, "outgoing"), "showPrefix").?);
+    try testing.expect(values.get(combat, "shown") == null);
+    const off = try migrated(arena.allocator(),
+        \\{"formatVersion":12,"thumbnail":{"combatText":{"incoming":{"shown":true}}}}
+    );
+    const hidden = values.get(off.object.get("thumbnail"), "combatText");
+    try testing.expectEqual(false, values.boolAt(values.get(hidden, "incoming"), "shown").?);
+    try testing.expectEqual(false, values.boolAt(values.get(hidden, "outgoing"), "shown").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":13,"thumbnail":{"combatText":{"incoming":{"shown":true}}}}
+    );
+    const kept = values.get(current.object.get("thumbnail"), "combatText");
+    try testing.expectEqual(true, values.boolAt(values.get(kept, "incoming"), "shown").?);
+    try testing.expect(values.get(kept, "outgoing") == null);
 }

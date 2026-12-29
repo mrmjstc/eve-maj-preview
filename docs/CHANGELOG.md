@@ -27,6 +27,7 @@
 - Settings window: the Placement tab's map is larger and names each thumbnail space, each in its own color
 - Settings window: Save is dimmed until something changes
 - Hotkeys show mouse buttons as Middle Mouse, Mouse 4 and Mouse 5
+- Thumbnails: Incoming DPS and Outgoing DPS each have one switch, in place of Enable Combat Overlays plus their own
 - New hotkey groups show on thumbnails as soon as Group Badge is turned on; it stays off by default
 - The Notified Characters hotkeys are now called Alerted Characters
 - Map: gates leaving a constellation or region are dashed, and Ansiblex gates are solid arcs

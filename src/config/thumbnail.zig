@@ -86,7 +86,6 @@ pub const AlertText = struct {
 
 /// The incoming and outgoing DPS texts; combat holds what the tracker measures.
 pub const CombatText = struct {
-    shown: bool = false,
     incoming: DpsText(activity.INCOMING_COLOR, .{ .position = .top_center }) = .{},
     outgoing: DpsText(activity.OUTGOING_COLOR, .{ .position = .top_center, .offset_y = 24 }) = .{},
 
@@ -311,7 +310,7 @@ pub fn TextStyle(comptime placement: TextPlacement) type {
 /// One of the DPS texts, generated per colour and placement as TextStyle is.
 pub fn DpsText(comptime default_color: u32, comptime placement: TextPlacement) type {
     return struct {
-        shown: bool = true,
+        shown: bool = false,
         show_prefix: bool = true,
         color: u32 = default_color,
         style: TextStyle(placement) = .{},

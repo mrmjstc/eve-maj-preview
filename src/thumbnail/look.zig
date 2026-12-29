@@ -274,10 +274,8 @@ fn shownStats(thumbnail_config: *const config_mod.Thumbnail, stats: *const Activ
     const mining = &thumbnail_config.mining_text;
     const resources = &thumbnail_config.resources_text;
     var shown: ActivityStats = .{};
-    if (combat.shown) {
-        if (combat.incoming.shown) shown.incoming_dps = stats.shownIncoming();
-        if (combat.outgoing.shown) shown.outgoing_dps = stats.shownOutgoing();
-    }
+    if (combat.incoming.shown) shown.incoming_dps = stats.shownIncoming();
+    if (combat.outgoing.shown) shown.outgoing_dps = stats.shownOutgoing();
     if (mining.shown) {
         shown.mining_rate = stats.shownMining();
         if (mining.show_isk_rate) shown.mining_isk_rate = stats.shownMiningIsk();
@@ -799,12 +797,10 @@ test "a change to a reading the thumbnail doesn't show isn't a redraw" {
     first.stats = &calm;
     var second = testSubject(.inactive);
     second.stats = &hurt;
-    config.thumbnail.combat_text.shown = false;
+    config.thumbnail.combat_text.outgoing.shown = true;
     try testing.expect(renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
-    config.thumbnail.combat_text.shown = true;
+    config.thumbnail.combat_text.incoming.shown = true;
     try testing.expect(!renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
-    config.thumbnail.combat_text.incoming.shown = false;
-    try testing.expect(renderSettingsEqual(renderSettings(&config, &first), renderSettings(&config, &second)));
 }
 
 test "the overlay gets only the readings its texts show" {
@@ -829,7 +825,8 @@ test "the overlay gets only the readings its texts show" {
     subject.stats = &stats;
     try testing.expectEqual(ActivityStats{}, renderSettings(&config, &subject).stats);
     const thumbnail = &config.thumbnail;
-    thumbnail.combat_text.shown = true;
+    thumbnail.combat_text.incoming.shown = true;
+    thumbnail.combat_text.outgoing.shown = true;
     thumbnail.mining_text.shown = true;
     thumbnail.bounty_text.shown = true;
     thumbnail.resources_text.shown = true;

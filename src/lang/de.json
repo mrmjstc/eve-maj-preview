@@ -494,8 +494,6 @@
   "Session Timer": "Sitzungstimer",
   "Notification": "Benachrichtigung",
   "Incoming DPS": "Eingehende DPS",
-  "Enable Combat Overlays": "Kampf-Overlays aktivieren",
-  "Turns on both incoming and outgoing damage.": "Schaltet eingehenden und ausgehenden Schaden ein.",
   "Show IN: Prefix": "IN:-Präfix anzeigen",
   "Puts IN: before the number so it's easy to tell apart.": "Setzt IN: vor die Zahl, damit sie leicht zu erkennen ist.",
   "Exclude Weapons": "Waffen ausschließen",

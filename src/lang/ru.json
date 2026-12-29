@@ -494,8 +494,6 @@
   "Session Timer": "Таймер сессии",
   "Notification": "Уведомление",
   "Incoming DPS": "Входящий DPS",
-  "Enable Combat Overlays": "Включить боевые оверлеи",
-  "Turns on both incoming and outgoing damage.": "Включает и входящий, и исходящий урон.",
   "Show IN: Prefix": "Показывать префикс IN:",
   "Puts IN: before the number so it's easy to tell apart.": "Ставит IN: перед числом, чтобы его было легко отличить.",
   "Exclude Weapons": "Исключить оружие",

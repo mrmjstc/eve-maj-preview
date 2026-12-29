@@ -121,7 +121,7 @@ pub const Hotkeys = hotkeys_mod.Hotkeys;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.TREND_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.DPS_SWITCHES_VERSION;
 
 pub const ShownColors = struct {
     system_name_color: u32,
@@ -471,8 +471,10 @@ pub const Config = struct {
     }
 
     pub fn showsDps(self: *const Config) bool {
+        const combat_text = &self.thumbnail.combat_text;
         const list_view = &self.list_view;
-        return self.thumbnail.combat_text.shown or (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
+        return combat_text.incoming.shown or combat_text.outgoing.shown or
+            (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
     }
 
     /// Its rate is shown, or Mining Idle or Mining Stopped would fire.
@@ -710,7 +712,6 @@ test "the combat tracker runs for Taking Damage, Attacked by Player or Stopped S
     );
     defer config.deinit();
 
-    config.thumbnail.combat_text.shown = false;
     try testing.expect(!config.tracksCombat());
     config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = true;
     try testing.expect(config.tracksCombat());

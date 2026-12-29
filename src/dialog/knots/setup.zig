@@ -60,7 +60,8 @@ pub const Step = enum {
 const Draft = struct {
     is_log_monitoring_on: bool = false,
     shows_system_name: bool = false,
-    shows_combat: bool = false,
+    shows_incoming_dps: bool = false,
+    shows_outgoing_dps: bool = false,
     shows_mining: bool = false,
     shows_bounty: bool = false,
     /// Owned; freed in deinit.
@@ -121,7 +122,8 @@ pub fn open(window: *Window, step: Step) void {
     window.setup = .{ .is_open = true, .step = step, .draft = .{
         .is_log_monitoring_on = window.session.global().target.chatlog.enabled,
         .shows_system_name = thumbnail.system_name_text.shown,
-        .shows_combat = thumbnail.combat_text.shown,
+        .shows_incoming_dps = thumbnail.combat_text.incoming.shown,
+        .shows_outgoing_dps = thumbnail.combat_text.outgoing.shown,
         .shows_mining = thumbnail.mining_text.shown,
         .shows_bounty = thumbnail.bounty_text.shown,
     } };
@@ -184,7 +186,8 @@ fn logMonitoring(window: *Window, context: *ui.Frame) !void {
     if (!draft.is_log_monitoring_on) return;
     try modalText(context, .src(@src()), "Show on thumbnails:");
     _ = try window.widgets.checkbox(context, .src(@src()), "System Name", &draft.shows_system_name);
-    _ = try window.widgets.checkbox(context, .src(@src()), "Enable Combat Overlays", &draft.shows_combat);
+    _ = try window.widgets.checkbox(context, .src(@src()), "Incoming DPS", &draft.shows_incoming_dps);
+    _ = try window.widgets.checkbox(context, .src(@src()), "Outgoing DPS", &draft.shows_outgoing_dps);
     _ = try window.widgets.checkbox(context, .src(@src()), "Mining Rate", &draft.shows_mining);
     _ = try window.widgets.checkbox(context, .src(@src()), "Bounty Rate", &draft.shows_bounty);
 }
@@ -351,7 +354,9 @@ fn finish(window: *Window) void {
     window.session.global().child("chatlog").set("enabled", draft.is_log_monitoring_on);
     const thumbnail = window.session.profile().child("thumbnail");
     thumbnail.child("system_name_text").set("shown", draft.shows_system_name);
-    thumbnail.child("combat_text").set("shown", draft.shows_combat);
+    const combat_text = thumbnail.child("combat_text");
+    combat_text.child("incoming").set("shown", draft.shows_incoming_dps);
+    combat_text.child("outgoing").set("shown", draft.shows_outgoing_dps);
     thumbnail.child("mining_text").set("shown", draft.shows_mining);
     thumbnail.child("bounty_text").set("shown", draft.shows_bounty);
     state.finished_key = draft.forward_key;

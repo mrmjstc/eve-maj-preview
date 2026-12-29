@@ -50,6 +50,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 10 migrates on load: the `position`, `offsetX`, `offsetY`, `fontName`, `fontSize`, `fontWeight` and `bgColor` of `thumbnail`'s alert, mining, bounty, resources and ping texts move into their `style`; `combatText`'s `incoming`- and `outgoing`-prefixed keys move into `incoming` and `outgoing` without the prefix, their style keys into `style`, and `showIncoming`/`showOutgoing` become their `shown`.
 - `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, and `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`.
 - `formatVersion` below 12 migrates on load: `thumbnail.miningText.showLasers` becomes `showTrend` and `listView.showMiningLasers` becomes `showMiningTrend`; a `mining.idleAlertWindowSeconds` still at the old default `30` is removed, so it takes the new one.
+- `formatVersion` below 13 migrates on load: `thumbnail.combatText.shown` is removed; `incoming.shown` and `outgoing.shown` stay on only where it was on too.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -198,15 +199,11 @@ Where and how thumbnails draw their alerts; what an alert says and its colour ar
 
 The thumbnails' incoming and outgoing DPS texts; what's measured is in [combat](#combat).
 
-| Key | Type | Default | Range | Notes |
-|---|---|---|---|---|
-| `shown` | bool | `false` | | Both texts. |
-
 **Each DPS text**: `incoming`, `outgoing`.
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
-| `shown` | bool | `true` | | |
+| `shown` | bool | `false` | | |
 | `showPrefix` | bool | `true` | | `IN:` and `OUT:` |
 | `color` | colour | `0xFFE05A4E`, `0xFF68CA6B` | | |
 | `style` | text style | `TopCenter`; outgoing's `offsetY` `24` | | Outgoing sits below incoming. |
@@ -404,7 +401,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `showNotifications` | bool | `true` | | |
 | `notificationColor` | colour | `0xFFFFFFFF` | | For types without `textColor`. |
 | `notificationChipColor` | colour? | `null` | | For types without `chipColor`. `null` = a shade of the border colour. |
-| `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.combatText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
+| `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.miningText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
 | `miningMeasure` | enum | `Volume` | `Volume` `Isk` | The mining rate in m³, or in ISK priced from the [ore table](#global-settings), per `mining`'s `m3RateUnit` or `iskRateUnit`. |
 | `showMiningTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the mining rate, as on the thumbnails. |
