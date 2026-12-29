@@ -89,9 +89,10 @@ pub const STAT_COUNT = std.enums.values(Stat).len;
 /// A rate a row can show under its name, in the order it writes them.
 pub const Stat = enum { incoming_dps, outgoing_dps, mining_rate, bounty_rate };
 
-/// Mining in m3 and bounty in ISK, per `unit`.
 pub const StatReading = struct {
     stat: Stat,
+    kind: stat_text.Kind,
+    /// Per second for DPS, else per `unit`.
     value: f32,
     has_prefix: bool,
     /// Written after the value as " m3/min" or " ISK/hr"; null for DPS.
@@ -371,11 +372,15 @@ pub fn statReadings(settings: StatSettings, stats: *const ActivityStats, out: *[
         const per_second = switch (stat) {
             .incoming_dps => stats.shownIncoming(),
             .outgoing_dps => stats.shownOutgoing(),
-            .mining_rate => stats.shownMining(),
+            .mining_rate => switch (settings.list_settings.mining_measure) {
+                .volume => stats.shownMining(),
+                .isk => stats.shownMiningIsk(),
+            },
             .bounty_rate => stats.shownBounty(),
         } orelse continue;
         out[reading_count] = .{
             .stat = stat,
+            .kind = statKind(settings.list_settings, stat),
             .value = per_second * period_seconds,
             .has_prefix = hasPrefix(settings.list_settings, stat),
             .unit = unit,
@@ -399,6 +404,7 @@ pub fn totalReadings(settings: StatSettings, totals: *const Totals, out: *[STAT_
         if (total.row_count == 0) continue;
         out[reading_count] = .{
             .stat = stat,
+            .kind = statKind(settings.list_settings, stat),
             .value = total.sum,
             .has_prefix = hasPrefix(settings.list_settings, stat),
             .unit = rateUnit(settings, stat),
@@ -412,8 +418,23 @@ pub fn totalReadings(settings: StatSettings, totals: *const Totals, out: *[STAT_
 pub fn rateUnit(settings: StatSettings, stat: Stat) ?RateUnit {
     return switch (stat) {
         .incoming_dps, .outgoing_dps => null,
-        .mining_rate => settings.mining.m3_rate_unit,
+        .mining_rate => switch (settings.list_settings.mining_measure) {
+            .volume => settings.mining.m3_rate_unit,
+            .isk => settings.mining.isk_rate_unit,
+        },
         .bounty_rate => settings.bounty.isk_rate_unit,
+    };
+}
+
+pub fn statKind(list_settings: *const ListView, stat: Stat) stat_text.Kind {
+    return switch (stat) {
+        .incoming_dps => .incoming_dps,
+        .outgoing_dps => .outgoing_dps,
+        .mining_rate => switch (list_settings.mining_measure) {
+            .volume => .mining_volume,
+            .isk => .mining_isk,
+        },
+        .bounty_rate => .bounty_isk,
     };
 }
 
@@ -437,13 +458,7 @@ pub fn statColor(list_settings: *const ListView, stat: Stat) u32 {
 
 /// As the thumbnails write it, through stat_text.
 pub fn writeStat(writer: *std.Io.Writer, reading: StatReading) void {
-    const kind: stat_text.Kind = switch (reading.stat) {
-        .incoming_dps => .incoming_dps,
-        .outgoing_dps => .outgoing_dps,
-        .mining_rate => .mining_volume,
-        .bounty_rate => .bounty_isk,
-    };
-    stat_text.write(writer, .{ .kind = kind, .value = reading.value, .has_prefix = reading.has_prefix, .unit = reading.unit });
+    stat_text.write(writer, .{ .kind = reading.kind, .value = reading.value, .has_prefix = reading.has_prefix, .unit = reading.unit });
 }
 
 /// A name at `font_size` with a stats line under it.
@@ -516,11 +531,11 @@ test "countText is the bare number" {
 test "writeStat writes each of the list's stats as the thumbnails do" {
     var buffer: [STAT_TEXT_MAX]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
-    writeStat(&writer, .{ .stat = .mining_rate, .value = 1284, .has_prefix = true, .unit = .hour });
+    writeStat(&writer, .{ .stat = .mining_rate, .kind = .mining_volume, .value = 1284, .has_prefix = true, .unit = .hour });
     try testing.expectEqualStrings("M: 1,284 m3/hr", writer.buffered());
 
     writer = .fixed(&buffer);
-    writeStat(&writer, .{ .stat = .bounty_rate, .value = 200_000, .has_prefix = true, .unit = .minute });
+    writeStat(&writer, .{ .stat = .bounty_rate, .kind = .bounty_isk, .value = 200_000, .has_prefix = true, .unit = .minute });
     try testing.expectEqualStrings("ISK: 200k ISK/min", writer.buffered());
 }
 
@@ -544,13 +559,49 @@ test "statReadings leaves out what the list hides, so a change to it isn't a red
     try testing.expectEqualSlices(StatReading, readings, statReadings(settings, &after, &after_buffer));
 }
 
+test "mining shows its ISK rate in its own period when the list measures it in ISK" {
+    const list_settings: ListView = .{ .show_mining_rate = true, .mining_measure = .isk };
+    const mining: activity.Mining = .{ .m3_rate_unit = .hour, .isk_rate_unit = .minute };
+    const settings: StatSettings = .{ .list_settings = &list_settings, .mining = &mining, .bounty = &TEST_BOUNTY };
+    const stats: ActivityStats = .{ .mining_rate = 2, .mining_isk_rate = 500, .mining_trend = .up };
+    var buffer: [STAT_COUNT]StatReading = undefined;
+    const readings = statReadings(settings, &stats, &buffer);
+    try testing.expectEqualSlices(StatReading, &.{
+        .{ .stat = .mining_rate, .kind = .mining_isk, .value = 500 * 60, .has_prefix = true, .unit = .minute, .trend = .up },
+    }, readings);
+
+    var totals: Totals = .initFill(.{});
+    addReadings(&totals, readings);
+    addReadings(&totals, readings);
+    var total_buffer: [STAT_COUNT]StatReading = undefined;
+    try testing.expectEqualSlices(StatReading, &.{
+        .{ .stat = .mining_rate, .kind = .mining_isk, .value = 2 * 500 * 60, .has_prefix = true, .unit = .minute },
+    }, totalReadings(settings, &totals, &total_buffer));
+
+    const unpriced: ActivityStats = .{ .mining_rate = 2 };
+    try testing.expectEqual(0, statReadings(settings, &unpriced, &buffer).len);
+}
+
+test "mining in ISK drops its prefix when the list hides it" {
+    const list_settings: ListView = .{ .show_mining_rate = true, .show_mining_prefix = false, .mining_measure = .isk };
+    const settings: StatSettings = .{ .list_settings = &list_settings, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
+    const stats: ActivityStats = .{ .mining_rate = 2, .mining_isk_rate = 100 };
+    var readings_buffer: [STAT_COUNT]StatReading = undefined;
+    const readings = statReadings(settings, &stats, &readings_buffer);
+    try testing.expectEqual(1, readings.len);
+    var text_buffer: [STAT_TEXT_MAX]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&text_buffer);
+    writeStat(&writer, readings[0]);
+    try testing.expectEqualStrings("360k ISK/hr", writer.buffered());
+}
+
 test "totalReadings sums the rows showing each stat, in the overlay's period" {
     var totals: Totals = .initFill(.{});
     addReadings(&totals, &.{
-        .{ .stat = .incoming_dps, .value = 100, .has_prefix = true },
-        .{ .stat = .mining_rate, .value = 40, .has_prefix = true },
+        .{ .stat = .incoming_dps, .kind = .incoming_dps, .value = 100, .has_prefix = true },
+        .{ .stat = .mining_rate, .kind = .mining_volume, .value = 40, .has_prefix = true },
     });
-    addReadings(&totals, &.{.{ .stat = .incoming_dps, .value = 25, .has_prefix = true }});
+    addReadings(&totals, &.{.{ .stat = .incoming_dps, .kind = .incoming_dps, .value = 25, .has_prefix = true }});
     var out: [STAT_COUNT]StatReading = undefined;
     const readings = totalReadings(TEST_STAT_SETTINGS, &totals, &out);
     try testing.expectEqual(2, readings.len);

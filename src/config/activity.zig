@@ -54,6 +54,9 @@ pub const RateUnit = enum {
     }
 };
 
+/// What a mining rate counts: m3, or its worth at the ore table's prices.
+pub const MiningMeasure = enum { volume, isk };
+
 /// The tracker runs while its rate is shown or the Mining Idle or Mining Stopped alert is on; see Config.tracksMining.
 pub const Mining = struct {
     window_seconds: u32 = 60,

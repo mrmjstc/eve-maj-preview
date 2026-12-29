@@ -52,6 +52,8 @@ pub const ListView = struct {
     outgoing_dps_color: u32 = activity.OUTGOING_COLOR,
     show_mining_rate: bool = false,
     show_mining_prefix: bool = true,
+    /// Its period is Mining's m3_rate_unit or isk_rate_unit.
+    mining_measure: activity.MiningMeasure = .volume,
     /// A ▲, = or ▼ after the mining rate, for where it's heading.
     show_mining_trend: bool = true,
     mining_rate_color: u32 = activity.MINING_COLOR,

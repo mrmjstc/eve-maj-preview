@@ -1,4 +1,4 @@
-//! The General tab's Ore / Ice / Gas Prices section, whose prices the mining overlay's ISK rate uses; main thread only.
+//! The General tab's Ore / Ice / Gas Prices section, whose prices mining's ISK rates use; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const ores = @import("../../../activity/ores.zig");

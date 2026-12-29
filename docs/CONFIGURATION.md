@@ -406,6 +406,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `notificationChipColor` | colour? | `null` | | For types without `chipColor`. `null` = a shade of the border colour. |
 | `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.combatText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
+| `miningMeasure` | enum | `Volume` | `Volume` `Isk` | The mining rate in m³, or in ISK priced from the [ore table](#global-settings), per `mining`'s `m3RateUnit` or `iskRateUnit`. |
 | `showMiningTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the mining rate, as on the thumbnails. |
 | `incomingDpsColor` | colour | `0xFFE05A4E` | | |
 | `outgoingDpsColor` | colour | `0xFF68CA6B` | | |
@@ -733,7 +734,7 @@ The trend compares what the lasers mining yield at full cycles with its average 
 | `windowSeconds` | int | `60` | 30–3600 | **0 = default.** Rate = m³ in window ÷ window. Early on, units after the first cycle ÷ time from first to latest yield. |
 | `updateIntervalMs` | int | `1000` | 1000–10000 | |
 | `m3RateUnit` | enum | `Hour` | `Hour` `Minute` | The m3 rate's period, on thumbnails and the Client List. |
-| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | |
+| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | The ISK rate's period, on thumbnails and the Client List. |
 | `idleAlertWindowSeconds` | int | `15` | 10–240 | **0 = default.** `MiningIdle` fires once when a laser has been idle this long, a cycle or so later if it was stopped or cut short first, as it may have started again; rearms once every laser mines again. It also fires when every laser stops; if the log gives no reason, only once they had kept two steady cycles. Not after `CargoFull` or `CrystalBroke`. |
 | `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events, or once a yield is overdue if the learned laser cycle is longer; rearms on mining. |
 

@@ -5,6 +5,7 @@ const config = @import("../../../config.zig");
 const types = @import("../../../config/types.zig");
 const color_mod = @import("../../../util/color.zig");
 const list_look = @import("../../../panels/list_look.zig");
+const stat_text = @import("../../../activity/stat_text.zig");
 const trend_mark = @import("../../../activity/trend_mark.zig");
 const palette = @import("../../../palette.zig");
 const security = @import("../../../map/security.zig");
@@ -13,6 +14,7 @@ const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
+const mining = @import("mining.zig");
 const panel_preview = @import("panel_preview.zig");
 const panel_settings = @import("panel_settings.zig");
 const window_mod = @import("../window.zig");
@@ -42,8 +44,8 @@ const PART_COUNT = std.enums.values(Part).len;
 /// One line of sample rows, one per column.
 const SAMPLE_LINE: ui.Style = .{ .width = .grow(), .direction = .row };
 
-/// Each rate's sample: mining in m3 per minute, converted to its unit when drawn; bounty in ISK per whichever unit is set.
-const SAMPLE_VALUES: std.EnumArray(list_look.Stat, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_rate = 21.4, .bounty_rate = 38_200_000 });
+/// Each rate's sample: mining's per minute, converted to its period when drawn; bounty's per whichever period is set.
+const SAMPLE_VALUES: std.EnumArray(stat_text.Kind, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_volume = 21.4, .mining_isk = 107_000, .bounty_isk = 38_200_000 });
 /// Drawn in Fleet Invite's own colour, or the list's notification colour when it has none.
 const SAMPLE_NOTIFICATION = "Fleet Invite";
 /// As few as show every part; two share each system, so grouping by system adds only two headings.
@@ -169,6 +171,8 @@ const StatRows = struct {
     unit: ?struct { field: []const u8, label: []const u8, hint: []const u8 } = null,
     /// Mining's only.
     trend_field: ?[]const u8 = null,
+    /// Mining's only: whether it's in m3 or ISK.
+    measure_field: ?[]const u8 = null,
 };
 
 /// Reset each time the window opens.
@@ -605,11 +609,16 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
 
     var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
     for (std.enums.values(list_look.Stat)) |stat| {
-        const sample = SAMPLE_VALUES.get(stat);
+        const kind = list_look.statKind(list_settings, stat);
+        const sample = SAMPLE_VALUES.get(kind);
         const unit = list_look.rateUnit(stat_settings, stat);
-        const value = if (stat == .mining_rate) sample * profile.mining.m3_rate_unit.seconds() / std.time.s_per_min else sample;
+        const value = switch (kind) {
+            .incoming_dps, .outgoing_dps, .bounty_isk => sample,
+            .mining_volume => sample * profile.mining.m3_rate_unit.seconds() / std.time.s_per_min,
+            .mining_isk => sample * profile.mining.isk_rate_unit.seconds() / std.time.s_per_min,
+        };
         var writer: std.Io.Writer = .fixed(try arena.alloc(u8, list_look.STAT_TEXT_MAX));
-        list_look.writeStat(&writer, .{ .stat = stat, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
+        list_look.writeStat(&writer, .{ .stat = stat, .kind = kind, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
         stat_labels.set(stat, .{
             .text = writer.buffered(),
             .has_trend = stat == .mining_rate and list_settings.show_mining_trend,
@@ -726,16 +735,22 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             .color_field = "outgoing_dps_color",
             .tracker = "combat",
         }),
-        .mining_rate => try statSettings(window, context, list_view, .{
-            .show_field = "show_mining_rate",
-            .prefix_field = "show_mining_prefix",
-            .prefix_label = "Show M: Prefix",
-            .prefix_hint = "Puts M: before the rate so it's easy to tell apart.",
-            .color_field = "mining_rate_color",
-            .tracker = "mining",
-            .trend_field = "show_mining_trend",
-            .unit = .{ .field = "m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
-        }),
+        .mining_rate => switch (list_view.get("mining_measure")) {
+            inline .volume, .isk => |measure| try statSettings(window, context, list_view, .{
+                .show_field = "show_mining_rate",
+                .prefix_field = "show_mining_prefix",
+                .prefix_label = "Show M: Prefix",
+                .prefix_hint = "Puts M: before the rate so it's easy to tell apart.",
+                .color_field = "mining_rate_color",
+                .tracker = "mining",
+                .trend_field = "show_mining_trend",
+                .measure_field = "mining_measure",
+                .unit = switch (measure) {
+                    .volume => .{ .field = "m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
+                    .isk => .{ .field = "isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
+                },
+            }),
+        },
         .bounty_rate => try statSettings(window, context, list_view, .{
             .show_field = "show_bounty_rate",
             .prefix_field = "show_bounty_prefix",
@@ -772,19 +787,28 @@ fn statSettings(window: *Window, context: *ui.Frame, list_view: ListRef, comptim
         try window.widgets.hintText(context, .str("knots.client_list.trend.hint:" ++ rows.show_field), "A green up arrow while the rate climbs, a green = while it's steady, and a red down arrow while a laser is idle.");
     }
     try window.bind.rgb(context, list_view, rows.color_field, "Text Color");
-    try sharedSettings(window, context, list_view.index, rows);
+    try sharedSettings(window, context, list_view, rows);
 }
 
-/// The same fields the Text Overlays preview edits for the rate.
-fn sharedSettings(window: *Window, context: *ui.Frame, list_index: usize, comptime rows: StatRows) !void {
+/// The fields the Text Overlays preview edits for the rate too, with the list's own m3 or ISK choice above the period it picks.
+fn sharedSettings(window: *Window, context: *ui.Frame, list_view: ListRef, comptime rows: StatRows) !void {
     var tracker = window.session.profile().child(rows.tracker);
     // The Text Overlays preview binds these fields at the list's index.
-    tracker.index = list_index + 1;
+    tracker.index = list_view.index + 1;
     const key = "knots.client_list.shared:" ++ rows.show_field;
     try window.bind.number(context, tracker, "window_seconds", "Averaging Window", .{ .unit = "s" });
     try window.widgets.hintText(context, .str(key ++ ":window"), "The rate is averaged over this time.");
     try window.bind.number(context, tracker, "update_interval_ms", "Update Interval", .{ .unit = "s", .shows_seconds = true });
     try window.widgets.hintText(context, .str(key ++ ":interval"), "How often the number changes.");
+    if (rows.measure_field) |field| {
+        const options = &.{ "m3", "ISK" };
+        if (list_view.get(field) == .isk) {
+            if (try window.bind.segmentedWithLink(context, list_view, field, "Unit", options, "Ore Prices \u{203A}")) window.widgets.requestPlace(context, mining.PLACE);
+        } else {
+            try window.bind.segmented(context, list_view, field, "Unit", options);
+        }
+        try window.widgets.hintText(context, .str(key ++ ":measure"), "The volume mined, or what it's worth at the General tab's ore prices.");
+    }
     if (rows.unit) |unit| {
         try window.bind.segmented(context, tracker, unit.field, unit.label, &.{ "Minute", "Hour" });
         try window.widgets.hintText(context, .str(key ++ ":unit"), unit.hint);

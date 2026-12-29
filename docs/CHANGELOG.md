@@ -14,6 +14,7 @@
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Windows: Open Map, Open Intel Panel, Open Alert History and Open Configuration in the taskbar button's right-click menu
 - Mining: a green ▲ after the rate while it climbs, a green = while it's steady and a red ▼ while a laser is idle
+- Client List: the mining rate can show ISK instead of m3, per hour or per minute
 - Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
 - Settings window: Ctrl+F searches the settings of every tab
 - A one-time notification on a new install that the app is still running in the system tray, once the settings window closes

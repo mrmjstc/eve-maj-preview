@@ -32,8 +32,8 @@ fn prefix(kind: Kind) []const u8 {
     return switch (kind) {
         .incoming_dps => "IN: ",
         .outgoing_dps => "OUT: ",
-        .mining_volume => "M: ",
-        .mining_isk, .bounty_isk => "ISK: ",
+        .mining_volume, .mining_isk => "M: ",
+        .bounty_isk => "ISK: ",
     };
 }
 
@@ -64,4 +64,9 @@ test "write adds the prefix and rounds by kind" {
 test "write groups mined volume and ends a rate with its period" {
     try expectText("M: 1,284 m3/hr", .{ .kind = .mining_volume, .value = 1284, .has_prefix = true, .unit = .hour });
     try expectText("200k ISK/min", .{ .kind = .bounty_isk, .value = 200_000, .has_prefix = false, .unit = .minute });
+}
+
+test "mining keeps its own prefix in ISK, so it can't pass for a bounty" {
+    try expectText("M: 200k ISK/hr", .{ .kind = .mining_isk, .value = 200_000, .has_prefix = true, .unit = .hour });
+    try expectText("ISK: 200k ISK/hr", .{ .kind = .bounty_isk, .value = 200_000, .has_prefix = true, .unit = .hour });
 }
