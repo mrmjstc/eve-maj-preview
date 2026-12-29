@@ -1,4 +1,4 @@
-//! Cutting UTF-8 text without splitting a character, and folding its case; no I/O.
+//! Cutting UTF-8 text without splitting a character, and changing its case; no I/O.
 const std = @import("std");
 
 /// The longest prefix of at most `limit` bytes that doesn't split a character.
@@ -36,22 +36,12 @@ pub fn fittedLength(text: []const u8, measurer: anytype, max_width: i32) usize {
 
 /// Lowers ASCII, accented Latin and Russian letters; the result points into `out` and is cut to its length.
 pub fn foldCase(text: []const u8, out: []u8) []const u8 {
-    const folded = out[0..@min(text.len, out.len)];
-    @memcpy(folded, text[0..folded.len]);
-    var index: usize = 0;
-    while (index < folded.len) {
-        const is_pair = folded[index] & 0xE0 == 0xC0 and index + 1 < folded.len and isContinuation(folded[index + 1]);
-        if (is_pair) {
-            const character = lowered(@as(u16, folded[index] & 0x1F) << 6 | (folded[index + 1] & 0x3F));
-            folded[index] = 0xC0 | @as(u8, @intCast(character >> 6));
-            folded[index + 1] = 0x80 | @as(u8, @intCast(character & 0x3F));
-            index += 2;
-        } else {
-            folded[index] = std.ascii.toLower(folded[index]);
-            index += 1;
-        }
-    }
-    return folded;
+    return recased(text, out, std.ascii.toLower, lowered);
+}
+
+/// Raises the letters foldCase lowers; the result points into `out` and is cut to its length.
+pub fn upperCase(text: []const u8, out: []u8) []const u8 {
+    return recased(text, out, std.ascii.toUpper, raised);
 }
 
 /// The first place at or after `index` that doesn't split a character.
@@ -59,6 +49,26 @@ fn characterEnd(text: []const u8, index: usize) usize {
     var end = index;
     while (end < text.len and isContinuation(text[end])) end += 1;
     return end;
+}
+
+/// `recase_pair`: takes a character of two bytes and returns one of two.
+fn recased(text: []const u8, out: []u8, comptime recase_byte: fn (u8) u8, comptime recase_pair: fn (u16) u16) []const u8 {
+    const result = out[0..@min(text.len, out.len)];
+    @memcpy(result, text[0..result.len]);
+    var index: usize = 0;
+    while (index < result.len) {
+        const is_pair = result[index] & 0xE0 == 0xC0 and index + 1 < result.len and isContinuation(result[index + 1]);
+        if (is_pair) {
+            const character = recase_pair(@as(u16, result[index] & 0x1F) << 6 | (result[index + 1] & 0x3F));
+            result[index] = 0xC0 | @as(u8, @intCast(character >> 6));
+            result[index + 1] = 0x80 | @as(u8, @intCast(character & 0x3F));
+            index += 2;
+        } else {
+            result[index] = recase_byte(result[index]);
+            index += 1;
+        }
+    }
+    return result;
 }
 
 /// Both `character` and its lowercase take two bytes in UTF-8.
@@ -74,6 +84,19 @@ fn lowered(character: u16) u16 {
         // Ѐ to Џ, then А to Я.
         0x400...0x40F => character + 0x50,
         0x410...0x42F => character + 0x20,
+        else => character,
+    };
+}
+
+/// Undoes `lowered`.
+fn raised(character: u16) u16 {
+    return switch (character) {
+        0xE0...0xF6, 0xF8...0xFE => character - 0x20,
+        0x100...0x12F, 0x132...0x137, 0x14A...0x177 => character & ~@as(u16, 1),
+        0x139...0x148, 0x179...0x17E => character - (1 - character % 2),
+        0xFF => 0x178,
+        0x450...0x45F => character - 0x50,
+        0x430...0x44F => character - 0x20,
         else => character,
     };
 }
@@ -124,6 +147,22 @@ test "foldCase lowers ASCII, accented Latin and Russian letters" {
     try testing.expectEqualStrings("привет ёж", foldCase("ПРИВЕТ ЁЖ", &buffer));
     try testing.expectEqualStrings("äöüß éçñãÿ", foldCase("ÄÖÜß ÉÇÑÃŸ", &buffer));
     try testing.expectEqualStrings("ąćęłńśźż", foldCase("ĄĆĘŁŃŚŹŻ", &buffer));
+}
+
+test "upperCase raises the letters foldCase lowers" {
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("ABC-1", upperCase("aBc-1", &buffer));
+    try testing.expectEqualStrings("ПРИВЕТ ЁЖ", upperCase("Привет ёж", &buffer));
+    try testing.expectEqualStrings("ÄÖÜß ÉÇÑÃŸ", upperCase("äöüß éçñãÿ", &buffer));
+    try testing.expectEqualStrings("ĄĆĘŁŃŚŹŻ", upperCase("ąćęłńśźż", &buffer));
+    try testing.expectEqualStrings("÷ ← 井", upperCase("÷ ← 井", &buffer));
+}
+
+test "every capital foldCase lowers comes back from upperCase" {
+    for (0x80..0x800) |character| {
+        const capital: u16 = @intCast(character);
+        if (lowered(capital) != capital) try testing.expectEqual(capital, raised(lowered(capital)));
+    }
 }
 
 test "foldCase leaves lowercase, other scripts and broken text alone" {

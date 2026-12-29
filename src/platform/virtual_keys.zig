@@ -1,4 +1,4 @@
-//! Virtual-key codes, and the combos of a key and modifiers that hotkeys are stored as, with their names and parsing.
+//! Virtual-key codes, and the combos of a key and modifiers that hotkeys are stored as, with the names profiles and logs give them and their parsing.
 const std = @import("std");
 const keyboard_layout = @import("keyboard_layout.zig");
 const log = @import("../log.zig");
@@ -89,7 +89,7 @@ pub const MOD_SHIFT: u32 = 0x0004;
 pub const MOD_WIN: u32 = 0x0008;
 const MODIFIER_BIT_OFFSET: u5 = 8;
 
-/// Fits one character from displayKeyName.
+/// Fits typedCharacterName's character.
 pub const DISPLAY_CHARACTER_SIZE = 2;
 
 const VK_MASK: u32 = 0xFF;
@@ -113,10 +113,10 @@ pub const MODIFIER_NAMES = [_]struct { flag: u32, name: []const u8 }{
     .{ .flag = MOD_WIN, .name = "Win" },
 };
 
-const KeyName = struct { vk_code: u32, name: []const u8 };
+pub const KeyName = struct { vk_code: u32, name: []const u8 };
 
 /// Every key a binding can use, named as on a US layout unless only other layouts have it; the config dialog's recorder offers exactly these.
-const KEY_NAMES: []const KeyName = blk: {
+pub const KEY_NAMES: []const KeyName = blk: {
     @setEvalBranchQuota(10_000);
     var list: []const KeyName = &.{};
     for (1..25) |n| list = list ++ &[_]KeyName{.{ .vk_code = VK_F1 + @as(u32, @intCast(n)) - 1, .name = std.fmt.comptimePrint("F{d}", .{n}) }};
@@ -189,13 +189,15 @@ const KEY_NAMES: []const KeyName = blk: {
     break :blk list;
 };
 
-/// What the mouse's buttons and wheel are shown as; a profile still names them as KEY_NAMES does.
-const MOUSE_DISPLAY_NAMES = [_]KeyName{
-    .{ .vk_code = VK_MBUTTON, .name = "Middle Mouse" },
-    .{ .vk_code = VK_XBUTTON1, .name = "Mouse 4" },
-    .{ .vk_code = VK_XBUTTON2, .name = "Mouse 5" },
-    .{ .vk_code = VK_WHEELUP, .name = "Wheel Up" },
-    .{ .vk_code = VK_WHEELDOWN, .name = "Wheel Down" },
+/// The names profiles take, for parseCombo.
+const ProfileNames = struct {
+    fn parseKey(_: ProfileNames, name: []const u8) ?u32 {
+        return parseBaseKey(name);
+    }
+
+    fn parseModifier(_: ProfileNames, name: []const u8) ?u32 {
+        return parseBaseModifier(name);
+    }
 };
 
 pub fn extractVk(combo: u32) u32 {
@@ -214,6 +216,14 @@ pub fn combineKey(vk_code: u32, modifiers: u32) u32 {
 /// On Windows, bound through mouse_hook.zig rather than keyboard_hook.zig.
 pub fn isMouseHookVk(vk_code: u32) bool {
     return vk_code == VK_MBUTTON or vk_code == VK_XBUTTON1 or vk_code == VK_XBUTTON2 or vk_code == VK_WHEELUP or vk_code == VK_WHEELDOWN;
+}
+
+/// Keys that type a different character from one layout to another; letters and digits keep their name, as games and shortcuts call them.
+pub fn isLayoutKey(vk_code: u32) bool {
+    return switch (vk_code) {
+        VK_OEM_1...VK_ABNT_C2, VK_OEM_4...VK_OEM_8, VK_OEM_102 => true,
+        else => false,
+    };
 }
 
 /// The numpad key behind a non-extended navigation key, which Windows sends for Shift+Numpad while NumLock is on.
@@ -238,40 +248,91 @@ pub fn keyName(vk_code: u32) ?[]const u8 {
     return nameOf(vk_code, KEY_NAMES);
 }
 
-/// The name to show for a key: what it types on this thread's keyboard layout if that varies by layout, else its own. `buffer` backs the character.
-pub fn displayKeyName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
-    if (isLayoutKey(vk_code)) {
-        if (keyboard_layout.typedCharacter(vk_code)) |character| {
-            if (characterLabel(character, buffer)) |label| return label;
-        }
-    }
-    return nameOf(vk_code, &MOUSE_DISPLAY_NAMES) orelse keyName(vk_code);
+/// What an isLayoutKey key types on this thread's keyboard layout; null for other keys and what the dialog's font can't draw. `buffer` backs the name.
+pub fn typedCharacterName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
+    if (!isLayoutKey(vk_code)) return null;
+    const character = keyboard_layout.typedCharacter(vk_code) orelse return null;
+    return characterLabel(character, buffer);
+}
+
+/// The key that types `key_text`, a lone character, on this thread's layout.
+pub fn keyTyping(key_text: []const u8) ?u32 {
+    const character = loneCharacter(key_text) orelse return null;
+    if (keyboard_layout.keyTyping(character)) |vk_code| return vk_code;
+    return if (character == ACUTE_ACCENT) keyboard_layout.keyTyping(GREEK_TONOS) else null;
 }
 
 /// e.g. "Ctrl+F9"; a key without a name is written "VK<hex>".
 pub fn writeVirtualKey(writer: anytype, combo: u32) !void {
-    try writeCombo(writer, combo, keyName(extractVk(combo)));
-}
-
-/// writeVirtualKey for showing to the user, naming the key as displayKeyName does; read back with parseTypedKey.
-pub fn writeDisplayKey(writer: anytype, combo: u32) !void {
-    var buffer: [DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    try writeCombo(writer, combo, displayKeyName(extractVk(combo), &buffer));
+    const modifiers = extractModifiers(combo);
+    for (MODIFIER_NAMES) |modifier| {
+        if (modifiers & modifier.flag != 0) try writer.print("{s}+", .{modifier.name});
+    }
+    const vk_code = extractVk(combo);
+    if (keyName(vk_code)) |name| {
+        try writer.writeAll(name);
+    } else {
+        try writer.print("VK{X}", .{vk_code});
+    }
 }
 
 /// A combo (see combineKey) from "F9", "Ctrl+Alt+F9" or old "0x0278"; null when unbindable, logged here only for a repeated modifier.
 pub fn parseVirtualKey(key_text: []const u8) ?u32 {
-    return parseCombo(key_text, parseBaseKey);
+    return parseCombo(key_text, ProfileNames{});
 }
 
-/// parseVirtualKey for text as writeDisplayKey shows it: a lone character is the key that types it on this thread's layout.
-pub fn parseTypedKey(key_text: []const u8) ?u32 {
-    return parseCombo(key_text, parseTypedBaseKey);
+/// parseVirtualKey with the keys called by other names.
+/// `names` methods: `parseKey`, a name's VK code, and `parseModifier`, its MOD_* flag, each null for a name it doesn't know.
+pub fn parseCombo(key_text: []const u8, names: anytype) ?u32 {
+    if (key_text.len == 0) return null;
+
+    if (key_text.len >= 3 and key_text[0] == '0' and (key_text[1] == 'x' or key_text[1] == 'X')) {
+        const hex_text = key_text[2..];
+        const combo = std.fmt.parseInt(u32, hex_text, 16) catch return null;
+        const vk_code = combo & VK_MASK;
+        if (vk_code >= 0x01 and vk_code <= 0xFE) {
+            return combo;
+        }
+        return null;
+    }
+
+    // Combo format: everything before the last '+' is modifiers, the final token is the key; a trailing '+' is itself the key, as in "Ctrl++".
+    const delimiters_end = if (key_text[key_text.len - 1] == '+') key_text.len - 1 else key_text.len;
+    if (std.mem.findScalarLast(u8, key_text[0..delimiters_end], '+')) |last_plus| {
+        const key_part = std.mem.trim(u8, key_text[last_plus + 1 ..], " ");
+        var modifiers: u32 = 0;
+        var it = std.mem.splitScalar(u8, key_text[0..last_plus], '+');
+        while (it.next()) |token| {
+            const modifier_name = std.mem.trim(u8, token, " ");
+            if (modifier_name.len == 0) continue;
+            const modifier_bit = names.parseModifier(modifier_name) orelse return null;
+            modifiers |= modifier_bit;
+        }
+
+        const vk_code = names.parseKey(key_part) orelse return null;
+
+        // e.g. "Shift+Shift" would otherwise parse into a binding that can never fire (its own bit is always excluded from the match).
+        const is_self_referential = switch (vk_code) {
+            VK_CONTROL => modifiers & MOD_CONTROL != 0,
+            VK_MENU => modifiers & MOD_ALT != 0,
+            VK_SHIFT => modifiers & MOD_SHIFT != 0,
+            VK_LWIN => modifiers & MOD_WIN != 0,
+            else => false,
+        };
+        if (is_self_referential) {
+            slog.warn("Failed to parse hotkey '{s}': '{s}' is already its modifier", .{ key_text, key_part });
+            return null;
+        }
+
+        return combineKey(vk_code, modifiers);
+    }
+
+    return names.parseKey(key_text);
 }
 
 /// A KEY_NAMES name, writeVirtualKey's "VK<hex>", or an alias hand-edited profiles use: a shifted OEM character, "Control", "LWin", "RWin".
 pub fn parseBaseKey(key_text: []const u8) ?u32 {
-    if (keyNamed(key_text, KEY_NAMES)) |vk_code| return vk_code;
+    if (keyNamed(key_text)) |vk_code| return vk_code;
 
     if (key_text.len > 2 and std.ascii.startsWithIgnoreCase(key_text, "VK")) {
         const vk_code = std.fmt.parseInt(u8, key_text[2..], 16) catch return null;
@@ -300,80 +361,8 @@ pub fn parseBaseKey(key_text: []const u8) ?u32 {
     return null;
 }
 
-fn nameOf(vk_code: u32, names: []const KeyName) ?[]const u8 {
-    for (names) |key| {
-        if (key.vk_code == vk_code) return key.name;
-    }
-    return null;
-}
-
-fn keyNamed(key_text: []const u8, names: []const KeyName) ?u32 {
-    for (names) |key| {
-        if (std.ascii.eqlIgnoreCase(key.name, key_text)) return key.vk_code;
-    }
-    return null;
-}
-
-fn writeCombo(writer: anytype, combo: u32, name: ?[]const u8) !void {
-    const modifiers = extractModifiers(combo);
-    for (MODIFIER_NAMES) |modifier| {
-        if (modifiers & modifier.flag != 0) try writer.print("{s}+", .{modifier.name});
-    }
-    if (name) |text| {
-        try writer.writeAll(text);
-    } else {
-        try writer.print("VK{X}", .{extractVk(combo)});
-    }
-}
-
-fn parseCombo(key_text: []const u8, parse_key: *const fn ([]const u8) ?u32) ?u32 {
-    if (key_text.len == 0) return null;
-
-    if (key_text.len >= 3 and key_text[0] == '0' and (key_text[1] == 'x' or key_text[1] == 'X')) {
-        const hex_text = key_text[2..];
-        const combo = std.fmt.parseInt(u32, hex_text, 16) catch return null;
-        const vk_code = combo & VK_MASK;
-        if (vk_code >= 0x01 and vk_code <= 0xFE) {
-            return combo;
-        }
-        return null;
-    }
-
-    // Combo format: everything before the last '+' is modifiers, the final token is the key; a trailing '+' is itself the key, as in "Ctrl++".
-    const delimiters_end = if (key_text[key_text.len - 1] == '+') key_text.len - 1 else key_text.len;
-    if (std.mem.findScalarLast(u8, key_text[0..delimiters_end], '+')) |last_plus| {
-        const key_part = std.mem.trim(u8, key_text[last_plus + 1 ..], " ");
-        var modifiers: u32 = 0;
-        var it = std.mem.splitScalar(u8, key_text[0..last_plus], '+');
-        while (it.next()) |token| {
-            const modifier_name = std.mem.trim(u8, token, " ");
-            if (modifier_name.len == 0) continue;
-            const modifier_bit = parseModifierToken(modifier_name) orelse return null;
-            modifiers |= modifier_bit;
-        }
-
-        const vk_code = parse_key(key_part) orelse return null;
-
-        // e.g. "Shift+Shift" would otherwise parse into a binding that can never fire (its own bit is always excluded from the match).
-        const is_self_referential = switch (vk_code) {
-            VK_CONTROL => modifiers & MOD_CONTROL != 0,
-            VK_MENU => modifiers & MOD_ALT != 0,
-            VK_SHIFT => modifiers & MOD_SHIFT != 0,
-            VK_LWIN => modifiers & MOD_WIN != 0,
-            else => false,
-        };
-        if (is_self_referential) {
-            slog.warn("Failed to parse hotkey '{s}': '{s}' is already its modifier", .{ key_text, key_part });
-            return null;
-        }
-
-        return combineKey(vk_code, modifiers);
-    }
-
-    return parse_key(key_text);
-}
-
-fn parseModifierToken(token: []const u8) ?u32 {
+/// The MOD_* flag of a MODIFIER_NAMES name, "Control", "LWin" or "RWin".
+pub fn parseBaseModifier(token: []const u8) ?u32 {
     if (std.ascii.eqlIgnoreCase(token, "ctrl") or std.ascii.eqlIgnoreCase(token, "control")) return MOD_CONTROL;
     if (std.ascii.eqlIgnoreCase(token, "alt")) return MOD_ALT;
     if (std.ascii.eqlIgnoreCase(token, "shift")) return MOD_SHIFT;
@@ -381,15 +370,18 @@ fn parseModifierToken(token: []const u8) ?u32 {
     return null;
 }
 
-/// A character typeable on this thread's layout or a MOUSE_DISPLAY_NAMES name, else what parseBaseKey makes of the text.
-fn parseTypedBaseKey(key_text: []const u8) ?u32 {
-    if (loneCharacter(key_text)) |character| {
-        if (keyboard_layout.keyTyping(character)) |vk_code| return vk_code;
-        if (character == ACUTE_ACCENT) {
-            if (keyboard_layout.keyTyping(GREEK_TONOS)) |vk_code| return vk_code;
-        }
+pub fn nameOf(vk_code: u32, names: []const KeyName) ?[]const u8 {
+    for (names) |key| {
+        if (key.vk_code == vk_code) return key.name;
     }
-    return keyNamed(key_text, &MOUSE_DISPLAY_NAMES) orelse parseBaseKey(key_text);
+    return null;
+}
+
+fn keyNamed(key_text: []const u8) ?u32 {
+    for (KEY_NAMES) |key| {
+        if (std.ascii.eqlIgnoreCase(key.name, key_text)) return key.vk_code;
+    }
+    return null;
 }
 
 fn loneCharacter(key_text: []const u8) ?u21 {
@@ -397,14 +389,6 @@ fn loneCharacter(key_text: []const u8) ?u21 {
     var characters = view.iterator();
     const character = characters.nextCodepoint() orelse return null;
     return if (characters.nextCodepoint() == null) character else null;
-}
-
-/// Keys that type a different character from one layout to another; letters and digits keep their name, as games and shortcuts call them.
-fn isLayoutKey(vk_code: u32) bool {
-    return switch (vk_code) {
-        VK_OEM_1...VK_ABNT_C2, VK_OEM_4...VK_OEM_8, VK_OEM_102 => true,
-        else => false,
-    };
 }
 
 /// `character` as UTF-8, or null when it's blank or the dialog's font can't draw it.
@@ -490,21 +474,6 @@ test "writeVirtualKey writes back what parseVirtualKey reads" {
     var buffer: [64]u8 = undefined;
     for ([_][]const u8{ "Ctrl+Shift+F9", "Alt+Numpad5", "Ctrl+Alt+Shift+Win+PageDown", "XButton1", "Shift+;", "Ctrl+<", "Ctrl+VKE9" }) |text| {
         try testing.expectEqualStrings(text, try formatKey(&buffer, parseVirtualKey(text).?));
-    }
-}
-
-test "a mouse button is shown and typed by its everyday name but keeps its saved one" {
-    var saved_buffer: [64]u8 = undefined;
-    var shown_buffer: [64]u8 = undefined;
-    for ([_][2][]const u8{ .{ "MButton", "Middle Mouse" }, .{ "XButton1", "Mouse 4" }, .{ "Ctrl+XButton2", "Ctrl+Mouse 5" }, .{ "Shift+WheelUp", "Shift+Wheel Up" }, .{ "WheelDown", "Wheel Down" } }) |names| {
-        const saved, const shown = names;
-        const combo = parseVirtualKey(saved).?;
-        var writer: std.Io.Writer = .fixed(&shown_buffer);
-        try writeDisplayKey(&writer, combo);
-        try testing.expectEqualStrings(shown, writer.buffered());
-        try testing.expectEqual(combo, parseTypedKey(shown).?);
-        try testing.expectEqual(combo, parseTypedKey(saved).?);
-        try testing.expectEqualStrings(saved, try formatKey(&saved_buffer, combo));
     }
 }
 

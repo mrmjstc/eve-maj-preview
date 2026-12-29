@@ -8,6 +8,7 @@ const dialog_window = @import("../../platform/dialog_window.zig");
 const file_picker = @import("../../platform/file_picker.zig");
 const heap = @import("../../platform/heap.zig");
 const monitor_id = @import("../../platform/monitor_id.zig");
+const vk = @import("../../platform/virtual_keys.zig");
 const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
@@ -484,9 +485,11 @@ pub const Host = struct {
         const arena = arena_state.allocator();
         const conflicts = try hotkey.findConflicts(&self.session, arena);
         if (conflicts.len == 0) return;
-        var keys: std.Io.Writer.Allocating = .init(arena);
-        try hotkey.writeCombos(&keys.writer, conflicts);
-        slog.info("Refused to save: hotkeys '{s}' are bound more than once", .{keys.written()});
+        for (conflicts) |combo| {
+            var saved_name: std.Io.Writer.Allocating = .init(arena);
+            try vk.writeVirtualKey(&saved_name.writer, combo);
+            slog.info("Refused to save: hotkey '{s}' is bound more than once", .{saved_name.written()});
+        }
         // Only the first is spelled out, since the status line holds one sentence.
         var first: std.Io.Writer.Allocating = .init(arena);
         try hotkey.writeCombos(&first.writer, conflicts[0..1]);

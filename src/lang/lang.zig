@@ -36,7 +36,12 @@ pub fn use(language: Language) void {
 
 /// `english` in the chosen language, or unchanged when it has no translation (e.g. a character's name); borrows from the language file until it changes.
 pub fn text(english: []const u8) []const u8 {
-    return lookup(english) orelse english;
+    return wording.translate(strings(), english);
+}
+
+/// The chosen language's own strings, null for English; borrows until the language changes.
+pub fn strings() ?*const wording.Strings {
+    return if (g_translated) |*catalog| &catalog.value else null;
 }
 
 /// `english` translated, with its {placeholders} filled from `args` (see wording.fill), made in `arena`.
@@ -50,13 +55,6 @@ pub fn format(arena: std.mem.Allocator, english: []const u8, args: anytype) ![]c
 /// Like format, into `writer`.
 pub fn write(writer: *std.Io.Writer, english: []const u8, args: anytype) std.Io.Writer.Error!void {
     try wording.fill(writer, text(english), args);
-}
-
-/// A string the translator left empty counts as missing, so it falls back.
-fn lookup(english: []const u8) ?[]const u8 {
-    const strings = g_translated orelse return null;
-    const translation = strings.value.map.get(english) orelse return null;
-    return if (translation.len == 0) null else translation;
 }
 
 fn parse(language: Language) ?Catalog {

@@ -22,6 +22,14 @@ pub fn fileText(language: Language) []const u8 {
     };
 }
 
+/// `english` in `strings`' language, or unchanged when it has no translation or `strings` is null; borrows from either.
+pub fn translate(strings: ?*const Strings, english: []const u8) []const u8 {
+    const chosen = strings orelse return english;
+    const translation = chosen.map.get(english) orelse return english;
+    // A string the translator left empty counts as missing.
+    return if (translation.len == 0) english else translation;
+}
+
 /// Writes `template` with each {name} replaced by `args`' field of that name, a string, integer or error; other braces stay as they are.
 pub fn fill(writer: *std.Io.Writer, template: []const u8, args: anytype) std.Io.Writer.Error!void {
     var rest = template;

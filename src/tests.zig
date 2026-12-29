@@ -82,6 +82,7 @@ test {
     _ = @import("events.zig");
     _ = @import("hotkeys/bindings.zig");
     _ = @import("hotkeys/cycle_order.zig");
+    _ = @import("hotkeys/key_names.zig");
     _ = @import("hotkeys/plan.zig");
     _ = @import("hotkeys/press_rules.zig");
     _ = @import("lang/wording.zig");

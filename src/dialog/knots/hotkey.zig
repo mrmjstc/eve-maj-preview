@@ -7,7 +7,9 @@ const key_capture = @import("../../platform/key_capture.zig");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
 const bindings = @import("../../hotkeys/bindings.zig");
+const key_names = @import("../../hotkeys/key_names.zig");
 const plan = @import("../../hotkeys/plan.zig");
+const utf8 = @import("../../util/utf8.zig");
 const session_mod = @import("session.zig");
 const labels = @import("labels.zig");
 const style = @import("style.zig");
@@ -30,8 +32,6 @@ const RECORDING_PROMPT = "Press keys...";
 /// Each combo, and the "or" before it, gets a key indexed from these, clear of the field's other parts.
 const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
-/// Fits MAX_KEYS of the longest combo, "Ctrl+Alt+Shift+Win+MediaPlayPause".
-const MANUAL_TEXT_SIZE = 128;
 /// showKeys draws keys this narrow even in less room, so a plain key like F1 is never left out.
 const MIN_KEYS_WIDTH = 48;
 /// The cap standing for the keys showKeys leaves out.
@@ -393,16 +393,19 @@ pub const Recorder = struct {
         const edit = self.manual orelse return;
         defer self.endManual();
         // A layout can put one character on two keys, so text left alone mustn't parse back onto the other.
-        var unedited_buffer: [MANUAL_TEXT_SIZE]u8 = undefined;
-        var unedited: std.Io.Writer = .fixed(&unedited_buffer);
-        writeKeys(&unedited, ref.get(field_name)) catch unreachable;
-        if (std.mem.eql(u8, edit.text.items, unedited.buffered())) return;
+        var unedited: std.Io.Writer.Allocating = .init(self.allocator);
+        defer unedited.deinit();
+        writeKeys(&unedited.writer, ref.get(field_name)) catch |err| {
+            slog.err("Failed to set hotkey: {}", .{err});
+            return;
+        };
+        if (std.mem.eql(u8, edit.text.items, unedited.written())) return;
         var keys: KeyList = .empty;
         var parts = std.mem.splitSequence(u8, edit.text.items, ", ");
         while (parts.next()) |part| {
             const trimmed = std.mem.trim(u8, part, " ");
             if (trimmed.len == 0) continue;
-            const combo = vk.parseTypedKey(trimmed) orelse {
+            const combo = key_names.current().parse(trimmed) orelse {
                 slog.warn("Failed to set hotkey: '{s}' is not a key the app can bind", .{trimmed});
                 return;
             };
@@ -471,7 +474,7 @@ pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, wri
     }
 }
 
-/// Combos as the keyboard layout names them, e.g. "Ctrl+1, 1".
+/// Combos as key_names writes them, e.g. "Ctrl+1, 1".
 pub fn writeKeys(writer: *std.Io.Writer, keys: KeyList) !void {
     try writeCombos(writer, keys.slice());
 }
@@ -479,7 +482,7 @@ pub fn writeKeys(writer: *std.Io.Writer, keys: KeyList) !void {
 pub fn writeCombos(writer: *std.Io.Writer, combos: []const u32) !void {
     for (combos, 0..) |combo, index| {
         if (index > 0) try writer.writeAll(", ");
-        try vk.writeDisplayKey(writer, combo);
+        try key_names.current().write(writer, combo);
     }
 }
 
@@ -599,7 +602,7 @@ fn modifierCaps(context: *ui.Frame, key: ui.Key, modifiers: u32, keycaps: *const
     var part_index: usize = 0;
     for (vk.MODIFIER_NAMES) |modifier| {
         if (modifiers & modifier.flag == 0) continue;
-        try cap(context, widgets_mod.partKey(key, .keycap).indexed(part_index), modifier.name, cap_style, text_style);
+        try cap(context, widgets_mod.partKey(key, .keycap).indexed(part_index), key_names.current().modifier(modifier.name), cap_style, text_style);
         try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .keycap).indexed(part_index + 1), .content = "+", .style = &keycaps.plus });
         part_index += 2;
     }
@@ -622,30 +625,35 @@ fn comboWidth(context: *ui.Frame, combo: u32, keycaps: *const style.Keycaps) !f3
     var part_count: usize = 1;
     for (vk.MODIFIER_NAMES) |modifier| {
         if (modifiers & modifier.flag == 0) continue;
-        width += try capWidth(context, modifier.name, keycaps) + try widgets_mod.textWidth(context, "+", &keycaps.plus);
+        width += try capWidth(context, key_names.current().modifier(modifier.name), keycaps) + try widgets_mod.textWidth(context, "+", &keycaps.plus);
         part_count += 2;
     }
     return width + keycaps.size.gap * @as(f32, @floatFromInt(part_count - 1));
 }
 
 fn capWidth(context: *ui.Frame, name: []const u8, keycaps: *const style.Keycaps) !f32 {
-    const text_width = try widgets_mod.textWidth(context, try std.ascii.allocUpperString(context.arena(), name), &keycaps.text);
+    const text_width = try widgets_mod.textWidth(context, try capText(context, name), &keycaps.text);
     return text_width + 2 * (keycaps.size.cap_padding_x + style.KEYCAP_BORDER);
 }
 
 /// `combo` as text, e.g. "Ctrl+1", made in the frame's arena.
 fn comboName(context: *ui.Frame, combo: u32) ![]const u8 {
     var name: std.Io.Writer.Allocating = .init(context.arena());
-    try vk.writeDisplayKey(&name.writer, combo);
+    try key_names.current().write(&name.writer, combo);
     return name.written();
 }
 
-/// `combo`'s key as its cap shows it; a key without a name is written as hex, made in the frame's arena.
+/// `combo`'s key as key_names calls it; a key without a name is written as hex, made in the frame's arena.
 fn keyCapName(context: *ui.Frame, combo: u32) ![]const u8 {
     const virtual_key = vk.extractVk(combo);
     var buffer: [vk.DISPLAY_CHARACTER_SIZE]u8 = undefined;
-    const name = vk.displayKeyName(virtual_key, &buffer) orelse return context.arena().print("VK{X}", .{virtual_key});
+    const name = key_names.current().key(virtual_key, &buffer) orelse return context.arena().print("VK{X}", .{virtual_key});
     return context.arena().dupe(u8, name);
+}
+
+/// `name` in capitals, made in the frame's arena.
+fn capText(context: *ui.Frame, name: []const u8) ![]const u8 {
+    return utf8.upperCase(name, try context.arena().alloc(u8, name.len));
 }
 
 fn orText(context: *ui.Frame, key: ui.Key, keycaps: *const style.Keycaps) !void {
@@ -664,7 +672,7 @@ fn applyCapture(keys: *KeyList, slot: ?usize, combo: u32) void {
 fn cap(context: *ui.Frame, key: ui.Key, name: []const u8, cap_style: *const ui.Style, text_style: *const ui.Style) !void {
     try context.e(.{
         Rect{ .key = key, .style = cap_style },
-        .{Text{ .selectable = false, .key = key.indexed(1), .content = try std.ascii.allocUpperString(context.arena(), name), .style = text_style }},
+        .{Text{ .selectable = false, .key = key.indexed(1), .content = try capText(context, name), .style = text_style }},
     });
 }
 
