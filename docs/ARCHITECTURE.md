@@ -223,21 +223,21 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 15. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
 16. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
 17. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
-18. ListWindow.render               the client list, when shown
-19. AutoMinimizer.check             minimize idle clients on the roster
-20. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
+18. AutoMinimizer.check             minimize idle clients on the roster
+19. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
                                     on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
-21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
-23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+20. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+21. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+22. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-24. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
+23. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
+24. ListWindow.render               the client list, when shown; last, so it shows this tick's rates and alerts
 25. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
 26. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
 27. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–19 as `updateThumbnails`, 21 as `ingestLogs` and 22–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
+`tick` runs steps 4–12 as `discoverWindows`, 13–18 as `updateThumbnails`, 20 as `ingestLogs` and 21–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
 
 ## Threads and concurrency
 

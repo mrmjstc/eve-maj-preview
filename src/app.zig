@@ -467,7 +467,7 @@ pub const App = struct {
         focus_mod.afterActiveRefresh(self, scout_result.name_changes.items);
     }
 
-    /// After discoverWindows; the thumbnails, the open dialog, the client list and auto-minimize.
+    /// After discoverWindows; the thumbnails, the open dialog and auto-minimize.
     fn updateThumbnails(self: *App, scout_result: *const scout_mod.UpdateResult) void {
         self.persistent.roster.expireAlerts(.now());
         const dragged = if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.draggedSource() else null;
@@ -477,7 +477,6 @@ pub const App = struct {
             thumbnail_set.checkHover();
         }
         if (self.dialog) |dialog| dialog.follow_tick(scout_result);
-        self.renderListWindow();
         self.persistent.auto_minimizer.check(&self.store.live, self.persistent.roster.clients.items, self.persistent.roster.active, dragged);
     }
 
@@ -511,7 +510,7 @@ pub const App = struct {
         };
     }
 
-    /// After ingestLogs, so the panels list its alerts this tick; also the trackers and Travel Mode.
+    /// After ingestLogs, so the panels list its alerts this tick; also the trackers, Travel Mode and the client list.
     fn updatePanels(self: *App, windows: []const scout_mod.EveWindow, tick_start: clock.Ticks) void {
         self.persistent.panels.update(self.allocator, self.io, &self.store.live, self.panelPresence());
         self.numberEveStarsCharacters();
@@ -521,6 +520,8 @@ pub const App = struct {
         if (self.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.renderDirtyThumbnails(null);
 
         self.persistent.left_behind.checkIfDue(&self.notifier(), &self.persistent.exclusions, tick_start, self.tick_interval_ms);
+        // Last, so it shows this tick's rates and alerts.
+        self.renderListWindow();
     }
 
     /// A system's menu lists the Eve Stars account's characters, which needn't be running or in the profile.
