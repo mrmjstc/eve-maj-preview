@@ -56,7 +56,7 @@ pub const Step = enum {
     }
 };
 
-/// What setup has chosen so far; nothing reaches the settings until Finish.
+/// What setup has chosen so far; nothing reaches the settings until finish writes it there.
 const Draft = struct {
     is_log_monitoring_on: bool = false,
     shows_system_name: bool = false,
@@ -106,7 +106,7 @@ pub const State = struct {
     draft: Draft = .{},
     /// Hidden behind Import Settings, coming back if it's cancelled.
     is_waiting_for_import: bool = false,
-    /// Try It's key, as Finish saved it.
+    /// Try It's key, as finish saved it.
     finished_key: KeyList = .empty,
 
     pub fn deinit(self: *State, allocator: std.mem.Allocator) void {
@@ -150,7 +150,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     if (!state.is_open) return;
     const was_aligned = window.widgets.useAlignedRows(true);
     defer _ = window.widgets.useAlignedRows(was_aligned);
-    const dialog = try widgets.openModal(context, MODAL_KEY, &state.is_open, &style.modal_notes, lang.text(state.step.title()));
+    const dialog = try widgets.openModal(context, MODAL_KEY, &state.is_open, try modalStyle(context), lang.text(state.step.title()));
     const scroll = try window.widgets.openModalScroll(context, MODAL_KEY, .str("knots.setup.scroll"), ACTIONS_KEY);
     switch (state.step) {
         .welcome => try welcome(window, context),
@@ -164,6 +164,22 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     // After the buttons, so the list of names is drawn over them.
     if (state.step == .hotkey_group) try suggestClients(window, context, &state.draft);
     try dialog.close(context);
+}
+
+/// style.modal_notes, widened on every step alike to fit the longest step's buttons in the chosen language.
+fn modalStyle(context: *ui.Frame) !*const ui.Style {
+    const modal_padding = comptime style.modal_notes.padding.?;
+    const button_padding = comptime style.plain_button.padding.?;
+    const gap = comptime style.modal_actions.gap.?;
+    var needed = modal_padding.left() + try widgets.textWidth(context, try positionText(context, comptime Step.placement.number().?), &style.modal_text_inline) + gap + modal_padding.right();
+    for ([_][]const u8{ "Skip Setup", "Back", "Save and Try It" }) |label| {
+        needed += gap + button_padding.left() + try widgets.textWidth(context, lang.text(label), &style.button_text) + button_padding.right();
+    }
+    return widgets.withWidth(context, &style.modal_notes, @max(style.MODAL_WIDE_WIDTH, @ceil(needed)));
+}
+
+fn positionText(context: *ui.Frame, number: usize) ![]const u8 {
+    return lang.format(context.arena(), "Step {n} of {total}", .{ .n = number, .total = Step.count });
 }
 
 fn welcome(window: *Window, context: *ui.Frame) !void {
@@ -306,8 +322,7 @@ fn actions(window: *Window, context: *ui.Frame) !void {
     const row = Rect{ .key = ACTIONS_KEY, .style = &style.modal_actions };
     _ = try row.open(context);
     if (state.step.number()) |number| {
-        const position = try lang.format(context.arena(), "Step {n} of {total}", .{ .n = number, .total = Step.count });
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = position, .style = &style.modal_text_inline });
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try positionText(context, number), .style = &style.modal_text_inline });
     }
     try context.e(Rect{ .key = .src(@src()), .style = &.{ .width = .grow() } });
     switch (state.step) {
@@ -325,7 +340,9 @@ fn actions(window: *Window, context: *ui.Frame) !void {
                 context.requestRedraw();
             }
             const is_finishing = state.step == .placement;
-            if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(if (is_finishing) "Finish" else "Next"), .style = &style.primary_button })).clicked) {
+            // Without a key, the page after has nothing to try.
+            const forward_label = if (!is_finishing) "Next" else if (state.draft.forward_key.isEmpty()) "Save" else "Save and Try It";
+            if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(forward_label), .style = &style.primary_button })).clicked) {
                 if (is_finishing) {
                     finish(window);
                     state.step = .try_it;

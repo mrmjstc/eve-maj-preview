@@ -625,7 +625,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
   - `import_dialog.zig`: the Import Settings dialog.
   - `update_notice.zig`: the Update Available prompt.
   - `whats_new.zig`: the changelog sections an update brought (`docs/CHANGELOG.md`, built in), shown the first time the window opens after it.
-  - `setup.zig`: the guided setup the Overview opens. It edits a draft of its own and writes it to the settings only on Finish.
+  - `setup.zig`: the guided setup the Overview opens. It edits a draft of its own and writes it to the settings only when saved, on the step before Try It.
   - `status.zig`: the footer's status line.
 - `knots/hotkey.zig`: the recording field; pauses live hotkeys while recording, cancelling it if the window loses focus, draws its key caps compact when full size would overrun `widgets.controlsRoom`, and marks conflicting combos with their holders' names from `labels.zig`.
 - `tools/`:

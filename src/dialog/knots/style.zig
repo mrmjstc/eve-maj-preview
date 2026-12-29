@@ -1431,8 +1431,9 @@ pub const import_section_cell: Style = .{ .width = .grow() };
 /// A group of the Import dialog's sections: its checkbox over its grid.
 pub const import_section_group: Style = .{ .width = .grow(), .direction = .column, .gap = 6, .padding = .init(6, 0, 0, 0) };
 
+pub const MODAL_WIDE_WIDTH = 520;
 /// Room for the Import dialog's lists, scrolling once they outgrow the window.
-pub const modal_wide: Style = modal.with(.{ .width = .fixed(520), .overflow = .scroll_y });
+pub const modal_wide: Style = modal.with(.{ .width = .fixed(MODAL_WIDE_WIDTH), .overflow = .scroll_y });
 /// modal_wide whose notes scroll in a widgets.openModalScroll pane instead, so its buttons stay in sight.
 pub const modal_notes: Style = modal_wide.with(.{ .overflow = .hidden });
 /// widgets.openModalScroll's pane, which it gives a height.
