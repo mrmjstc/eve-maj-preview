@@ -100,7 +100,6 @@ pub const PreviewOverride = enum {
 pub const ViewMode = enum {
     thumbnails,
     client_list,
-    /// The list follows the thumbnails' colours and auto-hide rather than its own.
     thumbnails_and_list,
     nothing,
 
