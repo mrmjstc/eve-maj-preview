@@ -1,5 +1,6 @@
 //! The installed font files in use, each kept once and shared by every font made from it.
 const std = @import("std");
+const eve_fonts = @import("eve_fonts.zig");
 const fonts = @import("fonts.zig");
 const system_fonts = @import("system_fonts.zig");
 
@@ -57,10 +58,11 @@ const SharedFiles = struct {
 /// Main thread only, as only it makes fonts.
 var g_files: SharedFiles = .{};
 
-/// The file system_fonts.find gives, read only if no font has it yet; pair each with a `release`.
+/// The installed font's file, or EVE's own for one of its faces, read only if no font has it yet; pair each with a `release`.
 pub fn acquire(allocator: std.mem.Allocator, name: []const u8, weight: fonts.Weight) !?*SharedFile {
     if (g_files.reuse(name, weight)) |shared| return shared;
-    var file = try system_fonts.find(allocator, name, weight) orelse return null;
+    const found = if (eve_fonts.isFace(name)) try eve_fonts.find(allocator, name, weight) else try system_fonts.find(allocator, name, weight);
+    var file = found orelse return null;
     errdefer file.deinit(allocator);
     return try g_files.add(allocator, name, weight, file);
 }

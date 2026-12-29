@@ -22,6 +22,7 @@ tag-case config/wire.zig const Titled = enum { Already };  # tests that an enum 
 namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's term for the reply's assets; Asset is the parsed result
 # §2 repeated numbers that are data or a published formula, not values two places must keep in step.
 repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equal by coincidence
+repeated-number panels/glyphs.zig const KEY_RADIUS: f32 = 0.8;  # a key's corners, equal to a line's width by coincidence
 repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
 repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
@@ -33,6 +34,8 @@ log-scope platform/x11/region_window.zig Scoped("region_select")  # shares the r
 log-scope platform/windows/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope: both handle forwarded protocol commands
 log-scope platform/x11/single_instance.zig Scoped("protocol")  # shares protocol/run.zig's scope, as the Windows backend does
 log-scope panels/map_panel/windows/title_bar_frame.zig Scoped("title_bar")  # shares panels/title_bar.zig's scope: it's the same bar's window frame
+log-scope panels/system_menu_window.zig Scoped("system_menu")  # shares the system menu's scope with system_menu_actions.zig
+log-scope panels/system_menu_actions.zig Scoped("system_menu")  # shares the system menu's scope with system_menu_window.zig
 
 # §4 exception, the logger's own code: logging its failure would be circular.
 bare-catch log.zig catch  # the logger's own lock, file and rotate paths

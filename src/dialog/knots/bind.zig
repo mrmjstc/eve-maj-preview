@@ -209,8 +209,44 @@ pub const Bind = struct {
 
     /// Font, size in px and weight boxes, for a row the caller opens; narrow enough to share a row beside a preview's parts list.
     pub fn fontBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime name_field: []const u8, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
-        defer self.widgets.useRowPart(null);
         try self.fontBox(context, ref, name_field);
+        try self.fontSizeBoxes(context, ref, size_field, weight_field);
+    }
+
+    /// FONT_OPTIONS, plus the current font if set by hand; size and weight sit beside it.
+    pub fn fontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
+        const current: []const u8 = ref.get(field);
+        const arena = context.arena();
+        const is_listed = for (FONT_OPTIONS) |name| {
+            if (std.mem.eql(u8, name, current)) break true;
+        } else false;
+        const names: []const []const u8 = if (is_listed) &FONT_OPTIONS else try std.mem.concat(arena, []const u8, &.{ &.{current}, &FONT_OPTIONS });
+        const values = try arena.alloc(u32, names.len);
+        var selected_index: u32 = 0;
+        for (names, values, 0..) |name, *value, index| {
+            value.* = @intCast(index);
+            if (std.mem.eql(u8, name, current)) selected_index = @intCast(index);
+        }
+        const box_key = boxKey(ref, field);
+        self.claimRowClickForSelect(context, box_key);
+        widgets_mod.syncSelect(context, box_key, selected_index);
+        const response = try context.interact(SelectInput(u32){
+            .key = box_key,
+            .labels = names,
+            .values = values,
+            .initial_selected = selected_index,
+            .style = try widgets_mod.cappedSelect(context, names, FONT_SELECT_MAX_WIDTH),
+            .parts = .{ .popup = &style.select_popup },
+        });
+        try self.widgets.nameSelect(context, box_key, names[selected_index]);
+        if (response.selected) |selected| {
+            if (selected.value != selected_index) ref.set(field, names[selected.value]);
+        }
+    }
+
+    /// fontBoxes' last two, for a row that draws its own fontBox.
+    pub fn fontSizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
+        defer self.widgets.useRowPart(null);
         self.widgets.useRowPart(lang.text("Size"));
         try self.unitNumberBox(context, ref, size_field, "px", .{});
         self.widgets.useRowPart(lang.text("Weight"));
@@ -479,37 +515,6 @@ pub const Bind = struct {
     /// Just the box, without its row; clearing it unsets an optional setting.
     fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
         try self.styledNumberBox(context, ref, field, options, &style.number_input);
-    }
-
-    /// FONT_OPTIONS, plus the current font if set by hand; size and weight sit beside it.
-    fn fontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
-        const current: []const u8 = ref.get(field);
-        const arena = context.arena();
-        const is_listed = for (FONT_OPTIONS) |name| {
-            if (std.mem.eql(u8, name, current)) break true;
-        } else false;
-        const names: []const []const u8 = if (is_listed) &FONT_OPTIONS else try std.mem.concat(arena, []const u8, &.{ &.{current}, &FONT_OPTIONS });
-        const values = try arena.alloc(u32, names.len);
-        var selected_index: u32 = 0;
-        for (names, values, 0..) |name, *value, index| {
-            value.* = @intCast(index);
-            if (std.mem.eql(u8, name, current)) selected_index = @intCast(index);
-        }
-        const box_key = boxKey(ref, field);
-        self.claimRowClickForSelect(context, box_key);
-        widgets_mod.syncSelect(context, box_key, selected_index);
-        const response = try context.interact(SelectInput(u32){
-            .key = box_key,
-            .labels = names,
-            .values = values,
-            .initial_selected = selected_index,
-            .style = try widgets_mod.cappedSelect(context, names, FONT_SELECT_MAX_WIDTH),
-            .parts = .{ .popup = &style.select_popup },
-        });
-        try self.widgets.nameSelect(context, box_key, names[selected_index]);
-        if (response.selected) |selected| {
-            if (selected.value != selected_index) ref.set(field, names[selected.value]);
-        }
     }
 
     /// For an optional number that isn't one setting, e.g. half a size override; empty is unset.

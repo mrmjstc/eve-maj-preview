@@ -77,7 +77,7 @@ pub fn findLocalAppData(arena: std.mem.Allocator, environment: Environment) ![]c
 }
 
 /// In find's order: WINEPREFIX, each Steam library's Proton prefix, each Lutris or Bottles prefix, then Wine's default.
-fn searchedPrefixes(arena: std.mem.Allocator, environment: Environment) ![]const []const u8 {
+pub fn searchedPrefixes(arena: std.mem.Allocator, environment: Environment) ![]const []const u8 {
     var prefixes: std.ArrayList([]const u8) = .empty;
     if (environment.wine_prefix) |prefix| try prefixes.append(arena, prefix);
     for (STEAM_ROOTS) |root| {

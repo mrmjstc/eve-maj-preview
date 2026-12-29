@@ -1,4 +1,4 @@
-//! The client list panel's sizes, colour rules and stat text, and the palette every panel draws with; no I/O.
+//! The client list panel's sizes, colour rules and stat text; no I/O.
 const std = @import("std");
 const types = @import("../config/types.zig");
 const activity = @import("../config/activity.zig");
@@ -8,24 +8,22 @@ const color = @import("../util/color.zig");
 const stats = @import("../activity/stats.zig");
 const stat_text = @import("../activity/stat_text.zig");
 const strings = @import("../util/strings.zig");
-const palette = @import("../palette.zig");
-const panel_header = @import("panel_header.zig");
+const geometry = @import("../util/geometry.zig");
+const theme_mod = @import("theme.zig");
 
 const ListView = panels.ListView;
 const Character = characters.Character;
 const IndicatorStyle = types.ListIndicatorStyle;
 const RateUnit = activity.RateUnit;
 const Rates = stats.Rates;
+const Rect = geometry.Rect;
+const Theme = theme_mod.Theme;
 
-pub const BOTTOM_PADDING: i32 = 4;
-pub const PADDING_X: i32 = palette.PADDING_X;
 pub const BADGE_RADIUS: i32 = 3;
 /// The active or an alerting row's dot, which glows.
 pub const LIT_BADGE_RADIUS: i32 = 4;
 /// How far a lit dot's glow reaches past it.
 pub const GLOW_WIDTH: i32 = 3;
-/// Between a row's indicator and its name.
-pub const INDICATOR_GAP: i32 = 8;
 /// Between a row's name and its right-hand slot.
 pub const SLOT_GAP: i32 = 8;
 /// Between a system's name and its security.
@@ -37,9 +35,6 @@ pub const MIN_NAME_WIDTH: i32 = 60;
 /// Between a row's name and its stats line.
 pub const LINE_GAP: i32 = 1;
 pub const PILL_PADDING_X: i32 = 6;
-pub const PILL_RADIUS: usize = palette.RADIUS;
-/// Round a row whose alert shows a border.
-pub const ALERT_BORDER_WIDTH: usize = 2;
 /// Inside the row's edges, so neighbouring rows' borders don't merge into one twice as thick.
 pub const ALERT_BORDER_INSET: i32 = 1;
 /// A system's heading over its rows, while they're grouped.
@@ -48,13 +43,7 @@ pub const GROUP_HEADING_HEIGHT: i32 = 24;
 pub const GROUP_HEADING_GAP: i32 = 6;
 /// The heading over clients whose system isn't known.
 pub const NO_SYSTEM_TEXT = "NO SYSTEM";
-pub const CORNER_RADIUS: usize = palette.WINDOW_RADIUS;
 const MAX_COLUMNS: i32 = ListView.ranges.columns[1];
-const MIN_ROW_HEIGHT: i32 = 26;
-/// Space around a line of text, so a 13 px font just fills the 26 px minimum row.
-const ROW_TEXT_PADDING: i32 = 8;
-/// Space around a row's name and stats line together.
-const STATS_ROW_PADDING: i32 = 6;
 pub const HEADER_TEXT = "Clients";
 /// Before the totals footer's readings.
 pub const TOTALS_TEXT = "TOTAL";
@@ -66,24 +55,12 @@ pub const STAT_TEXT_MAX = 24;
 /// The right-hand slot and stats line are drawn this much smaller than the configured font.
 const SMALL_FONT_STEP: i32 = 2;
 const MIN_SMALL_FONT_SIZE: i32 = 8;
+const DEFAULT_SYSTEM_COLOR = (ListView{}).system_name_color;
 const ACTIVE_TINT_PERCENT = 12;
 const GLOW_PERCENT = 25;
 const PILL_FILL_PERCENT = 18;
 const PILL_BORDER_PERCENT = 45;
 
-// The colours below are 0xAARRGGBB, not premultiplied.
-pub const PANEL: u32 = palette.BACKGROUND;
-pub const BORDER: u32 = palette.CARD_BORDER;
-pub const DIVIDER: u32 = palette.DIVIDER;
-pub const NAME: u32 = palette.TEXT;
-/// The active row's name, for a character without a name colour of its own.
-pub const ACTIVE_NAME: u32 = 0xFFFFFFFF;
-pub const MUTED: u32 = palette.MUTED;
-pub const ROW_HOVER: u32 = palette.ROW_HOVER;
-pub const BADGE_ALERT: u32 = palette.ERROR;
-pub const BADGE_INACTIVE: u32 = palette.BORDER_STRONG;
-pub const BADGE_MINIMIZED: u32 = palette.BORDER;
-pub const BADGE_EXCLUDED: u32 = palette.SURFACE_ALT;
 pub const STAT_COUNT = std.enums.values(Stat).len;
 
 /// A rate a row can show under its name, in the order it writes them.
@@ -166,27 +143,37 @@ pub const LineSettings = struct {
 };
 
 /// Where a row's name starts, from the panel's outer left edge.
-pub fn textLeft(style: IndicatorStyle) i32 {
+pub fn textLeft(theme: *const Theme, style: IndicatorStyle) i32 {
     return switch (style) {
-        .dot, .square => PADDING_X + LIT_BADGE_RADIUS * 2 + INDICATOR_GAP,
-        .none => PADDING_X,
+        .dot, .square => theme.rows.padding_x + indicatorWidth(theme) + theme.rows.indicator_gap,
+        .none => theme.rows.padding_x,
     };
 }
 
+/// The part of a row its tint or hover fills.
+pub fn rowFill(theme: *const Theme, row: Rect) Rect {
+    return .{ .left = row.left + theme.rows.fill_inset, .top = row.top, .right = row.right - theme.rows.fill_inset, .bottom = row.bottom };
+}
+
+/// The room a row keeps for its indicator, whatever its state.
+pub fn indicatorWidth(theme: *const Theme) i32 {
+    return if (theme.rows.tag) |tag| tag.size else LIT_BADGE_RADIUS * 2;
+}
+
 /// Rows grow with the font so its text always fits; the header is the same in every panel.
-pub fn metrics(list_settings: *const ListView) Metrics {
+pub fn metrics(theme: *const Theme, list_settings: *const ListView) Metrics {
     return .{
         .column_width = list_settings.column_width,
-        .header_height = panel_header.HEIGHT,
-        .row_height = rowHeight(list_settings.font_size),
-        .stats_row_height = statsRowHeight(list_settings.font_size),
-        .footer_height = rowHeight(smallFontSize(list_settings.font_size)),
+        .header_height = theme.header.height,
+        .row_height = rowHeight(theme, list_settings.font_size),
+        .stats_row_height = statsRowHeight(theme, list_settings.font_size),
+        .footer_height = rowHeight(theme, smallFontSize(list_settings.font_size)),
     };
 }
 
 /// For a row whose main text is drawn at `font_size`; the History Panel uses it too.
-pub fn rowHeight(font_size: i32) i32 {
-    return @max(MIN_ROW_HEIGHT, lineHeight(font_size) + ROW_TEXT_PADDING);
+pub fn rowHeight(theme: *const Theme, font_size: i32) i32 {
+    return @max(theme.rows.min_height, lineHeight(font_size) + theme.rows.text_padding);
 }
 
 /// The configured count, capped at MAX_COLUMNS and at `row_count`.
@@ -202,8 +189,13 @@ pub fn smallFontSize(font_size: i32) i32 {
 }
 
 /// The active row's background.
-pub fn activeTint(active_color: u32) u32 {
-    return color.mix(active_color, PANEL, ACTIVE_TINT_PERCENT);
+pub fn activeTint(theme: *const Theme, active_color: u32) u32 {
+    return color.mix(active_color, theme.colors.background, ACTIVE_TINT_PERCENT);
+}
+
+/// A system's name on its row, drawn muted in EVE's look until the player picks a colour.
+pub fn systemColor(theme: *const Theme, configured: u32) u32 {
+    return theme.unlessDefault(configured, DEFAULT_SYSTEM_COLOR, .muted);
 }
 
 /// The halo round a lit dot on `background`.
@@ -212,12 +204,12 @@ pub fn glowColor(dot_color: u32, background: u32) u32 {
 }
 
 /// Behind a notification on its row: its type's chip colour, else a shade of the notification's colour.
-pub fn pillFill(alert_color: u32, chip_color: ?u32) u32 {
-    return chip_color orelse color.mix(alert_color, PANEL, PILL_FILL_PERCENT);
+pub fn pillFill(theme: *const Theme, alert_color: u32, chip_color: ?u32) u32 {
+    return chip_color orelse color.mix(alert_color, theme.colors.background, PILL_FILL_PERCENT);
 }
 
-pub fn pillBorder(alert_color: u32) u32 {
-    return color.mix(alert_color, PANEL, PILL_BORDER_PERCENT);
+pub fn pillBorder(theme: *const Theme, alert_color: u32) u32 {
+    return color.mix(alert_color, theme.colors.background, PILL_BORDER_PERCENT);
 }
 
 /// Positions into `names` grouped by system, systems by first row and rows with none last; not by size, so a jump reorders nothing else.
@@ -454,8 +446,8 @@ pub fn writeStat(writer: *std.Io.Writer, reading: StatReading) void {
 }
 
 /// A name at `font_size` with a stats line under it.
-fn statsRowHeight(font_size: i32) i32 {
-    return @max(rowHeight(font_size), lineHeight(font_size) + LINE_GAP + lineHeight(smallFontSize(font_size)) + STATS_ROW_PADDING);
+fn statsRowHeight(theme: *const Theme, font_size: i32) i32 {
+    return @max(rowHeight(theme, font_size), lineHeight(font_size) + LINE_GAP + lineHeight(smallFontSize(font_size)) + theme.rows.stats_padding);
 }
 
 /// About as tall as Windows lays out a line at `font_size` px.
@@ -476,14 +468,15 @@ fn groupRows(allocator: std.mem.Allocator, rows: []usize, names: []const RowName
 }
 
 const testing = std.testing;
+const TEST_THEME = theme_mod.chosen(.eve_maj);
 
 fn testNames(display_name: []const u8, character_name: []const u8, system_name: []const u8) RowNames {
     return .{ .display_name = display_name, .character_name = character_name, .system_name = system_name };
 }
 
 test "textLeft starts the name at the padding when there's no indicator" {
-    try testing.expectEqual(PADDING_X, textLeft(.none));
-    try testing.expect(textLeft(.dot) > textLeft(.none));
+    try testing.expectEqual(TEST_THEME.rows.padding_x, textLeft(TEST_THEME, .none));
+    try testing.expect(textLeft(TEST_THEME, .dot) > textLeft(TEST_THEME, .none));
 }
 
 test "effectiveColumns caps at the row count and the maximum" {
@@ -494,16 +487,22 @@ test "effectiveColumns caps at the row count and the maximum" {
 
 test "metrics keeps the minimum row for the default font and grows rows for a large one" {
     var list_settings: ListView = .{};
-    const default_sizes = metrics(&list_settings);
-    try testing.expectEqual(MIN_ROW_HEIGHT, default_sizes.row_height);
-    try testing.expectEqual(panel_header.HEIGHT, default_sizes.header_height);
+    const default_sizes = metrics(TEST_THEME, &list_settings);
+    try testing.expectEqual(TEST_THEME.rows.min_height, default_sizes.row_height);
+    try testing.expectEqual(TEST_THEME.header.height, default_sizes.header_height);
     list_settings.font_size = 24;
-    try testing.expect(metrics(&list_settings).row_height > MIN_ROW_HEIGHT);
+    try testing.expect(metrics(TEST_THEME, &list_settings).row_height > TEST_THEME.rows.min_height);
+}
+
+test "EVE's rows sit as close as its own lists'" {
+    const eve = theme_mod.chosen(.eve);
+    try testing.expectEqual(15, rowHeight(eve, 12));
+    try testing.expectEqual(17, rowHeight(eve, 13));
 }
 
 test "a row with stats is taller than one without" {
-    try testing.expect(statsRowHeight(13) > rowHeight(13));
-    try testing.expect(statsRowHeight(24) > rowHeight(24));
+    try testing.expect(statsRowHeight(TEST_THEME, 13) > rowHeight(TEST_THEME, 13));
+    try testing.expect(statsRowHeight(TEST_THEME, 24) > rowHeight(TEST_THEME, 24));
 }
 
 test "smallFontSize steps down but never below the minimum" {
@@ -644,5 +643,6 @@ test "ungrouped rows fill lines of the column count" {
 }
 
 test "activeTint of the panel's own colour is the panel" {
-    try testing.expectEqual(PANEL, activeTint(PANEL));
+    const background = TEST_THEME.colors.background;
+    try testing.expectEqual(background, activeTint(TEST_THEME, background));
 }

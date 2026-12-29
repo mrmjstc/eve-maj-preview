@@ -8,6 +8,7 @@ const geometry = @import("../util/geometry.zig");
 const double_click_mod = @import("double_click.zig");
 const glyphs = @import("glyphs.zig");
 const panel_chrome = @import("panel_chrome.zig");
+const theme_mod = @import("theme.zig");
 const app_mark = @import("../app_mark.zig");
 const palette = @import("../palette.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
@@ -16,6 +17,7 @@ const log = @import("../log.zig");
 const Rect = geometry.Rect;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
+const Theme = theme_mod.Theme;
 const Writer = panel_chrome.Writer;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("title_bar");
@@ -24,8 +26,6 @@ pub const HEIGHT = palette.TITLE_BAR_HEIGHT;
 const MARK_SIZE = app_mark.SIZE;
 /// Between the mark and the title, and between the title and the buttons.
 const GAP = 8;
-/// The configuration window's brand name's size.
-const FONT_SIZE = 14;
 
 pub const Button = enum { minimize, maximize, close };
 
@@ -60,8 +60,8 @@ pub const TitleBar = struct {
         self.font.deinit(allocator);
     }
 
-    pub fn ensureFont(self: *TitleBar, allocator: std.mem.Allocator) !void {
-        try self.font.ensure(allocator, "title bar", palette.SEMIBOLD_FACE, FONT_SIZE, .regular);
+    pub fn ensureFont(self: *TitleBar, allocator: std.mem.Allocator, theme: *const Theme) !void {
+        try panel_chrome.ensureFont(&self.font, allocator, "title bar", theme.fonts.title_bar);
     }
 
     /// For a bar whose window is replaced, as the old one's pointer events stop with it.
@@ -111,18 +111,19 @@ pub const TitleBar = struct {
 
     /// Over the top HEIGHT rows of `bitmap`, with `title` cut short to clear the buttons.
     pub fn draw(self: *const TitleBar, bitmap: *const OverlayBitmap, writer: *Writer, panel: *const PanelWindow, title: []const u8) void {
+        const theme = writer.theme;
         const canvas = bitmap.canvas();
         const width: i32 = @intCast(canvas.width);
-        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, palette.CHROME);
-        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = HEIGHT - 1, .right = width, .bottom = HEIGHT }, palette.DIVIDER);
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = 0, .right = width, .bottom = HEIGHT - 1 }, theme.colors.chrome);
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = HEIGHT - 1, .right = width, .bottom = HEIGHT }, theme.colors.divider);
         if (self.mark) |*mark| pixel_buffer.blendImage(canvas, palette.PADDING_X, @divTrunc(HEIGHT - MARK_SIZE, 2), mark, MARK_SIZE);
         const is_maximized = panel.isMaximized();
-        for (std.enums.values(Button)) |button| self.drawButton(canvas, width, button, is_maximized);
+        for (std.enums.values(Button)) |button| self.drawButton(canvas, theme, width, button, is_maximized);
 
         writer.select(self.font.font() orelse return);
         const text_left = palette.PADDING_X + MARK_SIZE + GAP;
         const text_top = @divTrunc(HEIGHT - writer.lineHeight(), 2);
-        _ = writer.drawFitted(title, text_left, text_top, palette.TEXT, buttonBox(width, .minimize).left - GAP - text_left);
+        _ = writer.drawFitted(title, text_left, text_top, theme.colors.title, buttonBox(width, .minimize).left - GAP - text_left);
     }
 
     /// Whether the hover changed.
@@ -133,22 +134,22 @@ pub const TitleBar = struct {
     }
 
     /// Lit as the configuration window's are: red under the cursor for close, lighter while held for the others.
-    fn drawButton(self: *const TitleBar, canvas: pixel_buffer.Canvas, width: i32, button: Button, is_maximized: bool) void {
+    fn drawButton(self: *const TitleBar, canvas: pixel_buffer.Canvas, theme: *const Theme, width: i32, button: Button, is_maximized: bool) void {
         const button_box = buttonBox(width, button);
         const is_hovered = isButton(self.hovered, button);
         if (is_hovered) {
             const is_held = isButton(self.pressed, button);
-            const fill = if (button == .close) palette.DESTRUCTIVE else if (is_held) palette.SURFACE_ALT else palette.SURFACE;
+            const fill = if (button == .close) palette.DESTRUCTIVE else if (is_held) theme.controls.caption_held else theme.controls.caption_hover;
             pixel_buffer.fillBox(canvas, button_box, fill);
         }
         const glyph: glyphs.Glyph = switch (button) {
-            .minimize => .window_minimize,
+            .minimize => theme.glyphs.minimize,
             .maximize => if (is_maximized) .window_restore else .window_maximize,
-            .close => .window_close,
+            .close => theme.glyphs.close,
         };
         const left = button_box.left + @divTrunc(palette.CAPTION_BUTTON_WIDTH - glyphs.SIZE, 2);
         const top = @divTrunc(HEIGHT - glyphs.SIZE, 2);
-        glyphs.draw(canvas, glyph, left, top, if (is_hovered) palette.TEXT else palette.MUTED);
+        glyphs.draw(canvas, glyph, left, top, if (is_hovered) theme.header.hovered_glyph else theme.header.glyph);
     }
 };
 

@@ -11,7 +11,6 @@ const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
 const history_rows = @import("../history_rows.zig");
-const list_look = @import("../list_look.zig");
 const destinations_mod = @import("../destinations.zig");
 const label_sprites_mod = @import("label_sprites.zig");
 const look = @import("look.zig");
@@ -27,8 +26,10 @@ const panel_chrome = @import("../panel_chrome.zig");
 const panel_host = @import("../panel_host.zig");
 const panel_lifecycle = @import("../panel_lifecycle.zig");
 const panel_look = @import("../panel_look.zig");
+const popup_menu = @import("../popup_menu.zig");
 const system_menu = @import("../system_menu.zig");
 const system_menu_actions = @import("../system_menu_actions.zig");
+const theme_mod = @import("../theme.zig");
 const title_bar_mod = @import("../title_bar.zig");
 const palette = @import("../../palette.zig");
 const universe = @import("../../map/universe.zig");
@@ -48,6 +49,7 @@ const Campaigns = campaigns_mod.Campaigns;
 const Destinations = destinations_mod.Destinations;
 const FixedText = fixed_text.FixedText;
 const LabelSprites = label_sprites_mod.LabelSprites;
+const MapColors = config_mod.MapColors;
 const MapFonts = paint.MapFonts;
 const Writer = panel_chrome.Writer;
 const MapState = state_mod.MapState;
@@ -58,6 +60,7 @@ const Regions = layout.Regions;
 const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
 const SystemIndex = universe.SystemIndex;
+const Theme = theme_mod.Theme;
 const TitleBar = title_bar_mod.TitleBar;
 
 /// Granularity of ages baked into the render signature, so they don't redraw every tick.
@@ -120,13 +123,13 @@ pub const MapPanelWindow = struct {
     mask: ?pixel_buffer.Mask = null,
     /// For the regions' names beside each region on the map.
     title_font: text.CachedFont = .{},
-    /// The cards' and controls' text, in the configuration window's font so they match it.
+    /// The cards' and controls' text, in the theme's font rather than the panel's.
     ui_font: text.CachedFont = .{},
     ui_small_font: text.CachedFont = .{},
     /// A picked segment's label and the cards' headings.
-    ui_semibold_font: text.CachedFont = .{},
-    /// A menu's headings.
-    ui_small_semibold_font: text.CachedFont = .{},
+    ui_strong_font: text.CachedFont = .{},
+    /// Made the first time a menu or the search's suggestions open.
+    menu_fonts: popup_menu.CachedFonts = .{},
     /// The title card's heading.
     ui_heading_font: text.CachedFont = .{},
     /// Borrowed; outlives the window.
@@ -188,8 +191,8 @@ pub const MapPanelWindow = struct {
         self.title_font.deinit(self.panel.panelAllocator());
         self.ui_font.deinit(self.panel.panelAllocator());
         self.ui_small_font.deinit(self.panel.panelAllocator());
-        self.ui_semibold_font.deinit(self.panel.panelAllocator());
-        self.ui_small_semibold_font.deinit(self.panel.panelAllocator());
+        self.ui_strong_font.deinit(self.panel.panelAllocator());
+        self.menu_fonts.deinit(self.panel.panelAllocator());
         self.ui_heading_font.deinit(self.panel.panelAllocator());
         self.title_bar.deinit(self.panel.panelAllocator());
         self.panel.deinit();
@@ -655,6 +658,7 @@ pub const MapPanelWindow = struct {
     }
 
     fn updateMarks(self: *MapPanelWindow, scene: Scene) void {
+        const plain_color = self.shownColors().client_color;
         self.state.marks.clear();
         for (scene.clients) |*client| {
             if (scout.isGenericCharacterName(client.character_name)) continue;
@@ -664,7 +668,7 @@ pub const MapPanelWindow = struct {
                 .source_window = client.window,
                 .character_name = client.character_name,
                 .label = self.config.shownName(client.character_name),
-                .color = client.character_color orelse self.config.map_panel.colors.client_color,
+                .color = client.character_color orelse plain_color,
                 .is_active = client.window == scene.active_source,
             });
             if (!is_added) break;
@@ -690,6 +694,7 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.asBytes(&self.hasSideCard()));
         if (scene.kills) |kills| hasher.update(std.mem.asBytes(&kills.revision));
         hasher.update(std.mem.asBytes(&self.config.accent_color));
+        hasher.update(std.mem.asBytes(&self.config.panel_theme));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
         self.title_bar.hash(&hasher, &self.panel);
@@ -739,7 +744,7 @@ pub const MapPanelWindow = struct {
         if (!self.isIntelInside()) return;
         const now: ?clock.Ticks = if (intel_settings.show_timestamp) .now() else null;
         var index: usize = 0;
-        while (intel_history.entryFromNewest(index)) |entry| : (index += 1) history_rows.hashEntry(hasher, entry, &self.config.notifications, now);
+        while (intel_history.entryFromNewest(index)) |entry| : (index += 1) history_rows.hashEntry(hasher, theme_mod.chosen(self.config.panel_theme), entry, &self.config.notifications, now);
     }
 
     /// What `layout` depends on.
@@ -774,6 +779,8 @@ pub const MapPanelWindow = struct {
 
     fn hashFonts(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
         const map_settings = &self.config.map_panel;
+        // The theme can draw another face than the one set.
+        hasher.update(std.mem.asBytes(&self.config.panel_theme));
         hasher.update(map_settings.font_name);
         hasher.update(std.mem.asBytes(&map_settings.font_size));
         hasher.update(std.mem.asBytes(&map_settings.font_weight));
@@ -976,8 +983,7 @@ pub const MapPanelWindow = struct {
     fn mapFonts(self: *const MapPanelWindow, writer: *Writer) ?MapFonts {
         const name_font = self.ui_font.font() orelse return null;
         const small_font = self.ui_small_font.font() orelse return null;
-        const semibold_font = self.ui_semibold_font.font() orelse return null;
-        const small_semibold_font = self.ui_small_semibold_font.font() orelse return null;
+        const strong_font = self.ui_strong_font.font() orelse return null;
         const heading_font = self.ui_heading_font.font() orelse return null;
         const label_font = self.label_font.font() orelse return null;
         const title_font = self.title_font.font() orelse return null;
@@ -997,8 +1003,8 @@ pub const MapPanelWindow = struct {
         writer.select(label_font);
         return .{
             .chrome = chrome,
-            .semibold_font = semibold_font,
-            .small_semibold_font = small_semibold_font,
+            .strong_font = strong_font,
+            .menu = if (self.state.isPopupOpen()) self.menu_fonts.loadedFonts(writer.theme) else null,
             .heading_font = heading_font,
             .heading_height = heading_height,
             .label_font = label_font,
@@ -1008,22 +1014,37 @@ pub const MapPanelWindow = struct {
         };
     }
 
+    fn ensureFonts(self: *MapPanelWindow, theme: *const Theme) !void {
+        const map_settings = &self.config.map_panel;
+        const intel_settings = &self.config.intel_panel;
+        const allocator = self.panel.panelAllocator();
+        const fonts = &theme.fonts;
+        try panel_chrome.ensureFonts(&self.panel, theme, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
+        const map_face = fonts.face(map_settings.font_name);
+        try self.label_font.ensure(allocator, "Map Panel labels", map_face, map_settings.font_size, map_settings.font_weight);
+        try self.title_font.ensure(allocator, "Map Panel title", map_face, look.TITLE_FONT_SIZE, .bold);
+        try panel_chrome.ensureFont(&self.ui_font, allocator, "Map Panel text", fonts.body);
+        try panel_chrome.ensureFont(&self.ui_small_font, allocator, "Map Panel small text", fonts.small);
+        try panel_chrome.ensureFont(&self.ui_strong_font, allocator, "Map Panel strong text", fonts.strong);
+        if (self.state.isPopupOpen()) try self.menu_fonts.ensure(allocator, theme);
+        try panel_chrome.ensureFont(&self.ui_heading_font, allocator, "Map Panel heading", fonts.heading);
+        try self.title_bar.ensureFont(allocator, theme);
+    }
+
+    /// The profile's, with the theme's in place of defaults.
+    fn shownColors(self: *const MapPanelWindow) MapColors {
+        return theme_mod.chosen(self.config.panel_theme).mapColors(&self.config.map_panel.colors);
+    }
+
     /// Called every tick, and on the window's input and timers; redraws only when the render signature changed.
     pub fn render(self: *MapPanelWindow, scene: Scene) !void {
         const map_settings = &self.config.map_panel;
         self.followSize();
         self.panel.followTopmost(map_settings.always_on_top);
         self.panel.followAboveOverlays(map_settings.above_overlays);
-        const intel_settings = &self.config.intel_panel;
-        try panel_chrome.ensureFonts(&self.panel, intel_settings.font_name, intel_settings.font_size, intel_settings.font_weight);
-        try self.label_font.ensure(self.panel.panelAllocator(), "Map Panel labels", map_settings.font_name, map_settings.font_size, map_settings.font_weight);
-        try self.title_font.ensure(self.panel.panelAllocator(), "Map Panel title", map_settings.font_name, look.TITLE_FONT_SIZE, .bold);
-        try self.ui_font.ensure(self.panel.panelAllocator(), "Map Panel text", palette.FACE, palette.FONT_SIZE, .regular);
-        try self.ui_small_font.ensure(self.panel.panelAllocator(), "Map Panel small text", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.ui_semibold_font.ensure(self.panel.panelAllocator(), "Map Panel semibold text", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
-        try self.ui_small_semibold_font.ensure(self.panel.panelAllocator(), "Map Panel menu headings", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.ui_heading_font.ensure(self.panel.panelAllocator(), "Map Panel heading", palette.SEMIBOLD_FACE, look.TITLE_FONT_SIZE, .regular);
-        try self.title_bar.ensureFont(self.panel.panelAllocator());
+        const theme = theme_mod.chosen(self.config.panel_theme);
+        self.panel.followSquareFrame(if (theme.window_radius == 0) theme.colors.border else null);
+        try self.ensureFonts(theme);
 
         self.updateMarks(scene);
         self.followActive();
@@ -1041,8 +1062,9 @@ pub const MapPanelWindow = struct {
         const panel_width: i32 = @max(1, client_size.width);
         const panel_height: i32 = @max(1, client_size.height);
         const is_map_only = self.isMapOnly();
-        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, self.config.map_panel.colors.background_color);
-        var writer: Writer = .init(bitmap);
+        const colors = self.shownColors();
+        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, colors.background_color);
+        var writer: Writer = .init(bitmap, theme);
         const areas = self.currentAreas();
 
         const fonts = self.mapFonts(&writer);
@@ -1055,7 +1077,7 @@ pub const MapPanelWindow = struct {
         const painter: paint.Painter = .{
             .state = &self.state,
             .config = self.config,
-            .colors = &self.config.map_panel.colors,
+            .colors = &colors,
             .areas = areas,
             .has_eve_stars = self.hasEveStars(),
             .is_map_only = is_map_only,
@@ -1095,7 +1117,7 @@ pub const MapPanelWindow = struct {
     fn drawFrame(self: *const MapPanelWindow, bitmap: *const OverlayBitmap, writer: *Writer) void {
         self.title_bar.draw(bitmap, writer, &self.panel, self.title.slice());
         // Rounded like the other panels where the OS draws no frame; filling the screen, it stays square.
-        if ((!panel_window.HAS_NATIVE_FRAME or self.overlay != null) and !self.fillsScreen()) pixel_buffer.drawRoundedFrame(bitmap.canvas(), list_look.CORNER_RADIUS, list_look.BORDER);
+        if ((!panel_window.HAS_NATIVE_FRAME or self.overlay != null) and !self.fillsScreen()) panel_chrome.finish(bitmap.canvas(), writer.theme);
     }
 
     /// Pans a new ping out from under the cards, restarting its ripple there; whether the view moved.
@@ -1168,8 +1190,8 @@ fn measureChrome(writer: *Writer, fonts: MapFonts, areas: look.Areas, shown: Chr
     measured.title_width = writer.width(shown.title);
     measured.title_height = fonts.heading_height;
     measured.shows_reset = shown.shows_reset;
-    // Semibold, the picked segment's font and the wider of the two, so picking a segment doesn't resize the bar.
-    writer.select(fonts.semibold_font);
+    // The picked segment's font, never the narrower of the two, so picking a segment doesn't resize the bar.
+    writer.select(fonts.strong_font);
     for (metric_segments.SEGMENT_ORDER, &measured.metric_widths) |segment, *width| width.* = writer.width(text_mod.metricLabel(metric_segments.shownMetric(segment, shown.metric)));
     measured.span_widths = null;
     measured.shows_spans = shown.shows_spans;
@@ -1183,11 +1205,11 @@ fn measureChrome(writer: *Writer, fonts: MapFonts, areas: look.Areas, shown: Chr
     return .init(areas, measured);
 }
 
-/// Each of `Tab`'s names in a row across `header`, `selected` in semibold; leaves `writer` holding the chrome's name font.
+/// Each of `Tab`'s names in a row across `header`, `selected` in the strong font; leaves `writer` holding the chrome's name font.
 fn layOutTabs(comptime Tab: type, comptime name_of: fn (Tab) []const u8, writer: *Writer, fonts: MapFonts, header: Rect, selected: Tab, boxes: []Rect) void {
     var left = header.left + look.INTEL_PADDING_X;
     for (std.enums.values(Tab), boxes) |each, *box| {
-        writer.select(if (each == selected) fonts.semibold_font else fonts.chrome.name_font);
+        writer.select(if (each == selected) fonts.strong_font else fonts.chrome.name_font);
         const width = writer.width(name_of(each));
         box.* = .fromSized(.{ .left = left, .top = header.top, .width = width, .height = header.height() });
         left += width + look.CARD_TAB_GAP;

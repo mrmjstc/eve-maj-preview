@@ -10,9 +10,9 @@ const universe = @import("../map/universe.zig");
 const glyphs = @import("glyphs.zig");
 const history_look = @import("history_look.zig");
 const list_look = @import("list_look.zig");
-const palette = @import("../palette.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const panel_look = @import("panel_look.zig");
+const theme_mod = @import("theme.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 const Rect = geometry.Rect;
@@ -20,6 +20,7 @@ const Row = history_look.Row;
 const Names = history_look.Names;
 const Canvas = pixel_buffer.Canvas;
 const Font = text_mod.Font;
+const Theme = theme_mod.Theme;
 const Writer = panel_chrome.Writer;
 
 pub const INTEL_EMPTY_TEXT = "No intel yet";
@@ -43,7 +44,6 @@ pub const StackedArea = struct {
 
 /// A History Panel row's fonts, and the heights of the lines they draw.
 pub const HistoryText = struct {
-    /// Bold, for the name.
     name_font: Font,
     message_font: Font,
     small_font: Font,
@@ -74,8 +74,8 @@ pub const HistoryPlace = struct {
 };
 
 /// What an entry's row shows that its history's revision doesn't cover, for a render signature; `now` is null without timestamps.
-pub fn hashEntry(hasher: *std.hash.Wyhash, entry: *const history.Entry, notifications: *const notifications_mod.Notifications, now: ?clock.Ticks) void {
-    const message_color = messageColor(notifications, entry);
+pub fn hashEntry(hasher: *std.hash.Wyhash, theme: *const Theme, entry: *const history.Entry, notifications: *const notifications_mod.Notifications, now: ?clock.Ticks) void {
+    const message_color = messageColor(theme, notifications, entry);
     hasher.update(std.mem.asBytes(&message_color));
     const hashed_at = now orelse return;
     const bucket = hashed_at.elapsedSince(entry.timestamp) / TIMESTAMP_BUCKET_MS;
@@ -87,7 +87,7 @@ pub fn drawStacked(writer: *Writer, text: panel_chrome.Text, entries: []const hi
     const entry = &entries[row.first_index];
     var message = entry.text();
     var heading: []const u8 = message;
-    var heading_color = list_look.NAME;
+    var heading_color = writer.theme.colors.text;
     var distance: []const u8 = "";
     if (entry.lead) |lead| {
         heading = message[0..lead.length];
@@ -118,11 +118,11 @@ pub fn drawStacked(writer: *Writer, text: panel_chrome.Text, entries: []const hi
     if (distance.len > 0) {
         const distance_left = area.left + heading_width + history_look.TEXT_GAP;
         writer.select(text.small_font);
-        _ = writer.drawFitted(distance, distance_left, small_top, list_look.MUTED, heading_right - distance_left);
+        _ = writer.drawFitted(distance, distance_left, small_top, writer.theme.colors.muted, heading_right - distance_left);
         writer.select(text.name_font);
     }
     if (message.len == 0) return;
-    _ = writer.drawFitted(message, area.left, area.top + text.name_height + area.line_gap, messageColor(notifications, entry), area.width());
+    _ = writer.drawFitted(message, area.left, area.top + text.name_height + area.line_gap, messageColor(writer.theme, notifications, entry), area.width());
 }
 
 /// Breaks after a name's comma where the line would pass `width`; the small font must be selected.
@@ -160,23 +160,25 @@ pub fn historyRowHeight(line_height: i32, small_height: i32, name_line_count: us
 /// Its category's glyph, who it's from, its message, a merged row's count and its age, then an expanded row's names.
 pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entries: []const history.Entry, row: Row, notifications: *const notifications_mod.Notifications, place: HistoryPlace, now: clock.Ticks) void {
     const entry = &entries[row.first_index];
+    const theme = writer.theme;
     const row_box = place.box;
-    if (place.is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
+    if (place.is_hovered) pixel_buffer.fillBox(canvas, list_look.rowFill(theme, row_box), theme.colors.row_hover);
 
     const category = notification.categoryOf(entry.notification_type);
-    const left = row_box.left + history_look.PADDING_X;
-    const right = row_box.right - history_look.PADDING_X;
-    const tile_top = row_box.top + @divTrunc(place.line_height - history_look.TILE_SIZE, 2);
-    pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
+    const left = row_box.left + theme.rows.padding_x;
+    const right = row_box.right - theme.rows.padding_x;
+    const tile_size = theme.rows.tile_size;
+    const tile_top = row_box.top + @divTrunc(place.line_height - tile_size, 2);
+    if (theme.rows.has_tile_fill) pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
         .left = left,
         .top = tile_top,
-        .width = history_look.TILE_SIZE,
-        .height = history_look.TILE_SIZE,
-    }), history_look.TILE_RADIUS, history_look.tileColor(category));
-    const glyph_inset = @divTrunc(history_look.TILE_SIZE - history_look.TILE_GLYPH_SIZE, 2);
-    glyphs.drawSized(canvas, history_look.categoryGlyph(category), history_look.TILE_GLYPH_SIZE, left + glyph_inset, tile_top + glyph_inset, history_look.categoryColor(category));
+        .width = tile_size,
+        .height = tile_size,
+    }), theme.radius, history_look.tileColor(theme, category));
+    const glyph_inset = @divTrunc(tile_size - history_look.TILE_GLYPH_SIZE, 2);
+    glyphs.drawSized(canvas, history_look.categoryGlyph(category), history_look.TILE_GLYPH_SIZE, left + glyph_inset, tile_top + glyph_inset, history_look.categoryColor(theme, category));
 
-    const text_left = left + history_look.TILE_SIZE + history_look.TILE_GAP;
+    const text_left = left + tile_size + theme.rows.tile_gap;
     const small_y = row_box.top + @divTrunc(place.line_height - text.small_height, 2);
     writer.select(text.small_font);
     var message_right = right;
@@ -192,11 +194,11 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
     var who_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
     const is_crowd = if (place.names) |names| names.count > 1 else false;
     const who = if (place.names) |names| (if (is_crowd) history_look.clientsText(&who_buffer, names.count) else names.only) else entry.characterName();
-    const plain_name_color = if (place.is_new) list_look.ACTIVE_NAME else list_look.NAME;
+    const plain_name_color = if (place.is_new) theme.colors.active_name else theme.colors.text;
     const name_color = if (is_crowd) plain_name_color else entry.character_color orelse plain_name_color;
     const name_max = @divTrunc(@max(0, message_right - merged_width - text_left) * history_look.NAME_MAX_PERCENT, 100);
     writer.select(text.name_font);
-    var x = text_left + writer.drawFitted(who, text_left, y, name_color, name_max) + history_look.TEXT_GAP;
+    var x = text_left + writer.drawFitted(who, text_left, y, name_color, name_max) + theme.rows.message_gap;
 
     writer.select(text.message_font);
     const message_end = message_right - merged_width;
@@ -205,7 +207,7 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
         x += writer.drawFitted(message[0..lead.length], x, y, lead.color, message_end - x);
         message = message[lead.length..];
     }
-    if (x < message_end) x += writer.drawFitted(message, x, y, messageColor(notifications, entry), message_end - x);
+    if (x < message_end) x += writer.drawFitted(message, x, y, messageColor(theme, notifications, entry), message_end - x);
 
     if (merged.len > 0) {
         writer.select(text.small_font);
@@ -216,8 +218,8 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
             .top = small_y - 1,
             .width = pill_width,
             .height = text.small_height + 2,
-        }), history_look.MERGED_RADIUS, palette.SURFACE);
-        writer.draw(merged, pill_left + history_look.MERGED_PADDING_X, small_y, palette.TEXT_SECONDARY);
+        }), theme.small_radius, theme.colors.count_fill);
+        writer.draw(merged, pill_left + history_look.MERGED_PADDING_X, small_y, theme.colors.secondary);
     }
 
     const names = place.names orelse return;
@@ -225,7 +227,7 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
     writer.select(text.small_font);
     for (name_lines.spans[0..name_lines.count], 0..) |span, index| {
         const line_top = row_box.top + place.line_height + @as(i32, @intCast(index)) * (text.small_height + history_look.NAME_LINE_GAP);
-        _ = writer.drawFitted(names.text()[span[0]..span[1]], text_left, line_top, list_look.MUTED, right - text_left);
+        _ = writer.drawFitted(names.text()[span[0]..span[1]], text_left, line_top, theme.colors.muted, right - text_left);
     }
 }
 
@@ -233,21 +235,22 @@ pub fn drawHistoryRow(canvas: Canvas, writer: *Writer, text: HistoryText, entrie
 pub fn drawEarlier(canvas: Canvas, writer: *Writer, font: Font, top: i32, panel_width: i32) void {
     writer.select(font);
     const text_height = writer.lineHeight();
-    const left = history_look.PADDING_X;
-    const right = panel_width - history_look.PADDING_X;
-    const text_width = writer.drawFitted(history_look.EARLIER_TEXT, left, top + @divTrunc(history_look.EARLIER_HEIGHT - text_height, 2), list_look.MUTED, right - left);
+    const theme = writer.theme;
+    const left = theme.padding_x;
+    const right = panel_width - theme.padding_x;
+    const text_width = writer.drawFitted(history_look.EARLIER_TEXT, left, top + @divTrunc(history_look.EARLIER_HEIGHT - text_height, 2), theme.colors.muted, right - left);
     const rule_left = left + text_width + history_look.EARLIER_RULE_GAP;
     const rule_top = top + @divTrunc(history_look.EARLIER_HEIGHT, 2);
-    pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = right, .bottom = rule_top + 1 }, list_look.DIVIDER);
+    pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = right, .bottom = rule_top + 1 }, theme.colors.divider);
 }
 
 /// Ends at `right` but starts no further left than `left`, then moves `right` left past it and a gap; UTF-8.
 fn drawMutedBefore(writer: *Writer, text: []const u8, left: i32, right: *i32, top: i32) void {
     right.* -= writer.width(text);
-    writer.draw(text, @max(left, right.*), top, list_look.MUTED);
+    writer.draw(text, @max(left, right.*), top, writer.theme.colors.muted);
     right.* -= history_look.TEXT_GAP;
 }
 
-fn messageColor(notifications: *const notifications_mod.Notifications, entry: *const history.Entry) u32 {
-    return entry.text_color orelse history_look.messageColor(notifications, entry.notification_type);
+fn messageColor(theme: *const Theme, notifications: *const notifications_mod.Notifications, entry: *const history.Entry) u32 {
+    return entry.text_color orelse history_look.messageColor(theme, notifications, entry.notification_type);
 }

@@ -268,6 +268,12 @@ pub const PanelWindow = struct {
         self.is_beneath_overlays = self.kind == .popup;
     }
 
+    /// Every panel draws its own frame here.
+    pub fn followSquareFrame(self: *const PanelWindow, border: ?u32) void {
+        _ = self;
+        _ = border;
+    }
+
     pub fn raiseTopmost(self: *const PanelWindow) void {
         if (!self.is_topmost) return;
         const connection = connection_mod.current() orelse return;

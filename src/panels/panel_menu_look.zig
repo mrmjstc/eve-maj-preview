@@ -4,19 +4,15 @@ const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const ranges = @import("../config/ranges.zig");
 const palette = @import("../palette.zig");
-const popup_look = @import("popup_look.zig");
 const segmented = @import("segmented.zig");
+const theme_mod = @import("theme.zig");
 
 const Rect = geometry.Rect;
 const ListViewOrder = types.ListViewOrder;
+const Theme = theme_mod.Theme;
 
 /// Leaves the order's segmented control room beside its label.
 pub const WIDTH: i32 = palette.MENU_WIDTH;
-const PADDING: i32 = palette.MENU_PADDING;
-const ROW_HEIGHT: i32 = popup_look.MENU_ROW_HEIGHT;
-const RULE_HEIGHT: i32 = 9;
-/// How far a rule's ends sit in from its row's edges.
-pub const RULE_INSET: i32 = 6;
 /// The order's segmented control, a control's full height like every other.
 const ORDER_BAR_HEIGHT: i32 = palette.CONTROL_HEIGHT;
 /// Taller than a plain row, so the bar keeps clear of the rules above and below it.
@@ -58,7 +54,8 @@ pub const Contents = struct {
     /// Borrowed for the draw, e.g. "Client list settings...".
     settings_label: []const u8,
     can_hide: bool,
-    /// The colour of the ticks and the slider.
+    theme: *const Theme,
+    /// The profile's, for the ticks and the slider.
     accent: u32,
 
     pub fn isOn(self: *const Contents, toggle: Toggle) bool {
@@ -152,32 +149,33 @@ pub fn rows(contents: *const Contents, out: *[MAX_ROWS]Row) []const Row {
 }
 
 /// `segment_widths` are the order labels' widths, in ORDER_OPTIONS' order.
-pub fn layOut(menu_rows: []const Row, segment_widths: [ORDER_COUNT]i32) Layout {
+pub fn layOut(theme: *const Theme, menu_rows: []const Row, segment_widths: [ORDER_COUNT]i32) Layout {
     var layout: Layout = .{ .row_count = menu_rows.len };
-    const left = PADDING;
-    const right = WIDTH - PADDING;
-    var y = PADDING;
+    const menus = &theme.menus;
+    const left = menus.padding;
+    const right = WIDTH - menus.padding;
+    var y = menus.padding;
     for (menu_rows, layout.boxes[0..menu_rows.len]) |row, *row_box| {
         const height = switch (row) {
-            .rule => RULE_HEIGHT,
+            .rule => menus.rule_row_height,
             .order => ORDER_ROW_HEIGHT,
-            .toggle, .opacity, .command => ROW_HEIGHT,
+            .toggle, .opacity, .command => menus.row_height,
         };
         row_box.* = .{ .left = left, .top = y, .right = right, .bottom = y + height };
         const middle = y + @divTrunc(height, 2);
         switch (row) {
-            .order => layOutSegments(&layout, segment_widths, right - popup_look.MENU_RIGHT_INSET, middle),
+            .order => layOutSegments(&layout, segment_widths, right - menus.right_inset, middle),
             .opacity => layout.track = .{
-                .left = left + popup_look.MENU_TEXT_LEFT + OPACITY_LABEL_WIDTH,
+                .left = left + menus.text_left + OPACITY_LABEL_WIDTH,
                 .top = middle - @divTrunc(TRACK_HEIGHT, 2),
-                .right = right - popup_look.MENU_RIGHT_INSET - VALUE_WIDTH - VALUE_GAP,
+                .right = right - menus.right_inset - VALUE_WIDTH - VALUE_GAP,
                 .bottom = middle - @divTrunc(TRACK_HEIGHT, 2) + TRACK_HEIGHT,
             },
             .toggle, .rule, .command => {},
         }
         y += height;
     }
-    layout.height = y + PADDING;
+    layout.height = y + menus.padding;
     return layout;
 }
 
@@ -244,6 +242,7 @@ fn sampleContents() Contents {
         .opacity = 255,
         .settings_label = "Settings",
         .can_hide = true,
+        .theme = theme_mod.chosen(.eve_maj),
         .accent = 0xFFD9A441,
     };
 }
@@ -262,7 +261,7 @@ test "hitAt finds rows, segments and the slider, but not rules" {
     var buffer: [MAX_ROWS]Row = undefined;
     const contents = sampleContents();
     const menu_rows = rows(&contents, &buffer);
-    const layout = layOut(menu_rows, @splat(30));
+    const layout = layOut(contents.theme, menu_rows, @splat(30));
     const first = layout.boxes[0];
     try testing.expectEqual(@as(?Hit, .{ .row = 0 }), layout.hitAt(menu_rows, first.left + 1, first.top + 1));
     const rule = layout.boxes[3];
@@ -270,7 +269,7 @@ test "hitAt finds rows, segments and the slider, but not rules" {
     const segment = layout.segments[1];
     try testing.expectEqual(@as(?Hit, .{ .order = .alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));
     try testing.expectEqual(.opacity, layout.hitAt(menu_rows, layout.track.left + 5, layout.track.top));
-    for (layout.segments) |each| try testing.expect(each.right <= WIDTH - PADDING);
+    for (layout.segments) |each| try testing.expect(each.right <= WIDTH - contents.theme.menus.padding);
 }
 
 test "opacityAt runs from the minimum at the track's left to opaque at its right" {

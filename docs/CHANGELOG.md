@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Panel Theme: draw the Client List, Alert History, Intel Panel and Map like EVE's own windows, in EVE's font (Appearance tab)
 - Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, open it on a site or copy it, and with Look Up Pilots (off by default) open its pilots on zKillboard
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
 - Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default

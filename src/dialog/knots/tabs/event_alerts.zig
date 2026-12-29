@@ -6,6 +6,8 @@ const notification = @import("../../../notifications/notification.zig");
 const template = @import("../../../notifications/template.zig");
 const look = @import("../../../thumbnail/look.zig");
 const list_look = @import("../../../panels/list_look.zig");
+const theme = @import("../../../panels/theme.zig");
+const palette = @import("../../../palette.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const pickers = @import("../pickers.zig");
@@ -459,7 +461,8 @@ fn customText(window: *Window, context: *ui.Frame, ref: TypeRef, notification_ty
     try window.bind.optionalColor(context, ref, "text_color", "Text Color", window.session.profile().target.notifications.color);
     try window.widgets.hintText(context, .src(@src()), "Reset uses the Alert text's color on the Appearance tab.");
     if (window.session.showsClientList()) {
-        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, window.session.profile().target.list_view.notification_chip_color));
+        const profile = window.session.profile().target;
+        try window.bind.optionalColor(context, ref, "chip_color", "Chip Color", list_look.pillFill(theme.chosen(profile.panel_theme), palette.ERROR, profile.list_view.notification_chip_color));
         try window.widgets.hintText(context, .src(@src()), "Behind the text in the Client List. Reset uses the Client List's chip color.");
     }
     if (notification_type == .chat_intel) {

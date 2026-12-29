@@ -2,6 +2,7 @@
 const panel_window = @import("../platform/panel_window.zig");
 const config_mod = @import("../config.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
+const theme = @import("theme.zig");
 
 const Config = config_mod.Config;
 const PanelWindow = panel_window.PanelWindow;
@@ -16,6 +17,7 @@ pub fn menuContents(config: *const Config, comptime section: []const u8, setting
         .opacity = settings.opacity,
         .settings_label = settings_label,
         .can_hide = can_hide,
+        .theme = theme.chosen(config.panel_theme),
         .accent = config.accent_color,
     };
 }
@@ -25,7 +27,7 @@ pub fn runMenuAction(store: *ProfileStore, comptime section: []const u8, action:
     switch (action) {
         .toggle => |toggle| switch (toggle) {
             .keep_on_top => toggleOnTop(store, section),
-            .lock_position => store.updateSection(section, .{ .lock_position = !@field(store.live, section).lock_position }),
+            .lock_position => toggleLocked(store, section),
             .group_by_system => return false,
         },
         .opacity => |opacity| if (opacity.is_final) store.updateSection(section, .{ .opacity = opacity.value }) else store.previewSection(section, .{ .opacity = opacity.value }),
@@ -34,9 +36,14 @@ pub fn runMenuAction(store: *ProfileStore, comptime section: []const u8, action:
     return true;
 }
 
-/// The header's pin and the menu's Keep on Top.
+/// The header's pin and the menu's Always on Top.
 pub fn toggleOnTop(store: *ProfileStore, comptime section: []const u8) void {
     store.updateSection(section, .{ .always_on_top = !@field(store.live, section).always_on_top });
+}
+
+/// The menu's Lock Position, and the padlock in EVE's header.
+pub fn toggleLocked(store: *ProfileStore, comptime section: []const u8) void {
+    store.updateSection(section, .{ .lock_position = !@field(store.live, section).lock_position });
 }
 
 pub fn toggleCollapsed(store: *ProfileStore, comptime section: []const u8) void {

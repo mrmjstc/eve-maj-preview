@@ -4,9 +4,9 @@ const geometry = @import("../util/geometry.zig");
 const types = @import("../config/types.zig");
 const map_colors = @import("../config/map_colors.zig");
 const glyphs = @import("glyphs.zig");
-const list_look = @import("list_look.zig");
 const popup_look = @import("popup_look.zig");
 const popup_menu = @import("popup_menu.zig");
+const theme = @import("theme.zig");
 const universe = @import("../map/universe.zig");
 const jump_range = @import("../map/jump_range.zig");
 const jump_tree = @import("../map/jump_tree.zig");
@@ -21,6 +21,7 @@ const name_book_mod = @import("../clients/name_book.zig");
 
 const MapColors = map_colors.MapColors;
 const FixedText = fixed_text.FixedText;
+const Ink = theme.Ink;
 const NameBook = name_book_mod.NameBook;
 const PopupRow = popup_look.PopupRow;
 const RoutePreference = types.RoutePreference;
@@ -584,7 +585,7 @@ fn spreadRow(context: Context, system: SystemIndex, index: usize) PopupRow {
         return .{
             .text = .print("{s}", .{universe.constellationName(universe.systemInfo(system).constellation)}),
             .value = .print("{d} {s}", .{ system_count, if (system_count == 1) "system" else "systems" }),
-            .color = list_look.MUTED,
+            .color = .muted,
             .role = .heading,
         };
     }
@@ -596,7 +597,7 @@ fn spreadRow(context: Context, system: SystemIndex, index: usize) PopupRow {
 
 /// Stands in for the targets while there are none.
 fn statusRow(is_loading: bool) PopupRow {
-    return .{ .text = .print("{s}", .{if (is_loading) "Loading..." else "No characters"}), .color = list_look.MUTED };
+    return .{ .text = .print("{s}", .{if (is_loading) "Loading..." else "No characters"}), .color = .muted };
 }
 
 /// Every character that can take a route, counted as the value.
@@ -605,7 +606,7 @@ fn allRow(targets: *const Targets) PopupRow {
     return .{
         .text = .print("All", .{}),
         .value = .print("{d}", .{character_count}),
-        .color = if (character_count > 0) list_look.NAME else list_look.MUTED,
+        .color = if (character_count > 0) .text else .muted,
         .glyph = .group,
     };
 }
@@ -670,7 +671,7 @@ fn pilotsRow(context: Context) PopupRow {
     const found: pilots_mod.Found = context.pilots orelse .{};
     if (found.count == 1) return .{ .text = .print("{s} on zKillboard", .{pilotLabel(context, 0)}), .glyph = .crosshair };
     const status = if (!found.is_incomplete) "No pilots found" else if (context.has_pilot_lookup_failed) "Couldn't look up pilots" else "Looking up pilots...";
-    return .{ .text = .print("{s}", .{status}), .color = list_look.MUTED };
+    return .{ .text = .print("{s}", .{status}), .color = .muted };
 }
 
 /// A character of the user's shows as its stand-in while names are hidden, as one can log in after the report; `index` is below the pilots' count.
@@ -682,13 +683,13 @@ fn pilotLabel(context: Context, index: usize) []const u8 {
 }
 
 fn sectionRow(comptime label: []const u8) PopupRow {
-    return .{ .text = .print(label, .{}), .color = list_look.MUTED, .role = .heading };
+    return .{ .text = .print(label, .{}), .color = .muted, .role = .heading };
 }
 
 /// A group's size, or why a character may not get the route, as the value.
 fn targetRow(target: *const evestars.Target, hidden: ?*const NameBook) PopupRow {
     const name = shownTargetName(target, hidden);
-    const color = if (target.can_send) list_look.NAME else list_look.MUTED;
+    const color: Ink = if (target.can_send) .text else .muted;
     return switch (target.kind) {
         .group => |group| .{ .text = .print("{s}", .{name}), .value = .print("{d}", .{group.reachable_count}), .color = color, .glyph = .group },
         .character => .{
@@ -722,7 +723,7 @@ fn preferenceRow(preference: RoutePreference) PopupRow {
 /// The zones avoided as the value; muted, with no list to open, while Ansiblex gates are off.
 fn zonesRow(avoids_zone: [ZONE_DISTANCES.len]bool, uses_ansiblex: bool) PopupRow {
     var row: PopupRow = .{ .text = .print("Avoid Zones", .{}), .has_submenu = uses_ansiblex };
-    if (!uses_ansiblex) row.color = list_look.MUTED;
+    if (!uses_ansiblex) row.color = .muted;
     var buffer: [fixed_text.MAX_LENGTH]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     var separator: []const u8 = "";
@@ -1014,7 +1015,7 @@ test "the Avoid Zones row lists the zones avoided, and is muted with Ansiblex ga
     try testing.expectEqualStrings("1, 5", zonesRow(.{ true, false, false, false, true }, true).value.slice());
     try testing.expectEqualStrings("None", zonesRow(@splat(false), true).value.slice());
     const off = zonesRow(@splat(false), false);
-    try testing.expectEqual(list_look.MUTED, off.color);
+    try testing.expectEqual(.muted, off.color);
     try testing.expect(!off.has_submenu);
 }
 

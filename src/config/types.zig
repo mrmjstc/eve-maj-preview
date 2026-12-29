@@ -118,6 +118,14 @@ pub const ViewMode = enum {
     }
 };
 
+/// How the panels look, in the order the configuration window offers them.
+pub const PanelTheme = enum {
+    /// Like EVE's own windows.
+    eve,
+    /// Like the configuration window.
+    eve_maj,
+};
+
 /// In the order the panel menu and the configuration window offer them.
 pub const ListViewOrder = enum {
     configured_characters,

@@ -68,10 +68,11 @@ fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !voi
     try window.bind.sizeBoxes(context, ref, "width", "height");
     try size.close(context);
     const font = try window.widgets.openBinding(context, .src(@src()), "System Name Font");
-    try window.bind.fontBoxes(context, ref, "font_name", "font_size", "font_weight");
+    try panel_settings.fontBoxes(window, context, ref, .map);
     try font.close(context);
+    try panel_settings.fontHint(window, context, .map);
     try window.widgets.hintText(context, .src(@src()), "Names that don't fit show when you hover their system.");
-    try window.widgets.hintText(context, .src(@src()), "The buttons, cards and tooltips use this window's font and colors.");
+    try window.widgets.hintText(context, .src(@src()), "The buttons, cards and tooltips take their look from Panel Theme on the Appearance tab.");
     try window.bind.toggle(context, ref, "compact_maps", "Compact Maps");
     try window.widgets.hintText(context, .src(@src()), "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.");
     try window.bind.toggle(context, ref, "show_region_dividers", "Region Dividers");

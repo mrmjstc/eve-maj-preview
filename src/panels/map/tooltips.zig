@@ -4,7 +4,6 @@ const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const geometry = @import("../../util/geometry.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 const config_mod = @import("../../config.zig");
-const list_look = @import("../list_look.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const popup_look = @import("../popup_look.zig");
 const destinations_mod = @import("../destinations.zig");
@@ -31,7 +30,7 @@ const Writer = panel_chrome.Writer;
 pub const Fonts = struct {
     chrome: panel_chrome.Text,
     /// A detailed tooltip's title.
-    semibold_font: Font,
+    strong_font: Font,
 };
 
 /// Where a tooltip's parts go, measured once so sizing and drawing agree; offsets are from its box's corner.
@@ -176,10 +175,7 @@ fn avoidedArea(avoid: *const AvoidList, system: SystemIndex) ?[]const u8 {
 fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: Fonts) TooltipShape {
     const text = fonts.chrome;
     const is_detailed = tooltip.isDetailed();
-    const padding: geometry.Point = if (is_detailed) .{
-        .x = popup_look.TITLE_INSET_X,
-        .y = popup_look.titleInsetY(text.name_height),
-    } else .{ .x = popup_look.TOOLTIP_PADDING, .y = popup_look.TOOLTIP_PADDING };
+    const padding: geometry.Point = if (is_detailed) popup_look.titleInset(writer.theme, text.name_height) else .{ .x = popup_look.TOOLTIP_PADDING, .y = popup_look.TOOLTIP_PADDING };
     writer.select(tooltipTitleFont(tooltip, fonts));
     var header_width = writer.width(tooltip.line(0));
     if (tooltip.accent.length > 0) header_width += look.TOOLTIP_PART_GAP + writer.width(tooltip.accent.slice());
@@ -217,35 +213,37 @@ fn tooltipShape(writer: *Writer, tooltip: *const text_mod.Tooltip, fonts: Fonts)
 fn drawTextBox(bitmap: *const OverlayBitmap, writer: *Writer, tooltip: *const text_mod.Tooltip, box: Rect, fonts: Fonts, shape: TooltipShape) void {
     const text = fonts.chrome;
     const canvas = bitmap.canvas();
-    popup_look.drawPopupBox(canvas, box);
+    const theme = writer.theme;
+    const colors = &theme.colors;
+    popup_look.drawPopupBox(canvas, theme, box);
     const left = box.left + shape.padding.x;
     const right = box.right - shape.padding.x;
     const top = box.top + shape.padding.y;
-    if (shape.rows_top > shape.padding.y + text.name_height) look.drawDivider(canvas, left, right, top + text.name_height + look.TOOLTIP_HEADER_GAP);
+    if (shape.rows_top > shape.padding.y + text.name_height) look.drawDivider(canvas, theme, left, right, top + text.name_height + look.TOOLTIP_HEADER_GAP);
 
     writer.select(tooltipTitleFont(tooltip, fonts));
-    const title_width = writer.drawFitted(tooltip.line(0), left, top, tooltip.lineColor(0), right - left);
+    const title_width = writer.drawFitted(tooltip.line(0), left, top, theme.ink(tooltip.lineColor(0)), right - left);
     if (tooltip.accent.length > 0) {
         const accent_left = left + title_width + look.TOOLTIP_PART_GAP;
-        _ = writer.drawFitted(tooltip.accent.slice(), accent_left, top, tooltip.accent_color, right - accent_left);
+        _ = writer.drawFitted(tooltip.accent.slice(), accent_left, top, theme.ink(tooltip.accent_color), right - accent_left);
     }
     if (tooltip.aside.length > 0) {
         writer.select(text.small_font);
         const aside = tooltip.aside.slice();
-        writer.draw(aside, right - writer.width(aside), look.centredTop(.{ .left = left, .top = top, .right = right, .bottom = top + text.name_height }, text.small_height), list_look.MUTED);
+        writer.draw(aside, right - writer.width(aside), look.centredTop(.{ .left = left, .top = top, .right = right, .bottom = top + text.name_height }, text.small_height), colors.muted);
     }
 
     writer.select(text.name_font);
     var y = box.top + shape.rows_top;
     for (1..tooltip.line_count) |index| {
         const label = tooltip.label(index);
-        if (label.len > 0) writer.draw(label, left, y, list_look.MUTED);
+        if (label.len > 0) writer.draw(label, left, y, colors.muted);
         const indent = if (label.len > 0) shape.label_column else 0;
-        writer.draw(tooltip.line(index), left + indent, y, tooltip.lineColor(index));
+        writer.draw(tooltip.line(index), left + indent, y, theme.ink(tooltip.lineColor(index)));
         y += shape.row_height;
     }
 }
 
 fn tooltipTitleFont(tooltip: *const text_mod.Tooltip, fonts: Fonts) Font {
-    return if (tooltip.isDetailed()) fonts.semibold_font else fonts.chrome.name_font;
+    return if (tooltip.isDetailed()) fonts.strong_font else fonts.chrome.name_font;
 }

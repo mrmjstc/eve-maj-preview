@@ -20,6 +20,7 @@ const thumbnail_mod = @import("config/thumbnail.zig");
 const display_mod = @import("config/display.zig");
 const panels = @import("config/panels.zig");
 const map_colors = @import("config/map_colors.zig");
+const types = @import("config/types.zig");
 const intel_mod = @import("config/intel.zig");
 const behavior = @import("config/behavior.zig");
 const profiles = @import("config/profiles.zig");
@@ -171,6 +172,8 @@ pub const Config = struct {
     ping: Ping = .{},
     travel: Travel = .{},
     accent_color: u32 = 0xFFD9A441,
+    /// The Client List's, Alert History's, Intel Panel's and map's.
+    panel_theme: types.PanelTheme = .eve_maj,
     window_filters: std.ArrayList(WindowFilter) = .empty,
     characters: std.ArrayList(Character) = .empty,
     system_colors: std.ArrayList(SystemColor) = .empty,

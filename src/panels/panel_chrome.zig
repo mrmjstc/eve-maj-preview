@@ -7,8 +7,8 @@ const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const geometry = @import("../util/geometry.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
-const palette = @import("../palette.zig");
 const panel_header = @import("panel_header.zig");
+const theme_mod = @import("theme.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const utf8 = @import("../util/utf8.zig");
 
@@ -16,16 +16,15 @@ const Rect = geometry.Rect;
 const Canvas = pixel_buffer.Canvas;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
+const Theme = theme_mod.Theme;
 
 /// What Writer.select takes, for callers that hold their own fonts.
 pub const Font = text_mod.Font;
 
 pub const MAX_TEXT_LENGTH: usize = 160;
-const HEADER_BUTTON_RADIUS: usize = palette.RADIUS;
 /// Between a header's title and count, and between a summary's runs.
 const HEADER_TEXT_GAP: i32 = 6;
 const PILL_PADDING_X: i32 = 5;
-const PILL_RADIUS: usize = palette.SMALL_RADIUS;
 const SUMMARY_DOT_RADIUS: i32 = 3;
 const ELLIPSIS = "...";
 
@@ -36,14 +35,14 @@ pub const Text = struct {
     small_height: i32,
 };
 
-/// The header's fonts: the configuration window's, whatever font the panel's rows use.
+/// The header's fonts: the theme's, whatever font the panel's rows use.
 pub const HeaderFonts = struct {
     title: text_mod.CachedFont = .{},
     small: text_mod.CachedFont = .{},
 
-    pub fn ensure(self: *HeaderFonts, allocator: std.mem.Allocator) !void {
-        try self.title.ensure(allocator, "panel header", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
-        try self.small.ensure(allocator, "panel header small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
+    pub fn ensure(self: *HeaderFonts, allocator: std.mem.Allocator, theme: *const Theme) !void {
+        try ensureFont(&self.title, allocator, "panel header", theme.fonts.title);
+        try ensureFont(&self.small, allocator, "panel header small", theme.fonts.small);
     }
 
     pub fn deinit(self: *HeaderFonts, allocator: std.mem.Allocator) void {
@@ -54,6 +53,7 @@ pub const HeaderFonts = struct {
 
 /// What a panel's header shows.
 pub const Header = struct {
+    theme: *const Theme,
     layout: panel_header.Layout,
     /// Borrowed for the draw.
     title: []const u8,
@@ -61,8 +61,9 @@ pub const Header = struct {
     count: []const u8 = "",
     is_collapsed: bool,
     hovered: ?panel_header.Hit,
-    /// Drawn in `accent`, as pin is while the panel stays on top and mute while sounds are off.
+    /// The buttons that are on: pin while the panel stays on top, mute while sounds are off and lock while the panel is locked.
     lit: std.EnumSet(panel_header.Action) = .empty,
+    /// The profile's, for a lit button.
     accent: u32,
 };
 
@@ -93,11 +94,12 @@ const Characters = struct {
 /// Text drawn into a frame in a selected font: select a font, then draw and measure in it.
 pub const Writer = struct {
     pen: text_mod.Pen,
+    theme: *const Theme,
     /// Null until select, and for a font that couldn't be made, which then draws and measures nothing.
     font: ?Font = null,
 
-    pub fn init(bitmap: *const OverlayBitmap) Writer {
-        return .{ .pen = bitmap.pen() };
+    pub fn init(bitmap: *const OverlayBitmap, theme: *const Theme) Writer {
+        return .{ .pen = bitmap.pen(), .theme = theme };
     }
 
     pub fn select(self: *Writer, font: ?Font) void {
@@ -171,18 +173,25 @@ pub const Frame = struct {
 pub fn beginFrame(panel: *PanelWindow, fonts: *const HeaderFonts, header: *const Header, width: i32, height: i32) !Frame {
     const bitmap = try panel.beginFrame(width, height);
     const canvas = bitmap.canvas();
-    fillBody(canvas);
+    const theme = header.theme;
+    pixel_buffer.fillRect(canvas, 0, 0, canvas.width, canvas.height, theme.colors.background);
     fillHeader(canvas, header);
-    var writer: Writer = .init(bitmap);
-    const summary_left = drawHeaderText(&writer, fonts, header);
+    var writer: Writer = .init(bitmap, theme);
+    const summary_left = drawHeaderText(canvas, &writer, fonts, header);
     writer.select(panel.font().font());
     return .{ .bitmap = bitmap, .writer = writer, .canvas = canvas, .summary_left = summary_left };
 }
 
 /// The panel's font and its small font, for the smaller text under a row.
-pub fn ensureFonts(panel: *PanelWindow, font_name: []const u8, font_size: i32, font_weight: fonts_mod.Weight) !void {
-    try panel.ensureFont("panel", font_name, font_size, font_weight);
-    try panel.ensureSmallFont("panel small", font_name, list_look.smallFontSize(font_size), font_weight);
+pub fn ensureFonts(panel: *PanelWindow, theme: *const Theme, font_name: []const u8, font_size: i32, font_weight: fonts_mod.Weight) !void {
+    const face = theme.fonts.face(font_name);
+    try panel.ensureFont("panel", face, font_size, font_weight);
+    try panel.ensureSmallFont("panel small", face, list_look.smallFontSize(font_size), font_weight);
+}
+
+/// `context` names the font in the log.
+pub fn ensureFont(cached: *text_mod.CachedFont, allocator: std.mem.Allocator, context: []const u8, font: theme_mod.Font) !void {
+    try cached.ensure(allocator, context, font.face, font.size, font.weight);
 }
 
 /// A collapsed panel's summary from `left` to `right` in the small header font, a gap between runs, cut short where it runs out of room.
@@ -190,7 +199,7 @@ pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, l
     const small_font = fonts.small.font() orelse return;
     writer.select(small_font);
     const text_height = writer.lineHeight();
-    const y = @divTrunc(panel_header.HEIGHT - text_height, 2);
+    const y = @divTrunc(writer.theme.header.height - text_height, 2);
     var x = left;
     for (runs) |run| {
         if (run.text.len == 0) continue;
@@ -203,20 +212,21 @@ pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, l
                 .top = y - 1,
                 .width = pill_width,
                 .height = text_height + 2,
-            }), PILL_RADIUS, fill);
+            }), writer.theme.small_radius, fill);
         }
         x += writer.drawFitted(run.text, x + inset, y, run.color, right - x - 2 * inset) + 2 * inset + HEADER_TEXT_GAP;
     }
 }
 
 /// A dot before a summary, as the active client has; returns where text after it starts.
-pub fn drawSummaryDot(canvas: Canvas, left: i32, dot_color: u32) i32 {
-    pixel_buffer.fillCircle(canvas, left + SUMMARY_DOT_RADIUS, @divTrunc(panel_header.HEIGHT, 2), @floatFromInt(SUMMARY_DOT_RADIUS), dot_color);
+pub fn drawSummaryDot(canvas: Canvas, theme: *const Theme, left: i32, dot_color: u32) i32 {
+    pixel_buffer.fillCircle(canvas, left + SUMMARY_DOT_RADIUS, @divTrunc(theme.header.height, 2), @floatFromInt(SUMMARY_DOT_RADIUS), dot_color);
     return left + 2 * SUMMARY_DOT_RADIUS + HEADER_TEXT_GAP;
 }
 
 /// What a header's pixels depend on, for a panel's render signature.
 pub fn hashHeader(hasher: *std.hash.Wyhash, header: *const Header) void {
+    hasher.update(std.mem.asBytes(&header.theme));
     hasher.update(header.title);
     hasher.update(header.count);
     hasher.update(std.mem.asBytes(&header.is_collapsed));
@@ -224,62 +234,74 @@ pub fn hashHeader(hasher: *std.hash.Wyhash, header: *const Header) void {
     hasher.update(std.mem.asBytes(&header.accent));
     const hovered = header.hovered orelse return;
     switch (hovered) {
-        .chevron => hasher.update("chevron"),
+        .collapse => hasher.update("collapse"),
         .button => |action| hasher.update(@tagName(action)),
     }
 }
 
-/// The last of a frame's drawing: the rounded border over it all.
-pub fn finish(canvas: Canvas) void {
-    pixel_buffer.drawRoundedFrame(canvas, list_look.CORNER_RADIUS, list_look.BORDER);
-}
-
-/// Behind a panel's rows; the header draws over it.
-fn fillBody(canvas: Canvas) void {
-    pixel_buffer.fillRect(canvas, 0, 0, canvas.width, canvas.height, list_look.PANEL);
+/// The last of a frame's drawing: the border over it all.
+pub fn finish(canvas: Canvas, theme: *const Theme) void {
+    pixel_buffer.drawRoundedFrame(canvas, theme.window_radius, theme.colors.border);
 }
 
 /// The bar, its divider while expanded, the hovered button's fill and the glyphs.
 fn fillHeader(canvas: Canvas, header: *const Header) void {
     const layout = &header.layout;
-    pixel_buffer.fillRect(canvas, 0, 0, canvas.width, @intCast(panel_header.HEIGHT), palette.CHROME);
-    if (!header.is_collapsed) pixel_buffer.fillRect(canvas, 0, @intCast(panel_header.HEIGHT - 1), canvas.width, 1, list_look.DIVIDER);
-    if (header.hovered) |hit| {
-        if (layout.boxOf(hit)) |lit_box| pixel_buffer.fillRoundedBox(canvas, lit_box, HEADER_BUTTON_RADIUS, palette.SURFACE);
+    const theme = header.theme;
+    const height = theme.header.height;
+    pixel_buffer.fillRect(canvas, 0, 0, canvas.width, @intCast(height), theme.colors.chrome);
+    if (!header.is_collapsed) pixel_buffer.fillRect(canvas, 0, @intCast(height - 1), canvas.width, 1, theme.colors.divider);
+    if (theme.header.hovered_fill) |fill| {
+        if (header.hovered) |hit| {
+            if (layout.boxOf(hit)) |lit_box| pixel_buffer.fillRoundedBox(canvas, lit_box, theme.radius, fill);
+        }
     }
-    const chevron_glyph: glyphs.Glyph = if (header.is_collapsed) .chevron_right else .chevron_down;
-    drawGlyphIn(canvas, layout.chevron, chevron_glyph, if (panel_header.sameHit(header.hovered, .chevron)) palette.TEXT else palette.MUTED);
+    drawGlyphIn(canvas, layout.collapse, if (header.is_collapsed) theme.glyphs.collapsed else theme.glyphs.expanded, glyphColor(header, .collapse));
     for (layout.buttons[0..layout.button_count], layout.actions[0..layout.button_count]) |button, action| {
-        const glyph_color = if (header.lit.contains(action)) header.accent else if (panel_header.sameHit(header.hovered, .{ .button = action })) palette.TEXT else palette.MUTED;
-        drawGlyphIn(canvas, button, actionGlyph(action, header.lit.contains(action)), glyph_color);
+        const is_lit = header.lit.contains(action);
+        // The padlock's shape says it's locked, as in EVE.
+        const glyph_color = if (is_lit and action != .lock) theme.accentOr(header.accent) else glyphColor(header, .{ .button = action });
+        drawGlyphIn(canvas, button, actionGlyph(theme, action, is_lit), glyph_color);
     }
 }
 
+fn glyphColor(header: *const Header, hit: panel_header.Hit) u32 {
+    const style = &header.theme.header;
+    return if (panel_header.sameHit(header.hovered, hit)) style.hovered_glyph else style.glyph;
+}
+
 /// The title, then its count; returns where a collapsed panel's summary starts, a gap after them.
-fn drawHeaderText(writer: *Writer, fonts: *const HeaderFonts, header: *const Header) i32 {
+fn drawHeaderText(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, header: *const Header) i32 {
     const layout = &header.layout;
+    const theme = header.theme;
+    const height = theme.header.height;
     const title_font = fonts.title.font() orelse return layout.title_left;
     writer.select(title_font);
-    const title_y = @divTrunc(panel_header.HEIGHT - writer.lineHeight(), 2);
-    var x = layout.title_left + writer.drawFitted(header.title, layout.title_left, title_y, palette.TEXT, layout.content_right - layout.title_left) + HEADER_TEXT_GAP;
+    const title_y = @divTrunc(height - writer.lineHeight(), 2);
+    const title_width = writer.drawFitted(header.title, layout.title_left, title_y, theme.colors.title, layout.content_right - layout.title_left);
+    if (theme.header.underline) |underline_color| {
+        pixel_buffer.fillBox(canvas, .fromSized(.{ .left = layout.title_left, .top = height - 1, .width = title_width, .height = 1 }), underline_color);
+    }
+    var x = layout.title_left + title_width + HEADER_TEXT_GAP;
     if (header.count.len == 0) return x;
     const small_font = fonts.small.font() orelse return x;
     writer.select(small_font);
-    x += writer.drawFitted(header.count, x, @divTrunc(panel_header.HEIGHT - writer.lineHeight(), 2), palette.MUTED, layout.content_right - x) + HEADER_TEXT_GAP;
+    x += writer.drawFitted(header.count, x, @divTrunc(height - writer.lineHeight(), 2), theme.colors.muted, layout.content_right - x) + HEADER_TEXT_GAP;
     return x;
 }
 
 fn drawGlyphIn(canvas: Canvas, glyph_box: Rect, glyph: glyphs.Glyph, glyph_color: u32) void {
-    const inset = @divTrunc(panel_header.BUTTON_SIZE - glyphs.SIZE, 2);
+    const inset = @divTrunc(glyph_box.width() - glyphs.SIZE, 2);
     glyphs.draw(canvas, glyph, glyph_box.left + inset, glyph_box.top + inset, glyph_color);
 }
 
 /// Mute shows what it's doing: a struck speaker while lit.
-fn actionGlyph(action: panel_header.Action, is_lit: bool) glyphs.Glyph {
+fn actionGlyph(theme: *const Theme, action: panel_header.Action, is_lit: bool) glyphs.Glyph {
     return switch (action) {
         .pin => .pin,
         .clear => .delete,
         .mute => if (is_lit) .muted else .speaker,
-        .menu => .more,
+        .menu => theme.glyphs.menu,
+        .lock => if (is_lit) theme.glyphs.locked else theme.glyphs.unlocked,
     };
 }

@@ -45,6 +45,7 @@ const SECTIONS: std.StaticStringMap(SectionWords) = .initComptime(.{
     .{ "checkMark", SectionWords{ .title = "Check Marks", .hint = "Ctrl+click check marks" } },
     .{ "travel", SectionWords{ .title = "Travel Alerts", .hint = "Alerts for characters left behind while traveling" } },
     .{ "accentColor", SectionWords{ .title = "Accent Color", .hint = "The profile's color in this window" } },
+    .{ "panelTheme", SectionWords{ .title = "Panel Theme", .hint = "Whether the panels look like EVE's windows" } },
 });
 
 const SectionWords = struct { title: []const u8, hint: []const u8 };

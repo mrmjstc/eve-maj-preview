@@ -5,10 +5,12 @@ const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
 const palette = @import("../palette.zig");
 const segmented = @import("segmented.zig");
+const theme_mod = @import("theme.zig");
 const color = @import("../util/color.zig");
 
 const Rect = geometry.Rect;
 const IntelRange = types.IntelRange;
+const Theme = theme_mod.Theme;
 
 pub const HEADER_TEXT = "Intel";
 /// Before the range filter.
@@ -16,19 +18,12 @@ pub const RANGE_LABEL = "Within";
 pub const CLEAR_TEXT = "clear";
 /// Fits pillText's, filterText's and emptyText's longest results.
 pub const TEXT_MAX = 48;
-/// A row's sides, and the range bar's.
-pub const PADDING_X: i32 = palette.PADDING_X;
 /// Between a row's pill, its text and its age.
 pub const ROW_GAP: i32 = 9;
-/// Above the first row.
-pub const ROWS_PADDING_TOP: i32 = 4;
 pub const PILL_MIN_WIDTH: i32 = 30;
-pub const PILL_HEIGHT: i32 = 20;
-pub const PILL_RADIUS: usize = palette.RADIUS;
 pub const PILL_PADDING_X: i32 = 6;
 /// Inside the clear tag.
 pub const TAG_PADDING_X: i32 = 5;
-pub const TAG_RADIUS: usize = palette.SMALL_RADIUS;
 /// A notice's lines past this many are left out.
 pub const NOTICE_MAX_LINES = 5;
 pub const NOTICE_PADDING: i32 = 8;
@@ -39,8 +34,6 @@ pub const LABEL_GAP: i32 = 8;
 /// A report this old is drawn faded.
 pub const OLD_AFTER_MS: u64 = 10 * std.time.ms_per_min;
 const BAR_PADDING_Y: i32 = 8;
-/// Leaves room above and below the pill.
-const MIN_ROW_HEIGHT: i32 = PILL_HEIGHT + 8;
 const NEAR_JUMPS = 1;
 const MID_JUMPS = 5;
 const NEAR_FILL_PERCENT = 20;
@@ -79,8 +72,8 @@ pub const RangeLayout = struct {
 };
 
 /// A row grows with the font, and is never shorter than its pill needs.
-pub fn rowHeight(font_size: i32) i32 {
-    return @max(MIN_ROW_HEIGHT, list_look.rowHeight(font_size));
+pub fn rowHeight(theme: *const Theme, font_size: i32) i32 {
+    return @max(theme.rows.pill_height + theme.rows.pill_margin, list_look.rowHeight(theme, font_size));
 }
 
 /// `label_widths` are in RANGE_ORDER; `left` is the control's left edge, and `top` is where the strip it sits in starts.
@@ -128,20 +121,22 @@ pub fn pillText(buffer: *[TEXT_MAX]u8, jumps: ?u8) []const u8 {
 }
 
 /// Red while a jump or less, yellow within a few, quiet past that.
-pub fn pillSwatch(jumps: ?u8) Swatch {
-    const distance = jumps orelse return .{ .text = palette.MUTED, .fill = palette.PANEL };
-    if (distance <= NEAR_JUMPS) return .{ .text = NEAR_TEXT, .fill = color.mix(palette.ERROR, list_look.PANEL, NEAR_FILL_PERCENT) };
-    if (distance <= MID_JUMPS) return .{ .text = MID_TEXT, .fill = color.mix(MID_BASE, list_look.PANEL, MID_FILL_PERCENT) };
-    return .{ .text = palette.MUTED, .fill = palette.PANEL };
+pub fn pillSwatch(theme: *const Theme, jumps: ?u8) Swatch {
+    const colors = &theme.colors;
+    const quiet: Swatch = .{ .text = colors.muted, .fill = colors.tag };
+    const distance = jumps orelse return quiet;
+    if (distance <= NEAR_JUMPS) return .{ .text = NEAR_TEXT, .fill = color.mix(palette.ERROR, colors.background, NEAR_FILL_PERCENT) };
+    if (distance <= MID_JUMPS) return .{ .text = MID_TEXT, .fill = color.mix(MID_BASE, colors.background, MID_FILL_PERCENT) };
+    return quiet;
 }
 
-pub fn clearSwatch() Swatch {
-    return .{ .text = CLEAR_COLOR, .fill = color.mix(CLEAR_COLOR, list_look.PANEL, CLEAR_FILL_PERCENT) };
+pub fn clearSwatch(theme: *const Theme) Swatch {
+    return .{ .text = CLEAR_COLOR, .fill = color.mix(CLEAR_COLOR, theme.colors.background, CLEAR_FILL_PERCENT) };
 }
 
 /// `argb` as an old report draws it.
-pub fn faded(argb: u32, is_old: bool) u32 {
-    return if (is_old) color.mix(argb, list_look.PANEL, OLD_PERCENT) else argb;
+pub fn faded(theme: *const Theme, argb: u32, is_old: bool) u32 {
+    return if (is_old) color.mix(argb, theme.colors.background, OLD_PERCENT) else argb;
 }
 
 /// How many of the reports the filter shows, at the bar's right.
@@ -171,6 +166,7 @@ pub fn noticeTextWidth(panel_width: i32) i32 {
 }
 
 const testing = std.testing;
+const TEST_THEME = theme_mod.chosen(.eve_maj);
 
 test "isWithin keeps reports at the limit and drops unreachable ones unless showing all" {
     try testing.expect(isWithin(.five_jumps, 5));
@@ -180,10 +176,15 @@ test "isWithin keeps reports at the limit and drops unreachable ones unless show
 }
 
 test "pillSwatch is loudest close by" {
-    try testing.expectEqual(NEAR_TEXT, pillSwatch(1).text);
-    try testing.expectEqual(MID_TEXT, pillSwatch(4).text);
-    try testing.expectEqual(palette.MUTED, pillSwatch(12).text);
-    try testing.expectEqual(palette.MUTED, pillSwatch(null).text);
+    try testing.expectEqual(NEAR_TEXT, pillSwatch(TEST_THEME, 1).text);
+    try testing.expectEqual(MID_TEXT, pillSwatch(TEST_THEME, 4).text);
+    try testing.expectEqual(palette.MUTED, pillSwatch(TEST_THEME, 12).text);
+    try testing.expectEqual(palette.MUTED, pillSwatch(TEST_THEME, null).text);
+}
+
+test "a row is never shorter than its pill needs" {
+    try testing.expectEqual(28, rowHeight(TEST_THEME, 8));
+    try testing.expectEqual(15, rowHeight(theme_mod.chosen(.eve), 12));
 }
 
 test "pillText counts jumps and marks an unreachable report" {
@@ -203,8 +204,8 @@ test "layOutRange puts the segments side by side inside their bar" {
 }
 
 test "an old report fades and a new one keeps its colour" {
-    try testing.expectEqual(palette.TEXT, faded(palette.TEXT, false));
-    try testing.expect(faded(palette.TEXT, true) != palette.TEXT);
+    try testing.expectEqual(palette.TEXT, faded(TEST_THEME, palette.TEXT, false));
+    try testing.expect(faded(TEST_THEME, palette.TEXT, true) != palette.TEXT);
 }
 
 test "a notice's box grows upward from the panel's bottom, and holds the width its lines wrap to" {

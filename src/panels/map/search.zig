@@ -1,7 +1,6 @@
 //! The Map Panel's search: what's typed and selected, what it finds, and the result picked; no I/O.
 const std = @import("std");
 const map_colors = @import("../../config/map_colors.zig");
-const list_look = @import("../list_look.zig");
 const popup_look = @import("../popup_look.zig");
 const search = @import("../../map/search.zig");
 const universe = @import("../../map/universe.zig");
@@ -164,7 +163,7 @@ pub const Search = struct {
     pub fn fill(self: *const Search, colors: *const MapColors, buffer: *[MAX_ROWS]PopupRow) []const PopupRow {
         const hits = self.hits.slice();
         if (hits.len == 0) {
-            buffer[0] = .{ .text = .print("{s}", .{if (self.length == 0) "Type a name" else "Nothing found"}), .color = list_look.MUTED };
+            buffer[0] = .{ .text = .print("{s}", .{if (self.length == 0) "Type a name" else "Nothing found"}), .color = .muted };
             return buffer[0..1];
         }
         for (hits, buffer[0..hits.len]) |hit, *row| {

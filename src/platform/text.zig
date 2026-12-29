@@ -1,6 +1,7 @@
 //! Fonts made from a font setting, and the pen that measures and draws text with them into a pixel buffer, through FreeType.
 const std = @import("std");
 const freetype_font = @import("freetype/font.zig");
+const eve_fonts = @import("eve_fonts.zig");
 const fonts = @import("fonts.zig");
 const font_files = @import("font_files.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
@@ -13,7 +14,7 @@ const slog = log.Scoped("text");
 pub const Font = freetype_font.Font;
 pub const TextSize = freetype_font.TextSize;
 
-/// One font, remade only when its settings change: a bundled face, else the installed font the OS matches, else Geist.
+/// One font, remade only when its settings change: a bundled face, else EVE's own or the installed font the OS matches, else Geist.
 pub const CachedFont = struct {
     /// Its own, as FreeType's isn't thread-safe and a cache of a dozen fonts can afford one each; null until the first ensure.
     library: ?freetype_font.Library = null,
@@ -84,11 +85,15 @@ pub const CachedFont = struct {
         return openBundled(allocator, library, fonts.fallbackFace(weight), pixel_size, weight);
     }
 
-    /// Null where installed fonts aren't looked up.
+    /// Null if EVE's font isn't installed, or where installed fonts aren't looked up.
     fn openInstalled(self: *CachedFont, allocator: std.mem.Allocator, library: *const freetype_font.Library, name: []const u8, pixel_size: u32, weight: fonts.Weight) !?Font {
         const shared = try font_files.acquire(allocator, name, weight) orelse return null;
         errdefer font_files.release(shared);
-        const made: Font = try .init(allocator, library, shared.file.data, shared.file.face_index, pixel_size, .{ .is_bold = weight.isBold(), .is_italic = weight.isItalic() });
+        const made: Font = try .init(allocator, library, shared.file.data, shared.file.face_index, pixel_size, .{
+            .is_bold = weight.isBold(),
+            .is_italic = weight.isItalic(),
+            .rendering = if (eve_fonts.isFace(name)) .eve else .light,
+        });
         self.file = shared;
         return made;
     }

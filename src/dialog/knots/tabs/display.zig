@@ -289,5 +289,7 @@ fn displayMode(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const section = try window.widgets.openSection(context, "Display Mode", "How clients are shown. With None, hotkeys and alerts keep working.", &style.section);
     try window.bind.segmented(context, display, "view_mode", "Show Clients As", &.{ "Thumbnails", "Client List", "Both", "None" });
     try window.widgets.hintText(context, .src(@src()), "Client List is lighter on your PC than Thumbnails.");
+    try window.bind.segmented(context, window.session.profile(), "panel_theme", "Panel Theme", &.{ "EVE Theme", "EVE-Maj Theme" });
+    try window.widgets.hintText(context, .src(@src()), "How the Client List, Alert History, Intel Panel and map look. The EVE Theme draws them like EVE's own windows, in EVE's font.");
     try section.close(context);
 }

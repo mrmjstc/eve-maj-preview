@@ -7,7 +7,6 @@ const window_event = @import("../platform/window_event.zig");
 const vk = @import("../platform/virtual_keys.zig");
 const text = @import("../platform/text.zig");
 const geometry = @import("../util/geometry.zig");
-const palette = @import("../palette.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const popup_look = @import("popup_look.zig");
@@ -113,9 +112,10 @@ pub const PanelMenu = struct {
 
     fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Rect) !void {
         try Class.register(instance);
-        try self.label_font.ensure(allocator, "panel menu", palette.FACE, palette.FONT_SIZE, .regular);
-        try self.picked_font.ensure(allocator, "panel menu picked", segmented.PICKED_FACE, palette.FONT_SIZE, .regular);
-        try self.small_font.ensure(allocator, "panel menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
+        const fonts = &owner.contents(owner.context).theme.fonts;
+        try panel_chrome.ensureFont(&self.label_font, allocator, "panel menu", fonts.menu);
+        try panel_chrome.ensureFont(&self.picked_font, allocator, "panel menu picked", fonts.menu_strong);
+        try panel_chrome.ensureFont(&self.small_font, allocator, "panel menu small", fonts.small);
         self.owner = owner;
         self.button = button;
         const left = button.right - panel_menu_look.WIDTH;
@@ -143,28 +143,29 @@ pub const PanelMenu = struct {
         var contents = owner.contents(owner.context);
         if (self.dragged_opacity) |opacity| contents.opacity = opacity;
         self.row_count = panel_menu_look.rows(&contents, &self.row_buffer).len;
-        const height = panel_menu_look.layOut(self.rows(), @splat(0)).height;
+        const theme = contents.theme;
+        const height = panel_menu_look.layOut(theme, self.rows(), @splat(0)).height;
         const label_font = self.label_font.font() orelse return error.MissingFont;
         const small_font = self.small_font.font() orelse return error.MissingFont;
         const picked_font = self.picked_font.font() orelse return error.MissingFont;
 
         const bitmap = try window.beginFrame(panel_menu_look.WIDTH, height);
-        var writer: Writer = .init(bitmap);
+        var writer: Writer = .init(bitmap, theme);
         const canvas = bitmap.canvas();
         // Sized for the picked label, so the segments don't move as the pick does.
         writer.select(picked_font);
         var segment_widths: [panel_menu_look.ORDER_COUNT]i32 = undefined;
         for (panel_menu_look.ORDER_OPTIONS, &segment_widths) |order, *width| width.* = writer.width(panel_menu_look.orderLabel(order));
-        self.layout = panel_menu_look.layOut(self.rows(), segment_widths);
+        self.layout = panel_menu_look.layOut(theme, self.rows(), segment_widths);
         self.place(window, height);
 
-        popup_look.drawPopupBox(canvas, .{ .left = 0, .top = 0, .right = panel_menu_look.WIDTH, .bottom = height });
+        popup_look.drawPopupBox(canvas, theme, .{ .left = 0, .top = 0, .right = panel_menu_look.WIDTH, .bottom = height });
         for (self.rows(), self.layout.boxes[0..self.row_count], 0..) |row, row_box, index| {
             self.drawRow(canvas, &writer, &contents, row, row_box, index, .{ .label = label_font, .picked = picked_font, .small = small_font });
         }
         // Drawn only when something changed, so no signature is kept.
         window.present(255, 0);
-        // Over its own panel, which Keep on Top raises, and over the map kept above the panels.
+        // Over its own panel, which Always on Top raises, and over the map kept above the panels.
         window.raiseTopmost();
     }
 
@@ -182,59 +183,60 @@ pub const PanelMenu = struct {
     }
 
     fn drawRow(self: *const PanelMenu, canvas: Canvas, writer: *Writer, contents: *const Contents, row: Row, row_box: Rect, index: usize, fonts: Fonts) void {
+        const theme = contents.theme;
+        const menus = &theme.menus;
+        const accent = theme.accentOr(contents.accent);
         const middle = row_box.top + @divTrunc(row_box.height(), 2);
-        const text_left = row_box.left + popup_look.MENU_TEXT_LEFT;
-        const text_right = row_box.right - popup_look.MENU_RIGHT_INSET;
+        const text_left = row_box.left + menus.text_left;
+        const text_right = row_box.right - menus.right_inset;
         const is_lit = if (self.hovered) |hit| std.meta.eql(hit, Hit{ .row = index }) else false;
+        const text_color = theme.menuInk(.text, is_lit);
+        if (is_lit) popup_look.drawLitRow(canvas, theme, row_box, menus.lit);
         switch (row) {
-            .rule => pixel_buffer.fillBox(canvas, .{
-                .left = row_box.left + panel_menu_look.RULE_INSET,
-                .top = middle,
-                .right = row_box.right - panel_menu_look.RULE_INSET,
-                .bottom = middle + 1,
-            }, popup_look.MENU_RULE),
+            .rule => {
+                const top = row_box.top + @divTrunc(row_box.height() - 1, 2);
+                pixel_buffer.fillBox(canvas, .{ .left = row_box.left + menus.rule_inset, .top = top, .right = row_box.right - menus.rule_inset, .bottom = top + 1 }, menus.rule);
+            },
             .toggle => |setting| {
-                if (is_lit) fillLit(canvas, row_box);
-                if (contents.isOn(setting)) popup_look.drawCheck(canvas, row_box.left + popup_look.MENU_CHECK_LEFT, middle, contents.accent);
-                drawLabel(writer, fonts.label, panel_menu_look.toggleLabel(setting), text_left, middle, text_right, palette.TEXT);
+                if (contents.isOn(setting)) popup_look.drawCheck(canvas, row_box.left + menus.check_left, middle, accent);
+                drawLabel(writer, fonts.label, panel_menu_look.toggleLabel(setting), text_left, middle, text_right, text_color);
             },
             .command => |command| {
-                if (is_lit) fillLit(canvas, row_box);
                 const label = switch (command) {
                     .settings => contents.settings_label,
                     .hide => panel_menu_look.HIDE_LABEL,
                 };
-                drawLabel(writer, fonts.label, label, text_left, middle, text_right, palette.TEXT);
+                drawLabel(writer, fonts.label, label, text_left, middle, text_right, text_color);
             },
             .order => {
                 const bar = self.layout.order_bar;
-                drawLabel(writer, fonts.label, panel_menu_look.ORDER_LABEL, text_left, middle, bar.left, palette.TEXT);
-                segmented.drawBar(canvas, bar);
+                drawLabel(writer, fonts.label, panel_menu_look.ORDER_LABEL, text_left, middle, bar.left, text_color);
+                segmented.drawBar(canvas, theme, bar);
                 const picked = contents.order orelse return;
                 for (panel_menu_look.ORDER_OPTIONS, self.layout.segments) |order, segment| {
                     const is_hovered = if (self.hovered) |hit| std.meta.eql(hit, Hit{ .order = order }) else false;
                     const state: segmented.State = if (order == picked) .picked else if (is_hovered) .hovered else .idle;
-                    if (segmented.buttonFill(state, contents.accent)) |fill| segmented.fillButton(canvas, segment, fill);
+                    segmented.drawButton(canvas, theme, segment, state, contents.accent);
                     writer.select(if (state == .picked) fonts.picked else fonts.label);
                     const label = panel_menu_look.orderLabel(order);
                     const label_width = writer.width(label);
-                    writer.draw(label, segment.left + @divTrunc(segment.width() - label_width, 2), middle - @divTrunc(writer.lineHeight(), 2), segmented.labelColor(state, contents.accent));
+                    writer.draw(label, segment.left + @divTrunc(segment.width() - label_width, 2), middle - @divTrunc(writer.lineHeight(), 2), segmented.labelColor(theme, state, contents.accent));
                 }
             },
             .opacity => {
                 const track = self.layout.track;
-                drawLabel(writer, fonts.label, panel_menu_look.OPACITY_LABEL, text_left, middle, track.left, palette.TEXT);
+                drawLabel(writer, fonts.label, panel_menu_look.OPACITY_LABEL, text_left, middle, track.left, text_color);
                 const track_radius: usize = @intCast(@divTrunc(track.height(), 2));
-                pixel_buffer.fillRoundedBox(canvas, track, track_radius, palette.BORDER);
+                pixel_buffer.fillRoundedBox(canvas, track, track_radius, theme.controls.divider);
                 const knob_x = panel_menu_look.knobX(track, contents.opacity);
                 var filled = track;
                 filled.right = knob_x;
-                pixel_buffer.fillRoundedBox(canvas, filled, track_radius, contents.accent);
-                pixel_buffer.fillCircle(canvas, knob_x, middle, @floatFromInt(panel_menu_look.KNOB_RADIUS), contents.accent);
+                pixel_buffer.fillRoundedBox(canvas, filled, track_radius, accent);
+                pixel_buffer.fillCircle(canvas, knob_x, middle, @floatFromInt(panel_menu_look.KNOB_RADIUS), accent);
                 var percent_buffer: [panel_menu_look.PERCENT_TEXT_MAX]u8 = undefined;
                 const percent = panel_menu_look.percentText(&percent_buffer, contents.opacity);
                 writer.select(fonts.small);
-                writer.draw(percent, text_right - writer.width(percent), middle - @divTrunc(writer.lineHeight(), 2), palette.MUTED);
+                writer.draw(percent, text_right - writer.width(percent), middle - @divTrunc(writer.lineHeight(), 2), menus.muted);
             },
         }
     }
@@ -379,10 +381,6 @@ pub fn screenBox(panel: *const PanelWindow, button: Rect) ?Rect {
         .right = top_left.x + button.right,
         .bottom = top_left.y + button.bottom,
     };
-}
-
-fn fillLit(canvas: Canvas, row_box: Rect) void {
-    pixel_buffer.fillRoundedBox(canvas, row_box, popup_look.ROW_RADIUS, popup_look.MENU_LIT);
 }
 
 /// Centred on `middle`, cut short at `right`.

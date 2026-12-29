@@ -18,6 +18,7 @@ const panel_lifecycle = @import("panel_lifecycle.zig");
 const panel_menu = @import("panel_menu.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const panel_section = @import("panel_section.zig");
+const theme_mod = @import("theme.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
@@ -71,8 +72,8 @@ pub fn HistoryWindow(comptime Content: type) type {
         /// How many rows fitted at the last render.
         drawn_count: usize = 0,
         hovered_row: ?usize = null,
-        /// The configured font in bold, for what leads each row.
-        bold_font: text.CachedFont = .{},
+        /// The configured font, in the theme's weight for names; for what leads each row.
+        name_font: text.CachedFont = .{},
         header_fonts: panel_chrome.HeaderFonts = .{},
         header_input: header_panel.HeaderInput = .{},
         menu: panel_menu.PanelMenu = .{},
@@ -112,7 +113,7 @@ pub fn HistoryWindow(comptime Content: type) type {
             self.menu.deinit(self.panel.panelAllocator());
             if (comptime @hasDecl(Content, "deinit")) Content.deinit(self);
             self.header_fonts.deinit(self.panel.panelAllocator());
-            self.bold_font.deinit(self.panel.panelAllocator());
+            self.name_font.deinit(self.panel.panelAllocator());
             self.panel.deinit();
         }
 
@@ -141,7 +142,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn headerLayout(self: *const Self) panel_header.Layout {
-            return .init(@max(1, self.section().width), &Content.header_actions);
+            return .init(theme_mod.chosen(self.config.panel_theme), @max(1, self.section().width), &Content.header_actions);
         }
 
         pub fn toggleCollapsed(self: *Self) void {
@@ -154,6 +155,7 @@ pub fn HistoryWindow(comptime Content: type) type {
                 .pin => panel_section.toggleOnTop(self.store, Content.section),
                 .menu => self.menu.toggle(self.panel.panelAllocator(), self.instance, panel_menu.ownerFor(Self, self), self.menuButton() orelse return),
                 .mute => if (comptime @hasField(Settings, "mute_sounds")) self.store.updateSection(Content.section, .{ .mute_sounds = !self.section().mute_sounds }),
+                .lock => panel_section.toggleLocked(self.store, Content.section),
                 .clear => if (comptime @hasDecl(Content, "clear")) Content.clear(self),
             }
             self.redraw();
@@ -228,11 +230,12 @@ pub fn HistoryWindow(comptime Content: type) type {
         fn header(self: *const Self) panel_chrome.Header {
             const settings = self.section();
             return .{
+                .theme = theme_mod.chosen(self.config.panel_theme),
                 .layout = self.headerLayout(),
                 .title = Content.header_text,
                 .is_collapsed = settings.collapsed,
                 .hovered = self.header_input.hovered,
-                .lit = .init(.{ .pin = settings.always_on_top, .mute = isMuted(settings) }),
+                .lit = .init(.{ .pin = settings.always_on_top, .mute = isMuted(settings), .lock = settings.lock_position }),
                 .accent = self.config.accent_color,
             };
         }
@@ -253,7 +256,7 @@ pub fn HistoryWindow(comptime Content: type) type {
             const now: ?clock.Ticks = if (settings.show_timestamp) .now() else null;
             var index: usize = 0;
             while (self.history.entryFromNewest(index)) |entry| : (index += 1) {
-                if (Content.isListed(self, entry)) history_rows.hashEntry(&hasher, entry, &self.config.notifications, now);
+                if (Content.isListed(self, entry)) history_rows.hashEntry(&hasher, panel_header_state.theme, entry, &self.config.notifications, now);
             }
             Content.hash(self, &hasher);
             return hasher.final();
@@ -263,9 +266,10 @@ pub fn HistoryWindow(comptime Content: type) type {
         pub fn render(self: *Self) !void {
             const settings = self.section();
             self.panel.followTopmost(settings.always_on_top);
-            try panel_chrome.ensureFonts(&self.panel, settings.font_name, settings.font_size, settings.font_weight);
-            try self.bold_font.ensure(self.panel.panelAllocator(), Content.name ++ " bold", settings.font_name, settings.font_size, settings.font_weight.bolded());
-            try self.header_fonts.ensure(self.panel.panelAllocator());
+            const theme = theme_mod.chosen(self.config.panel_theme);
+            try panel_chrome.ensureFonts(&self.panel, theme, settings.font_name, settings.font_size, settings.font_weight);
+            try self.name_font.ensure(self.panel.panelAllocator(), Content.name ++ " names", theme.fonts.face(settings.font_name), settings.font_size, theme.fonts.nameWeight(settings.font_weight));
+            try self.header_fonts.ensure(self.panel.panelAllocator(), theme);
 
             const panel_header_state = self.header();
             const signature = self.computeRenderSignature(&panel_header_state);
@@ -276,7 +280,7 @@ pub fn HistoryWindow(comptime Content: type) type {
             var shown_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
             const entries = Content.buildRows(self, all_entries, &shown_buffer);
             const panel_width: i32 = @max(1, settings.width);
-            const panel_height = panel_header.panelHeight(settings.collapsed, settings.height);
+            const panel_height = panel_header.panelHeight(theme, settings.collapsed, settings.height);
             var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
             self.drawn_count = 0;
             Content.draw(self, &frame, .{
@@ -286,7 +290,7 @@ pub fn HistoryWindow(comptime Content: type) type {
                 .height = panel_height,
                 .summary_right = panel_header_state.layout.content_right,
             });
-            panel_chrome.finish(frame.canvas);
+            panel_chrome.finish(frame.canvas, theme);
             self.panel.present(settings.opacity, signature);
         }
     };

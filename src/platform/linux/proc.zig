@@ -21,7 +21,7 @@ pub fn program(process_id: u32, buffer: []u8) ?[]const u8 {
     return cmdline[0..end];
 }
 
-/// Its `NAME=value` entries, each ended by a NUL, in `arena`; null if unreadable, e.g. another user's process.
+/// Its `name=value` entries, each ended by a NUL, in `arena`; null if unreadable, e.g. another user's process.
 pub fn environment(arena: std.mem.Allocator, process_id: u32) !?[]const u8 {
     var path_buffer: [64]u8 = undefined;
     const path = std.mem.printSentinel(&path_buffer, "/proc/{d}/environ", .{process_id}, 0) catch unreachable;

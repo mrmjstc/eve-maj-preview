@@ -9,6 +9,7 @@ const trend_mark = @import("../../../activity/trend_mark.zig");
 const palette = @import("../../../palette.zig");
 const security = @import("../../../map/security.zig");
 const panel_menu_look = @import("../../../panels/panel_menu_look.zig");
+const theme_mod = @import("../../../panels/theme.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -22,6 +23,8 @@ const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const ListRef = session.Ref(config.ListView);
 const PART_PADDING = panel_preview.PART_PADDING;
+const Tag = theme_mod.Rows.Tag;
+const Theme = theme_mod.Theme;
 const Window = window_mod.Window;
 
 const ROW_KEY: ui.Key = .str("knots.client_list.row");
@@ -126,6 +129,7 @@ const StatLabel = struct {
 
 /// The preview's colours and text sizes, read from the edited settings.
 const Look = struct {
+    theme: *const Theme,
     active_color: u32,
     /// One per sample, in SAMPLES order, so unique colours differ row to row.
     name_colors: [SAMPLES.len]u32,
@@ -233,12 +237,12 @@ fn partRows(look: *const Look) [PART_COUNT]panel_preview.Picker(Part).Row {
             .active => .{ true, look.active_color },
             .names => .{ true, look.name_colors[NAME_PART_INDEX] },
             .systems => .{ look.shows_systems, look.system_colors[SYSTEM_PART_INDEX] },
-            .notifications => .{ look.shows_notifications, list_look.BADGE_ALERT },
+            .notifications => .{ look.shows_notifications, palette.ERROR },
             .incoming_dps => statChip(look, .incoming_dps),
             .outgoing_dps => statChip(look, .outgoing_dps),
             .mining_rate => statChip(look, .mining_rate),
             .bounty_rate => statChip(look, .bounty_rate),
-            .totals => .{ look.shows_totals, list_look.MUTED },
+            .totals => .{ look.shows_totals, look.theme.colors.muted },
         };
         part_row.* = .{
             .part = part,
@@ -280,9 +284,10 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     try window.bind.segmented(context, list_view, "indicator_style", "Indicator", &.{ "Dot", "Square", "None" });
     try window.widgets.hintText(context, .src(@src()), "The mark beside each client that shows its state.");
     const font = try window.widgets.openWrappingBinding(context, .src(@src()), "Font");
-    try window.bind.fontBoxes(context, list_view, "font_name", "font_size", "font_weight");
+    try panel_settings.fontBoxes(window, context, list_view, .list);
     try font.close(context);
     try window.widgets.hintText(context, .src(@src()), "Used for names; other text is drawn a little smaller.");
+    try panel_settings.fontHint(window, context, .list);
 }
 
 /// The list's order, grouping and columns.
@@ -309,14 +314,17 @@ fn preview(window: *Window, context: *ui.Frame, profile: *const config.Config, l
     const list_settings = &profile.list_view;
     const column_count = look.column_count;
     // The totals footer pads the bottom itself.
-    const panel_style = try panel_preview.frameStyle(arena, look.scale, list_settings.opacity, window.client_list.picker.isFrameOutlined(.panel), .{
+    const panel_style = try panel_preview.frameStyle(arena, look.theme, look.scale, list_settings.opacity, window.client_list.picker.isFrameOutlined(.panel), .{
         .width = .fixed(look.scaled(look.sizes.column_width * @as(i32, @intCast(column_count)))),
-        .padding = .init(0, 0, if (look.shows_totals) 0 else look.scaled(list_look.BOTTOM_PADDING), 0),
+        .padding = .init(0, 0, if (look.shows_totals) 0 else look.scaled(look.theme.rows.bottom_gap), 0),
     });
     const panel = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try panel.open(context);
     const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), SAMPLES.len);
-    try window.client_list.picker.header(window, context, .panel, .src(@src()), list_look.HEADER_TEXT, count_text, look.scale);
+    try window.client_list.picker.header(window, context, .panel, .src(@src()), .{ .theme = look.theme, .title = list_look.HEADER_TEXT, .count = count_text, .scale = look.scale });
+    const header_gap = try arena.create(ui.Style);
+    header_gap.* = .{ .height = .fixed(look.scaled(look.theme.rows.header_gap)) };
+    try context.e(Rect{ .key = .src(@src()), .style = header_gap });
 
     var names: [SAMPLES.len]list_look.RowNames = undefined;
     var rows: [SAMPLES.len]usize = undefined;
@@ -361,13 +369,13 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
         .direction = .row,
         .@"align" = .center,
         .gap = look.scaled(list_look.GROUP_HEADING_GAP),
-        .padding = .xy(look.scaled(list_look.PADDING_X), 0),
+        .padding = .xy(look.scaled(look.theme.padding_x), 0),
     };
     const heading = Rect{ .key = key, .style = heading_style };
     _ = try heading.open(context);
-    const text_size = look.scaled(palette.SMALL_FONT_SIZE);
+    const text_size = look.scaled(look.theme.fonts.small.size);
     const title = if (first.system.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(try arena.alloc(u8, first.system.len), first.system);
-    const title_color = if (first.system.len == 0) list_look.MUTED else look.system_colors[rows[0]];
+    const title_color = if (first.system.len == 0) look.theme.colors.muted else look.system_colors[rows[0]];
 
     // The security toggle edits the headings too, so the system part's group heading opens System Names.
     const is_system_part = for (rows) |index| {
@@ -376,7 +384,7 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
     const title_style = try groupStyle(arena, look.scaled(list_look.SECURITY_GAP));
     const title_group = Rect{ .key = key.indexed(1), .style = title_style };
     var part: ?panel_preview.Part = null;
-    if (is_system_part) part = try openPart(window, context, look, title_style.*, list_look.PANEL, .systems, true) else _ = try title_group.open(context);
+    if (is_system_part) part = try openPart(window, context, look, title_style.*, look.theme.colors.background, .systems, true) else _ = try title_group.open(context);
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, title_color, text_size, .{}) });
     if (look.shows_security and first.system.len > 0) {
         const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), first.security_tenths);
@@ -385,10 +393,10 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
     if (part) |open| try open.close(context) else try title_group.close(context);
 
     const rule_style = try arena.create(ui.Style);
-    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(list_look.DIVIDER) };
+    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(look.theme.colors.divider) };
     try context.e(Rect{ .key = key.indexed(4), .style = rule_style });
     const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), rows.len);
-    try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = count_text, .style = try widgets.textStyle(arena, list_look.MUTED, text_size, .{}) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = count_text, .style = try widgets.textStyle(arena, look.theme.colors.muted, text_size, .{}) });
     try heading.close(context);
 }
 
@@ -401,9 +409,9 @@ fn totalsFooter(window: *Window, context: *ui.Frame, look: *const Look) !void {
         .height = .fixed(look.scaled(look.sizes.footer_height)),
         .direction = .row,
         .@"align" = .center,
-        .padding = .init(0, look.scaled(list_look.PADDING_X - PART_PADDING), 0, look.scaled(list_look.PADDING_X - PART_PADDING)),
+        .padding = .xy(look.scaled(look.theme.padding_x - PART_PADDING), 0),
         .border_width = .edges(1, 0, 0, 0),
-        .border_color = color_convert.solid(list_look.DIVIDER),
+        .border_color = color_convert.solid(look.theme.colors.divider),
     };
     const footer = Rect{ .key = TOTALS_KEY, .style = footer_style };
     _ = try footer.open(context);
@@ -412,8 +420,8 @@ fn totalsFooter(window: *Window, context: *ui.Frame, look: *const Look) !void {
         .direction = .row,
         .@"align" = .center,
         .gap = look.scaled(list_look.STAT_GAP),
-    }, list_look.PANEL, .totals, true);
-    try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .is_bold = true }) });
+    }, look.theme.colors.background, .totals, true);
+    try context.e(Text{ .selectable = false, .key = TOTALS_KEY.indexed(1), .content = list_look.TOTALS_TEXT, .style = try widgets.textStyle(arena, look.theme.colors.muted, look.small_size, .{ .is_bold = look.theme.fonts.has_bold_names }) });
     for (std.enums.values(list_look.Stat), 2..) |stat, index| {
         const label = look.stat_labels.get(stat);
         if (!label.is_shown) continue;
@@ -426,6 +434,8 @@ fn totalsFooter(window: *Window, context: *ui.Frame, look: *const Look) !void {
 /// The active row is one part; so are one row's name and system, and each notification and rate.
 fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, height: f32, look: *const Look) !void {
     const arena = context.arena();
+    const theme = look.theme;
+    const is_bold = theme.fonts.has_bold_names;
     const key = ROW_KEY.indexed(index);
     // A part pads its text for its outline, so the space before a name or rate part and after a right-hand part gives that back.
     const name_inset: f32 = if (sample.is_name_part or sample.stats.len > 0) look.scaled(PART_PADDING) else 0;
@@ -438,26 +448,34 @@ fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, 
         .height = .fixed(height),
         .direction = .row,
         .@"align" = .center,
-        .gap = look.scaled(list_look.INDICATOR_GAP) - (if (has_indicator) name_inset else 0),
-        .padding = .init(0, look.scaled(list_look.PADDING_X) - right_inset, 0, look.scaled(list_look.PADDING_X) - (if (has_indicator) 0 else name_inset)),
+        .gap = look.scaled(theme.rows.indicator_gap) - (if (has_indicator) name_inset else 0),
+        .padding = .init(0, look.scaled(theme.rows.padding_x) - right_inset, 0, look.scaled(theme.rows.padding_x) - (if (has_indicator) 0 else name_inset)),
     };
     switch (sample.state) {
         .active => {
-            const row = try openPart(window, context, look, row_style.*, list_look.activeTint(look.active_color), .active, true);
+            // The row's fill stops short of its sides, so the space there is outside the part.
+            const fill_inset = look.scaled(theme.rows.fill_inset);
+            const inset_style = try arena.create(ui.Style);
+            inset_style.* = .{ .width = .grow(), .direction = .row, .padding = .xy(fill_inset, 0) };
+            const inset = Rect{ .key = key, .style = inset_style };
+            _ = try inset.open(context);
+            const padding = look.scaled(theme.rows.padding_x) - fill_inset;
+            const row = try openPart(window, context, look, row_style.with(.{ .padding = .xy(padding, 0) }), list_look.activeTint(theme, look.active_color), .active, true);
             try indicator(context, key.indexed(1), look.active_color, true, look);
-            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_grown = true, .is_bold = true }) });
+            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_grown = true, .is_bold = is_bold }) });
             try systemSlot(window, context, sample, look.system_colors[index], key.indexed(3), look);
             try row.close(context);
+            try inset.close(context);
         },
         .inactive => {
             const row = Rect{ .key = key, .style = row_style };
             _ = try row.open(context);
-            try indicator(context, key.indexed(1), list_look.BADGE_INACTIVE, false, look);
+            try indicator(context, key.indexed(1), theme.colors.inactive_mark, false, look);
             const lines = Rect{ .key = key.indexed(4), .style = try linesStyle(arena, look) };
             _ = try lines.open(context);
-            const name = Text{ .selectable = false, .key = key.indexed(2), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_bold = true }) };
+            const name = Text{ .selectable = false, .key = key.indexed(2), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_bold = is_bold }) };
             if (sample.is_name_part) {
-                const part = try openPart(window, context, look, .{}, list_look.PANEL, .names, true);
+                const part = try openPart(window, context, look, .{}, theme.colors.background, .names, true);
                 try context.e(name);
                 try part.close(context);
             } else if (name_inset > 0) {
@@ -481,9 +499,9 @@ fn sampleRow(window: *Window, context: *ui.Frame, sample: Sample, index: usize, 
         .excluded => {
             const row = Rect{ .key = key, .style = row_style };
             _ = try row.open(context);
-            try indicator(context, key.indexed(1), list_look.BADGE_EXCLUDED, false, look);
-            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = sample.name, .style = try widgets.textStyle(arena, list_look.MUTED, look.name_size, .{ .is_grown = true, .is_bold = true }) });
-            try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = "Excluded", .style = try widgets.textStyle(arena, list_look.MUTED, look.small_size, .{ .is_bold = true }) });
+            try indicator(context, key.indexed(1), theme.colors.excluded_mark, false, look);
+            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = sample.name, .style = try widgets.textStyle(arena, theme.colors.muted, look.name_size, .{ .is_grown = true, .is_bold = is_bold }) });
+            try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = "Excluded", .style = try widgets.textStyle(arena, theme.colors.muted, look.small_size, .{ .is_bold = is_bold }) });
             try row.close(context);
         },
     }
@@ -511,34 +529,34 @@ fn systemSlot(window: *Window, context: *ui.Frame, sample: Sample, system_color:
     const group = Rect{ .key = key, .style = try groupStyle(arena, look.scaled(list_look.SECURITY_GAP)) };
     _ = try group.open(context);
     const opacity = window.client_list.picker.contentOpacity(.systems, look.shows_systems);
-    const system_style = try widgets.textStyle(arena, system_color, look.small_size, .{ .opacity = opacity, .is_bold = true });
+    const system_style = try widgets.textStyle(arena, system_color, look.small_size, .{ .opacity = opacity, .is_bold = look.theme.fonts.has_bold_names });
     if (sample.is_system_part) {
         try textPart(window, context, .systems, key.indexed(1), sample.system, system_style, look.shows_systems, look);
     } else {
         try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = sample.system, .style = system_style });
     }
     const security_text = security.securityText(try arena.create([security.SECURITY_TEXT_MAX]u8), sample.security_tenths);
-    if (look.shows_security) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(&security.EVE_COLORS, sample.security_tenths), look.small_size, .{ .opacity = opacity, .is_bold = true }) });
+    if (look.shows_security) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(&security.EVE_COLORS, sample.security_tenths), look.small_size, .{ .opacity = opacity, .is_bold = look.theme.fonts.has_bold_names }) });
     try group.close(context);
 }
 
 /// The sample notification in its pill, as the part that edits it.
 fn pillPart(window: *Window, context: *ui.Frame, key: ui.Key, look: *const Look) !void {
     const arena = context.arena();
-    const part = try openPart(window, context, look, .{}, list_look.PANEL, .notifications, look.shows_notifications);
+    const part = try openPart(window, context, look, .{}, look.theme.colors.background, .notifications, look.shows_notifications);
     const opacity = window.client_list.picker.contentOpacity(.notifications, look.shows_notifications);
     const pill_style = try arena.create(ui.Style);
     pill_style.* = .{
-        .background = color_convert.solid(list_look.pillFill(list_look.BADGE_ALERT, look.chip_color)),
+        .background = color_convert.solid(list_look.pillFill(look.theme, palette.ERROR, look.chip_color)),
         .border_width = .all(1),
-        .border_color = color_convert.solid(list_look.pillBorder(list_look.BADGE_ALERT)),
-        .radius = .{ .fixed = look.scaled(@intCast(list_look.PILL_RADIUS)) },
+        .border_color = color_convert.solid(list_look.pillBorder(look.theme, palette.ERROR)),
+        .radius = .{ .fixed = look.scaled(@intCast(look.theme.radius)) },
         .padding = .xy(look.scaled(list_look.PILL_PADDING_X - 1), 0),
         .opacity = opacity,
     };
     const pill = Rect{ .key = key, .style = pill_style };
     _ = try pill.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = SAMPLE_NOTIFICATION, .style = try widgets.textStyle(arena, look.notification_color, look.small_size, .{ .opacity = opacity, .is_bold = true }) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = SAMPLE_NOTIFICATION, .style = try widgets.textStyle(arena, look.notification_color, look.small_size, .{ .opacity = opacity, .is_bold = look.theme.fonts.has_bold_names }) });
     try pill.close(context);
     try part.close(context);
 }
@@ -564,7 +582,7 @@ fn statsLine(window: *Window, context: *ui.Frame, stats: []const list_look.Stat,
             try textPart(window, context, .ofStat(stat), key.indexed(index), label.text, text_style, label.is_shown, look);
             continue;
         }
-        const part = try openPart(window, context, look, .{ .direction = .row, .@"align" = .center, .gap = look.scaled(trend_mark.TEXT_GAP) }, list_look.PANEL, .ofStat(stat), label.is_shown);
+        const part = try openPart(window, context, look, .{ .direction = .row, .@"align" = .center, .gap = look.scaled(trend_mark.TEXT_GAP) }, look.theme.colors.background, .ofStat(stat), label.is_shown);
         try context.e(Text{ .selectable = false, .key = key.indexed(index), .content = label.text, .style = text_style });
         try panel_preview.trendMark(context, key.indexed(index).indexed(1), look.small_size, opacity);
         try part.close(context);
@@ -574,14 +592,15 @@ fn statsLine(window: *Window, context: *ui.Frame, stats: []const list_look.Stat,
 
 /// `content` as the part that edits it.
 fn textPart(window: *Window, context: *ui.Frame, part: Part, key: ui.Key, content: []const u8, text_style: *const ui.Style, is_shown: bool, look: *const Look) !void {
-    const open = try openPart(window, context, look, .{}, list_look.PANEL, part, is_shown);
+    const open = try openPart(window, context, look, .{}, look.theme.colors.background, part, is_shown);
     try context.e(Text{ .selectable = false, .key = key, .content = content, .style = text_style });
     try open.close(context);
 }
 
 fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const panel_preview.Bench) !Look {
+    const theme = theme_mod.chosen(profile.panel_theme);
     const list_settings = &profile.list_view;
-    const sizes = list_look.metrics(list_settings);
+    const sizes = list_look.metrics(theme, list_settings);
     const column_count: usize = @intCast(list_look.effectiveColumns(list_settings.columns, SAMPLES.len));
     const scale = bench.scaleFor(@floatFromInt(sizes.column_width * @as(i32, @intCast(column_count))));
     // A unique colour varies per character, so a sample stands in for it.
@@ -594,9 +613,9 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     var name_colors: [SAMPLES.len]u32 = undefined;
     var system_colors: [SAMPLES.len]u32 = undefined;
     for (SAMPLES, &name_colors, &system_colors) |sample, *name_color, *system_color| {
-        const plain_name = if (sample.state == .active) list_look.ACTIVE_NAME else list_look.NAME;
+        const plain_name = if (sample.state == .active) theme.colors.active_name else theme.colors.text;
         name_color.* = if (uses_unique_names) character_colors.colorFor(arena, sample.name, &.{}) else plain_name;
-        system_color.* = if (list_settings.use_unique_system_colors and sample.system.len > 0) system_store.colorFor(arena, sample.system, &.{}) else list_settings.system_name_color;
+        system_color.* = if (list_settings.use_unique_system_colors and sample.system.len > 0) system_store.colorFor(arena, sample.system, &.{}) else list_look.systemColor(theme, list_settings.system_name_color);
     }
 
     var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
@@ -614,6 +633,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     }
 
     return .{
+        .theme = theme,
         .active_color = active_color,
         .name_colors = name_colors,
         .system_colors = system_colors,
@@ -648,17 +668,21 @@ fn openPart(window: *Window, context: *ui.Frame, look: *const Look, base: ui.Sty
     return window.client_list.picker.openPart(window, context, part_style, inset, part, is_shown);
 }
 
-/// A row's dot, bigger for the active client; every dot sits in a slot that wide, so names line up.
+/// A row's dot or square, in a slot as wide as the biggest one so names line up.
 fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *const Look) !void {
-    const diameter = look.scaled(2 * (if (is_lit) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS));
+    const diameter = 2 * (if (is_lit) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS);
     const shape: ui.Style = switch (look.indicator) {
-        .dot => .{ .width = .fixed(diameter), .height = .fixed(diameter), .radius = .{ .fixed = diameter / 2 } },
-        .square => .{ .width = .fixed(diameter), .height = .fixed(diameter) },
+        .dot => .{ .width = .fixed(look.scaled(diameter)), .height = .fixed(look.scaled(diameter)), .radius = .{ .fixed = look.scaled(diameter) / 2 } },
+        .square => blk: {
+            const tag: Tag = look.theme.rows.tag orelse .{ .size = diameter, .radius = 0 };
+            const side = look.scaled(tag.size);
+            break :blk .{ .width = .fixed(side), .height = .fixed(side), .radius = .{ .fixed = look.scaled(@intCast(tag.radius)) } };
+        },
         .none => return,
     };
     const arena = context.arena();
     const slot_style = try arena.create(ui.Style);
-    slot_style.* = .{ .width = .fixed(look.scaled(2 * list_look.LIT_BADGE_RADIUS)), .direction = .row, .justify = .center, .@"align" = .center };
+    slot_style.* = .{ .width = .fixed(look.scaled(list_look.indicatorWidth(look.theme))), .direction = .row, .justify = .center, .@"align" = .center };
     const slot = Rect{ .key = key, .style = slot_style };
     _ = try slot.open(context);
     const indicator_shape = try arena.create(ui.Style);
@@ -698,7 +722,7 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
         .notifications => {
             try window.bind.rgb(context, list_view, "notification_color", "Text Color");
             try window.widgets.hintText(context, .src(@src()), "Used when the alert type has no color of its own.");
-            try window.bind.optionalColor(context, list_view, "notification_chip_color", "Chip Color", list_look.pillFill(list_look.BADGE_ALERT, null));
+            try window.bind.optionalColor(context, list_view, "notification_chip_color", "Chip Color", list_look.pillFill(theme_mod.chosen(window.session.profile().target.panel_theme), palette.ERROR, null));
             try window.widgets.hintText(context, .src(@src()), "Used when the alert type has none of its own. Reset uses a shade of the border color.");
         },
         .incoming_dps => try statSettings(window, context, list_view, .{

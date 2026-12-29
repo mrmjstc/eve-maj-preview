@@ -2,7 +2,8 @@
 const std = @import("std");
 const types = @import("../../config/types.zig");
 const map_colors = @import("../../config/map_colors.zig");
-const list_look = @import("../list_look.zig");
+const palette = @import("../../palette.zig");
+const theme = @import("../theme.zig");
 const look = @import("look.zig");
 const ownership = @import("ownership.zig");
 const panel_look = @import("../panel_look.zig");
@@ -36,6 +37,7 @@ const Connections = wormholes_mod.Connections;
 const Faction = faction_warfare.Faction;
 const FixedText = fixed_text.FixedText;
 const Incursions = incursions_mod.Incursions;
+const Ink = theme.Ink;
 const MapColors = map_colors.MapColors;
 const MapMetric = types.MapMetric;
 const RegionIndex = universe.RegionIndex;
@@ -169,13 +171,13 @@ pub const Tooltip = struct {
     lengths: [TOOLTIP_MAX_LINES]usize = undefined,
     /// Each line's label, in a column before its text, or empty; static.
     labels: [TOOLTIP_MAX_LINES][]const u8 = undefined,
-    colors: [TOOLTIP_MAX_LINES]u32 = undefined,
+    colors: [TOOLTIP_MAX_LINES]Ink = undefined,
     line_count: usize = 0,
     /// The first line's colour.
-    title_color: u32 = list_look.NAME,
+    title_color: Ink = .text,
     /// After the title in `accent_color`, like a system's security; empty for none.
     accent: FixedText = .{},
-    accent_color: u32 = list_look.NAME,
+    accent_color: Ink = .text,
     /// Muted, flush right of the title, like a system's region; empty for none.
     aside: FixedText = .{},
 
@@ -187,7 +189,7 @@ pub const Tooltip = struct {
         return self.labels[index];
     }
 
-    pub fn lineColor(self: *const Tooltip, index: usize) u32 {
+    pub fn lineColor(self: *const Tooltip, index: usize) Ink {
         return if (index == 0) self.title_color else self.colors[index];
     }
 
@@ -201,22 +203,26 @@ pub const Tooltip = struct {
 
     /// The first is the title.
     fn add(self: *Tooltip, comptime format: []const u8, args: anytype) void {
-        self.addColoredRow("", list_look.NAME, format, args);
+        self.addInkRow("", .text, format, args);
     }
 
     fn addRow(self: *Tooltip, comptime row_label: []const u8, comptime format: []const u8, args: anytype) void {
-        self.addColoredRow(row_label, list_look.NAME, format, args);
+        self.addInkRow(row_label, .text, format, args);
+    }
+
+    fn addColoredRow(self: *Tooltip, comptime row_label: []const u8, row_color: u32, comptime format: []const u8, args: anytype) void {
+        self.addInkRow(row_label, .{ .shade = row_color }, format, args);
     }
 
     /// Per hover, and bounded: a long line is cut, which the reader can see.
-    fn addColoredRow(self: *Tooltip, comptime row_label: []const u8, row_color: u32, comptime format: []const u8, args: anytype) void {
+    fn addInkRow(self: *Tooltip, comptime row_label: []const u8, row_ink: Ink, comptime format: []const u8, args: anytype) void {
         if (self.line_count == TOOLTIP_MAX_LINES) return;
         var writer: std.Io.Writer = .fixed(&self.lines[self.line_count]);
         writer.print(format, args) catch {};
         const written = writer.buffered();
         self.lengths[self.line_count] = utf8.prefixLength(written, if (written.len == TOOLTIP_LINE_MAX) TOOLTIP_LINE_MAX - 1 else written.len);
         self.labels[self.line_count] = row_label;
-        self.colors[self.line_count] = row_color;
+        self.colors[self.line_count] = row_ink;
         self.line_count += 1;
     }
 };
@@ -270,7 +276,7 @@ pub fn systemTooltip(colors: *const MapColors, facts: SystemFacts) Tooltip {
     tooltip.add("{s}", .{universe.systemName(facts.system)});
     var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
     tooltip.accent = .print("{s}", .{security.securityText(&security_buffer, info.security_tenths)});
-    tooltip.accent_color = security.securityTextColor(colors, info.security_tenths);
+    tooltip.accent_color = .{ .shade = security.securityTextColor(colors, info.security_tenths) };
     tooltip.aside = .print("{s}", .{universe.regionName(info.region)});
     tooltip.addRow("Constellation", "{s}", .{universe.constellationName(info.constellation)});
 
@@ -302,8 +308,8 @@ pub fn systemTooltip(colors: *const MapColors, facts: SystemFacts) Tooltip {
     }
     switch (facts.peering) {
         .unavailable => {},
-        .available => tooltip.addColoredRow("", list_look.MUTED, PEER_HINT, .{layout.MAX_BORDER_JUMPS}),
-        .peered => tooltip.addColoredRow("", list_look.MUTED, "Shift+click to hide the systems past this border", .{}),
+        .available => tooltip.addInkRow("", .muted, PEER_HINT, .{layout.MAX_BORDER_JUMPS}),
+        .peered => tooltip.addInkRow("", .muted, "Shift+click to hide the systems past this border", .{}),
     }
     return tooltip;
 }
@@ -481,7 +487,7 @@ pub fn rangeLegend(colors: *const MapColors, reach: *const jump_range.Reach) Leg
         named_count += count;
     }
     if (named_count < reach.count) legend.add(.{
-        .swatch = list_look.MUTED,
+        .swatch = palette.MUTED,
         .text = .print(OTHERS_TEXT, .{}),
         .value = .print("{d}", .{reach.count - named_count}),
     });
@@ -538,8 +544,8 @@ pub fn exitTooltip(from: SystemIndex, destination: SystemIndex) Tooltip {
     var tooltip: Tooltip = .{};
     tooltip.add("{s}", .{universe.regionName(universe.systemInfo(destination).region)});
     tooltip.addRow("Gate", "{s} to {s}", .{ universe.systemName(from), universe.systemName(destination) });
-    tooltip.addColoredRow("", list_look.MUTED, "Ctrl+click to show it alongside", .{});
-    tooltip.addColoredRow("", list_look.MUTED, PEER_HINT, .{layout.MAX_BORDER_JUMPS});
+    tooltip.addInkRow("", .muted, "Ctrl+click to show it alongside", .{});
+    tooltip.addInkRow("", .muted, PEER_HINT, .{layout.MAX_BORDER_JUMPS});
     return tooltip;
 }
 
@@ -586,7 +592,7 @@ pub fn mapControlTooltip(control: look.MapControl, is_always_on_top: bool) Toolt
 }
 
 pub fn noticeTooltip(notice: *const evestars.Notice) Tooltip {
-    var tooltip: Tooltip = .{ .title_color = if (notice.is_failure) popup_look.NOTICE_FAILURE else list_look.NAME };
+    var tooltip: Tooltip = .{ .title_color = if (notice.is_failure) .{ .shade = popup_look.NOTICE_FAILURE } else .text };
     for (0..notice.line_count) |index| tooltip.add("{s}", .{notice.line(index)});
     return tooltip;
 }
@@ -606,7 +612,7 @@ pub fn bridgeTooltip(colors: *const MapColors, bridges: *const Bridges, from: Sy
     tooltip.aside = .print("{s}", .{universe.regionName(universe.systemInfo(to).region)});
     const way = if (bridges.isTwoWay(.{ .from = from, .to = to })) "both ways" else "one way";
     tooltip.addColoredRow("Ansiblex", colors.ansiblex_color, "{s} to {s}, {s}", .{ universe.systemName(from), universe.systemName(to), way });
-    tooltip.addColoredRow("", list_look.MUTED, "Ctrl+click to show its region alongside", .{});
+    tooltip.addInkRow("", .muted, "Ctrl+click to show its region alongside", .{});
     return tooltip;
 }
 
@@ -813,7 +819,7 @@ fn addRange(tooltip: *Tooltip, reach: *const jump_range.Reach, system: SystemInd
     }
     const is_reached = reach.includes(system);
     const why_not = if (is_reached) "" else if (jump_range.acceptsJumps(system)) ", out of range" else ", no cyno possible";
-    tooltip.addColoredRow("Jump range", if (is_reached) list_look.NAME else list_look.MUTED, "{d:.2} ly from {s}{s}", .{ jump_range.distanceLightYears(reach.origin, system), universe.systemName(reach.origin), why_not });
+    tooltip.addInkRow("Jump range", if (is_reached) .text else .muted, "{d:.2} ly from {s}{s}", .{ jump_range.distanceLightYears(reach.origin, system), universe.systemName(reach.origin), why_not });
 }
 
 /// One line per storm, as overlapping ones both apply.

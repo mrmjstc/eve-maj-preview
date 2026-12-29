@@ -6,6 +6,7 @@ const map_palettes = @import("../../../config/map_palettes.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
+const panel_settings = @import("panel_settings.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
@@ -55,7 +56,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 fn palettePicker(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
-    const section: ColorSection = try .open(window, context, "Palette", "The color of everything drawn on the map. Its buttons, cards and tooltips keep this window's look.");
+    const section: ColorSection = try .open(window, context, "Palette", "The color of everything drawn on the map. Its buttons, cards and tooltips follow the Panel Theme instead.");
     const palettes = comptime std.enums.values(Palette);
     const current: ?Palette = .matching(map_ref.get("colors"));
     // Custom is only listed while it's what shows, as picking it would change nothing.
@@ -89,6 +90,7 @@ fn palettePicker(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "Fills in every color below. Red-Green suits deuteranopia and protanopia, and Blue-Yellow tritanopia.");
     try window.widgets.hintText(context, .src(@src()), "Alliance logos, NPC factions and your characters keep their own colors.");
+    if (panel_settings.themeOf(window).replaces_defaults) try window.widgets.hintText(context, .src(@src()), "With the EVE Theme, the map's gray and white parts take EVE's shades until you change them here.");
     try section.close(context);
 }
 

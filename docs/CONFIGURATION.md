@@ -82,6 +82,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
 | `formatVersion` | int | `12` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
+| `panelTheme` | enum | `EveMaj` | `Eve` draws the Client List, History, Intel and Map panels and their menus like EVE's own windows: its font in place of each panel's `fontName` (sizes and weights still apply), and its shades for colours still at their defaults and for the panels' accent. |
 
 Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `historyPanel`, `mapPanel`, `intelPanel`, `intel`, `snapping`, `panelSnapping`, `interaction`, `autoMinimize`, `autoMovePosition`, `exclusion`, `checkMark`, `closeAll`, `combat`, `mining`, `bounty`, `resources`, `ping`, `travel`, `hotkeys` (objects); `windowFilters`, `characters`, `systemColors`, `chatAlerts`, `hotkeyGroups`, `thumbnailSpaces` (arrays).
 
@@ -389,7 +390,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `opacity` | int | `255` | opacity | |
 | `columns` | int | `1` | 1–6 | |
 | `columnWidth` | int | `230` | 120–500 | |
-| `fontName` | string | `"Geist"` | | Rows only; right-hand and stats text are 2 px smaller. The header uses the configuration window's font, Geist. |
+| `fontName` | string | `"Geist"` | | Rows only; right-hand and stats text are 2 px smaller. The header's font comes from `panelTheme`. |
 | `fontSize` | int | `12` | font size | |
 | `fontWeight` | enum | `Regular` | weight | |
 | `indicatorStyle` | enum | `Dot` | `Dot` `Square` `None` | |
@@ -469,7 +470,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `opacity` | int | `255` | opacity | |
 | `clickThrough` | bool | `false` | | As `historyPanel.clickThrough`. Meanwhile the map is a borderless window with no taskbar button. |
 | `mapOnly` | bool | `false` | | While `clickThrough` is on and not paused, draws only what's on the map (systems, gates, names, intel, characters and whatever the show settings add), without the background, buttons, legends and lists. |
-| `fontName` | string | `"Geist"` | | Names on the map only. Its cards, buttons and tooltips use the configuration window's font, Geist, and its colours. |
+| `fontName` | string | `"Geist"` | | Names on the map only. Its cards, buttons and tooltips take their font and colours from `panelTheme`. |
 | `fontSize` | int | `12` | font size | Names on the map only. |
 | `fontWeight` | enum | `Bold` | weight | Names on the map only. |
 | `regionId` | int | `10000002` | | The first region shown, by CCP's ID; The Forge by default. Set by picking a region. |
@@ -501,7 +502,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 
 ### mapPanel.colors
 
-The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus keep the app's own look. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `mapPanel.activeClientColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
+The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus take theirs from `panelTheme`, whose `Eve` also shades the map's gray and white colours still at their defaults. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `mapPanel.activeClientColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|

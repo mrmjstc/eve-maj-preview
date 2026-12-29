@@ -2,7 +2,6 @@
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
-const list_look = @import("list_look.zig");
 const notification = @import("../notifications/notification.zig");
 const history = @import("../notifications/history.zig");
 const history_look = @import("history_look.zig");
@@ -13,7 +12,6 @@ const panel_header = @import("panel_header.zig");
 const panel_look = @import("panel_look.zig");
 const panel_host = @import("panel_host.zig");
 const panel_lifecycle = @import("panel_lifecycle.zig");
-const palette = @import("../palette.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
 
@@ -200,7 +198,7 @@ const Content = struct {
     pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
         window.content.chip_layout = null;
         if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
-        var rows_top: i32 = panel_header.HEIGHT;
+        var rows_top = frame.writer.theme.header.height;
         if (window.section().show_category_filters) {
             window.content.chip_layout = drawChips(window, frame.canvas, &frame.writer, scene.entries, scene.width);
             if (window.content.chip_layout) |layout| rows_top = layout.bottom;
@@ -213,12 +211,13 @@ const Content = struct {
         if (window.row_count == 0) return;
         const row = window.rows[0];
         const entry = &entries[row.first_index];
+        const colors = &writer.theme.colors;
         var count_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
         var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         const runs = [_]panel_chrome.Run{
-            .{ .text = if (row.count > 1) history_look.mergedText(&count_buffer, row.count) else entry.characterName(), .color = palette.TEXT_SECONDARY },
-            .{ .text = entry.text(), .color = palette.TEXT_SECONDARY },
-            .{ .text = panel_look.relativeTime(&time_buffer, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+            .{ .text = if (row.count > 1) history_look.mergedText(&count_buffer, row.count) else entry.characterName(), .color = colors.secondary },
+            .{ .text = entry.text(), .color = colors.secondary },
+            .{ .text = panel_look.relativeTime(&time_buffer, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = colors.muted },
         };
         panel_chrome.drawSummary(canvas, writer, &window.header_fonts, left, right, &runs);
     }
@@ -241,40 +240,43 @@ const Content = struct {
             width.* = history_look.chipWidth(writer.width(history_look.categoryLabel(category)), writer.width(count_text.*));
         }
 
-        const layout = history_look.layOutChips(widths, panel_width, panel_header.HEIGHT);
+        const theme = writer.theme;
+        const chips = &theme.chips;
+        const layout = history_look.layOutChips(widths, panel_width, theme.header.height);
         for (history_look.CATEGORY_ORDER, layout.boxes, count_texts) |category, chip, count_text| {
             const is_on = history_look.isCategoryEnabled(window.section(), category);
-            const fill = if (is_on) palette.PANEL else list_look.PANEL;
-            const label_color = if (is_on) palette.TEXT else palette.MUTED;
-            pixel_buffer.fillRoundedBox(canvas, chip, history_look.CHIP_RADIUS, if (is_on) palette.BORDER else palette.DIVIDER);
-            pixel_buffer.fillRoundedBox(canvas, chip.inset(1), history_look.CHIP_RADIUS - 1, fill);
+            const fill = if (is_on) chips.fill else theme.colors.background;
+            const label_color = if (is_on) theme.colors.text else theme.colors.muted;
+            pixel_buffer.fillRoundedBox(canvas, chip, chips.radius, if (is_on) chips.border else chips.off_border);
+            pixel_buffer.fillRoundedBox(canvas, chip.inset(1), chips.radius -| 1, fill);
             const dot_x = chip.left + history_look.CHIP_PADDING_X + history_look.CHIP_DOT_RADIUS;
-            pixel_buffer.fillCircle(canvas, dot_x, chip.top + @divTrunc(history_look.CHIP_HEIGHT, 2), @floatFromInt(history_look.CHIP_DOT_RADIUS), if (is_on) history_look.categoryColor(category) else palette.BORDER);
+            pixel_buffer.fillCircle(canvas, dot_x, chip.top + @divTrunc(history_look.CHIP_HEIGHT, 2), @floatFromInt(history_look.CHIP_DOT_RADIUS), if (is_on) history_look.categoryColor(theme, category) else chips.border);
             const text_y = chip.top + @divTrunc(history_look.CHIP_HEIGHT - text_height, 2);
             const label_x = dot_x + history_look.CHIP_DOT_RADIUS + history_look.CHIP_TEXT_GAP;
             const label = history_look.categoryLabel(category);
             writer.draw(label, label_x, text_y, label_color);
             writer.draw(count_text, label_x + writer.width(label) + history_look.CHIP_TEXT_GAP, text_y, history_look.chipCountColor(label_color, fill));
         }
-        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, list_look.DIVIDER);
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, theme.colors.divider);
         return layout;
     }
 
     /// From `top` down, as many as fit, with "Earlier" between the new rows and the rest; records where each landed.
     fn drawRows(window: *Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, top: i32, panel_width: i32, panel_height: i32) void {
         const history_settings = window.section();
+        const theme = writer.theme;
         const text = historyText(window, writer) orelse return;
-        const line_height = history_look.rowHeight(history_settings);
-        const bottom = panel_height - list_look.BOTTOM_PADDING;
-        var y = top + history_look.ROWS_PADDING_TOP;
+        const line_height = history_look.rowHeight(theme, history_settings);
+        const bottom = panel_height - theme.rows.bottom_gap;
+        var y = top + theme.rows.filter_gap;
         if (window.row_count == 0) {
             writer.select(text.message_font);
-            writer.draw(if (entries.len == 0) "No alerts yet" else "All alerts filtered", history_look.PADDING_X, y + @divTrunc(line_height - text.name_height, 2), list_look.MUTED);
+            writer.draw(if (entries.len == 0) "No alerts yet" else "All alerts filtered", theme.padding_x, y + @divTrunc(line_height - text.name_height, 2), theme.colors.muted);
             return;
         }
 
         const now: clock.Ticks = .now();
-        const names_width = panel_width - 2 * history_look.PADDING_X - history_look.TILE_SIZE - history_look.TILE_GAP;
+        const names_width = panel_width - 2 * theme.padding_x - theme.rows.tile_size - theme.rows.tile_gap;
         var follows_new = false;
         for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count], 0..) |row, key, index| {
             const is_new = isNew(window, entries, row);
@@ -316,7 +318,7 @@ const Content = struct {
     fn historyText(window: *const Window, writer: *Writer) ?history_rows.HistoryText {
         const message_font = window.panel.font().font() orelse return null;
         const small_font = window.panel.smallFont().font() orelse return null;
-        const name_font = window.bold_font.font() orelse message_font;
+        const name_font = window.name_font.font() orelse message_font;
         writer.select(small_font);
         const small_height = writer.lineHeight();
         writer.select(name_font);

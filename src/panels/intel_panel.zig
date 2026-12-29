@@ -24,11 +24,11 @@ const panel_look = @import("panel_look.zig");
 const panel_host = @import("panel_host.zig");
 const panel_lifecycle = @import("panel_lifecycle.zig");
 const popup_look = @import("popup_look.zig");
-const palette = @import("../palette.zig");
 const segmented = @import("segmented.zig");
 const system_menu = @import("system_menu.zig");
 const system_menu_actions = @import("system_menu_actions.zig");
 const system_menu_window = @import("system_menu_window.zig");
+const theme_mod = @import("theme.zig");
 const fixed_text = @import("../util/fixed_text.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const utf8 = @import("../util/utf8.zig");
@@ -279,7 +279,7 @@ const Content = struct {
         if (window.content.links.destinations.notice == null) window.content.follows_notice = false;
         if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
         window.content.range_layout = drawRangeBar(window, frame.canvas, &frame.writer, scene.width, scene.entries.len, scene.total_count);
-        const rows_top = if (window.content.range_layout) |layout| layout.bottom else panel_header.HEIGHT;
+        const rows_top = if (window.content.range_layout) |layout| layout.bottom else frame.writer.theme.header.height;
         drawRows(window, frame.bitmap, &frame.writer, scene.entries, scene.total_count, rows_top, scene.width, scene.height);
         drawNotice(window, frame, .{ .width = scene.width, .height = scene.height });
     }
@@ -290,14 +290,15 @@ const Content = struct {
         const entry = &entries[window.rows[0].first_index];
         const parts = partsOf(window, entry);
         const jumps = if (entry.intel) |facts| facts.jumps else null;
-        const swatch = intel_look.pillSwatch(jumps);
+        const theme = writer.theme;
+        const swatch = intel_look.pillSwatch(theme, jumps);
         var pill_buffer: [intel_look.TEXT_MAX]u8 = undefined;
         var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
         const runs = [_]panel_chrome.Run{
             .{ .text = intel_look.pillText(&pill_buffer, jumps), .color = swatch.text, .fill = swatch.fill },
             .{ .text = parts.system, .color = parts.system_color },
-            .{ .text = if (parts.is_clear) intel_look.CLEAR_TEXT else parts.message, .color = palette.TEXT_SECONDARY },
-            .{ .text = panel_look.relativeTime(&time_buffer, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = palette.MUTED },
+            .{ .text = if (parts.is_clear) intel_look.CLEAR_TEXT else parts.message, .color = theme.colors.secondary },
+            .{ .text = panel_look.relativeTime(&time_buffer, clock.Ticks.now().elapsedSince(entry.timestamp)), .color = theme.colors.muted },
         };
         panel_chrome.drawSummary(canvas, writer, &window.header_fonts, left, right, &runs);
     }
@@ -306,9 +307,10 @@ const Content = struct {
     fn drawRangeBar(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
         const small_font = window.header_fonts.small.font() orelse return null;
         const label_font = window.panel.font().font() orelse return null;
-        // The header's title font is segmented.PICKED_FACE at its size.
+        // The header's title font is a picked button's too.
         const picked_font = window.header_fonts.title.font() orelse label_font;
         const picked = window.section().range;
+        const theme = writer.theme;
 
         writer.select(small_font);
         const small_height = writer.lineHeight();
@@ -320,27 +322,27 @@ const Content = struct {
         writer.select(picked_font);
         var widths: [intel_look.RANGE_COUNT]i32 = undefined;
         for (intel_look.RANGE_ORDER, &widths) |range, *width| width.* = writer.width(intel_look.rangeLabel(range));
-        const layout = intel_look.layOutRange(widths, intel_look.PADDING_X + label_width + intel_look.LABEL_GAP, panel_header.HEIGHT);
+        const layout = intel_look.layOutRange(widths, theme.padding_x + label_width + intel_look.LABEL_GAP, theme.header.height);
 
         const bar = layout.bar;
-        segmented.drawBar(canvas, bar);
+        segmented.drawBar(canvas, theme, bar);
         const accent = window.config.accent_color;
         for (intel_look.RANGE_ORDER, layout.segments) |range, segment| {
-            if (segmented.buttonFill(rangeState(window, range), accent)) |fill| segmented.fillButton(canvas, segment, fill);
+            segmented.drawButton(canvas, theme, segment, rangeState(window, range), accent);
         }
         const small_y = bar.top + @divTrunc(bar.height() - small_height, 2);
         writer.select(small_font);
-        writer.draw(intel_look.RANGE_LABEL, intel_look.PADDING_X, small_y, palette.MUTED);
-        const count_left = panel_width - intel_look.PADDING_X - count_width;
-        if (count_left > bar.right + intel_look.LABEL_GAP) writer.draw(count_text, count_left, small_y, palette.MUTED);
+        writer.draw(intel_look.RANGE_LABEL, theme.padding_x, small_y, theme.colors.muted);
+        const count_left = panel_width - theme.padding_x - count_width;
+        if (count_left > bar.right + intel_look.LABEL_GAP) writer.draw(count_text, count_left, small_y, theme.colors.muted);
         for (intel_look.RANGE_ORDER, layout.segments) |range, segment| {
             const is_picked = range == picked;
             writer.select(if (is_picked) picked_font else label_font);
             const label = intel_look.rangeLabel(range);
             const label_x = segment.left + @divTrunc(segment.width() - writer.width(label), 2);
-            writer.draw(label, label_x, segment.top + @divTrunc(segment.height() - writer.lineHeight(), 2), segmented.labelColor(rangeState(window, range), accent));
+            writer.draw(label, label_x, segment.top + @divTrunc(segment.height() - writer.lineHeight(), 2), segmented.labelColor(theme, rangeState(window, range), accent));
         }
-        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, list_look.DIVIDER);
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = layout.bottom - 1, .right = panel_width, .bottom = layout.bottom }, theme.colors.divider);
         return layout;
     }
 
@@ -351,23 +353,24 @@ const Content = struct {
 
     /// From `top` down, as many as fit; records where each landed.
     fn drawRows(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
+        const theme = writer.theme;
         const message_font = window.panel.font().font() orelse return;
         const small_font = window.panel.smallFont().font() orelse return;
         writer.select(message_font);
         const text: RowText = .{
-            .system_font = window.bold_font.font() orelse message_font,
+            .system_font = window.name_font.font() orelse message_font,
             .message_font = message_font,
             .small_font = small_font,
             .name_height = writer.lineHeight(),
         };
-        const row_height = intel_look.rowHeight(window.section().font_size);
-        const bottom = panel_height - list_look.BOTTOM_PADDING;
-        var y = top + intel_look.ROWS_PADDING_TOP;
+        const row_height = intel_look.rowHeight(theme, window.section().font_size);
+        const bottom = panel_height - theme.rows.bottom_gap;
+        var y = top + theme.rows.filter_gap;
         if (window.row_count == 0) {
             var empty_buffer: [intel_look.TEXT_MAX]u8 = undefined;
             const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buffer, window.section().range);
-            const empty_left = @max(intel_look.PADDING_X, @divTrunc(panel_width - writer.width(empty), 2));
-            _ = writer.drawFitted(empty, empty_left, y + row_height, list_look.MUTED, panel_width - empty_left - intel_look.PADDING_X);
+            const empty_left = @max(theme.padding_x, @divTrunc(panel_width - writer.width(empty), 2));
+            _ = writer.drawFitted(empty, empty_left, y + row_height, theme.colors.muted, panel_width - empty_left - theme.padding_x);
             return;
         }
 
@@ -383,10 +386,11 @@ const Content = struct {
 
     /// Its distance pill, system, clear tag and message, any merged count, then its age.
     fn drawRow(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Rect, now: clock.Ticks) void {
+        const theme = writer.theme;
         const canvas = bitmap.canvas();
         const entry = &entries[row.first_index];
         const is_hovered = window.hovered_row == index;
-        if (is_hovered) pixel_buffer.fillBox(canvas, row_box, list_look.ROW_HOVER);
+        if (is_hovered) pixel_buffer.fillBox(canvas, list_look.rowFill(theme, row_box), theme.colors.row_hover);
         const is_old = now.elapsedSince(entry.timestamp) > intel_look.OLD_AFTER_MS;
         const center_y = row_box.top + @divTrunc(row_box.height(), 2);
 
@@ -398,30 +402,31 @@ const Content = struct {
         const pill_text = intel_look.pillText(&pill_buffer, jumps);
         const pill_text_width = writer.width(pill_text);
         const pill_width = @max(intel_look.PILL_MIN_WIDTH, pill_text_width + 2 * intel_look.PILL_PADDING_X);
-        const pill_left = row_box.left + intel_look.PADDING_X;
-        const swatch = intel_look.pillSwatch(jumps);
-        const pill_top = center_y - @divTrunc(intel_look.PILL_HEIGHT, 2);
+        const pill_left = row_box.left + theme.rows.padding_x;
+        const swatch = intel_look.pillSwatch(theme, jumps);
+        const pill_height = theme.rows.pill_height;
+        const pill_top = center_y - @divTrunc(pill_height, 2);
         pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
             .left = pill_left,
             .top = pill_top,
             .width = pill_width,
-            .height = intel_look.PILL_HEIGHT,
-        }), intel_look.PILL_RADIUS, intel_look.faded(swatch.fill, is_old));
-        writer.draw(pill_text, pill_left + @divTrunc(pill_width - pill_text_width, 2), small_y, intel_look.faded(swatch.text, is_old));
+            .height = pill_height,
+        }), theme.radius, intel_look.faded(theme, swatch.fill, is_old));
+        writer.draw(pill_text, pill_left + @divTrunc(pill_width - pill_text_width, 2), small_y, intel_look.faded(theme, swatch.text, is_old));
 
-        var content_right = row_box.right - intel_look.PADDING_X;
+        var content_right = row_box.right - theme.rows.padding_x;
         if (window.section().show_timestamp) {
             var time_buffer: [panel_look.TIME_TEXT_MAX]u8 = undefined;
             const time_text = panel_look.relativeTime(&time_buffer, now.elapsedSince(entry.timestamp));
             content_right -= writer.width(time_text);
-            writer.draw(time_text, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
+            writer.draw(time_text, content_right, small_y, intel_look.faded(theme, theme.colors.muted, is_old));
             content_right -= intel_look.ROW_GAP;
         }
         if (row.count > 1) {
             var merged_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
             const merged = history_look.mergedText(&merged_buffer, row.count);
             content_right -= writer.width(merged);
-            writer.draw(merged, content_right, small_y, intel_look.faded(palette.MUTED, is_old));
+            writer.draw(merged, content_right, small_y, intel_look.faded(theme, theme.colors.muted, is_old));
             content_right -= history_look.TEXT_GAP;
         }
 
@@ -429,23 +434,23 @@ const Content = struct {
         const name_y = center_y - @divTrunc(text.name_height, 2);
         var x = pill_left + pill_width + intel_look.ROW_GAP;
         writer.select(text.system_font);
-        x += writer.drawFitted(parts.system, x, name_y, intel_look.faded(parts.system_color, is_old), content_right - x) + history_look.TEXT_GAP;
+        x += writer.drawFitted(parts.system, x, name_y, intel_look.faded(theme, parts.system_color, is_old), content_right - x) + history_look.TEXT_GAP;
         if (parts.is_clear and x < content_right) {
             writer.select(text.small_font);
-            const clear = intel_look.clearSwatch();
+            const clear = intel_look.clearSwatch(theme);
             const tag_width = @min(writer.width(intel_look.CLEAR_TEXT) + 2 * intel_look.TAG_PADDING_X, content_right - x);
             pixel_buffer.fillRoundedBox(canvas, .fromSized(.{
                 .left = x,
                 .top = small_y - 1,
                 .width = tag_width,
                 .height = small_height + 2,
-            }), intel_look.TAG_RADIUS, intel_look.faded(clear.fill, is_old));
-            _ = writer.drawFitted(intel_look.CLEAR_TEXT, x + intel_look.TAG_PADDING_X, small_y, intel_look.faded(clear.text, is_old), tag_width - 2 * intel_look.TAG_PADDING_X);
+            }), theme.small_radius, intel_look.faded(theme, clear.fill, is_old));
+            _ = writer.drawFitted(intel_look.CLEAR_TEXT, x + intel_look.TAG_PADDING_X, small_y, intel_look.faded(theme, clear.text, is_old), tag_width - 2 * intel_look.TAG_PADDING_X);
             x += tag_width + history_look.TEXT_GAP;
         }
         if (x >= content_right) return;
         writer.select(text.message_font);
-        _ = writer.drawFitted(parts.message, x, name_y, intel_look.faded(palette.TEXT, is_old), content_right - x);
+        _ = writer.drawFitted(parts.message, x, name_y, intel_look.faded(theme, theme.colors.text, is_old), content_right - x);
     }
 
     /// Over the last rows, wrapped to the panel's width; hides the characters it names while names are hidden.
@@ -470,20 +475,22 @@ const Content = struct {
         }
         const line_height = writer.lineHeight();
         const box = intel_look.noticeBox(size, @intCast(line_count), line_height);
-        popup_look.drawPopupBox(frame.canvas, box);
+        const theme = writer.theme;
+        popup_look.drawPopupBox(frame.canvas, theme, box);
         var y = box.top + intel_look.NOTICE_PADDING;
         for (lines[0..line_count]) |line| {
-            writer.draw(line, box.left + intel_look.NOTICE_PADDING, y, if (notice.is_failure) popup_look.NOTICE_FAILURE else list_look.NAME);
+            writer.draw(line, box.left + intel_look.NOTICE_PADDING, y, if (notice.is_failure) popup_look.NOTICE_FAILURE else theme.colors.text);
             y += line_height;
         }
     }
 
     /// The system, in its colour while the panel colours them, and the rest of the message after its distance.
     fn partsOf(window: *const Window, entry: *const history.Entry) RowParts {
+        const plain_color = theme_mod.chosen(window.config.panel_theme).colors.text;
         const message = entry.text();
         const is_clear = if (entry.intel) |facts| facts.is_clear else false;
         if (entry.lead) |lead| {
-            const system_color = if (window.section().color_system_names) lead.color else palette.TEXT;
+            const system_color = if (window.section().color_system_names) lead.color else plain_color;
             return .{
                 .system = message[0..lead.length],
                 .system_color = system_color,
@@ -492,7 +499,7 @@ const Content = struct {
             };
         }
         const system = if (entry.system) |index| universe.systemName(index) else "";
-        return .{ .system = system, .system_color = palette.TEXT, .message = message, .is_clear = is_clear };
+        return .{ .system = system, .system_color = plain_color, .message = message, .is_clear = is_clear };
     }
 };
 
@@ -507,7 +514,6 @@ const RowParts = struct {
 };
 
 const RowText = struct {
-    /// Bold.
     system_font: Font,
     message_font: Font,
     small_font: Font,
@@ -522,6 +528,7 @@ fn menuOwner(window: *Window) system_menu_window.Owner {
         .poll = pollMenu,
         .contents = menuContents,
         .run = runMenuAction,
+        .theme = theme_mod.chosen(window.config.panel_theme),
         .check_color = window.config.accent_color,
     };
 }

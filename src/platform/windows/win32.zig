@@ -456,6 +456,15 @@ pub extern "advapi32" fn RegGetValueA(
     pvData: ?*anyopaque,
     pcbData: ?*DWORD,
 ) callconv(.c) LONG;
+pub extern "advapi32" fn RegGetValueW(
+    hkey: HKEY,
+    lpSubKey: ?[*:0]const u16,
+    lpValue: ?[*:0]const u16,
+    dwFlags: DWORD,
+    pdwType: ?*DWORD,
+    pvData: ?*anyopaque,
+    pcbData: ?*DWORD,
+) callconv(.c) LONG;
 pub extern "advapi32" fn RegCloseKey(hKey: HKEY) callconv(.c) LONG;
 pub extern "advapi32" fn RegDeleteValueA(hKey: HKEY, lpValueName: ?LPCSTR) callconv(.c) LONG;
 pub extern "advapi32" fn RegDeleteTreeA(hKey: HKEY, lpSubKey: ?LPCSTR) callconv(.c) LONG;
@@ -1122,7 +1131,12 @@ pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWORD = 9;
 pub const DWMWA_DISALLOW_PEEK: DWORD = 11;
 pub const DWMWA_USE_IMMERSIVE_DARK_MODE: DWORD = 20;
 /// Windows 11 only; earlier versions reject it.
+pub const DWMWA_WINDOW_CORNER_PREFERENCE: DWORD = 33;
+/// Windows 11 only; earlier versions reject it.
 pub const DWMWA_BORDER_COLOR: DWORD = 34;
+pub const DWMWA_COLOR_DEFAULT: DWORD = 0xFFFFFFFF;
+pub const DWMWCP_DEFAULT: DWORD = 0;
+pub const DWMWCP_DONOTROUND: DWORD = 1;
 
 pub const HWINEVENTHOOK = *opaque {};
 pub const WINEVENTPROC = *const fn (

@@ -170,6 +170,11 @@ pub const PanelWindow = struct {
         self.impl.followAboveOverlays(is_above);
     }
 
+    /// Gives a normal window square corners and `border`, 0xAARRGGBB, or the OS's own frame while null; call it every frame.
+    pub fn followSquareFrame(self: *PanelWindow, border: ?u32) void {
+        self.impl.followSquareFrame(border);
+    }
+
     /// Back above the other topmost windows, such as a panel that raised itself over this popup.
     pub fn raiseTopmost(self: *const PanelWindow) void {
         self.impl.raiseTopmost();

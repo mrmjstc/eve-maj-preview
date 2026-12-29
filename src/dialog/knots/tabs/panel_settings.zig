@@ -1,9 +1,12 @@
 //! Settings the panels' tabs share, which every panel's section names alike and lists in one order; main thread only.
 const ui = @import("ui");
 const panel_window = @import("../../../platform/panel_window.zig");
+const theme = @import("../../../panels/theme.zig");
 const style = @import("../style.zig");
+const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 
+const Theme = theme.Theme;
 const Window = window_mod.Window;
 
 /// Keeps the panels' rows apart, as the search's index draws every tab in one frame.
@@ -57,6 +60,25 @@ pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptim
         try group.close(context);
     }
     try autoHide(window, context, ref, panel);
+}
+
+/// The edited profile's.
+pub fn themeOf(window: *const Window) *const Theme {
+    return theme.chosen(window.session.profile().target.panel_theme);
+}
+
+/// A panel's font, size and weight, the font dimmed while the panel theme has its own; `ref` as for visibility.
+pub fn fontBoxes(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel) !void {
+    const name = try widgets.openInlineGroup(context, ui.Key.str("knots.panel.font").indexed(@backingInt(panel)), themeOf(window).fonts.panel_face == null);
+    try window.bind.fontBox(context, ref, "font_name");
+    try name.close(context);
+    try window.bind.fontSizeBoxes(context, ref, "font_size", "font_weight");
+}
+
+/// Goes under fontBoxes' row, saying why the font is dimmed.
+pub fn fontHint(window: *Window, context: *ui.Frame, comptime panel: Panel) !void {
+    if (themeOf(window).fonts.panel_face == null) return;
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.font.hint").indexed(@backingInt(panel)), "The EVE Theme draws in EVE's own font, so only the size and weight apply.");
 }
 
 /// When the panel hides by itself; `ref` as for visibility.

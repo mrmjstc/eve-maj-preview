@@ -4,6 +4,7 @@ const window_event = @import("../platform/window_event.zig");
 const double_click_mod = @import("double_click.zig");
 const drag = @import("drag.zig");
 const panel_header = @import("panel_header.zig");
+const theme = @import("theme.zig");
 const log = @import("../log.zig");
 
 const PanelWindow = panel_window.PanelWindow;
@@ -48,7 +49,7 @@ pub const HeaderInput = struct {
 };
 
 /// `Window` is attached as its PanelWindow's owner once stored.
-/// `Window` fields: `panel: PanelWindow`, `host: panel_host.Host` and `header_input: HeaderInput`.
+/// `Window` fields: `panel: PanelWindow`, `config: *const Config`, `host: panel_host.Host` and `header_input: HeaderInput`.
 /// `Window` methods: `headerLayout`, `toggleCollapsed`, `runHeaderAction(action)`, `redraw`, `saveWindowPosition` and `isPositionLocked`.
 /// `Window` input: `handleEvent(event)`, given what the header leaves, returning false for an event left to the OS.
 pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) type {
@@ -71,12 +72,12 @@ pub fn HeaderPanel(comptime Window: type, comptime class_name: [*:0]const u8) ty
                 .left_press => |point| {
                     if (open.headerLayout().hitAt(point.x, point.y)) |hit| {
                         switch (hit) {
-                            .chevron => open.toggleCollapsed(),
+                            .collapse => open.toggleCollapsed(),
                             .button => |action| open.runHeaderAction(action),
                         }
                         return true;
                     }
-                    if (point.y < panel_header.HEIGHT and !open.isPositionLocked()) {
+                    if (point.y < theme.chosen(open.config.panel_theme).header.height and !open.isPositionLocked()) {
                         if (header_input.double_click.isDoubleClick(point)) {
                             open.toggleCollapsed();
                             return true;

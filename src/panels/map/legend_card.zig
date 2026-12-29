@@ -2,7 +2,6 @@
 const std = @import("std");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const geometry = @import("../../util/geometry.zig");
-const list_look = @import("../list_look.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const look = @import("look.zig");
 const text_mod = @import("text.zig");
@@ -15,10 +14,10 @@ const Writer = panel_chrome.Writer;
 pub fn drawLegends(bitmap: *const OverlayBitmap, writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Rect) void {
     const card = legendBox(writer, legends, areas, text, avoid) orelse return;
     const row_height = text.name_height + look.LEGEND_ROW_GAP;
-    look.drawCard(bitmap.canvas(), card);
+    look.drawCard(bitmap.canvas(), writer.theme, card);
     var y = card.top;
     for (legends, 0..) |*legend, index| {
-        if (index > 0) look.drawLegendDivider(bitmap.canvas(), card, y);
+        if (index > 0) look.drawLegendDivider(bitmap.canvas(), writer.theme, card, y);
         drawLegendSection(bitmap, writer, legend, text, card, y, row_height);
         y += legendHeight(legend, text, row_height);
     }
@@ -57,27 +56,27 @@ fn drawLegendSection(bitmap: *const OverlayBitmap, writer: *Writer, legend: *con
 
     var heading_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
     writer.select(text.small_font);
-    writer.drawSpaced(headingText(&heading_buffer, legend), left, y, look.CARD_MUTED, look.LEGEND_HEADING_SPACING);
+    writer.drawSpaced(headingText(&heading_buffer, legend), left, y, writer.theme.colors.muted, look.LEGEND_HEADING_SPACING);
     y += text.small_height + look.LEGEND_HEADING_GAP;
 
     writer.select(text.name_font);
     if (legend.ramp_count > 0) {
         const low_width = writer.width(legend.ramp_low.slice());
-        writer.draw(legend.ramp_low.slice(), left, y, look.CARD_MUTED);
+        writer.draw(legend.ramp_low.slice(), left, y, writer.theme.colors.muted);
         look.drawRamp(canvas, left + low_width + look.LEGEND_SWATCH_GAP, y, text.name_height, legend.rampSlice());
-        writer.draw(legend.ramp_high.slice(), left + low_width + 2 * look.LEGEND_SWATCH_GAP + look.LEGEND_RAMP_WIDTH, y, look.CARD_MUTED);
+        writer.draw(legend.ramp_high.slice(), left + low_width + 2 * look.LEGEND_SWATCH_GAP + look.LEGEND_RAMP_WIDTH, y, writer.theme.colors.muted);
         y += row_height;
     }
     for (legend.rows[0..legend.row_count]) |*row| {
-        look.drawLegendSwatch(canvas, left, y, text.name_height, row.swatch, row.is_area);
+        look.drawLegendSwatch(canvas, writer.theme, left, y, text.name_height, row.swatch, row.is_area);
         const name_left = left + look.LEGEND_SWATCH_SIZE + look.LEGEND_SWATCH_GAP;
         var name_right = right;
         if (row.value.length > 0) {
             const value_width = writer.width(row.value.slice());
-            writer.draw(row.value.slice(), right - value_width, y, look.CARD_MUTED);
+            writer.draw(row.value.slice(), right - value_width, y, writer.theme.colors.muted);
             name_right = right - value_width - look.LEGEND_VALUE_GAP;
         }
-        _ = writer.drawFitted(row.text.slice(), name_left, y, list_look.NAME, name_right - name_left);
+        _ = writer.drawFitted(row.text.slice(), name_left, y, writer.theme.colors.text, name_right - name_left);
         y += row_height;
     }
 }

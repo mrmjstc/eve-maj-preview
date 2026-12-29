@@ -8,13 +8,14 @@ const notifications_mod = @import("../config/notifications.zig");
 const history = @import("../notifications/history.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
-const palette = @import("../palette.zig");
+const theme_mod = @import("theme.zig");
 const color = @import("../util/color.zig");
 
 const Rect = geometry.Rect;
+const Theme = theme_mod.Theme;
 
 pub const HEADER_TEXT = "Alerts";
-/// Between a row's name and its message, and its message and timestamp.
+/// Between a row's message, its count and its age.
 pub const TEXT_GAP: i32 = 6;
 /// The most of a row's text width a long name may take from its message.
 pub const NAME_MAX_PERCENT = 50;
@@ -22,17 +23,8 @@ pub const NAME_MAX_PERCENT = 50;
 pub const COUNT_TEXT_MAX = 28;
 /// Fits every character a merged row can name, ", " apart.
 const NAMES_TEXT_MAX = history.CAPACITY * (history.CHARACTER_NAME_MAX + ", ".len);
-/// A row's sides.
-pub const PADDING_X: i32 = palette.PADDING_X;
-/// The square behind a row's category glyph.
-pub const TILE_SIZE: i32 = 18;
-pub const TILE_RADIUS: usize = palette.RADIUS;
-/// The category glyph inside its tile.
+/// The category glyph, inside its tile where it has one.
 pub const TILE_GLYPH_SIZE = 12;
-/// Between a row's tile and its text.
-pub const TILE_GAP: i32 = 9;
-/// Above the first row.
-pub const ROWS_PADDING_TOP: i32 = 4;
 /// The divider between new rows and older ones.
 pub const EARLIER_HEIGHT: i32 = 22;
 pub const EARLIER_TEXT = "EARLIER";
@@ -46,9 +38,7 @@ pub const NAMES_PADDING_BOTTOM: i32 = 4;
 pub const MAX_NAME_LINES = 4;
 /// Inside a merged row's count.
 pub const MERGED_PADDING_X: i32 = 4;
-pub const MERGED_RADIUS: usize = palette.SMALL_RADIUS;
 pub const CHIP_HEIGHT: i32 = 22;
-pub const CHIP_RADIUS: usize = 11;
 pub const CHIP_PADDING_X: i32 = 8;
 pub const CHIP_DOT_RADIUS: i32 = 3;
 /// Between a chip's dot, label and count.
@@ -60,6 +50,7 @@ pub const CHIPS_PADDING_BOTTOM: i32 = 6;
 pub const CHIPS_PADDING_X: i32 = 8;
 const TILE_PERCENT = 14;
 const CHIP_COUNT_PERCENT = 75;
+const DEFAULT_MESSAGE_COLOR = (notifications_mod.Notifications{}).color;
 
 /// The chips, left to right.
 pub const CATEGORY_ORDER = [_]notification.Category{ .fleet, .mining, .combat, .navigation, .chat, .general };
@@ -117,8 +108,8 @@ pub const Names = struct {
 };
 
 /// Rows grow with the font as the client list's do.
-pub fn rowHeight(history_settings: *const panels.HistoryPanel) i32 {
-    return list_look.rowHeight(history_settings.font_size);
+pub fn rowHeight(theme: *const Theme, history_settings: *const panels.HistoryPanel) i32 {
+    return list_look.rowHeight(theme, history_settings.font_size);
 }
 
 /// A chip's width round its label and count, each `*_width` wide.
@@ -156,14 +147,14 @@ pub fn categoryLabel(category: notification.Category) []const u8 {
 }
 
 /// A chip's dot and a row's glyph; hues kept clear of style.ACCENT_PRESETS, so no category reads as the accent.
-pub fn categoryColor(category: notification.Category) u32 {
+pub fn categoryColor(theme: *const Theme, category: notification.Category) u32 {
     return switch (category) {
         .fleet => 0xFF8B91E4,
         .mining => 0xFFC7CE64,
         .combat => 0xFFE0676F,
         .navigation => 0xFFD590D4,
         .chat => 0xFF80C775,
-        .general => palette.TEXT_SECONDARY,
+        .general => theme.colors.secondary,
     };
 }
 
@@ -179,8 +170,8 @@ pub fn categoryGlyph(category: notification.Category) glyphs.Glyph {
 }
 
 /// Behind a row's glyph.
-pub fn tileColor(category: notification.Category) u32 {
-    return color.mix(categoryColor(category), list_look.PANEL, TILE_PERCENT);
+pub fn tileColor(theme: *const Theme, category: notification.Category) u32 {
+    return color.mix(categoryColor(theme, category), theme.colors.background, TILE_PERCENT);
 }
 
 /// A chip's count, a little fainter than its label in `label_color` on `background`.
@@ -205,9 +196,9 @@ pub fn showsCategory(history_settings: *const panels.HistoryPanel, category: not
     return isCategoryEnabled(history_settings, category);
 }
 
-/// The type's own text colour, else the notifications' default.
-pub fn messageColor(notifications: *const notifications_mod.Notifications, notification_type: notification.Kind) u32 {
-    return notifications.alertFor(notification_type).text_color orelse notifications.color;
+/// The type's own text colour, else the notifications' own, or the theme's while nobody has picked one.
+pub fn messageColor(theme: *const Theme, notifications: *const notifications_mod.Notifications, notification_type: notification.Kind) u32 {
+    return notifications.alertFor(notification_type).text_color orelse theme.unlessDefault(notifications.color, DEFAULT_MESSAGE_COLOR, .text);
 }
 
 /// A merged row's count.

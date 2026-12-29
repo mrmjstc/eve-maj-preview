@@ -5,6 +5,7 @@ const config_mod = @import("../../config.zig");
 const popup_look = @import("../popup_look.zig");
 const popup_menu = @import("../popup_menu.zig");
 const system_menu = @import("../system_menu.zig");
+const theme = @import("../theme.zig");
 const look = @import("look.zig");
 const search = @import("search.zig");
 const state_mod = @import("state.zig");
@@ -45,8 +46,7 @@ pub const Popups = struct {
             .check_color = self.config.accent_color,
             .min_column_width = if (is_searching) look.SEARCH_WIDTH else 0,
             .lit_row = self.litRow(),
-            .flat_lit_color = if (is_searching) popup_look.MENU_LIT else null,
-            .row_height = if (is_searching) popup_look.rowHeightForBox(self.areas.search_box.height()) else null,
+            .flat_lit_color = if (is_searching) theme.chosen(self.config.panel_theme).menus.lit else null,
         };
     }
 

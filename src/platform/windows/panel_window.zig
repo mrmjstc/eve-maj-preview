@@ -1,4 +1,5 @@
 //! Windows' panel window: a layered popup presented from a DIB, or a framed window painted on WM_PAINT, as the Map Panel is.
+const std = @import("std");
 const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
@@ -34,6 +35,8 @@ const NativeState = struct {
     /// The client size the settings last asked for, so a resize by hand isn't undone until they change.
     settled: geometry.Size,
     opacity: u8 = 255,
+    /// The square frame's colour; null while Windows draws its own.
+    square_border: ?u32 = null,
     /// The least client area, which WM_GETMINMAXINFO keeps a resize to.
     minimum: geometry.Size = .{ .width = 0, .height = 0 },
 };
@@ -220,6 +223,17 @@ pub const PanelWindow = struct {
         self.is_above_overlays = is_kept;
         if (is_kept) topmost.setFront(self.hwnd) else topmost.dropFront(self.hwnd);
         self.raiseTopmost();
+    }
+
+    pub fn followSquareFrame(self: *PanelWindow, border: ?u32) void {
+        const native = if (self.native) |*state| state else return;
+        if (std.meta.eql(native.square_border, border)) return;
+        native.square_border = border;
+        const corners: win32.DWORD = if (border == null) win32.DWMWCP_DEFAULT else win32.DWMWCP_DONOTROUND;
+        const color: win32.DWORD = if (border) |argb| gdi_overlay.toColorRef(argb) else win32.DWMWA_COLOR_DEFAULT;
+        // Windows 10 rejects both, and its corners are square already.
+        _ = win32.DwmSetWindowAttribute(self.hwnd, win32.DWMWA_WINDOW_CORNER_PREFERENCE, &corners, @sizeOf(win32.DWORD));
+        _ = win32.DwmSetWindowAttribute(self.hwnd, win32.DWMWA_BORDER_COLOR, &color, @sizeOf(win32.DWORD));
     }
 
     pub fn raiseTopmost(self: *const PanelWindow) void {

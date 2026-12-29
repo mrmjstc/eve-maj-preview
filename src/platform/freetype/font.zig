@@ -11,8 +11,8 @@ const slog = log.Scoped("freetype_font");
 const REPLACEMENT_CHARACTER = '?';
 /// The widest glyph row kept; far past any thumbnail text size.
 const MAX_GLYPH_WIDTH = 512;
-/// Outlines alone, hinted as FT_RENDER_MODE_LIGHT draws them.
-const LOAD_FLAGS = freetype.FT_LOAD_NO_BITMAP | freetype.FT_LOAD_TARGET_LIGHT;
+/// Coverage as EVE's client blends it, raised to 1/2.2.
+const EVE_COVERAGE = eveCoverage();
 
 /// One per thread that draws text, as FreeType's library isn't thread-safe.
 pub const Library = struct {
@@ -36,10 +36,40 @@ pub const TextSize = struct {
     height: i32,
 };
 
+/// How a font's glyphs are hinted, spaced and blended.
+pub const Rendering = enum {
+    /// Keeps the shapes, snapped only vertically, and spaces them by fractions of a pixel.
+    light,
+    /// As EVE's client draws its text: hinted both ways, a whole number of pixels apart, and blended bolder.
+    eve,
+
+    fn loadFlags(self: Rendering) i32 {
+        return freetype.FT_LOAD_NO_BITMAP | switch (self) {
+            .light => freetype.FT_LOAD_TARGET_LIGHT,
+            .eve => freetype.FT_LOAD_FORCE_AUTOHINT,
+        };
+    }
+
+    fn renderMode(self: Rendering) c_uint {
+        return switch (self) {
+            .light => freetype.FT_RENDER_MODE_LIGHT,
+            .eve => freetype.FT_RENDER_MODE_NORMAL,
+        };
+    }
+
+    fn advance(self: Rendering, hinted: freetype.FT_Pos) freetype.FT_Pos {
+        return switch (self) {
+            .light => hinted,
+            .eve => @as(freetype.FT_Pos, pixelsOf(hinted)) << 6,
+        };
+    }
+};
+
 /// What a font setting asks for; whatever the face itself lacks is faked.
 pub const Style = struct {
     is_bold: bool = false,
     is_italic: bool = false,
+    rendering: Rendering = .light,
 };
 
 /// A glyph as rendered, placed from the pen on the baseline.
@@ -71,6 +101,7 @@ pub const Font = struct {
     glyphs: *Glyphs,
     should_embolden: bool,
     should_slant: bool,
+    rendering: Rendering,
 
     /// Borrows `data`, which must outlive the Font.
     /// `face_index`: which face of a font collection, or 0.
@@ -86,6 +117,7 @@ pub const Font = struct {
             .glyphs = glyphs,
             .should_embolden = style.is_bold and face.style_flags & freetype.FT_STYLE_FLAG_BOLD == 0,
             .should_slant = style.is_italic and face.style_flags & freetype.FT_STYLE_FLAG_ITALIC == 0,
+            .rendering = style.rendering,
         };
     }
 
@@ -144,9 +176,12 @@ pub const Font = struct {
         var glyph: Glyph = .{ .advance = 0, .left = 0, .top = 0, .width = 0, .start = glyphs.coverage.items.len, .length = 0 };
         if (self.load(codepoint)) {
             const slot = self.face.glyph;
-            glyph.advance = slot.advance.x;
-            if (freetype.FT_Render_Glyph(slot, freetype.FT_RENDER_MODE_LIGHT) == 0) {
+            glyph.advance = self.rendering.advance(slot.advance.x);
+            if (freetype.FT_Render_Glyph(slot, self.rendering.renderMode()) == 0) {
                 try keepBitmap(glyphs, &slot.bitmap, &glyph);
+                if (self.rendering == .eve) {
+                    for (glyphs.coverage.items[glyph.start..]) |*pixel| pixel.* = EVE_COVERAGE[pixel.*];
+                }
                 glyph.left = slot.bitmap_left;
                 glyph.top = slot.bitmap_top;
             }
@@ -157,8 +192,9 @@ pub const Font = struct {
 
     /// Falls back to the replacement character, and is false if even that's missing.
     fn load(self: *const Font, codepoint: u21) bool {
-        if (freetype.FT_Load_Char(self.face, codepoint, LOAD_FLAGS) != 0) {
-            if (freetype.FT_Load_Char(self.face, REPLACEMENT_CHARACTER, LOAD_FLAGS) != 0) return false;
+        const load_flags = self.rendering.loadFlags();
+        if (freetype.FT_Load_Char(self.face, codepoint, load_flags) != 0) {
+            if (freetype.FT_Load_Char(self.face, REPLACEMENT_CHARACTER, load_flags) != 0) return false;
         }
         // Before rendering, as both reshape the outline; emboldening also widens the advance.
         if (self.should_embolden) freetype.FT_GlyphSlot_Embolden(self.face.glyph);
@@ -195,7 +231,7 @@ const Codepoints = struct {
     }
 };
 
-/// Adds `bitmap` to the coverage, top row first, and sizes `glyph` to it; gray only, as FT_RENDER_MODE_LIGHT renders.
+/// Adds `bitmap` to the coverage, top row first, and sizes `glyph` to it; gray only, as both rendering modes give.
 fn keepBitmap(glyphs: *Glyphs, bitmap: *const freetype.FT_Bitmap, glyph: *Glyph) !void {
     if (bitmap.pixel_mode != freetype.FT_PIXEL_MODE_GRAY) return;
     const buffer = bitmap.buffer orelse return;
@@ -208,6 +244,13 @@ fn keepBitmap(glyphs: *Glyphs, bitmap: *const freetype.FT_Bitmap, glyph: *Glyph)
     }
     glyph.width = @intCast(width);
     glyph.length = width * bitmap.rows;
+}
+
+fn eveCoverage() [256]u8 {
+    @setEvalBranchQuota(100_000);
+    var table: [256]u8 = undefined;
+    for (&table, 0..) |*lifted, coverage| lifted.* = @intFromFloat(@round(255 * std.math.pow(f64, @as(f64, @floatFromInt(coverage)) / 255.0, 1.0 / 2.2)));
+    return table;
 }
 
 /// FreeType's 26.6 fixed point, rounded to whole pixels.
@@ -229,6 +272,14 @@ test "codepoints decodes UTF-8 and replaces a stray byte" {
     try testing.expectEqual(REPLACEMENT_CHARACTER, it.next());
     try testing.expectEqual('b', it.next());
     try testing.expectEqual(null, it.next());
+}
+
+test "EVE's text is spaced by whole pixels and blended bolder" {
+    try testing.expectEqual(6 * 64, Rendering.eve.advance(6 * 64 + 20));
+    try testing.expectEqual(6 * 64 + 20, Rendering.light.advance(6 * 64 + 20));
+    try testing.expectEqual(0, EVE_COVERAGE[0]);
+    try testing.expectEqual(255, EVE_COVERAGE[255]);
+    try testing.expect(EVE_COVERAGE[64] > 128);
 }
 
 test "pixelsOf rounds 26.6 fixed point to whole pixels" {

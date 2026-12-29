@@ -5,11 +5,10 @@ const monitor_id = @import("../platform/monitor_id.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const window_event = @import("../platform/window_event.zig");
 const vk = @import("../platform/virtual_keys.zig");
-const text = @import("../platform/text.zig");
 const geometry = @import("../util/geometry.zig");
-const palette = @import("../palette.zig");
 const popup_menu = @import("popup_menu.zig");
 const system_menu = @import("system_menu.zig");
+const theme_mod = @import("theme.zig");
 const universe = @import("../map/universe.zig");
 const log = @import("../log.zig");
 
@@ -20,6 +19,7 @@ const PanelWindow = panel_window.PanelWindow;
 const PopupMenu = popup_menu.PopupMenu;
 const Rect = geometry.Rect;
 const SystemIndex = universe.SystemIndex;
+const Theme = theme_mod.Theme;
 const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("system_menu");
 
@@ -38,7 +38,8 @@ pub const Owner = struct {
     /// What it returns is borrowed for one render or press.
     contents: *const fn (context: *anyopaque, menu: *const Menu) Context,
     run: *const fn (context: *anyopaque, action: Action, system: SystemIndex) void,
-    /// The colour of the rows' ticks; callers pass the accent.
+    theme: *const Theme,
+    /// As popup_menu.DrawOptions' check_color.
     check_color: u32,
 };
 
@@ -46,10 +47,7 @@ pub const Owner = struct {
 pub const SystemMenuWindow = struct {
     /// Null while it's closed.
     shown: ?Shown = null,
-    name_font: text.CachedFont = .{},
-    small_font: text.CachedFont = .{},
-    title_font: text.CachedFont = .{},
-    heading_font: text.CachedFont = .{},
+    fonts: popup_menu.CachedFonts = .{},
 
     pub fn isOpen(self: *const SystemMenuWindow) bool {
         return self.shown != null;
@@ -75,19 +73,13 @@ pub const SystemMenuWindow = struct {
     /// `allocator` is the one open was given.
     pub fn deinit(self: *SystemMenuWindow, allocator: std.mem.Allocator) void {
         self.close();
-        self.name_font.deinit(allocator);
-        self.small_font.deinit(allocator);
-        self.title_font.deinit(allocator);
-        self.heading_font.deinit(allocator);
+        self.fonts.deinit(allocator);
     }
 
     /// `menu`'s anchor is in screen pixels.
     fn create(self: *SystemMenuWindow, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, menu: Menu) !void {
         try Class.register(instance);
-        try self.name_font.ensure(allocator, "system menu", palette.FACE, palette.FONT_SIZE, .regular);
-        try self.small_font.ensure(allocator, "system menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.title_font.ensure(allocator, "system menu title", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
-        try self.heading_font.ensure(allocator, "system menu heading", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
+        try self.fonts.ensure(allocator, owner.theme);
         const monitor = monitor_id.MonitorId.nearestTo(menu.anchor) orelse return error.MissingMonitor;
         const area = monitor.workRect() orelse return error.MissingMonitor;
         // Sized and placed by the first render.
@@ -112,7 +104,7 @@ pub const SystemMenuWindow = struct {
     /// Draws the menu if anything it shows has changed.
     fn render(self: *SystemMenuWindow) !void {
         const shown = if (self.shown) |*open_menu| open_menu else return;
-        const fonts = try self.menuFonts();
+        const fonts = self.fonts.loadedFonts(shown.owner.theme) orelse return error.MissingFont;
         const context = shown.contents();
         var buffers: system_menu.RowBuffers = .{};
         shown.growBox(fonts, context, &buffers);
@@ -130,18 +122,8 @@ pub const SystemMenuWindow = struct {
         const bitmap = try shown.window.beginFrame(box.width(), box.height());
         shown.popup.draw(bitmap, fonts, shown.area.relativeTo(corner), shown.localPoint(shown.menu.anchor), options);
         shown.window.present(255, signature);
-        // Over its own panel, which Keep on Top raises, and over the map kept above the panels.
+        // Over its own panel, which Always on Top raises, and over the map kept above the panels.
         shown.window.raiseTopmost();
-    }
-
-    fn menuFonts(self: *const SystemMenuWindow) !popup_menu.Fonts {
-        const name_font = self.name_font.font() orelse return error.MissingFont;
-        const small_font = self.small_font.font() orelse return error.MissingFont;
-        return .{
-            .chrome = .{ .name_font = name_font, .small_font = small_font, .name_height = name_font.lineHeight(), .small_height = small_font.lineHeight() },
-            .title = self.title_font.font() orelse name_font,
-            .heading = self.heading_font.font() orelse small_font,
-        };
     }
 
     /// The menu's input, as its window decodes it; false for an event left to the OS.

@@ -6,8 +6,11 @@ pub const FT_Pos = c_long;
 
 /// Skips a face's embedded bitmaps, which are often one-bit.
 pub const FT_LOAD_NO_BITMAP: i32 = 1 << 3;
+/// FreeType's own hinter, whatever hints the face carries.
+pub const FT_LOAD_FORCE_AUTOHINT: i32 = 1 << 5;
 /// FT_RENDER_MODE_LIGHT's hinting, which keeps glyph shapes and only snaps them vertically.
 pub const FT_LOAD_TARGET_LIGHT: i32 = 1 << 16;
+pub const FT_RENDER_MODE_NORMAL: c_uint = 0;
 pub const FT_RENDER_MODE_LIGHT: c_uint = 1;
 pub const FT_PIXEL_MODE_GRAY = 2;
 pub const FT_STYLE_FLAG_ITALIC: c_long = 1 << 0;

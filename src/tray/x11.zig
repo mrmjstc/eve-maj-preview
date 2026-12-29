@@ -17,11 +17,11 @@ const app_mod = @import("../app.zig");
 const app_mark = @import("../app_mark.zig");
 const menu_mod = @import("menu.zig");
 const status_notifier = @import("linux/status_notifier.zig");
-const palette = @import("../palette.zig");
 const double_click_mod = @import("../panels/double_click.zig");
 const panel_chrome = @import("../panels/panel_chrome.zig");
 const popup_look = @import("../panels/popup_look.zig");
 const popup_menu = @import("../panels/popup_menu.zig");
+const theme_mod = @import("../panels/theme.zig");
 const monitors = @import("../layout/monitors.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const log = @import("../log.zig");
@@ -279,10 +279,14 @@ const Menu = struct {
 
     fn draw(self: *Menu) !void {
         const allocator = self.icon.allocator;
-        try self.panel.ensureFont("tray menu", palette.FACE, palette.FONT_SIZE, .regular);
-        try self.panel.ensureSmallFont("tray menu small", palette.FACE, palette.SMALL_FONT_SIZE, .regular);
-        try self.title_font.ensure(allocator, "tray menu title", palette.SEMIBOLD_FACE, palette.FONT_SIZE, .regular);
-        try self.heading_font.ensure(allocator, "tray menu heading", palette.SEMIBOLD_FACE, palette.SMALL_FONT_SIZE, .regular);
+        // The app's own menu rather than a panel's, so it keeps the app's look.
+        const theme = theme_mod.chosen(.eve_maj);
+        const body = theme.fonts.body;
+        const small = theme.fonts.small;
+        try self.panel.ensureFont("tray menu", body.face, body.size, body.weight);
+        try self.panel.ensureSmallFont("tray menu small", small.face, small.size, small.weight);
+        try panel_chrome.ensureFont(&self.title_font, allocator, "tray menu title", theme.fonts.strong);
+        try panel_chrome.ensureFont(&self.heading_font, allocator, "tray menu heading", theme.fonts.small_strong);
         const name_font = self.panel.font().font() orelse return error.MissingFont;
         const small_font = self.panel.smallFont().font() orelse return error.MissingFont;
 
@@ -290,11 +294,12 @@ const Menu = struct {
         const width = area.width();
         const height = area.height();
         const bitmap = try self.panel.beginFrame(width, height);
-        var writer: Writer = .init(bitmap);
+        var writer: Writer = .init(bitmap, theme);
         writer.select(small_font);
         const small_height = writer.lineHeight();
         writer.select(name_font);
         const fonts: popup_menu.Fonts = .{
+            .theme = theme,
             .chrome = .{ .name_font = name_font, .small_font = small_font, .name_height = writer.lineHeight(), .small_height = small_height },
             .title = self.title_font.font() orelse name_font,
             .heading = self.heading_font.font() orelse small_font,

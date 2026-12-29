@@ -26,6 +26,7 @@ const panel_lifecycle = @import("panel_lifecycle.zig");
 const panel_menu = @import("panel_menu.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const panel_section = @import("panel_section.zig");
+const theme_mod = @import("theme.zig");
 const template = @import("../notifications/template.zig");
 const notification_mod = @import("../notifications/notification.zig");
 const stack = @import("../notifications/stack.zig");
@@ -44,6 +45,8 @@ const WindowEvent = window_event.WindowEvent;
 const Lead = notification_mod.Lead;
 const Line = list_look.Line;
 const Rect = geometry.Rect;
+const Tag = theme_mod.Rows.Tag;
+const Theme = theme_mod.Theme;
 const Font = text_mod.Font;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Writer = panel_chrome.Writer;
@@ -123,10 +126,10 @@ const Focus = struct {
 };
 
 const RowText = struct {
-    /// Bold on every row, so a name's width doesn't change as it's activated.
+    /// The same on every row, so a name's width doesn't change as it's activated.
     name_font: Font,
     small_font: Font,
-    /// The small font in bold, for the system or notification at a row's right.
+    /// For the system or notification at a row's right.
     slot_font: Font,
     name_height: i32,
     small_height: i32,
@@ -136,6 +139,8 @@ const RowText = struct {
 const Slot = struct {
     y: i32,
     text_height: i32,
+    /// The most a pill may take, which keeps it inside an alert's border.
+    max_height: i32,
     min_left: i32,
     right: i32,
 };
@@ -168,10 +173,10 @@ pub const ListWindow = struct {
     lines: std.ArrayList(Line) = .empty,
     /// The client whose row is under the cursor.
     hovered_source: ?WindowId = null,
-    /// The configured font in bold, for the rows' names.
-    bold_font: text_mod.CachedFont = .{},
-    /// The small font in bold, for the rows' systems and notifications.
-    small_bold_font: text_mod.CachedFont = .{},
+    /// The configured font, in the theme's weight for names.
+    name_font: text_mod.CachedFont = .{},
+    /// The small font in that weight, for the rows' systems and notifications.
+    slot_font: text_mod.CachedFont = .{},
     header_fonts: panel_chrome.HeaderFonts = .{},
     header_input: header_panel.HeaderInput = .{},
     menu: panel_menu.PanelMenu = .{},
@@ -181,7 +186,7 @@ pub const ListWindow = struct {
         try Class.register(context.instance);
         const x = config.list_view.x;
         const y = config.list_view.y;
-        const sizes = list_look.metrics(&config.list_view);
+        const sizes = list_look.metrics(theme_mod.chosen(config.panel_theme), &config.list_view);
         const panel: PanelWindow = try .init(context.allocator, context.instance, LIST_WINDOW_CLASS, "EVE Client List", .fromSized(.{
             .left = x,
             .top = y,
@@ -203,8 +208,8 @@ pub const ListWindow = struct {
     pub fn deinit(self: *ListWindow) void {
         self.menu.deinit(self.panel.panelAllocator());
         self.header_fonts.deinit(self.panel.panelAllocator());
-        self.bold_font.deinit(self.panel.panelAllocator());
-        self.small_bold_font.deinit(self.panel.panelAllocator());
+        self.name_font.deinit(self.panel.panelAllocator());
+        self.slot_font.deinit(self.panel.panelAllocator());
         self.rows.deinit(self.panel.panelAllocator());
         self.looks.deinit(self.panel.panelAllocator());
         self.look_keys.deinit(self.panel.panelAllocator());
@@ -229,7 +234,7 @@ pub const ListWindow = struct {
             if (y >= candidate.top and y < candidate.bottom) break candidate;
         } else return null;
         if (line.is_heading) return null;
-        const column: usize = @intCast(@max(0, @divTrunc(x, list_look.metrics(list_settings).column_width)));
+        const column: usize = @intCast(@max(0, @divTrunc(x, list_settings.column_width)));
         if (column >= line.row_count) return null;
         const index = line.first_row_index + column;
         if (index >= self.row_sources.items.len) return null;
@@ -244,7 +249,7 @@ pub const ListWindow = struct {
 
     /// As last drawn.
     pub fn headerLayout(self: *const ListWindow) panel_header.Layout {
-        return .init(@max(1, self.panel.clientSize().width), &HEADER_ACTIONS);
+        return .init(theme_mod.chosen(self.config.panel_theme), @max(1, self.panel.clientSize().width), &HEADER_ACTIONS);
     }
 
     pub fn toggleCollapsed(self: *ListWindow) void {
@@ -256,6 +261,7 @@ pub const ListWindow = struct {
         switch (action) {
             .pin => panel_section.toggleOnTop(self.store, SETTINGS_SECTION),
             .menu => self.menu.toggle(self.panel.panelAllocator(), self.instance, panel_menu.ownerFor(ListWindow, self), self.menuButton() orelse return),
+            .lock => panel_section.toggleLocked(self.store, SETTINGS_SECTION),
             .clear, .mute => {},
         }
         self.redraw();
@@ -306,13 +312,15 @@ pub const ListWindow = struct {
 
     fn header(self: *const ListWindow, panel_width: i32, count_text: []const u8) panel_chrome.Header {
         const list_settings = &self.config.list_view;
+        const theme = theme_mod.chosen(self.config.panel_theme);
         return .{
-            .layout = .init(panel_width, &HEADER_ACTIONS),
+            .theme = theme,
+            .layout = .init(theme, panel_width, &HEADER_ACTIONS),
             .title = list_look.HEADER_TEXT,
             .count = count_text,
             .is_collapsed = list_settings.collapsed,
             .hovered = self.header_input.hovered,
-            .lit = .init(.{ .pin = list_settings.always_on_top }),
+            .lit = .init(.{ .pin = list_settings.always_on_top, .lock = list_settings.lock_position }),
             .accent = self.config.accent_color,
         };
     }
@@ -344,9 +352,10 @@ pub const ListWindow = struct {
         const is_logged_in = !scout.isGenericCharacterName(client.character_name);
         const border_colors = if (is_logged_in) self.auto_colors.characterBorderColors(config, colors, client.character_name) else null;
         const own_active_color = if (border_colors) |own| own.active_border_color else null;
+        const system_color = self.auto_colors.systemNameColor(config, colors, client.system_name);
         return .{
             .name_color = if (is_logged_in) self.auto_colors.characterNameColor(config, colors, client.character_name) else null,
-            .system_color = self.auto_colors.systemNameColor(config, colors, client.system_name),
+            .system_color = list_look.systemColor(theme_mod.chosen(config.panel_theme), system_color),
             .active_color = own_active_color orelse config.listActiveColor(),
             .is_hidden = config.isHiddenFromClientList(client.character_name),
         };
@@ -355,7 +364,8 @@ pub const ListWindow = struct {
     /// The system an alert's text starts with, in the list's colour for it; the notification's own is the thumbnails'.
     fn leadOf(self: *const ListWindow, notification: *const stack.ActiveNotification) ?Lead {
         const lead = notification.lead orelse return null;
-        return .{ .length = lead.length, .color = self.auto_colors.systemNameColor(self.config, self.config.listColors(), notification.text[0..lead.length]) };
+        const system_color = self.auto_colors.systemNameColor(self.config, self.config.listColors(), notification.text[0..lead.length]);
+        return .{ .length = lead.length, .color = list_look.systemColor(theme_mod.chosen(self.config.panel_theme), system_color) };
     }
 
     /// Uses cycling's exclusions, which go by name.
@@ -424,11 +434,13 @@ pub const ListWindow = struct {
     /// Called every tick; redraws only when the render signature changed.
     pub fn render(self: *ListWindow, roster: *const Roster, view: View) !void {
         const list_settings = &self.config.list_view;
+        const theme = theme_mod.chosen(self.config.panel_theme);
         self.panel.followTopmost(list_settings.always_on_top);
-        try self.panel.ensureFont("List View", list_settings.font_name, list_settings.font_size, list_settings.font_weight);
-        try self.panel.ensureSmallFont("List View small", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight);
-        try self.bold_font.ensure(self.panel.panelAllocator(), "List View names", list_settings.font_name, list_settings.font_size, list_settings.font_weight.bolded());
-        try self.small_bold_font.ensure(self.panel.panelAllocator(), "List View systems", list_settings.font_name, list_look.smallFontSize(list_settings.font_size), list_settings.font_weight.bolded());
+        try panel_chrome.ensureFonts(&self.panel, theme, list_settings.font_name, list_settings.font_size, list_settings.font_weight);
+        const face = theme.fonts.face(list_settings.font_name);
+        const name_weight = theme.fonts.nameWeight(list_settings.font_weight);
+        try self.name_font.ensure(self.panel.panelAllocator(), "List View names", face, list_settings.font_size, name_weight);
+        try self.slot_font.ensure(self.panel.panelAllocator(), "List View systems", face, list_look.smallFontSize(list_settings.font_size), name_weight);
 
         const clients = roster.clients.items;
         const focus: Focus = .{ .active = roster.active, .dragged = view.dragged, .now = .now() };
@@ -460,7 +472,7 @@ pub const ListWindow = struct {
         }
 
         const columns = list_look.effectiveColumns(list_settings.columns, self.rows.items.len);
-        const sizes = list_look.metrics(list_settings);
+        const sizes = list_look.metrics(theme, list_settings);
         const panel_width = columns * sizes.column_width;
         var count_buffer: [list_look.COUNT_TEXT_MAX]u8 = undefined;
         const panel_header_state = self.header(panel_width, list_look.countText(&count_buffer, self.rows.items.len));
@@ -473,16 +485,16 @@ pub const ListWindow = struct {
         const lines_bottom = try list_look.layOutLines(self.panel.panelAllocator(), &self.lines, self.rows.items, self.names.items, .{
             .columns = @intCast(columns),
             .groups_by_system = self.config.groupsBySystem(),
-            .top = sizes.header_height,
+            .top = sizes.header_height + theme.rows.header_gap,
             .row_height = row_height,
         });
-        try self.header_fonts.ensure(self.panel.panelAllocator());
+        try self.header_fonts.ensure(self.panel.panelAllocator(), theme);
 
         const is_collapsed = list_settings.collapsed;
         // Kept while every rate is zero, so the list doesn't grow when combat starts; it pads the bottom itself.
         const shows_totals = list_look.showsTotals(&self.config.list_view);
-        const content_bottom = if (shows_totals) lines_bottom + sizes.footer_height else lines_bottom + list_look.BOTTOM_PADDING;
-        const panel_height = panel_header.panelHeight(is_collapsed, content_bottom);
+        const content_bottom = if (shows_totals) lines_bottom + sizes.footer_height else lines_bottom + theme.rows.bottom_gap;
+        const panel_height = panel_header.panelHeight(theme, is_collapsed, content_bottom);
         var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
         const bitmap = frame.bitmap;
         const writer = &frame.writer;
@@ -493,14 +505,14 @@ pub const ListWindow = struct {
             var row_text: ?RowText = null;
             if (self.panel.font().font()) |regular_font| {
                 if (self.panel.smallFont().font()) |small_font| {
-                    const name_font = self.bold_font.font() orelse regular_font;
+                    const name_font = self.name_font.font() orelse regular_font;
                     writer.select(small_font);
                     const small_height = writer.lineHeight();
                     writer.select(name_font);
                     row_text = .{
                         .name_font = name_font,
                         .small_font = small_font,
-                        .slot_font = self.small_bold_font.font() orelse small_font,
+                        .slot_font = self.slot_font.font() orelse small_font,
                         .name_height = writer.lineHeight(),
                         .small_height = small_height,
                     };
@@ -518,7 +530,7 @@ pub const ListWindow = struct {
             }
         }
 
-        panel_chrome.finish(canvas);
+        panel_chrome.finish(canvas, theme);
         self.panel.present(list_settings.opacity, signature);
     }
 
@@ -536,9 +548,9 @@ pub const ListWindow = struct {
         var alert_buffer: [ALERT_TEXT_MAX]u8 = undefined;
         const alert_text = if (alert_count == 0) "" else alertText(&alert_buffer, alert_count);
         var text_left = left;
-        if (active_index) |index| text_left = panel_chrome.drawSummaryDot(canvas, left, self.looks.items[index].active_color);
+        if (active_index) |index| text_left = panel_chrome.drawSummaryDot(canvas, writer.theme, left, self.looks.items[index].active_color);
         const runs = [_]panel_chrome.Run{
-            .{ .text = if (active_index) |index| clients[index].display_name else "", .color = palette.TEXT_SECONDARY },
+            .{ .text = if (active_index) |index| clients[index].display_name else "", .color = writer.theme.colors.secondary },
             .{ .text = alert_text, .color = palette.ERROR, .fill = palette.ERROR_TINT },
         };
         panel_chrome.drawSummary(canvas, writer, &self.header_fonts, text_left, right, &runs);
@@ -550,7 +562,8 @@ pub const ListWindow = struct {
         writer.select(font);
         const text_height = writer.lineHeight();
         const y = line.top + @divTrunc(line.height() - text_height, 2);
-        const right = panel_width - list_look.PADDING_X;
+        const theme = writer.theme;
+        const right = panel_width - theme.padding_x;
         const client_index = self.rows.items[line.first_row_index];
         const client = &clients[client_index];
         const system_name = client.system_name;
@@ -560,11 +573,11 @@ pub const ListWindow = struct {
         var count_buffer: [list_look.COUNT_TEXT_MAX]u8 = undefined;
         const count_text = list_look.countText(&count_buffer, line.row_count);
         const count_left = right - writer.width(count_text);
-        writer.draw(count_text, count_left, y, list_look.MUTED);
+        writer.draw(count_text, count_left, y, theme.colors.muted);
         const text_right = count_left - list_look.GROUP_HEADING_GAP;
 
-        var x = list_look.PADDING_X;
-        const heading_color = if (system_name.len == 0) list_look.MUTED else self.looks.items[client_index].system_color;
+        var x = theme.padding_x;
+        const heading_color = if (system_name.len == 0) theme.colors.muted else self.looks.items[client_index].system_color;
         x += writer.drawFitted(heading, x, y, heading_color, text_right - x);
         if (self.config.list_view.show_system_security) security_suffix: {
             const system = client.system orelse break :security_suffix;
@@ -575,7 +588,7 @@ pub const ListWindow = struct {
         }
         const rule_left = x + list_look.GROUP_HEADING_GAP;
         const rule_top = line.top + @divTrunc(line.height(), 2);
-        pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = text_right, .bottom = rule_top + 1 }, list_look.DIVIDER);
+        pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = text_right, .bottom = rule_top + 1 }, theme.colors.divider);
     }
 
     /// A rule, then each rate the rows show added up.
@@ -585,12 +598,13 @@ pub const ListWindow = struct {
             var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
             list_look.addReadings(&totals, list_look.statReadings(&self.config.list_view, &clients[client_index].list_rates, &readings_buffer));
         }
-        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = top, .right = panel_width, .bottom = top + 1 }, list_look.DIVIDER);
+        const theme = writer.theme;
+        pixel_buffer.fillBox(canvas, .{ .left = 0, .top = top, .right = panel_width, .bottom = top + 1 }, theme.colors.divider);
         const y = top + @divTrunc(height - text.small_height, 2);
-        const left = list_look.PADDING_X;
-        const right = panel_width - list_look.PADDING_X;
+        const left = theme.padding_x;
+        const right = panel_width - theme.padding_x;
         writer.select(text.slot_font);
-        const label_width = writer.drawFitted(list_look.TOTALS_TEXT, left, y, list_look.MUTED, right - left);
+        const label_width = writer.drawFitted(list_look.TOTALS_TEXT, left, y, theme.colors.muted, right - left);
         writer.select(text.small_font);
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
         drawStats(canvas, writer, &self.config.list_view, list_look.totalReadings(&self.config.list_view, &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
@@ -599,6 +613,7 @@ pub const ListWindow = struct {
     /// `column` is within `line`; `client_index` is into `clients`.
     fn drawRow(self: *const ListWindow, bitmap: *const OverlayBitmap, writer: *Writer, clients: []const Client, client_index: usize, line: Line, column: usize, column_width: i32, row_text: ?RowText, focus: Focus) void {
         const list_settings = &self.config.list_view;
+        const theme = writer.theme;
         const canvas = bitmap.canvas();
         const client = &clients[client_index];
         const look = &self.looks.items[client_index];
@@ -612,39 +627,40 @@ pub const ListWindow = struct {
         const active_color = look.active_color;
 
         const background: u32 = if (is_active)
-            list_look.activeTint(active_color)
+            list_look.activeTint(theme, active_color)
         else if (self.hovered_source == client.window)
-            list_look.ROW_HOVER
+            theme.colors.row_hover
         else
-            list_look.PANEL;
-        if (background != list_look.PANEL) pixel_buffer.fillBox(canvas, .fromSized(.{
+            theme.colors.background;
+        const row_box = list_look.rowFill(theme, .fromSized(.{
             .left = column_left,
             .top = row_top,
             .width = column_width,
             .height = row_height,
-        }), background);
+        }));
+        if (background != theme.colors.background) pixel_buffer.fillBox(canvas, row_box, background);
         if (focus.alertBorder(client)) |border_color| {
-            const inset = list_look.ALERT_BORDER_INSET;
-            pixel_buffer.drawRectOutline(canvas, column_left + inset, row_top + inset, @intCast(column_width - 2 * inset), @intCast(row_height - 2 * inset), list_look.ALERT_BORDER_WIDTH, border_color);
+            const alert_box = row_box.inset(list_look.ALERT_BORDER_INSET);
+            pixel_buffer.drawRectOutline(canvas, alert_box.left, alert_box.top, @intCast(alert_box.width()), @intCast(alert_box.height()), theme.rows.alert_border_width, border_color);
         }
 
         const badge_color: u32 = if (is_excluded)
-            list_look.BADGE_EXCLUDED
+            theme.colors.excluded_mark
         else if (is_alert)
-            list_look.BADGE_ALERT
+            palette.ERROR
         else if (is_active)
             active_color
         else if (render_state == .minimized)
-            list_look.BADGE_MINIMIZED
+            theme.colors.minimized_mark
         else
-            list_look.BADGE_INACTIVE;
+            theme.colors.inactive_mark;
         const indicator_style = list_settings.indicator_style;
         const center_y = row_top + @divTrunc(row_height, 2);
-        drawIndicator(canvas, indicator_style, column_left + list_look.PADDING_X + list_look.LIT_BADGE_RADIUS, center_y, badge_color, if (!is_excluded and (is_active or is_alert)) background else null);
+        drawIndicator(canvas, theme, indicator_style, column_left + theme.rows.padding_x, center_y, badge_color, if (!is_excluded and (is_active or is_alert)) background else null);
 
         const text = row_text orelse return;
-        const text_left = column_left + list_look.textLeft(indicator_style);
-        const right_x = column_left + column_width - list_look.PADDING_X;
+        const text_left = column_left + list_look.textLeft(theme, indicator_style);
+        const right_x = column_left + column_width - theme.rows.padding_x;
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
         const readings = list_look.statReadings(&self.config.list_view, &client.list_rates, &readings_buffer);
 
@@ -652,6 +668,7 @@ pub const ListWindow = struct {
         const slot_left = self.drawRightSlot(canvas, writer, client, look, .{
             .y = center_y - @divTrunc(text.small_height, 2),
             .text_height = text.small_height,
+            .max_height = row_height - 2 * (list_look.ALERT_BORDER_INSET + @as(i32, @intCast(theme.rows.alert_border_width))),
             .min_left = text_left + list_look.MIN_NAME_WIDTH,
             .right = right_x,
         });
@@ -661,9 +678,9 @@ pub const ListWindow = struct {
         const name_y = row_top + @divTrunc(row_height - text_height, 2);
         writer.select(text.name_font);
         const name_color: u32 = if (is_excluded)
-            list_look.MUTED
+            theme.colors.muted
         else
-            look.name_color orelse if (is_active) list_look.ACTIVE_NAME else list_look.NAME;
+            look.name_color orelse if (is_active) theme.colors.active_name else theme.colors.text;
         _ = writer.drawFitted(client.display_name, text_left, name_y, name_color, name_right - text_left);
 
         if (readings.len == 0) return;
@@ -683,7 +700,7 @@ pub const ListWindow = struct {
             const lead: Lead = if (self.leadOf(&notification)) |lead| .{ .length = @min(lead.length, line.len), .color = lead.color } else .{ .length = 0, .color = text_color };
             return drawPill(canvas, writer, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notification_chip_color });
         }
-        if (self.isExcluded(client)) return drawRightAligned(writer, slot, "Excluded", list_look.MUTED);
+        if (self.isExcluded(client)) return drawRightAligned(writer, slot, "Excluded", writer.theme.colors.muted);
         // Grouped rows sit under their system's heading.
         if (!list_settings.show_system_name or self.config.groupsBySystem() or client.system_name.len == 0) return slot.right;
 
@@ -733,24 +750,24 @@ fn isAlerting(alerts: *const NotificationStack) bool {
 
 /// The newest notification's border colour, for the row's border and pill.
 fn alertColor(alerts: *const NotificationStack) u32 {
-    const notification = alerts.newest() orelse return list_look.BADGE_ALERT;
-    return notification.border_color_override orelse list_look.BADGE_ALERT;
+    const notification = alerts.newest() orelse return palette.ERROR;
+    return notification.border_color_override orelse palette.ERROR;
 }
 
-/// `glow_background` is set for a lit dot, whose halo is blended onto it.
-fn drawIndicator(canvas: pixel_buffer.Canvas, style: types.ListIndicatorStyle, center_x: i32, center_y: i32, argb: u32, glow_background: ?u32) void {
-    const radius = if (glow_background != null) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS;
+/// `lit_background` is set for a lit indicator; a lit dot's halo is blended onto it, where the theme has one.
+fn drawIndicator(canvas: pixel_buffer.Canvas, theme: *const Theme, style: types.ListIndicatorStyle, left: i32, center_y: i32, argb: u32, lit_background: ?u32) void {
+    const radius = if (lit_background != null) list_look.LIT_BADGE_RADIUS else list_look.BADGE_RADIUS;
+    const center_x = left + @divTrunc(list_look.indicatorWidth(theme), 2);
     switch (style) {
         .dot => {
-            if (glow_background) |background| pixel_buffer.fillCircle(canvas, center_x, center_y, @floatFromInt(radius + list_look.GLOW_WIDTH), list_look.glowColor(argb, background));
+            if (lit_background) |background| if (theme.rows.has_glow) pixel_buffer.fillCircle(canvas, center_x, center_y, @floatFromInt(radius + list_look.GLOW_WIDTH), list_look.glowColor(argb, background));
             pixel_buffer.fillCircle(canvas, center_x, center_y, @floatFromInt(radius), argb);
         },
-        .square => pixel_buffer.fillBox(canvas, .{
-            .left = center_x - radius,
-            .top = center_y - radius,
-            .right = center_x + radius,
-            .bottom = center_y + radius,
-        }, argb),
+        .square => {
+            const tag: Tag = theme.rows.tag orelse .{ .size = 2 * radius, .radius = 0 };
+            const half = @divTrunc(tag.size, 2);
+            pixel_buffer.fillRoundedBox(canvas, .fromSized(.{ .left = center_x - half, .top = center_y - half, .width = tag.size, .height = tag.size }), tag.radius, argb);
+        },
         .none => {},
     }
 }
@@ -765,14 +782,16 @@ fn drawRightAligned(writer: *Writer, slot: Slot, text: []const u8, argb: u32) i3
 
 /// Outlined in a shade of `colors.alert`; returns where it starts, or `slot.right` when there's no room.
 fn drawPill(canvas: pixel_buffer.Canvas, writer: *Writer, slot: Slot, text: []const u8, lead: Lead, text_color: u32, colors: PillColors) i32 {
+    const theme = writer.theme;
     const padding = list_look.PILL_PADDING_X;
     const room = slot.right - slot.min_left - 2 * padding;
     if (room <= 0) return slot.right;
     const text_width = @min(writer.width(text), room);
     const left = slot.right - text_width - 2 * padding;
-    const pill: Rect = .fromSized(.{ .left = left, .top = slot.y - 1, .width = text_width + 2 * padding, .height = slot.text_height + 2 });
-    pixel_buffer.fillRoundedBox(canvas, pill, list_look.PILL_RADIUS, list_look.pillBorder(colors.alert));
-    pixel_buffer.fillRoundedBox(canvas, pill.inset(1), list_look.PILL_RADIUS - 1, list_look.pillFill(colors.alert, colors.chip));
+    const height = @min(slot.text_height + 2, slot.max_height);
+    const pill: Rect = .fromSized(.{ .left = left, .top = slot.y + @divTrunc(slot.text_height - height, 2), .width = text_width + 2 * padding, .height = height });
+    pixel_buffer.fillRoundedBox(canvas, pill, theme.radius, list_look.pillBorder(theme, colors.alert));
+    pixel_buffer.fillRoundedBox(canvas, pill.inset(1), theme.radius -| 1, list_look.pillFill(theme, colors.alert, colors.chip));
     const lead_width = writer.drawFitted(text[0..lead.length], left + padding, slot.y, lead.color, text_width);
     _ = writer.drawFitted(text[lead.length..], left + padding + lead_width, slot.y, text_color, text_width - lead_width);
     return left;

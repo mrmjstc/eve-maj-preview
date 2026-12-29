@@ -2,7 +2,6 @@
 const builtin = @import("builtin");
 
 test {
-    _ = @import("activity/trend_mark.zig");
     _ = @import("activity/lasers.zig");
     _ = @import("activity/lines.zig");
     _ = @import("activity/ores.zig");
@@ -10,6 +9,7 @@ test {
     _ = @import("activity/stat_text.zig");
     _ = @import("activity/stats.zig");
     _ = @import("activity/tracker.zig");
+    _ = @import("activity/trend_mark.zig");
     _ = @import("arguments.zig");
     _ = @import("chatlog/alert_rules.zig");
     _ = @import("chatlog/character_ids.zig");
@@ -157,8 +157,10 @@ test {
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
     _ = @import("panels/system_menu.zig");
+    _ = @import("panels/theme.zig");
     _ = @import("performance/plan.zig");
     _ = @import("platform/atomic_file.zig");
+    _ = @import("platform/eve_fonts.zig");
     _ = @import("platform/font_files.zig");
     _ = @import("platform/fonts.zig");
     _ = @import("platform/freetype/font.zig");
@@ -169,6 +171,7 @@ test {
     _ = @import("platform/linux/tcp_connections.zig");
     _ = @import("platform/linux/vulkan_packages.zig");
     _ = @import("platform/linux/wine_documents.zig");
+    _ = @import("platform/linux/wine_registry.zig");
     _ = @import("platform/linux/xdg_dirs.zig");
     _ = @import("platform/virtual_keys.zig");
     _ = @import("platform/windows/event_decoder.zig");

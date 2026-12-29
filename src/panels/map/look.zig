@@ -4,10 +4,10 @@ const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
 const panels = @import("../../config/panels.zig");
 const map_colors = @import("../../config/map_colors.zig");
-const list_look = @import("../list_look.zig");
 const palette = @import("../../palette.zig");
 const popup_look = @import("../popup_look.zig");
 const segmented = @import("../segmented.zig");
+const theme_mod = @import("../theme.zig");
 const glyphs = @import("../glyphs.zig");
 const metric_segments = @import("metric_segments.zig");
 const storms = @import("../../map/storms.zig");
@@ -25,6 +25,7 @@ const MapColors = map_colors.MapColors;
 const Rect = geometry.Rect;
 const Faction = faction_warfare.Faction;
 const MetricSegment = metric_segments.MetricSegment;
+const Theme = theme_mod.Theme;
 const TrafficSpan = types.TrafficSpan;
 
 /// The search box, and the cards under it.
@@ -42,6 +43,8 @@ pub const CARD_MARGIN: i32 = 12;
 /// Between two cards side by side, and below a stack.
 pub const CARD_GAP: i32 = 6;
 const CARD_BORDER_WIDTH: i32 = 1;
+/// The border's share of the pixels across a cut corner's diagonal, from the inside out, as EVE draws its own.
+const CUT_EDGE_COVERAGE = [_]u8{ 48, 238, 215, 20 };
 const TOGGLE_GAP: i32 = 2;
 pub const TOGGLE_PADDING_X: i32 = 10;
 /// Room for a toggle's icon, and the gap before its name.
@@ -151,7 +154,6 @@ pub const LABEL_SUFFIX_GAP: i32 = 4;
 pub const LEGEND_RAMP_WIDTH: i32 = 120;
 const LEGEND_RAMP_HEIGHT: i32 = 6;
 pub const LEGEND_SWATCH_SIZE: i32 = 10;
-const LEGEND_SWATCH_RADIUS: usize = palette.SMALL_RADIUS;
 /// How much of an area swatch's colour tints its fill inside the rim.
 const LEGEND_AREA_TINT_PERCENT = 25;
 /// The least from a marker's centre to its client tag.
@@ -191,21 +193,8 @@ const ROW_DOT_SPACING = 6;
 /// Half the width of the cross over an avoided system.
 const AVOID_MARK_SIZE: i32 = 5;
 
-// The colours below are 0xAARRGGBB, not premultiplied, and are for what's over the map; the map's own are the profile's MapColors.
-/// Behind the search's selected text.
+/// Behind the search's selected text; 0xAARRGGBB, not premultiplied.
 pub const SEARCH_SELECTION: u32 = 0xFF34507A;
-/// Everything over the map, cards included, like the dialog's controls.
-const CONTROL_FILL: u32 = segmented.BAR_FILL;
-const CONTROL_BORDER: u32 = segmented.BAR_BORDER;
-const CONTROL_HOVER: u32 = palette.SURFACE_ALT;
-/// The lines inside cards, tooltips and the map's controls.
-const CONTROL_DIVIDER: u32 = palette.BORDER;
-/// Behind a hovered card row, card header or zoom control, as behind a hovered segment.
-const SEGMENT_HOVER: u32 = segmented.HOVER;
-/// The map controls' glyphs, as a segment's label.
-const SEGMENT_TEXT: u32 = segmented.TEXT;
-/// The cards' secondary text and icons, and anything turned off.
-pub const CARD_MUTED: u32 = palette.MUTED;
 /// Finer than the gates' curves, as an arc can cross the whole map.
 const BRIDGE_SAMPLES = 64;
 /// From -1.0 up to 1.0, in tenths.
@@ -231,6 +220,7 @@ pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, ki
 
 /// What the side card lists: the Intel Panel's reports, or zKillboard's kills.
 pub const CardTab = enum { intel, kills };
+
 /// A ripple's ring at one moment.
 pub const Ripple = struct {
     /// Before the marker scale.
@@ -618,10 +608,10 @@ pub fn intelRowHeight(line_height: i32) i32 {
 }
 
 /// The card, its header's chevron, and dividers under the header and between rows, set in like the dialog's; a hovered row or header lit.
-pub fn drawIntelCard(canvas: pixel_buffer.Canvas, card: *const IntelCard, hovered_row: ?usize, is_header_hovered: bool) void {
-    drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
-    for (card.rows[0..card.row_count -| 1]) |row| drawDivider(canvas, card.box.left + ROW_INSET, card.box.right - ROW_INSET, row.bottom - 1);
-    drawChevron(canvas, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
+pub fn drawIntelCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *const IntelCard, hovered_row: ?usize, is_header_hovered: bool) void {
+    drawCardFrame(canvas, theme, card.frame(), hovered_row, is_header_hovered);
+    for (card.rows[0..card.row_count -| 1]) |row| drawDivider(canvas, theme, card.box.left + ROW_INSET, card.box.right - ROW_INSET, row.bottom - 1);
+    drawChevron(canvas, theme, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
 }
 
 pub fn listRowHeight(line_height: i32) i32 {
@@ -634,15 +624,15 @@ pub fn centredTop(box: Rect, height: i32) i32 {
 }
 
 /// The card, its header's chevron and the divider under the header; a hovered row or header lit.
-pub fn drawListCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
-    drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
-    drawChevron(canvas, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
+pub fn drawListCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
+    drawCardFrame(canvas, theme, card.frame(), hovered_row, is_header_hovered);
+    drawChevron(canvas, theme, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
 }
 
 /// A list card whose header closes it, with a cross where the others have their chevron.
-pub fn drawClosableCard(canvas: pixel_buffer.Canvas, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
-    drawCardFrame(canvas, card.frame(), hovered_row, is_header_hovered);
-    drawGlyphAt(canvas, .off, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, if (is_header_hovered) SEGMENT_TEXT else CARD_MUTED);
+pub fn drawClosableCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
+    drawCardFrame(canvas, theme, card.frame(), hovered_row, is_header_hovered);
+    drawGlyphAt(canvas, theme.glyphs.dismiss, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, if (is_header_hovered) theme.segments.text else theme.colors.muted);
 }
 
 pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
@@ -681,7 +671,7 @@ pub fn warfareColor(colors: *const MapColors, system: faction_warfare.System) u3
 }
 
 pub fn factionColorOf(faction: Faction) u32 {
-    return holder_colors.factionColor(@backingInt(faction)) orelse list_look.MUTED;
+    return holder_colors.factionColor(@backingInt(faction)) orelse palette.MUTED;
 }
 
 /// How much bigger a zoom makes a marker.
@@ -783,87 +773,88 @@ pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, d
 }
 
 /// Every card's background, drawn like the bars so the map's controls match.
-pub fn drawCard(canvas: pixel_buffer.Canvas, box: Rect) void {
-    drawControl(canvas, box, CONTROL_FILL, null);
+pub fn drawCard(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect) void {
+    popup_look.drawBorderedBox(canvas, box, theme.radius, theme.controls.fill, theme.controls.border);
 }
 
 /// A one-pixel line across a card at `y`, between its rows or under a heading.
-pub fn drawDivider(canvas: pixel_buffer.Canvas, left: i32, right: i32, y: i32) void {
-    pixel_buffer.fillBox(canvas, .{ .left = left, .top = y, .right = right, .bottom = y + 1 }, CONTROL_DIVIDER);
+pub fn drawDivider(canvas: pixel_buffer.Canvas, theme: *const Theme, left: i32, right: i32, y: i32) void {
+    pixel_buffer.fillBox(canvas, .{ .left = left, .top = y, .right = right, .bottom = y + 1 }, theme.controls.divider);
 }
 
 /// The title, like the dialog's profile menu button; `accent` is set while it's hovered or its list is open.
-pub fn drawTitleCard(canvas: pixel_buffer.Canvas, box: Rect, accent: ?u32) void {
-    drawControl(canvas, box, CONTROL_FILL, accent);
+pub fn drawTitleCard(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, accent: ?u32) void {
+    drawCutControl(canvas, theme, box, theme.controls.fill, accent orelse theme.controls.border);
 }
 
 /// The search box, like the dialog's text fields; `accent` is set while it's hovered or has the keyboard.
-pub fn drawSearchCard(canvas: pixel_buffer.Canvas, box: Rect, is_open: bool, accent: ?u32) void {
-    drawControl(canvas, box, CONTROL_FILL, accent);
+pub fn drawSearchCard(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, is_open: bool, accent: ?u32) void {
+    popup_look.drawBorderedBox(canvas, box, theme.radius, theme.controls.fill, accent orelse theme.controls.field_border);
     const y = box.center().y;
-    drawGlyphAt(canvas, .search, box.left + SEARCH_GLYPH_X, y, if (is_open) SEGMENT_TEXT else CARD_MUTED);
+    drawGlyphAt(canvas, .search, box.left + SEARCH_GLYPH_X, y, if (is_open) theme.segments.text else theme.colors.muted);
 }
 
 /// The always on top pin, like the dialog's icon buttons; `on_accent` is set while it's on and `hover_accent` while it's hovered.
-pub fn drawPinButton(canvas: pixel_buffer.Canvas, box: Rect, on_accent: ?u32, hover_accent: ?u32) void {
-    drawControl(canvas, box, if (hover_accent != null) CONTROL_HOVER else CONTROL_FILL, hover_accent);
-    drawMapControlGlyph(canvas, box, .always_on_top, on_accent orelse CARD_MUTED);
+pub fn drawPinButton(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, on_accent: ?u32, hover_accent: ?u32) void {
+    drawIconButton(canvas, theme, box, hover_accent);
+    drawMapControlGlyph(canvas, theme, box, .always_on_top, on_accent orelse theme.colors.muted);
 }
 
 /// Reset View, beside the title; `accent` is set while it's hovered.
-pub fn drawResetButton(canvas: pixel_buffer.Canvas, box: Rect, accent: ?u32) void {
-    drawControl(canvas, box, if (accent != null) CONTROL_HOVER else CONTROL_FILL, accent);
+pub fn drawResetButton(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, accent: ?u32) void {
+    drawIconButton(canvas, theme, box, accent);
     const center = box.center();
-    drawGlyphAt(canvas, .reset, center.x, center.y, SEGMENT_TEXT);
+    drawGlyphAt(canvas, .reset, center.x, center.y, theme.controls.button_glyph);
 }
 
 /// Layers gets two stacked sheets, lit while its menu is open; Follow a crosshair in the active client's colour, grey while it's off.
-pub fn drawToggleMark(canvas: pixel_buffer.Canvas, box: Rect, toggle: Toggle, is_on: bool, active_color: u32) void {
+pub fn drawToggleMark(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, toggle: Toggle, is_on: bool, active_color: u32) void {
     const x = box.left + TOGGLE_PADDING_X + TOGGLE_MARK_X;
     const y = box.center().y;
     switch (toggle) {
-        .follow => drawGlyphAt(canvas, .crosshair, x, y, if (is_on) active_color else CARD_MUTED),
-        .layers => drawGlyphAt(canvas, .layers, x, y, if (is_on) list_look.NAME else CARD_MUTED),
+        .follow => drawGlyphAt(canvas, .crosshair, x, y, if (is_on) active_color else theme.colors.muted),
+        .layers => drawGlyphAt(canvas, .layers, x, y, if (is_on) theme.colors.text else theme.colors.muted),
     }
 }
 
 /// Between Follow and the toggle before it.
-pub fn drawToggleDivider(canvas: pixel_buffer.Canvas, bar: Rect, x: i32) void {
+pub fn drawToggleDivider(canvas: pixel_buffer.Canvas, theme: *const Theme, bar: Rect, x: i32) void {
     const inset = segmented.BAR_INSET + TOGGLE_DIVIDER_INSET;
-    pixel_buffer.fillBox(canvas, .{ .left = x, .top = bar.top + inset, .right = x + 1, .bottom = bar.bottom - inset }, CONTROL_DIVIDER);
+    pixel_buffer.fillBox(canvas, .{ .left = x, .top = bar.top + inset, .right = x + 1, .bottom = bar.bottom - inset }, theme.controls.divider);
 }
 
 /// Points down while what it heads is closed, or up while it's open.
-pub fn drawChevron(canvas: pixel_buffer.Canvas, x: i32, y: i32, is_open: bool) void {
-    drawGlyphAt(canvas, if (is_open) .chevron_up else .chevron_down, x, y, CARD_MUTED);
+pub fn drawChevron(canvas: pixel_buffer.Canvas, theme: *const Theme, x: i32, y: i32, is_open: bool) void {
+    drawGlyphAt(canvas, if (is_open) theme.glyphs.card_open else theme.glyphs.card_closed, x, y, theme.controls.arrow);
 }
 
 /// The zoom controls as one control, with dividers between them and the hovered one lit like a bar's segment.
-pub fn drawZoomStack(canvas: pixel_buffer.Canvas, areas: Areas, hovered: ?MapControl) void {
-    drawControl(canvas, areas.zoomStack(), CONTROL_FILL, null);
+pub fn drawZoomStack(canvas: pixel_buffer.Canvas, theme: *const Theme, areas: Areas, hovered: ?MapControl) void {
+    const controls = &theme.controls;
+    popup_look.drawBorderedBox(canvas, areas.zoomStack(), theme.radius, controls.button_fill, controls.button_border);
     for ([_]MapControl{ .zoom_in, .zoom_out, .fit }) |control| {
         const box = areas.mapControlBox(control);
         const inner = box.inset(CARD_BORDER_WIDTH);
-        if (hovered == control) segmented.fillButton(canvas, box.inset(segmented.BAR_INSET), SEGMENT_HOVER);
-        if (control != .fit) drawDivider(canvas, inner.left, inner.right, box.bottom - 1);
-        drawMapControlGlyph(canvas, box, control, SEGMENT_TEXT);
+        if (hovered == control) segmented.fillButton(canvas, theme, box.inset(segmented.BAR_INSET), controls.stack_hover);
+        if (control != .fit) drawDivider(canvas, theme, inner.left, inner.right, box.bottom - 1);
+        drawMapControlGlyph(canvas, theme, box, control, controls.button_glyph);
     }
 }
 
 /// A legend row's swatch, `line_height` tall around its middle: solid like a marker, or tinted inside a rim like an area.
-pub fn drawLegendSwatch(canvas: pixel_buffer.Canvas, left: i32, top: i32, line_height: i32, shade: u32, is_area: bool) void {
+pub fn drawLegendSwatch(canvas: pixel_buffer.Canvas, theme: *const Theme, left: i32, top: i32, line_height: i32, shade: u32, is_area: bool) void {
     const swatch_top = top + @divTrunc(line_height - LEGEND_SWATCH_SIZE, 2);
     const swatch: Rect = .fromSized(.{ .left = left, .top = swatch_top, .width = LEGEND_SWATCH_SIZE, .height = LEGEND_SWATCH_SIZE });
     if (is_area) {
-        popup_look.drawBorderedBox(canvas, swatch, LEGEND_SWATCH_RADIUS, color.mix(shade, CONTROL_FILL, LEGEND_AREA_TINT_PERCENT), shade);
+        popup_look.drawBorderedBox(canvas, swatch, theme.small_radius, color.mix(shade, theme.controls.fill, LEGEND_AREA_TINT_PERCENT), shade);
     } else {
-        pixel_buffer.fillRoundedBox(canvas, swatch, LEGEND_SWATCH_RADIUS, shade);
+        pixel_buffer.fillRoundedBox(canvas, swatch, theme.small_radius, shade);
     }
 }
 
 /// Between the legend card's sections, at `y`, set in like the Intel card's.
-pub fn drawLegendDivider(canvas: pixel_buffer.Canvas, card: Rect, y: i32) void {
-    drawDivider(canvas, card.left + ROW_INSET, card.right - ROW_INSET, y);
+pub fn drawLegendDivider(canvas: pixel_buffer.Canvas, theme: *const Theme, card: Rect, y: i32) void {
+    drawDivider(canvas, theme, card.left + ROW_INSET, card.right - ROW_INSET, y);
 }
 
 /// The scale's colours side by side, `line_height` tall around their middle.
@@ -961,7 +952,7 @@ pub fn deltaRamp(colors: *const MapColors) [5]u32 {
 /// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
 pub fn warfareRamp(colors: *const MapColors) [3]u32 {
     const quiet = colors.quiet_color;
-    return .{ color.mix(list_look.NAME, quiet, WARFARE_CALM_PERCENT), color.mix(list_look.NAME, quiet, 67), list_look.NAME };
+    return .{ color.mix(palette.TEXT, quiet, WARFARE_CALM_PERCENT), color.mix(palette.TEXT, quiet, 67), palette.TEXT };
 }
 
 pub fn markerRadius(value: u32, peak: u32) f32 {
@@ -1076,21 +1067,21 @@ pub fn regionRangeColor(colors: *const MapColors, systems_in_range: u16) u32 {
 }
 
 /// The card, a hovered row or header lit, and the divider under the header.
-fn drawCardFrame(canvas: pixel_buffer.Canvas, card: CardFrame, hovered_row: ?usize, is_header_hovered: bool) void {
-    drawCard(canvas, card.box);
+fn drawCardFrame(canvas: pixel_buffer.Canvas, theme: *const Theme, card: CardFrame, hovered_row: ?usize, is_header_hovered: bool) void {
+    drawCard(canvas, theme, card.box);
     const inner_left = card.box.left + ROW_INSET;
     const inner_right = card.box.right - ROW_INSET;
-    if (is_header_hovered) pixel_buffer.fillRoundedBox(canvas, rowHighlight(card.header, inner_left, inner_right), segmented.RADIUS, SEGMENT_HOVER);
+    if (is_header_hovered) segmented.fillButton(canvas, theme, rowHighlight(card.header, inner_left, inner_right), theme.segments.hover);
     if (hovered_row) |index| {
-        if (index < card.rows.len) pixel_buffer.fillRoundedBox(canvas, rowHighlight(card.rows[index], inner_left, inner_right), segmented.RADIUS, SEGMENT_HOVER);
+        if (index < card.rows.len) segmented.fillButton(canvas, theme, rowHighlight(card.rows[index], inner_left, inner_right), theme.segments.hover);
     }
-    if (!card.is_collapsed) drawDivider(canvas, inner_left, inner_right, card.header.bottom - 1);
+    if (!card.is_collapsed) drawDivider(canvas, theme, inner_left, inner_right, card.header.bottom - 1);
 }
 
-fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, box: Rect, control: MapControl, glyph_color: u32) void {
+fn drawMapControlGlyph(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, control: MapControl, glyph_color: u32) void {
     const glyph: glyphs.Glyph = switch (control) {
-        .zoom_in => .add,
-        .zoom_out => .minus,
+        .zoom_in => theme.glyphs.zoom_in,
+        .zoom_out => theme.glyphs.zoom_out,
         .fit => .fit,
         .always_on_top => .pin,
     };
@@ -1111,9 +1102,31 @@ fn rowHighlight(row: Rect, left: i32, right: i32) Rect {
     return .{ .left = left, .top = row.top + 2, .right = right, .bottom = row.bottom - 3 };
 }
 
-/// Its border takes `accent` while lit, as the dialog's controls do on hover.
-fn drawControl(canvas: pixel_buffer.Canvas, box: Rect, fill: u32, accent: ?u32) void {
-    popup_look.drawBorderedBox(canvas, box, palette.RADIUS, fill, accent orelse CONTROL_BORDER);
+/// A button of its own; its border takes `accent` while it's hovered, as the dialog's controls do.
+fn drawIconButton(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, accent: ?u32) void {
+    const controls = &theme.controls;
+    drawCutControl(canvas, theme, box, if (accent != null) controls.button_hover else controls.button_fill, accent orelse controls.button_border);
+}
+
+/// drawBorderedBox, without the bottom right corner if the theme cuts it off.
+fn drawCutControl(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, fill: u32, border: u32) void {
+    const cut = theme.controls.corner_cut;
+    if (cut == 0 or box.width() <= cut or box.height() <= cut) return popup_look.drawBorderedBox(canvas, box, theme.radius, fill, border);
+    const cut_top = box.bottom - cut;
+    pixel_buffer.fillBox(canvas, .{ .left = box.left, .top = box.top, .right = box.right, .bottom = cut_top }, border);
+    pixel_buffer.fillBox(canvas, .{ .left = box.left + 1, .top = box.top + 1, .right = box.right - 1, .bottom = cut_top }, fill);
+    // From the row where the diagonal leaves the right border.
+    var y = cut_top - 1;
+    while (y < box.bottom) : (y += 1) {
+        const edge = box.right - 1 - (y + 1 - cut_top);
+        if (y >= cut_top) {
+            const is_last = y == box.bottom - 1;
+            pixel_buffer.fillBox(canvas, .{ .left = box.left, .top = y, .right = edge + 1, .bottom = y + 1 }, border);
+            if (!is_last) pixel_buffer.fillBox(canvas, .{ .left = box.left + 1, .top = y, .right = edge + 1, .bottom = y + 1 }, fill);
+        }
+        const covered: usize = @intCast(@min(CUT_EDGE_COVERAGE.len, box.right - (edge - 1)));
+        pixel_buffer.fillCoverage(canvas, edge - 1, y, CUT_EDGE_COVERAGE[0..covered], @intCast(covered), border);
+    }
 }
 
 fn drawRowLine(canvas: pixel_buffer.Canvas, area: Rect, y: i32, dot_color: u32) void {
@@ -1497,4 +1510,19 @@ test "a fading line is gone at each of the canvas's edges, and all there well in
 
 test "a centred line with an odd gap left sits a pixel nearer the top" {
     try testing.expectEqual(13, centredTop(.{ .left = 0, .top = 10, .right = 50, .bottom = 21 }, 4));
+}
+
+test "only EVE's theme cuts an icon button's bottom right corner" {
+    const size = 28;
+    const box: Rect = .fromSized(.{ .left = 0, .top = 0, .width = size, .height = size });
+    for ([_]types.PanelTheme{ .eve_maj, .eve }) |choice| {
+        const theme = theme_mod.chosen(choice);
+        var pixels: [size * size]u32 = @splat(0);
+        drawResetButton(.{ .pixels = &pixels, .width = size, .height = size }, theme, box, null);
+        // Inside the app's rounded corner, but outside EVE's cut.
+        const near_corner = pixels[(size - 3) * size + size - 3];
+        try testing.expectEqual(choice == .eve, near_corner == 0);
+        try testing.expectEqual(theme.controls.button_border, pixels[size / 2 * size + size - 1]);
+        try testing.expectEqual(theme.controls.button_border, pixels[(size - 1) * size + size / 2]);
+    }
 }

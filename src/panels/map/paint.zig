@@ -5,7 +5,6 @@ const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
-const list_look = @import("../list_look.zig");
 const label_sprites_mod = @import("label_sprites.zig");
 const legend_card = @import("legend_card.zig");
 const scene_mod = @import("scene.zig");
@@ -72,13 +71,13 @@ const slog = log.Scoped("map_panel");
 const MAX_LEGENDS = 4;
 const HALO_OFFSETS = [_][2]i32{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } };
 
-/// The configuration window's fonts for the cards and controls, and the map's own for the names on it.
+/// The theme's fonts for the cards and controls, and the map's own for the names on it.
 pub const MapFonts = struct {
     chrome: panel_chrome.Text,
     /// A picked segment's label and the cards' headings.
-    semibold_font: Font,
-    /// A menu's headings.
-    small_semibold_font: Font,
+    strong_font: Font,
+    /// Null while no menu or suggestions show.
+    menu: ?popup_menu.Fonts,
     /// The title card's heading.
     heading_font: Font,
     heading_height: i32,
@@ -135,7 +134,7 @@ pub const Painter = struct {
     state: *const MapState,
     /// Borrowed for one render.
     config: *const config_mod.Config,
-    /// `config`'s, for what's on the map; borrowed for one render.
+    /// `config`'s as its theme shows them, for what's on the map; borrowed for one render.
     colors: *const MapColors,
     areas: look.Areas,
     has_eve_stars: bool,
@@ -171,7 +170,7 @@ pub const Painter = struct {
         }
         if (self.is_map_only) return;
         self.drawChrome(bitmap, writer, loaded);
-        const shown_cards: cards.Cards = .{ .state = self.state, .config = self.config, .chrome = loaded.chrome, .semibold_font = loaded.semibold_font };
+        const shown_cards: cards.Cards = .{ .state = self.state, .config = self.config, .chrome = loaded.chrome, .strong_font = loaded.strong_font };
         if (self.state.intel_card) |*card| shown_cards.drawIntelCard(bitmap, writer, card, intel_entries, scene);
         if (self.state.wormhole_card) |*card| shown_cards.drawWormholeCard(bitmap, writer, card, scene);
         if (self.state.timer_card) |*card| shown_cards.drawTimerCard(bitmap, writer, card, scene);
@@ -179,7 +178,7 @@ pub const Painter = struct {
         if (self.state.pinned_card) |*card| shown_cards.drawPinnedCard(bitmap, writer, card);
         if (!self.state.is_picking_region) legend_card.drawLegends(bitmap, writer, prepared.legends.slice(), areas, loaded.chrome, self.state.chrome.bottomBars());
         self.drawSearchBox(bitmap, writer, loaded.chrome, measured.search_stops);
-        const tooltip_fonts: tooltips.Fonts = .{ .chrome = loaded.chrome, .semibold_font = loaded.semibold_font };
+        const tooltip_fonts: tooltips.Fonts = .{ .chrome = loaded.chrome, .strong_font = loaded.strong_font };
         const shown_tooltips: tooltips.Tooltips = .{
             .state = self.state,
             .config = self.config,
@@ -189,7 +188,7 @@ pub const Painter = struct {
         };
         shown_tooltips.drawTooltip(bitmap, writer, scene, tooltip_fonts, now_ms);
         const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .menu = self.menu };
-        shown_popups.drawPopup(bitmap, .{ .chrome = loaded.chrome, .title = loaded.semibold_font, .heading = loaded.small_semibold_font }, measured.popup);
+        if (loaded.menu) |menu_fonts| shown_popups.drawPopup(bitmap, menu_fonts, measured.popup);
         tooltips.drawNotice(bitmap, writer, self.config, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
     }
 
@@ -278,14 +277,15 @@ pub const Painter = struct {
         const box = self.areas.search_box;
         const is_open = self.state.search != null;
         const is_lit = is_open or self.state.hover == .search_box;
-        look.drawSearchCard(bitmap.canvas(), box, is_open, if (is_lit) self.config.accent_color else null);
+        const theme = writer.theme;
+        look.drawSearchCard(bitmap.canvas(), theme, box, is_open, if (is_lit) theme.accentOr(self.config.accent_color) else null);
 
         writer.select(text.name_font);
         const y = look.centredTop(box, text.name_height);
         const left = box.left + look.SEARCH_TEXT_INSET;
         const right = box.right - look.TOGGLE_PADDING_X;
         const open = if (self.state.search) |*shown| shown else {
-            _ = writer.drawFitted("Search systems", left, y, look.CARD_MUTED, right - left);
+            _ = writer.drawFitted("Search systems", left, y, theme.colors.muted, right - left);
             return;
         };
         const query = open.query();
@@ -306,14 +306,14 @@ pub const Painter = struct {
             pixel_buffer.fillBox(canvas, .{ .left = start, .top = y, .right = end, .bottom = bottom }, look.SEARCH_SELECTION);
         }
         const cursor_x = stops.x_positions[open.cursor];
-        pixel_buffer.fillBox(canvas, .{ .left = cursor_x, .top = y, .right = cursor_x + 1, .bottom = bottom }, list_look.NAME);
+        pixel_buffer.fillBox(canvas, .{ .left = cursor_x, .top = y, .right = cursor_x + 1, .bottom = bottom }, theme.colors.text);
 
         // Only whole characters, since nothing clips the text to the box.
         var first: usize = 0;
         while (first < query.len and stops.x_positions[first] < left) first += 1;
         var last = first;
         while (last < query.len and stops.x_positions[last + 1] <= right) last += 1;
-        writer.draw(query[first..last], stops.x_positions[first], y, list_look.NAME);
+        writer.draw(query[first..last], stops.x_positions[first], y, theme.colors.text);
     }
 
     /// Bubbles coloured by the traffic the map shows, by who holds most of each region under Sov or FW, by its sov hubs' average ADM, or else by security.
@@ -401,7 +401,8 @@ pub const Painter = struct {
         const chrome = &self.state.chrome;
         const hover = self.state.hover;
         const map_settings = &self.config.map_panel;
-        const accent = self.config.accent_color;
+        const theme = writer.theme;
+        const accent = theme.accentOr(self.config.accent_color);
         const title = titleText(self.state);
         writer.select(fonts.heading_font);
         const title_width = writer.width(title.slice());
@@ -409,61 +410,61 @@ pub const Painter = struct {
         const canvas = bitmap.canvas();
         const title_box = chrome.title;
         const is_title_lit = hover == .title or self.state.is_picking_region;
-        look.drawTitleCard(canvas, title_box, if (is_title_lit) accent else null);
+        look.drawTitleCard(canvas, theme, title_box, if (is_title_lit) accent else null);
         const title_x = title_box.left + look.TITLE_PADDING_X;
         const title_y = look.centredTop(title_box, fonts.heading_height);
         const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
-        look.drawChevron(canvas, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
+        look.drawChevron(canvas, theme, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
 
-        if (chrome.reset.width() > 0) look.drawResetButton(canvas, chrome.reset, if (hover == .reset) accent else null);
+        if (chrome.reset.width() > 0) look.drawResetButton(canvas, theme, chrome.reset, if (hover == .reset) accent else null);
 
-        segmented.drawBar(canvas, chrome.metric_bar);
+        segmented.drawBar(canvas, theme, chrome.metric_bar);
         const picked_segment = metric_segments.segmentOf(map_settings.metric);
         for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
-            if (segmented.buttonFill(self.segmentState(segment, picked_segment), accent)) |fill| segmented.fillButton(canvas, box, fill);
+            segmented.drawButton(canvas, theme, box, self.segmentState(segment, picked_segment), accent);
         }
         if (chrome.span_bar.width() > 0) {
-            segmented.drawBar(canvas, chrome.span_bar);
+            segmented.drawBar(canvas, theme, chrome.span_bar);
             for (look.SPAN_ORDER, chrome.spans.values) |span, box| {
-                if (segmented.buttonFill(self.spanState(span), accent)) |fill| segmented.fillButton(canvas, box, fill);
+                segmented.drawButton(canvas, theme, box, self.spanState(span), accent);
             }
         }
-        segmented.drawBar(canvas, chrome.toggle_bar);
+        segmented.drawBar(canvas, theme, chrome.toggle_bar);
         for (look.TOGGLE_ORDER, chrome.toggles.values) |toggle, box| {
-            if (self.state.isHovered(.toggle, toggle)) segmented.fillButton(canvas, box, segmented.HOVER);
-            look.drawToggleMark(canvas, box, toggle, self.isToggleOn(toggle), self.config.mapActiveColor());
+            if (self.state.isHovered(.toggle, toggle)) segmented.drawButton(canvas, theme, box, .hovered, accent);
+            look.drawToggleMark(canvas, theme, box, toggle, self.isToggleOn(toggle), self.config.mapActiveColor());
         }
-        look.drawToggleDivider(canvas, chrome.toggle_bar, chrome.toggleDividerX());
+        look.drawToggleDivider(canvas, theme, chrome.toggle_bar, chrome.toggleDividerX());
 
         const hovered_control: ?look.MapControl = if (hover == .map_control) hover.map_control else null;
-        look.drawPinButton(canvas, self.areas.mapControlBox(.always_on_top), if (map_settings.always_on_top) accent else null, if (hovered_control == .always_on_top) accent else null);
-        look.drawZoomStack(canvas, self.areas, hovered_control);
+        look.drawPinButton(canvas, theme, self.areas.mapControlBox(.always_on_top), if (map_settings.always_on_top) accent else null, if (hovered_control == .always_on_top) accent else null);
+        look.drawZoomStack(canvas, theme, self.areas, hovered_control);
 
-        _ = writer.drawFitted(title.slice(), title_x, title_y, list_look.NAME, title_room);
+        _ = writer.drawFitted(title.slice(), title_x, title_y, theme.colors.title, title_room);
 
         const name_height = fonts.chrome.name_height;
         for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
             const is_picked = segment == picked_segment;
-            writer.select(if (is_picked) fonts.semibold_font else fonts.chrome.name_font);
+            writer.select(if (is_picked) fonts.strong_font else fonts.chrome.name_font);
             const label = text_mod.metricLabel(metric_segments.shownMetric(segment, map_settings.metric));
-            const label_color = segmented.labelColor(self.segmentState(segment, picked_segment), accent);
-            // Centred, as each segment is sized for its label in semibold.
+            const label_color = segmented.labelColor(theme, self.segmentState(segment, picked_segment), accent);
+            // Centred, as each segment is sized for its label as if picked.
             const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
             writer.draw(label, label_x, look.centredTop(box, name_height), label_color);
         }
         if (chrome.span_bar.width() > 0) {
             for (look.SPAN_ORDER, chrome.spans.values) |span, box| {
                 const state = self.spanState(span);
-                writer.select(if (state == .picked) fonts.semibold_font else fonts.chrome.name_font);
+                writer.select(if (state == .picked) fonts.strong_font else fonts.chrome.name_font);
                 const label = text_mod.spanLabel(span);
                 const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
-                writer.draw(label, label_x, look.centredTop(box, name_height), segmented.labelColor(state, accent));
+                writer.draw(label, label_x, look.centredTop(box, name_height), segmented.labelColor(theme, state, accent));
             }
         }
         writer.select(fonts.chrome.name_font);
         for (look.TOGGLE_ORDER, chrome.toggles.values) |toggle, box| {
             const is_lit = self.isToggleOn(toggle) or self.state.isHovered(.toggle, toggle);
-            writer.draw(text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, look.centredTop(box, name_height), if (is_lit) list_look.NAME else look.CARD_MUTED);
+            writer.draw(text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, look.centredTop(box, name_height), if (is_lit) theme.colors.text else theme.colors.muted);
         }
     }
 

@@ -1,9 +1,8 @@
 //! What the previews share: the bench holding a preview, its parts list and the selected part's settings, the parts clicked to select them, and the frame and header every panel draws; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const list_look = @import("../../../panels/list_look.zig");
 const palette = @import("../../../palette.zig");
-const panel_header = @import("../../../panels/panel_header.zig");
+const theme_mod = @import("../../../panels/theme.zig");
 const activity = @import("../../../config/activity.zig");
 const stat_text = @import("../../../activity/stat_text.zig");
 const trend_mark = @import("../../../activity/trend_mark.zig");
@@ -17,17 +16,23 @@ const window_mod = @import("../window.zig");
 const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
 const Rect = ui.component.Rect;
+const Sizing = @typeInfo(@FieldType(ui.Style, "width")).optional.child;
 const Text = ui.component.Text;
+const Theme = theme_mod.Theme;
 const Window = window_mod.Window;
 
-/// Where the panels' header draws its chevron and title.
-const HEADER_PADDING_X: i32 = 9;
+/// Where a chevron before the title starts.
+const CHEVRON_PADDING_X: i32 = 9;
+/// Between a header's glyphs and texts.
 const HEADER_GAP: i32 = 6;
 /// How much a part's outline pads what it holds, in real pixels.
 pub const PART_PADDING: i32 = 3;
 /// A part's outline, in real pixels.
 pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
+/// Pushes EVE's header glyphs to the right.
+const HEADER_SPACER: ui.Style = .{ .width = .grow() };
+const HEADER_DIVIDER: ui.Style = .{ .width = .grow(), .direction = .row };
 /// Keys an inspector's settings apart from the same fields on other tabs, as the search draws every tab in one frame.
 pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
@@ -97,7 +102,7 @@ pub const Bench = struct {
         self.stage = null;
     }
 
-    /// The parts list's column, which the caller fills with Picker.partList, beside the inspector to come, laid out by `desk_style`; `list_width` is Picker.listWidth's.
+    /// Starts the column the caller fills with Picker.partList, beside the inspector to come; `list_width` is Picker.listWidth's.
     pub fn openDesk(self: *Bench, context: *ui.Frame, desk_style: *const ui.Style, list_width: f32) !void {
         const desk = Rect{ .key = self.key.indexed(6), .style = desk_style };
         _ = try desk.open(context);
@@ -192,6 +197,16 @@ pub const Part = struct {
     }
 };
 
+/// What a preview's header shows.
+pub const HeaderLook = struct {
+    theme: *const Theme,
+    /// Borrowed for the draw.
+    title: []const u8,
+    /// Muted after the title; borrowed for the draw, empty for none.
+    count: []const u8 = "",
+    scale: f32,
+};
+
 /// Which of a preview's parts is selected, and the parts list that picks one; `Kind` is the tab's enum of parts, with a `label` in English.
 pub fn Picker(comptime Kind: type) type {
     return struct {
@@ -227,13 +242,13 @@ pub fn Picker(comptime Kind: type) type {
             return open;
         }
 
-        /// A panel's header bar, clicked to pick `part`: its chevron, `title` and muted `count` in the configuration window's font, as the panels draw it.
-        pub fn header(self: *Self, window: *Window, context: *ui.Frame, part: Kind, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
+        /// A panel's header bar, clicked to pick `part`; its texts are in the configuration window's font in either theme.
+        pub fn header(self: *Self, window: *Window, context: *ui.Frame, part: Kind, key: ui.Key, look: HeaderLook) !void {
             const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
             const response = try button.openResponse(context);
             try context.ui().setAccessibilityName(response.id, lang.text(part.label()));
             if (response.hovered) context.ui().requestCursor(.pointer);
-            try headerBar(context, key, title, count, scale);
+            try headerBar(context, key, look);
             try button.close(context);
             if (response.clicked) try self.pick(window, context, part);
             if (response.hovered != self.is_header_hovered) {
@@ -339,15 +354,15 @@ pub fn scaled(scale: f32, pixels: i32) f32 {
     return @as(f32, @floatFromInt(pixels)) * scale;
 }
 
-/// A panel's frame in list_look's colours at `scale`, sized by `size`'s width and height or padding.
-pub fn frameStyle(arena: std.mem.Allocator, scale: f32, opacity: u8, is_outlined: bool, size: ui.Style) !*const ui.Style {
+/// A panel's frame in `theme`'s colours at `scale`, sized by `size`'s width and height or padding.
+pub fn frameStyle(arena: std.mem.Allocator, theme: *const Theme, scale: f32, opacity: u8, is_outlined: bool, size: ui.Style) !*const ui.Style {
     const frame = try arena.create(ui.Style);
     frame.* = size.with(.{
         .direction = .column,
-        .background = color_convert.solid(list_look.PANEL),
+        .background = color_convert.solid(theme.colors.background),
         .border_width = .all(1),
-        .border_color = if (is_outlined) .accent else color_convert.solid(list_look.BORDER),
-        .radius = .{ .fixed = scaled(scale, @intCast(list_look.CORNER_RADIUS)) },
+        .border_color = if (is_outlined) .accent else color_convert.solid(theme.colors.border),
+        .radius = .{ .fixed = scaled(scale, @intCast(theme.window_radius)) },
         .opacity = @as(f32, @floatFromInt(opacity)) / 255.0,
         .overflow = .hidden,
     });
@@ -386,26 +401,60 @@ pub fn trendMark(context: *ui.Frame, key: ui.Key, font_size: f32, opacity: f32) 
     try context.e(Canvas{ .key = key, .commands = rows.items, .style = mark_style });
 }
 
-fn headerBar(context: *ui.Frame, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
+/// The bar's glyphs and texts, then its divider, part of which underlines the title in EVE's look.
+fn headerBar(context: *ui.Frame, key: ui.Key, look: HeaderLook) !void {
     const arena = context.arena();
-    const header_style = try arena.create(ui.Style);
-    header_style.* = .{
+    const theme = look.theme;
+    const scale = look.scale;
+    const padding_x: f32 = switch (theme.header.kind) {
+        .chevron_first => scaled(scale, CHEVRON_PADDING_X),
+        // The frame's border makes up the rest.
+        .window_buttons => scaled(scale, theme.padding_x) - 1,
+    };
+    const bar_style = try arena.create(ui.Style);
+    bar_style.* = .{ .width = .grow(), .direction = .column, .background = color_convert.solid(theme.colors.chrome) };
+    const bar = Rect{ .key = key, .style = bar_style };
+    _ = try bar.open(context);
+
+    const row_style = try arena.create(ui.Style);
+    row_style.* = .{
         .width = .grow(),
-        .height = .fixed(scaled(scale, panel_header.HEIGHT)),
+        .height = .fixed(scaled(scale, theme.header.height) - 1),
         .direction = .row,
         .@"align" = .center,
         .gap = scaled(scale, HEADER_GAP),
-        .padding = .xy(scaled(scale, HEADER_PADDING_X), 0),
-        .background = color_convert.solid(palette.CHROME),
-        .border_width = .edges(0, 0, 1, 0),
-        .border_color = color_convert.solid(list_look.DIVIDER),
+        .padding = .xy(padding_x, 0),
     };
-    const row = Rect{ .key = key, .style = header_style };
+    const row = Rect{ .key = key.indexed(1), .style = row_style };
     _ = try row.open(context);
-    try panelGlyph(context, key.indexed(1), .chevron_down, scaled(scale, glyphs.ICON_SIZE), palette.MUTED);
-    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = title, .style = try widgets.textStyle(arena, palette.TEXT, scaled(scale, palette.FONT_SIZE), .{ .is_bold = true }) });
-    if (count.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count, .style = try widgets.textStyle(arena, palette.MUTED, scaled(scale, palette.SMALL_FONT_SIZE), .{}) });
+    if (theme.header.kind == .chevron_first) try headerGlyph(context, key.indexed(2), theme.glyphs.expanded, look);
+    const title_style = try widgets.textStyle(arena, theme.colors.title, scaled(scale, theme.fonts.title.size), .{ .is_bold = std.mem.eql(u8, theme.fonts.title.face, palette.SEMIBOLD_FACE) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = look.title, .style = title_style });
+    if (look.count.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = look.count, .style = try widgets.textStyle(arena, theme.colors.muted, scaled(scale, theme.fonts.small.size), .{}) });
+    if (theme.header.kind == .window_buttons) {
+        try context.e(Rect{ .key = key.indexed(5), .style = &HEADER_SPACER });
+        for ([_]glyphs.Glyph{ theme.glyphs.menu, theme.glyphs.unlocked, theme.glyphs.expanded }, 6..) |glyph, index| try headerGlyph(context, key.indexed(index), glyph, look);
+    }
     try row.close(context);
+
+    const title_width = @ceil(try widgets.textWidth(context, look.title, title_style));
+    const divider = Rect{ .key = key.indexed(9), .style = &HEADER_DIVIDER };
+    _ = try divider.open(context);
+    try dividerRun(context, key.indexed(10), .fixed(padding_x), theme.colors.divider);
+    try dividerRun(context, key.indexed(11), .fixed(title_width), theme.header.underline orelse theme.colors.divider);
+    try dividerRun(context, key.indexed(12), .grow(), theme.colors.divider);
+    try divider.close(context);
+    try bar.close(context);
+}
+
+fn headerGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, look: HeaderLook) !void {
+    try panelGlyph(context, key, glyph, scaled(look.scale, glyphs.ICON_SIZE), look.theme.header.glyph);
+}
+
+fn dividerRun(context: *ui.Frame, key: ui.Key, width: Sizing, argb: u32) !void {
+    const run_style = try context.arena().create(ui.Style);
+    run_style.* = .{ .width = width, .height = .fixed(1), .background = color_convert.solid(argb) };
+    try context.e(Rect{ .key = key, .style = run_style });
 }
 
 /// "Preview" and the scale on the left, Show Off at the right.
