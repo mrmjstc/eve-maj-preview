@@ -62,6 +62,8 @@ pub const ThumbnailSet = struct {
     view_mode: types.ViewMode,
     /// Set-wide, so it holds with no thumbnails; each thumbnail follows it, bar those the region tool hides itself.
     visibility: state.VisibilityState = .visible,
+    /// The client list's, which hides by its own settings but which the user hides and shows together with the thumbnails.
+    list_visibility: state.VisibilityState = .visible,
     /// The monitors the thumbnails were last placed on; only followScreens changes it after init.
     followed_screens: placement.Screens,
     /// The thumbnail repairLivePreviews last checked; only it writes it.
@@ -297,20 +299,29 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    pub fn thumbnailsShown(self: *const ThumbnailSet) bool {
-        return self.visibility == .visible;
+    pub fn isListShown(self: *const ThumbnailSet) bool {
+        return self.list_visibility.isVisible();
+    }
+
+    /// Whether the thumbnails or the client list, whichever the view mode has, are shown.
+    pub fn isAnyShown(self: *const ThumbnailSet) bool {
+        return (self.view_mode.showsThumbnails() and self.visibility.isVisible()) or (self.view_mode.showsClientList() and self.isListShown());
     }
 
     /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; a hide the user chose is forgotten.
     pub fn resetVisibility(self: *ThumbnailSet) void {
-        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(self.isEveWindowForeground()));
+        const eve_has_focus = self.isEveWindowForeground();
+        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(eve_has_focus));
+        self.list_visibility = .visible;
+        self.applyListAutoVisibility(eve_has_focus);
         for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
     }
 
-    /// Manual hiding persists through focus changes.
-    pub fn toggleAllThumbnailsVisibility(self: *ThumbnailSet) void {
-        self.visibility = if (self.thumbnailsShown()) .hidden_manual else .visible;
-        slog.info("Toggling all thumbnails visibility: {}", .{self.visibility});
+    /// Hides the thumbnails and the client list, or shows both once neither is shown; hiding by hand persists through focus changes.
+    pub fn toggleVisibility(self: *ThumbnailSet) void {
+        self.visibility = if (self.isAnyShown()) .hidden_manual else .visible;
+        self.list_visibility = self.visibility;
+        slog.info("Toggling the visibility of the thumbnails and client list: {}", .{self.visibility});
 
         for (self.thumbnails.items) |*thumbnail| {
             thumbnail.setVisibility(self.visibility);
@@ -318,7 +329,7 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// The hide-debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
+    /// The thumbnails' hide timer fired, so no EVE window has had focus for their hide_debounce_ms.
     pub fn autoHideAfterFocusLoss(self: *ThumbnailSet) void {
         slog.debug("Hide debounce timer fired", .{});
 
@@ -331,7 +342,12 @@ pub const ThumbnailSet = struct {
     }
 
     fn focusHide(self: *const ThumbnailSet, eve_has_focus: bool) state.FocusHide {
-        return .{ .is_enabled = self.config.shownAutoHide().is_enabled, .is_eve_focused = eve_has_focus };
+        return .{ .is_enabled = self.config.thumbnail.hide_when_no_eve_focus, .is_eve_focused = eve_has_focus };
+    }
+
+    /// The list takes it up on its next render.
+    pub fn applyListAutoVisibility(self: *ThumbnailSet, eve_has_focus: bool) void {
+        self.list_visibility = self.list_visibility.afterAutoHide(.{ .is_enabled = self.config.list_view.hide_when_no_eve_focus, .is_eve_focused = eve_has_focus });
     }
 
     /// Returns whether it changed.
@@ -362,14 +378,17 @@ pub const ThumbnailSet = struct {
         }
     }
 
-    /// Takes up the roster's active window: redraws the thumbnails it left and reached, and shows any hidden while EVE had no focus.
+    /// Takes up the roster's active window: redraws the thumbnails it left and reached, and shows any, and the client list, hidden while EVE had no focus.
     pub fn reconcileThumbnailStates(self: *ThumbnailSet) void {
         const old_active = self.drawn_active;
         const active = self.roster.active;
         self.drawn_active = active;
         const active_changed = old_active != active;
         const any_eve_has_focus = if (active) |focused| self.roster.contains(focused) else false;
-        if (any_eve_has_focus) self.visibility = self.visibility.afterAutoHide(self.focusHide(true));
+        if (any_eve_has_focus) {
+            self.visibility = self.visibility.afterAutoHide(self.focusHide(true));
+            self.applyListAutoVisibility(true);
+        }
 
         for (self.thumbnails.items) |*thumbnail| {
             // Losing focus hides only after the debounce timer, so only regaining it applies here.
@@ -585,7 +604,7 @@ pub const ThumbnailSet = struct {
                     continue;
                 };
                 thumbnail.replaceText(self.allocator, .system_name, copy);
-                thumbnail.cached_system_color = window.systemColor(self.config, self.auto_colors, copy);
+                thumbnail.cached_system_color = self.auto_colors.systemNameColor(self.config, self.config.thumbnailColors(), copy);
                 self.shareSystemColor(thumbnail);
             }
             thumbnail.needs_render = true;

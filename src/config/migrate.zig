@@ -29,7 +29,9 @@ const TEXT_SECTIONS_VERSION = 11;
 /// Profiles from before this showed a circle per laser, and waited 30 s before Mining Idle; see trendsFromLasers.
 const TREND_VERSION = 12;
 /// Profiles from before this had one switch for both DPS texts beside each one's own; see dpsSwitchesFromShared.
-pub const DPS_SWITCHES_VERSION = 13;
+const DPS_SWITCHES_VERSION = 13;
+/// Profiles from before this shared client list settings with the map and the thumbnails; see listSettingsApart.
+pub const LIST_SETTINGS_VERSION = 14;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
@@ -39,6 +41,16 @@ const OLD_IDLE_SECONDS = 30;
 const ACCENT_FOLLOWERS = [_]struct { section: []const u8, key: []const u8 }{
     .{ .section = "listView", .key = "activeColor" },
     .{ .section = "thumbnail", .key = "borderColor" },
+};
+
+/// The thumbnail settings the client list followed beside thumbnails, and what each defaulted to before LIST_SETTINGS_VERSION.
+const LIST_FOLLOWED = [_]struct { from: []const []const u8, to: []const u8, default: Value }{
+    .{ .from = &.{ "thumbnail", "borderColor" }, .to = "activeColor", .default = .null },
+    .{ .from = &.{ "thumbnail", "useUniqueCharacterBorderColors" }, .to = "useUniqueActiveColors", .default = .{ .bool = false } },
+    .{ .from = &.{ "thumbnail", "systemNameText", "color" }, .to = "systemNameColor", .default = .{ .string = "0xFFFFFFFF" } },
+    .{ .from = &.{ "thumbnail", "systemNameText", "usesUniqueColors" }, .to = "useUniqueSystemColors", .default = .{ .bool = false } },
+    .{ .from = &.{ "thumbnail", "hideWhenNoEveFocus" }, .to = "hideWhenNoEveFocus", .default = .{ .bool = false } },
+    .{ .from = &.{ "thumbnail", "hideDebounceMs" }, .to = "hideDebounceMs", .default = .{ .integer = 500 } },
 };
 
 /// Each client list rate's switch, and the overlay section whose `enabled` it used to need.
@@ -257,6 +269,7 @@ pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try textsIntoSections(arena, root);
     try trendsFromLasers(arena, root);
     try dpsSwitchesFromShared(arena, root);
+    try listSettingsApart(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -497,6 +510,22 @@ fn dpsSwitchesFromShared(arena: std.mem.Allocator, root: *Value) !void {
         try section.put(arena, "shown", .{ .bool = were_shown and was_shown });
     }
     _ = combat.object.orderedRemove("shown");
+}
+
+/// Copies what the map and, beside thumbnails, the client list were showing into their own settings.
+fn listSettingsApart(arena: std.mem.Allocator, root: *Value) !void {
+    if (!isBefore(root, LIST_SETTINGS_VERSION)) return;
+    // Before the list's active colour is replaced below.
+    if (values.get(root.object.get("listView"), "activeColor")) |active_color| {
+        if (try sectionObject(arena, root, "mapPanel")) |map_panel| try map_panel.put(arena, "activeClientColor", active_color);
+    }
+    const view_mode = values.stringAt(root.object.get("display"), "viewMode") orelse return;
+    if (!std.mem.eql(u8, view_mode, "ThumbnailsAndList")) return;
+    const list_view = try sectionObject(arena, root, "listView") orelse return;
+    for (LIST_FOLLOWED) |followed| {
+        const value = if (valueAt(root, followed.from)) |thumbnail_value| thumbnail_value.* else followed.default;
+        try list_view.put(arena, followed.to, value);
+    }
 }
 
 /// A key already under its new name wins; nothing happens unless `section` holds an object.
@@ -1144,4 +1173,59 @@ test "a DPS text stays shown only where both it and the shared switch were on" {
     const kept = values.get(current.object.get("thumbnail"), "combatText");
     try testing.expectEqual(true, values.boolAt(values.get(kept, "incoming"), "shown").?);
     try testing.expect(values.get(kept, "outgoing") == null);
+}
+
+test "beside thumbnails, the client list takes over the thumbnail settings it followed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const customized = try migrated(arena.allocator(),
+        \\{"formatVersion":13,"display":{"viewMode":"ThumbnailsAndList"},"listView":{"activeColor":"0xFF000001","columns":3},
+        \\ "thumbnail":{"borderColor":"0xFF000002","useUniqueCharacterBorderColors":true,"systemNameText":{"color":"0xFF000003","usesUniqueColors":true},
+        \\ "hideWhenNoEveFocus":true,"hideDebounceMs":1500}}
+    );
+    const list_view = customized.object.get("listView");
+    try testing.expectEqualStrings("0xFF000002", values.stringAt(list_view, "activeColor").?);
+    try testing.expectEqual(true, values.boolAt(list_view, "useUniqueActiveColors").?);
+    try testing.expectEqualStrings("0xFF000003", values.stringAt(list_view, "systemNameColor").?);
+    try testing.expectEqual(true, values.boolAt(list_view, "useUniqueSystemColors").?);
+    try testing.expectEqual(true, values.boolAt(list_view, "hideWhenNoEveFocus").?);
+    try testing.expectEqual(1500, values.integerAt(list_view, "hideDebounceMs").?);
+    try testing.expectEqual(3, values.integerAt(list_view, "columns").?);
+
+    // Unset thumbnail settings were followed at their defaults, which the list's own differ from.
+    const unset = try migrated(arena.allocator(),
+        \\{"formatVersion":13,"display":{"viewMode":"ThumbnailsAndList"},"listView":{"activeColor":"0xFF000001"}}
+    );
+    const from_defaults = unset.object.get("listView");
+    try testing.expect(values.get(from_defaults, "activeColor").? == .null);
+    try testing.expectEqual(false, values.boolAt(from_defaults, "useUniqueActiveColors").?);
+    try testing.expectEqualStrings("0xFFFFFFFF", values.stringAt(from_defaults, "systemNameColor").?);
+}
+
+test "a client list shown alone, or already apart, keeps its own settings" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const alone = try migrated(arena.allocator(),
+        \\{"formatVersion":13,"display":{"viewMode":"ClientList"},"listView":{"hideWhenNoEveFocus":false},"thumbnail":{"hideWhenNoEveFocus":true}}
+    );
+    try testing.expectEqual(false, values.boolAt(alone.object.get("listView"), "hideWhenNoEveFocus").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":14,"display":{"viewMode":"ThumbnailsAndList"},"listView":{"activeColor":"0xFF000001"},"thumbnail":{"borderColor":"0xFF000002"}}
+    );
+    try testing.expectEqualStrings("0xFF000001", values.stringAt(current.object.get("listView"), "activeColor").?);
+    try testing.expect(current.object.get("mapPanel") == null);
+}
+
+test "the map takes over the client list's active colour, whatever the view" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const beside = try migrated(arena.allocator(),
+        \\{"formatVersion":13,"display":{"viewMode":"ThumbnailsAndList"},"listView":{"activeColor":"0xFF000001"},"thumbnail":{"borderColor":"0xFF000002"},"mapPanel":{"show":true}}
+    );
+    try testing.expectEqualStrings("0xFF000001", values.stringAt(beside.object.get("mapPanel"), "activeClientColor").?);
+    try testing.expectEqual(true, values.boolAt(beside.object.get("mapPanel"), "show").?);
+    const unset = try migrated(arena.allocator(),
+        \\{"formatVersion":13,"listView":{"columns":2}}
+    );
+    try testing.expect(unset.object.get("mapPanel") == null);
 }

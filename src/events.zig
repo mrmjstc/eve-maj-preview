@@ -11,8 +11,10 @@ const Mailbox = mailbox_mod.Mailbox;
 pub const Timer = enum(u8) {
     /// Drives App.tick.
     tick = 1,
-    /// Hides the thumbnails and client list once no EVE window has had focus for hide_debounce_ms.
+    /// Hides the thumbnails once no EVE window has had focus for their hide_debounce_ms.
     hide_debounce = 2,
+    /// Hides the client list once no EVE window has had focus for its own hide_debounce_ms.
+    list_hide_debounce = 3,
 
     /// Main thread; restarts the timer if it's running.
     pub fn start(self: Timer, mailbox: Mailbox, interval_ms: u32) !void {

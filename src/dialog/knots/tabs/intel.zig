@@ -87,7 +87,7 @@ fn ownWindow(window: *Window, context: *ui.Frame, ref: IntelRef, has_own_window:
     const font = try window.widgets.openBinding(context, .src(@src()), "Font");
     try window.bind.fontBoxes(context, ref, "font_name", "font_size", "font_weight");
     try font.close(context);
-    try panel_settings.visibilityRows(window, context, ref, .intel, true);
+    try panel_settings.visibilityRows(window, context, ref, .intel);
     try options.close(context);
     try section.close(context);
 }

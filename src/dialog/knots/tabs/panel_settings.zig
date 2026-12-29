@@ -12,8 +12,6 @@ pub const Panel = enum { list, history, map, intel };
 pub const VisibilityOptions = struct {
     /// False dims the rows, while the panel itself is off.
     is_shown: bool = true,
-    /// False leaves out the hiding rows, e.g. for the list beside thumbnails, which hides with them.
-    has_auto_hide: bool = true,
     /// The section's name in the sidebar, for a tab with another Visibility section.
     link_title: []const u8 = "Visibility",
 };
@@ -23,14 +21,14 @@ pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
     // Named by panel, as the Appearance tab shows the list's beside the thumbnails' own Visibility.
     const section = try window.widgets.openNamedSection(context, "Visibility:" ++ @tagName(panel), "Visibility", options.link_title, "Where the panel opens, how see-through it is, and when it hides.", &style.section);
     const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.visibility").indexed(@backingInt(panel)), options.is_shown);
-    try visibilityRows(window, context, ref, panel, options.has_auto_hide);
+    try visibilityRows(window, context, ref, panel);
     try group.close(context);
     try section.close(context);
 }
 
 /// The visibility rows every panel shares, in one order, skipping any `ref`'s section lacks; for a panel sharing a section with others.
 /// `ref`: as for visibility.
-pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, has_auto_hide: bool) !void {
+pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel) !void {
     const index = @backingInt(panel);
     try window.bind.toggle(context, ref, "remember_position", "Remember Position");
     try window.widgets.hintText(context, ui.Key.str("knots.panel.remember.hint").indexed(index), "Opens the panel where you last left it.");
@@ -58,7 +56,7 @@ pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptim
         try window.widgets.hintText(context, .src(@src()), "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.");
         try group.close(context);
     }
-    if (has_auto_hide) try autoHide(window, context, ref, panel);
+    try autoHide(window, context, ref, panel);
 }
 
 /// When the panel hides by itself; `ref` as for visibility.

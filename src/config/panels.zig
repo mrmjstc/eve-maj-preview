@@ -226,6 +226,8 @@ pub const MapPanel = struct {
     pinned_system_ids: std.ArrayList(u32) = .empty,
     /// Systems opened to show what lies past them, up to max_border_jumps from the region they border, while it shows; by CCP's ID, oldest first.
     peered_system_ids: std.ArrayList(u32) = .empty,
+    /// Null follows accent_color, see Config.mapActiveColor; outside `colors`, whose palettes would replace it.
+    active_client_color: ?u32 = null,
     /// What the map is drawn in; its cards and buttons keep the app's own colours.
     colors: MapColors = .{},
 

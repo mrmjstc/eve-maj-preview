@@ -121,20 +121,16 @@ pub const Hotkeys = hotkeys_mod.Hotkeys;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.DPS_SWITCHES_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.LIST_SETTINGS_VERSION;
 
-pub const ShownColors = struct {
+/// How the thumbnails or the client list colour names and the active client.
+pub const ViewColors = struct {
     system_name_color: u32,
-    /// The thumbnails' focused border, which the client list shares while thumbnails show; when the list shows alone, its own colour.
-    active_color: u32,
     uses_unique_system_colors: bool,
     uses_unique_name_colors: bool,
-    /// For thumbnails their active border; for the client list its active colour.
-    uses_unique_border_colors: bool,
+    /// For thumbnails their focused border; for the client list its active colour.
+    uses_unique_active_colors: bool,
 };
-
-/// Hidden after `delay_ms` without EVE focus, while enabled.
-pub const AutoHide = struct { is_enabled: bool, delay_ms: u32 };
 
 /// Where a move to a saved position puts a character's window, measured by its frame.
 pub const SavedWindow = struct {
@@ -428,38 +424,37 @@ pub const Config = struct {
         return self.list_view.active_color orelse self.accent_color;
     }
 
+    pub fn mapActiveColor(self: *const Config) u32 {
+        return self.map_panel.active_client_color orelse self.accent_color;
+    }
+
     pub fn focusedBorderColor(self: *const Config) u32 {
         return self.thumbnail.border_color orelse self.accent_color;
     }
 
-    /// The colour settings of whichever view is shown, since the client list alone has its own.
-    pub fn shownColors(self: *const Config) ShownColors {
-        return switch (self.display.view_mode) {
-            .client_list => .{
-                .system_name_color = self.list_view.system_name_color,
-                .active_color = self.listActiveColor(),
-                .uses_unique_system_colors = self.list_view.use_unique_system_colors,
-                .uses_unique_name_colors = self.list_view.use_unique_character_name_colors,
-                .uses_unique_border_colors = self.list_view.use_unique_active_colors,
-            },
-            .thumbnails, .thumbnails_and_list, .nothing => .{
-                .system_name_color = self.thumbnail.system_name_text.color,
-                .active_color = self.focusedBorderColor(),
-                .uses_unique_system_colors = self.thumbnail.system_name_text.uses_unique_colors,
-                .uses_unique_name_colors = self.thumbnail.character_name_text.uses_unique_colors,
-                .uses_unique_border_colors = self.thumbnail.use_unique_character_border_colors,
-            },
+    pub fn listColors(self: *const Config) ViewColors {
+        return .{
+            .system_name_color = self.list_view.system_name_color,
+            .uses_unique_system_colors = self.list_view.use_unique_system_colors,
+            .uses_unique_name_colors = self.list_view.use_unique_character_name_colors,
+            .uses_unique_active_colors = self.list_view.use_unique_active_colors,
         };
     }
 
-    /// The focus auto-hide of whichever view is shown, since the client list alone has its own.
-    pub fn shownAutoHide(self: *const Config) AutoHide {
+    pub fn thumbnailColors(self: *const Config) ViewColors {
+        return .{
+            .system_name_color = self.thumbnail.system_name_text.color,
+            .uses_unique_system_colors = self.thumbnail.system_name_text.uses_unique_colors,
+            .uses_unique_name_colors = self.thumbnail.character_name_text.uses_unique_colors,
+            .uses_unique_active_colors = self.thumbnail.use_unique_character_border_colors,
+        };
+    }
+
+    /// For the History, Intel and Map panels, which have no such settings: the thumbnails', or the client list's where only it shows.
+    pub fn panelColors(self: *const Config) ViewColors {
         return switch (self.display.view_mode) {
-            .client_list => .{ .is_enabled = self.list_view.hide_when_no_eve_focus, .delay_ms = self.list_view.hide_debounce_ms },
-            .thumbnails, .thumbnails_and_list, .nothing => .{
-                .is_enabled = self.thumbnail.hide_when_no_eve_focus,
-                .delay_ms = self.thumbnail.hide_debounce_ms,
-            },
+            .client_list => self.listColors(),
+            .thumbnails, .thumbnails_and_list, .nothing => self.thumbnailColors(),
         };
     }
 
@@ -651,24 +646,28 @@ test "a dimmed border fill darkens the border colour, but a character's own colo
     try testing.expectEqual(0xFF405060, config.blankThumbnailColor("Bravo", 0xFFFF8040));
 }
 
-test "shownColors follows the client list's own settings in its view" {
+test "the client list and the thumbnails keep their own colours when both show" {
+    var config = try testConfig(
+        \\{"formatVersion": 14, "display": {"viewMode": "ThumbnailsAndList"}, "listView": {"activeColor": "0xFF000001", "systemNameColor": "0xFF000003"},
+        \\ "thumbnail": {"borderColor": "0xFF000002", "systemNameText": {"color": "0xFF000004"}}}
+    );
+    defer config.deinit();
+
+    try testing.expectEqual(0xFF000001, config.listActiveColor());
+    try testing.expectEqual(0xFF000002, config.focusedBorderColor());
+    try testing.expectEqual(0xFF000003, config.listColors().system_name_color);
+    try testing.expectEqual(0xFF000004, config.thumbnailColors().system_name_color);
+}
+
+test "the panels take the client list's colours only where it shows alone" {
     var config = try testConfig(
         \\{"display": {"viewMode": "ClientList"}, "listView": {"systemNameColor": "0xFF000003"}, "thumbnail": {"systemNameText": {"color": "0xFF000004"}}}
     );
     defer config.deinit();
 
-    try testing.expectEqual(0xFF000003, config.shownColors().system_name_color);
-    config.display.view_mode = .thumbnails;
-    try testing.expectEqual(0xFF000004, config.shownColors().system_name_color);
-}
-
-test "shownColors follows the thumbnails when the list is shown beside them" {
-    var config = try testConfig(
-        \\{"display": {"viewMode": "ThumbnailsAndList"}, "listView": {"activeColor": "0xFF000001"}, "thumbnail": {"borderColor": "0xFF000002"}}
-    );
-    defer config.deinit();
-
-    try testing.expectEqual(0xFF000002, config.shownColors().active_color);
+    try testing.expectEqual(0xFF000003, config.panelColors().system_name_color);
+    config.display.view_mode = .thumbnails_and_list;
+    try testing.expectEqual(0xFF000004, config.panelColors().system_name_color);
 }
 
 test "an unset active colour and focused border follow the accent" {
@@ -678,7 +677,19 @@ test "an unset active colour and focused border follow the accent" {
     defer config.deinit();
 
     try testing.expectEqual(0xFFD97AA0, config.listActiveColor());
+    try testing.expectEqual(0xFFD97AA0, config.mapActiveColor());
     try testing.expectEqual(0xFFD97AA0, config.focusedBorderColor());
+}
+
+test "the map's active client keeps its own colour, not the client list's" {
+    var config = try testConfig(
+        \\{"formatVersion": 14, "listView": {"activeColor": "0xFF000001"}, "mapPanel": {"activeClientColor": "0xFF000005"}}
+    );
+    defer config.deinit();
+
+    try testing.expectEqual(0xFF000005, config.mapActiveColor());
+    config.map_panel.active_client_color = null;
+    try testing.expectEqual(config.accent_color, config.mapActiveColor());
 }
 
 test "a tracker runs for the shown client list's rate without the thumbnails' overlay" {

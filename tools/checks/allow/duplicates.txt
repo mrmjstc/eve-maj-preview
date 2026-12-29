@@ -30,9 +30,6 @@ config/profiles.zig for (names.items) |name| allocator.free(name);  # list/listB
 map/layout.zig fn regionNamed  # test helper
 map/overview.zig fn regionNamed  # test helper
 
-# Both lookups take a custom colour first and honour the unique-colours switch, then differ.
-clients/auto_colors.zig if (config.findSystemColor(system_name)) |custom_color| return custom_color;  # systemNameColor/knownSystemNameColor
-
 # Each modal's actions row holds its own buttons.
 dialog/knots/update_notice.zig style.modal_actions  # show
 

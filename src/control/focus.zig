@@ -1,4 +1,5 @@
-//! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails once EVE has been out of focus a while.
+//! Follows which window has focus for the roster, the thumbnails, auto-minimize and cycling; hides the thumbnails and client list once EVE has been out of focus a while.
+const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const foreground_watch = @import("../platform/foreground_watch.zig");
 const window_id = @import("../platform/window_id.zig");
@@ -18,11 +19,14 @@ const Mailbox = mailbox.Mailbox;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("focus");
 
+const HIDE_TIMERS = [_]events.Timer{ .hide_debounce, .list_hide_debounce };
+
 /// App owns it, so a thumbnail set or hotkey manager rebuild keeps it; main thread only.
 pub const Tracker = struct {
     /// Null before start, and if it failed.
     watch: ?ForegroundWatch = null,
-    is_hide_timer_pending: bool = false,
+    /// Which of HIDE_TIMERS are running.
+    pending_hides: std.EnumSet(events.Timer) = .empty,
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
     synced: ?WindowId = null,
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
@@ -40,28 +44,32 @@ pub const Tracker = struct {
     pub fn deinit(self: *Tracker, main_mailbox: ?Mailbox) void {
         if (self.watch) |*watch| watch.close();
         self.watch = null;
-        self.cancelHideTimer(main_mailbox);
+        self.cancelHideTimers(main_mailbox);
     }
 
-    fn startHideTimer(self: *Tracker, main_mailbox: ?Mailbox, delay_ms: u32) void {
+    fn startHideTimer(self: *Tracker, main_mailbox: ?Mailbox, timer: events.Timer, delay_ms: u32) void {
         const target = main_mailbox orelse return;
-        events.Timer.hide_debounce.start(target, delay_ms) catch |err| {
-            slog.err("Failed to start hide debounce timer: {}", .{err});
+        timer.start(target, delay_ms) catch |err| {
+            slog.err("Failed to start the {s} timer: {}", .{ @tagName(timer), err });
             return;
         };
-        self.is_hide_timer_pending = true;
+        self.pending_hides.insert(timer);
     }
 
-    fn cancelHideTimer(self: *Tracker, main_mailbox: ?Mailbox) void {
-        if (!self.is_hide_timer_pending) return;
-        if (main_mailbox) |target| events.Timer.hide_debounce.stop(target);
-        self.is_hide_timer_pending = false;
+    fn cancelHideTimer(self: *Tracker, main_mailbox: ?Mailbox, timer: events.Timer) void {
+        if (!self.pending_hides.contains(timer)) return;
+        if (main_mailbox) |target| timer.stop(target);
+        self.pending_hides.remove(timer);
+    }
+
+    fn cancelHideTimers(self: *Tracker, main_mailbox: ?Mailbox) void {
+        for (HIDE_TIMERS) |timer| self.cancelHideTimer(main_mailbox, timer);
     }
 };
 
 /// `window`, a tracked client, took focus; ignored if focus has already moved on, since focus events can arrive late during rapid cycling.
 pub fn onClientFocused(app: *App, window: WindowId) void {
-    app.focus.cancelHideTimer(app.mailbox());
+    app.focus.cancelHideTimers(app.mailbox());
 
     const current_foreground: ?WindowId = .foreground();
     if (current_foreground != window) {
@@ -121,11 +129,19 @@ pub fn resyncCycles(app: *App) void {
     syncCycles(app, window);
 }
 
-/// The hide debounce timer fired, so no EVE window has had focus for hide_debounce_ms.
+/// No EVE window has had focus for the thumbnails' hide_debounce_ms.
 pub fn onHideTimer(app: *App) void {
-    app.focus.cancelHideTimer(app.mailbox());
+    app.focus.cancelHideTimer(app.mailbox(), .hide_debounce);
     const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
     thumbnail_set.autoHideAfterFocusLoss();
+}
+
+/// No EVE window has had focus for the client list's hide_debounce_ms.
+pub fn onListHideTimer(app: *App) void {
+    app.focus.cancelHideTimer(app.mailbox(), .list_hide_debounce);
+    const thumbnail_set = app.rebuilt.thumbnail_set orelse return;
+    // Checked again, since the setting or focus may have changed while the timer ran.
+    thumbnail_set.applyListAutoVisibility(thumbnail_set.isEveWindowForeground());
 }
 
 /// For the return-to-last-app hotkey: remembers `window` unless it's a client's, ours or the desktop shell's.
@@ -145,16 +161,20 @@ fn followForeground(app: *App, window: WindowId) void {
     // A new client can take focus before a scan finds it: that's neither another app nor a reason to hide, and afterActiveRefresh picks it up.
     if (scout.matchesFilters(app.store.saved.window_filters.items, window)) {
         slog.debug("Client window focused before a scan found it ({x})", .{window.toInt()});
-        app.focus.cancelHideTimer(app.mailbox());
+        app.focus.cancelHideTimers(app.mailbox());
         return;
     }
-    const auto_hide = app.store.live.shownAutoHide();
-    if (auto_hide.is_enabled) {
-        slog.debug("Untracked window focused ({x}), starting {}ms debounce timer (auto-hide on)", .{ window.toInt(), auto_hide.delay_ms });
-        app.focus.startHideTimer(app.mailbox(), auto_hide.delay_ms);
-    } else {
-        slog.debug("Untracked window focused ({x}), ignoring (auto-hide off)", .{window.toInt()});
-    }
+    slog.debug("Untracked window focused ({x})", .{window.toInt()});
+    const config = &app.store.live;
+    startAutoHide(app, .hide_debounce, &config.thumbnail);
+    startAutoHide(app, .list_hide_debounce, &config.list_view);
+}
+
+/// `settings`: the section with the hide_when_no_eve_focus and hide_debounce_ms `timer` follows.
+fn startAutoHide(app: *App, timer: events.Timer, settings: anytype) void {
+    if (!settings.hide_when_no_eve_focus) return;
+    slog.debug("Starting the {s} timer for {} ms", .{ @tagName(timer), settings.hide_debounce_ms });
+    app.focus.startHideTimer(app.mailbox(), timer, settings.hide_debounce_ms);
 }
 
 /// Keeps cycle positions in step with the focused client.

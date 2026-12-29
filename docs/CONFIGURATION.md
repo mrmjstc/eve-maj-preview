@@ -51,6 +51,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 11 migrates on load: `thumbnail`'s `characterName`-, `systemName`-, `quickGroupBadge`- and `sessionTimer`-prefixed keys move into `characterNameText`, `systemNameText`, `quickGroupBadgeText` and `sessionTimerText` without the prefix, their style keys into `style`; `showCharacterName` and the like become `shown`, and `useUniqueCharacterNameColors`/`useUniqueSystemColors` become `usesUniqueColors`.
 - `formatVersion` below 12 migrates on load: `thumbnail.miningText.showLasers` becomes `showTrend` and `listView.showMiningLasers` becomes `showMiningTrend`; a `mining.idleAlertWindowSeconds` still at the old default `30` is removed, so it takes the new one.
 - `formatVersion` below 13 migrates on load: `thumbnail.combatText.shown` is removed; `incoming.shown` and `outgoing.shown` stay on only where it was on too.
+- `formatVersion` below 14 migrates on load: `listView.activeColor` is copied to `mapPanel.activeClientColor`; then, with `ThumbnailsAndList`, `listView` takes the `thumbnail` settings it used to follow: `borderColor` and `useUniqueCharacterBorderColors` for its active colour, `systemNameText`'s `color` and `usesUniqueColors`, `hideWhenNoEveFocus` and `hideDebounceMs`.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -373,7 +374,7 @@ Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also
 
 ### listView
 
-The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per client; click activates, Shift+click toggles exclusion, drag the header to move. With `ClientList` it uses its own colour, system name and auto-hide settings below instead of the `thumbnail` ones; with `ThumbnailsAndList` it follows the `thumbnail` ones (active colour from `borderColor`), except `useUniqueCharacterNameColors`, and hides with the thumbnails. Per-character colours, display names, `systemColors` and the rate units are always shared.
+The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per client; click activates, Shift+click toggles exclusion, drag the header to move. Its settings are its own in every view mode, apart from the `thumbnail` ones; only per-character colours, display names, `systemColors` and the rate units are shared. The visibility toggle hides and shows it together with the thumbnails. With `ClientList`, the History, Intel and Map panels colour names by its `useUnique…NameColors`, `useUniqueSystemColors` and `systemNameColor`; in every other view mode they follow the thumbnails'.
 
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
@@ -395,7 +396,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `showSystemSecurity` | bool | `false` | | The system's security beside its name, in EVE's colours. |
 | `systemNameColor` | colour | `0xFF8B8F96` | | Also colours the headings while `groupBySystem` is on. |
 | `useUniqueSystemColors` | bool | `false` | | As above. |
-| `useUniqueCharacterNameColors` | bool | `false` | | The list's own in every view mode. |
+| `useUniqueCharacterNameColors` | bool | `false` | | Character's generated colour for its name. |
 | `activeColor` | colour? | `null` | | Active row's dot, tint and name; `null` = `accentColor`. |
 | `useUniqueActiveColors` | bool | `true` | | Character's generated colour as its active colour. |
 | `showNotifications` | bool | `true` | | |
@@ -492,10 +493,11 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `routeAvoidZone1` … `5` | bool | `false` | | With `routeAnsiblex`: refuse gates landing in that zone. Zone 1 is within 5 ly of the owning alliance's capital, each next zone 5 ly further out, and zone 5 is over 20 ly. |
 | `pinnedSystemIds` | int[] | `[]` | up to 32 | The Pinned card's systems, by CCP's ID, in the order pinned. Set from a system's right-click menu: Pin System and Unpin System. |
 | `peeredSystemIds` | int[] | `[]` | up to 32 | Systems just past a region, by CCP's ID, each showing up to 5 jumps past the region through it alone whenever a region it borders shows. Set by Shift+clicking a gate leading out of the map or a system just past it; a 33rd drops the earliest. |
+| `activeClientColor` | colour? | `null` | | Marks the active client; `null` = `accentColor`. No palette changes it. |
 
 ### mapPanel.colors
 
-The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus keep the app's own look. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `listView.activeColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
+The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus keep the app's own look. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `mapPanel.activeClientColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|

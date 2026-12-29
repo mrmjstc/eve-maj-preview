@@ -45,7 +45,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
     const ref = map_ref.child("colors");
     try palettePicker(window, context, map_ref);
-    try base(window, context, ref);
+    try base(window, context, map_ref);
     try selection(window, context, ref);
     try gates(window, context, ref);
     try security(window, context, ref);
@@ -103,7 +103,8 @@ fn paletteLabel(palette: Palette) []const u8 {
     };
 }
 
-fn base(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
+fn base(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
+    const ref = map_ref.child("colors");
     const section: ColorSection = try .open(window, context, "Background & Names", "What the map is drawn on, and the names on it.");
     try color(window, context, ref, "background_color", "Background", "Also the dark edge around names, markers and lines.");
     try color(window, context, ref, "grid_dot_color", "Grid Dots", "The faint dots behind the map.");
@@ -111,7 +112,9 @@ fn base(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     try color(window, context, ref, "highlighted_name_color", "Highlighted System Names", "Systems under the mouse, with a client or intel in them, or in jump range.");
     try color(window, context, ref, "selected_name_color", "Selected System Name", "The system you clicked.");
     try color(window, context, ref, "region_name_color", "Region Names", "The large names behind a region's systems.");
-    try color(window, context, ref, "client_color", "Clients Without a Color", "Clients whose character has no color of its own. The active client uses the Client List's Active Color.");
+    try window.bind.optionalColor(context, map_ref, "active_client_color", "Active Client", window.session.profile().target.accent_color);
+    try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
+    try color(window, context, ref, "client_color", "Clients Without a Color", "Clients whose character has no color of its own.");
     try section.close(context);
 }
 

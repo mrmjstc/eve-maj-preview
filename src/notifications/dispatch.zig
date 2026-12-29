@@ -189,9 +189,11 @@ pub fn showTest(context: Context, clients: []Client, notification_type: notifica
 fn systemLead(context: Context, notification: notification_mod.Notification, text: []const u8, coloring: SystemColoring) ?notification_mod.Lead {
     const length = notification_mod.systemLeadLength(notification, text) orelse return null;
     const system_name = text[0..length];
+    // The thumbnails and panels alike, as the panels' differ only with no thumbnails; the client list works out its own.
+    const colors = context.config.panelColors();
     const color = switch (coloring) {
-        .assign => context.auto_colors.systemNameColor(context.config, system_name),
-        .known_only => context.auto_colors.knownSystemNameColor(context.config, system_name),
+        .assign => context.auto_colors.systemNameColor(context.config, colors, system_name),
+        .known_only => context.auto_colors.knownSystemNameColor(context.config, colors, system_name),
     };
     return .{ .length = length, .color = color };
 }

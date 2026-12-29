@@ -175,6 +175,7 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 |---|---|
 | `WM_TIMER`: `events.Timer.tick` | `App.tick`. |
 | `WM_TIMER`: `events.Timer.hide_debounce` | `focus.onHideTimer`: hides thumbnails after focus leaves EVE. |
+| `WM_TIMER`: `events.Timer.list_hide_debounce` | `focus.onListHideTimer`: hides the client list, by its own setting and delay. |
 | `WM_HOTKEY` | `focus_grant.handleWmHotkey`: only its conduit hotkey arrives this way. |
 | `WM_TRAYICON`, `WM_COMMAND` | `tray.Icon` (`tray/windows.zig`). |
 | `TaskbarCreated` (registered) | `tray.Icon.handleTaskbarCreated`: re-adds the icon after Explorer restarts, and has the tick re-mark every client for the taskbar; the tick also retries a missing icon every 5 s. |
@@ -311,7 +312,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   1. The picture, with the client's live preview (`platform/live_preview.zig`), or a plain fill when live preview is off for that character, which `Pair.setBackground` keeps on the window: painted on `WM_ERASEBKGND` on Windows, the window's own background on X11. `applyLivePreview()` starts or stops it when settings change.
   2. The overlay on top (border, texts, alerts), drawn into an `OverlayBitmap` that every overlay of its size shares (`thumbnail/overlay_tools.zig`) and shown with `present`. X11 can lose what a window shows, so an exposed overlay is drawn again.
   - In `client_list` and `nothing` modes the set holds no thumbnails.
-  - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails.
+  - Whether thumbnails are shown (the visibility hotkey, auto-hide when focus leaves EVE) applies to the whole set, through `ThumbnailSet.visibility`. Only the region tool hides individual thumbnails. The set also holds the client list's, `list_visibility`: the hotkey hides and shows both, but the list auto-hides by its own settings.
   - A thumbnail's render state (active, inactive, alert, minimized, dragging) isn't stored; `effectiveRenderState()` works it out on each render.
   - Hover isn't a render state: `is_hovered`, which only `ThumbnailSet.setHovered` writes, swaps in the hover border alone, redrawing just that thumbnail.
 - Two `ThumbnailWindow` fields belong to other modules, which alone write them: `render_cache` to `thumbnail/overlay.zig`, and `is_dragged` to `drag/thumbnail.zig`, which also alone writes `ThumbnailSet.drag_grab`.
@@ -467,7 +468,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
   - `conflicts`: combos that more than one of `build`'s entries binds, where only the first to register would get the key. Hotkeys Simple Mode hides aren't planned, so they don't conflict there. Several characters, or several groups' forward or backward keys, may share one combo on purpose: the press then cycles through them, so that isn't a conflict. The dialog refuses to save with conflicts, and registration logs a warning.
 - `hotkeys/commands.zig` (`Commands`): `run`, the one switch on `HotkeyAction`, and `runGlobal` / `runGroup` / `runGroupAt` for the tray and protocol links.
 - `hotkeys/cycling.zig`: picks the client each cycle hotkey activates, with the decisions in `cycle_order.zig` (pure, tested). Each cycle's current position lives in `App.cycle`, reset whenever the hotkey manager is recreated.
-- `control/focus.zig` (`focus.Tracker`): follows the foreground through `platform/foreground_watch.zig` (an `EVENT_SYSTEM_FOREGROUND` hook on Windows, `_NET_ACTIVE_WINDOW` on X11). Sets `Roster.active`; informs the thumbnail set, auto-minimize and cycling; and auto-hides thumbnails after focus leaves EVE.
+- `control/focus.zig` (`focus.Tracker`): follows the foreground through `platform/foreground_watch.zig` (an `EVENT_SYSTEM_FOREGROUND` hook on Windows, `_NET_ACTIVE_WINDOW` on X11). Sets `Roster.active`; informs the thumbnail set, auto-minimize and cycling; and auto-hides thumbnails and the client list, each after its own delay, once focus leaves EVE.
   - A new client often takes focus before a scan has added it to the roster. If the window matches the client filters (`scout.matchesFilters`), it still counts as EVE, so thumbnails don't hide, and the tick records its focus once the roster has it.
 
 ### Activation and window actions

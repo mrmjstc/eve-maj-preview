@@ -131,8 +131,8 @@ pub const Commands = struct {
         try entries.append(arena, .{ .label = lang.text("Load Profile"), .submenu = try self.profileEntries(arena, app.io, config.profile_name), .has_rule_below = true });
 
         const view_mode = config.display.view_mode;
-        const are_thumbnails_shown = if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.thumbnailsShown() else false;
-        // The client list follows the thumbnails' visibility, so the one item names whichever the view shows.
+        const is_any_shown = if (app.rebuilt.thumbnail_set) |thumbnail_set| thumbnail_set.isAnyShown() else false;
+        // The thumbnails and client list are hidden and shown together, so the one item names whichever the view shows.
         const visibility_label: ?[]const u8 = switch (view_mode) {
             .thumbnails => lang.text("Show Thumbnails"),
             .client_list => lang.text("Show Client List"),
@@ -141,7 +141,7 @@ pub const Commands = struct {
         };
         // Simple Mode turns off the panels and features most of the items below show and switch.
         const is_simple_mode = config.is_simple_mode;
-        if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_checked = are_thumbnails_shown, .has_rule_below = is_simple_mode });
+        if (visibility_label) |label| try entries.append(arena, .{ .id = ID_TOGGLE_VISIBILITY, .label = label, .is_checked = is_any_shown, .has_rule_below = is_simple_mode });
         if (!is_simple_mode) {
             const panels = &app.persistent.panels;
             const presence = app.panelPresence();

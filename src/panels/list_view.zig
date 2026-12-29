@@ -12,7 +12,6 @@ const types = @import("../config/types.zig");
 const list_look = @import("list_look.zig");
 const universe = @import("../map/universe.zig");
 const security = @import("../map/security.zig");
-const window_mod = @import("../thumbnail/window.zig");
 const state = @import("../thumbnail/state.zig");
 const set = @import("../thumbnail/set.zig");
 const scout = @import("../clients/scout.zig");
@@ -28,6 +27,7 @@ const panel_menu = @import("panel_menu.zig");
 const panel_menu_look = @import("panel_menu_look.zig");
 const panel_section = @import("panel_section.zig");
 const template = @import("../notifications/template.zig");
+const notification_mod = @import("../notifications/notification.zig");
 const stack = @import("../notifications/stack.zig");
 const roster_mod = @import("../clients/roster.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
@@ -41,6 +41,7 @@ const Roster = roster_mod.Roster;
 const ThumbnailSet = set.ThumbnailSet;
 const WindowId = window_id.WindowId;
 const WindowEvent = window_event.WindowEvent;
+const Lead = notification_mod.Lead;
 const Line = list_look.Line;
 const Rect = geometry.Rect;
 const Font = text_mod.Font;
@@ -68,10 +69,10 @@ pub const RowInput = struct {
     apply_hover_cursor: *const fn (window: WindowId) bool,
 };
 
-/// What the list follows of the thumbnails; with no thumbnail set, it acts as if they're shown.
+/// What the list takes from the thumbnail set, or acts on while there is none.
 pub const View = struct {
-    /// False once the visibility toggle or auto-hide has hidden the thumbnails.
-    are_thumbnails_shown: bool = true,
+    /// False once the visibility toggle or the list's own auto-hide has hidden it.
+    is_shown: bool = true,
     /// The client whose thumbnail is being dragged.
     dragged: ?WindowId = null,
 };
@@ -81,7 +82,7 @@ const Look = struct {
     /// Null for the default name colour.
     name_color: ?u32,
     system_color: u32,
-    /// The character's own or unique active border colour, else the shown active colour.
+    /// The character's own or unique active border colour, else the list's.
     active_color: u32,
     is_hidden: bool,
 };
@@ -339,15 +340,22 @@ pub const ListWindow = struct {
     /// Assigns a unique colour the first time a name or system needs one, as the thumbnails do.
     fn lookOf(self: *const ListWindow, client: *const Client) Look {
         const config = self.config;
+        const colors = config.listColors();
         const is_logged_in = !scout.isGenericCharacterName(client.character_name);
-        const border_colors = if (is_logged_in) self.auto_colors.characterBorderColors(config, client.character_name) else null;
-        const own_active_color = if (border_colors) |colors| colors.active_border_color else null;
+        const border_colors = if (is_logged_in) self.auto_colors.characterBorderColors(config, colors, client.character_name) else null;
+        const own_active_color = if (border_colors) |own| own.active_border_color else null;
         return .{
-            .name_color = if (is_logged_in) self.auto_colors.listNameColor(config, client.character_name) else null,
-            .system_color = window_mod.systemColor(config, self.auto_colors, client.system_name),
-            .active_color = own_active_color orelse config.shownColors().active_color,
+            .name_color = if (is_logged_in) self.auto_colors.characterNameColor(config, colors, client.character_name) else null,
+            .system_color = self.auto_colors.systemNameColor(config, colors, client.system_name),
+            .active_color = own_active_color orelse config.listActiveColor(),
             .is_hidden = config.isHiddenFromClientList(client.character_name),
         };
+    }
+
+    /// The system an alert's text starts with, in the list's colour for it; the notification's own is the thumbnails'.
+    fn leadOf(self: *const ListWindow, notification: *const stack.ActiveNotification) ?Lead {
+        const lead = notification.lead orelse return null;
+        return .{ .length = lead.length, .color = self.auto_colors.systemNameColor(self.config, self.config.listColors(), notification.text[0..lead.length]) };
     }
 
     /// Uses cycling's exclusions, which go by name.
@@ -406,7 +414,7 @@ pub const ListWindow = struct {
                 panel_look.hashSettings(&hasher, notification.text_color_override);
                 panel_look.hashSettings(&hasher, notification.chip_color_override);
                 hasher.update(std.mem.asBytes(&notification.shows_text));
-                if (notification.lead) |lead| hasher.update(std.mem.asBytes(&lead.color));
+                if (self.leadOf(&notification)) |lead| hasher.update(std.mem.asBytes(&lead.color));
             }
         }
 
@@ -446,7 +454,7 @@ pub const ListWindow = struct {
             if (look.is_hidden) continue;
             try self.rows.append(self.panel.panelAllocator(), i);
             // Shown for the same reasons a hidden thumbnail stays up: a revealing alert or a drag.
-            if (view.are_thumbnails_shown or client.notifications.revealsThumbnail() or client.window == view.dragged) has_visible_row = true;
+            if (view.is_shown or client.notifications.revealsThumbnail() or client.window == view.dragged) has_visible_row = true;
         }
         self.are_looks_stale = false;
         // Also hidden once the visibility toggle or auto-hide has hidden every client.
@@ -677,7 +685,7 @@ pub const ListWindow = struct {
         if (newest) |notification| {
             const line = template.oneLine(notification.text, &notification_buffer);
             const text_color = notification.text_color_override orelse list_settings.notification_color;
-            const lead: Lead = if (notification.lead) |lead| .{ .length = @min(lead.length, line.len), .color = lead.color } else .{ .length = 0, .color = text_color };
+            const lead: Lead = if (self.leadOf(&notification)) |lead| .{ .length = @min(lead.length, line.len), .color = lead.color } else .{ .length = 0, .color = text_color };
             return drawPill(canvas, writer, slot, line, lead, text_color, .{ .alert = alertColor(alerts), .chip = notification.chip_color_override orelse list_settings.notification_chip_color });
         }
         if (self.isExcluded(client)) return drawRightAligned(writer, slot, "Excluded", list_look.MUTED);
@@ -694,9 +702,6 @@ pub const ListWindow = struct {
         return drawRightAligned(writer, system_slot, client.system_name, look.system_color);
     }
 };
-
-/// A notification's first bytes, drawn in their own colour.
-const Lead = struct { length: usize, color: u32 };
 
 const PillColors = struct {
     /// The newest notification's border colour.
@@ -715,10 +720,10 @@ pub fn followViewMode(slot: *?ListWindow, context: panel_host.Context, host: pan
     }
 }
 
-/// The thumbnails' visibility and drag, from App's current set.
+/// From App's current set, which keeps the list's visibility beside the thumbnails'.
 pub fn viewOf(thumbnail_set: ?*const ThumbnailSet) View {
     const active_set = thumbnail_set orelse return .{};
-    return .{ .are_thumbnails_shown = active_set.thumbnailsShown(), .dragged = active_set.draggedSource() };
+    return .{ .is_shown = active_set.isListShown(), .dragged = active_set.draggedSource() };
 }
 
 fn alertText(buffer: *[ALERT_TEXT_MAX]u8, count: usize) []const u8 {

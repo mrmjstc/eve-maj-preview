@@ -76,7 +76,7 @@ pub const Client = struct {
     minimize_requested_at: ?clock.Ticks = null,
     /// Owned; the character's stand-in while names are hidden, else the profile's display name, else a copy of character_name.
     display_name: []const u8 = "",
-    /// Null at the login screen, or with no colour of the character's own and unique colours off; callers fall back to their default.
+    /// For the panels; null at the login screen, or with no colour of the character's own and unique colours off.
     character_color: ?u32 = null,
     is_excluded_from_minimize: bool = false,
     /// Whether Roster.names has character_name; until it does, each sync tries to number it.
@@ -294,7 +294,7 @@ pub const Roster = struct {
 
     fn refreshClientConfig(self: *Roster, client: *Client, config: *const Config, auto_colors: *auto_colors_mod.Store) void {
         const display_name = config.displayName(client.character_name);
-        const character_color = if (scout.isGenericCharacterName(client.character_name)) null else auto_colors.characterNameColor(config, client.character_name);
+        const character_color = if (scout.isGenericCharacterName(client.character_name)) null else auto_colors.characterNameColor(config, config.panelColors(), client.character_name);
         const is_name_changed = !std.mem.eql(u8, display_name, client.display_name);
         const is_shown_changed = is_name_changed or !std.meta.eql(character_color, client.character_color);
         if (is_name_changed) {

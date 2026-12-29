@@ -15,7 +15,7 @@ pub const MapColors = struct {
     selected_name_color: u32 = palette.WHITE,
     /// Muted, so it reads as a heading rather than a system.
     region_name_color: u32 = palette.BORDER_STRONG,
-    /// For a client whose character has no colour of its own; the active one takes Config.listActiveColor.
+    /// For a client whose character has no colour of its own; the active one takes Config.mapActiveColor.
     client_color: u32 = palette.TEXT,
 
     /// The disc behind the selected system.

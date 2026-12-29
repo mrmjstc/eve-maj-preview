@@ -697,6 +697,7 @@ pub const App = struct {
             .timer => |timer| switch (timer) {
                 .tick => self.tick(),
                 .hide_debounce => focus_mod.onHideTimer(self),
+                .list_hide_debounce => focus_mod.onListHideTimer(self),
             },
             .hotkey => |press| if (self.rebuilt.hotkey_manager) |manager| self.runHotkeyOutcome(manager.handleHotkeyPress(press, &self.commands(), self.rebuilt.thumbnail_set)),
             .key_captured => |combo| hooks.onKeyCaptured(combo),

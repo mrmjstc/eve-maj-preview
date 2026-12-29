@@ -364,7 +364,7 @@ pub const Painter = struct {
             // A picked region's ring is heavier than a hover's, so the picks stay visible while pointing elsewhere.
             const ring_thickness = if (self.state.ringedRegions().contains(region)) look.FOCUS_RING_THICKNESS else if (is_hovered) markers.RING_THICKNESS else null;
             if (ring_thickness) |thickness| pixel_buffer.drawRing(canvas, bubble.x, bubble.y, bubble.radius + markers.RING_GAP, thickness, self.colors.selection_ring_color);
-            if (self.state.marks.countIn(region) > 0) pixel_buffer.drawRing(canvas, bubble.x, bubble.y, bubble.radius + 2 * markers.RING_GAP, markers.RING_THICKNESS, self.config.listActiveColor());
+            if (self.state.marks.countIn(region) > 0) pixel_buffer.drawRing(canvas, bubble.x, bubble.y, bubble.radius + 2 * markers.RING_GAP, markers.RING_THICKNESS, self.config.mapActiveColor());
         }
         // Outside those rings, stepping out as a region can hold more than one storm or incursion.
         var ring_gaps: [universe.REGION_COUNT]f32 = @splat(3);
@@ -391,7 +391,7 @@ pub const Painter = struct {
             const region: RegionIndex = .fromInt(region_index);
             const label = bubble.label orelse continue;
             const is_hovered = self.state.hover == .region and self.state.hover.region == region;
-            const label_color = if (self.state.marks.countIn(region) > 0) self.config.listActiveColor() else if (is_hovered or self.state.ringedRegions().contains(region)) self.colors.highlighted_name_color else self.colors.system_name_color;
+            const label_color = if (self.state.marks.countIn(region) > 0) self.config.mapActiveColor() else if (is_hovered or self.state.ringedRegions().contains(region)) self.colors.highlighted_name_color else self.colors.system_name_color;
             drawHaloText(writer, universe.regionName(region), label.left, label.top, label_color, self.colors.background_color);
         }
     }
@@ -431,7 +431,7 @@ pub const Painter = struct {
         segmented.drawBar(canvas, chrome.toggle_bar);
         for (look.TOGGLE_ORDER, chrome.toggles.values) |toggle, box| {
             if (self.state.isHovered(.toggle, toggle)) segmented.fillButton(canvas, box, segmented.HOVER);
-            look.drawToggleMark(canvas, box, toggle, self.isToggleOn(toggle), self.config.listActiveColor());
+            look.drawToggleMark(canvas, box, toggle, self.isToggleOn(toggle), self.config.mapActiveColor());
         }
         look.drawToggleDivider(canvas, chrome.toggle_bar, chrome.toggleDividerX());
 
@@ -550,7 +550,7 @@ pub const Painter = struct {
     }
 
     fn markColor(self: *const Painter, mark: marks.Mark) u32 {
-        return if (mark.is_active) self.config.listActiveColor() else mark.color;
+        return if (mark.is_active) self.config.mapActiveColor() else mark.color;
     }
 
     /// The colour of the client whose tag names the selected system, else the selection ring's own.

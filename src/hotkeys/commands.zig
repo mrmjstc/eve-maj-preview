@@ -146,7 +146,7 @@ pub const Commands = struct {
                     slog.info("No thumbnails to show or hide while they're rebuilt", .{});
                     return .none;
                 };
-                active_set.toggleAllThumbnailsVisibility();
+                active_set.toggleVisibility();
             },
             .next_profile => return .{ .app = .next_profile },
             .previous_profile => return .{ .app = .previous_profile },

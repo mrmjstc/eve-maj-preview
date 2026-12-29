@@ -85,6 +85,7 @@ pub fn refreshConfigCaches(thumbnail_set: *ThumbnailSet) void {
 pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
     // So a live auto-hide toggle reacts now, not on the next focus change.
     const any_eve_has_focus = thumbnail_set.isEveWindowForeground();
+    thumbnail_set.applyListAutoVisibility(any_eve_has_focus);
     // Null leaves each resize to work out the cells itself.
     const cells: ?placement.SpaceCells = spaceCells(thumbnail_set) catch |err| blk: {
         slog.warn("Failed to work out the space cells for a visuals refresh: {}", .{err});

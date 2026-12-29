@@ -202,7 +202,7 @@ fn settings(window: *Window, context: *ui.Frame, ref: HistoryRef, part: Part) !v
 fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const panel_preview.Bench) Look {
     const history_settings = &profile.history_panel;
     const scale = bench.scaleFor(@floatFromInt(history_settings.width));
-    const uses_unique_names = profile.shownColors().uses_unique_name_colors;
+    const uses_unique_names = profile.panelColors().uses_unique_name_colors;
     var character_colors: color.AutoColors = .{};
     var name_colors: [SAMPLES.len]u32 = undefined;
     for (SAMPLES, &name_colors) |sample, *name_color| {

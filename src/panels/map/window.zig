@@ -690,7 +690,6 @@ pub const MapPanelWindow = struct {
         hasher.update(std.mem.asBytes(&self.hasSideCard()));
         if (scene.kills) |kills| hasher.update(std.mem.asBytes(&kills.revision));
         hasher.update(std.mem.asBytes(&self.config.accent_color));
-        hasher.update(std.mem.asBytes(&self.config.listActiveColor()));
         self.state.hash(&hasher);
         hasher.update(std.mem.asBytes(&self.hasEveStars()));
         self.title_bar.hash(&hasher, &self.panel);

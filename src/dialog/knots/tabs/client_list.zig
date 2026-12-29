@@ -196,8 +196,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.close(context);
     try section.close(context);
 
-    // Beside thumbnails, the list hides with them.
-    try panel_settings.visibility(window, context, list_view, .list, .{ .has_auto_hide = !window.session.showsThumbnails(), .link_title = "Client List Visibility" });
+    try panel_settings.visibility(window, context, list_view, .list, .{ .link_title = "Client List Visibility" });
 }
 
 /// Simple Mode's few list settings, in place of show's parts and inspector.
@@ -208,11 +207,8 @@ pub fn showSimple(window: *Window, context: *ui.Frame) !void {
     try arrangement(window, context, list_view, false);
     try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Name Colors");
     try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
-    // Beside thumbnails, the mark takes the thumbnails' active border color instead.
-    if (!window.session.showsThumbnails()) {
-        try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Active Colors");
-        try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
-    }
+    try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Active Colors");
+    try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
     try section.close(context);
 }
 
@@ -590,9 +586,8 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     const sizes = list_look.metrics(list_settings);
     const column_count: usize = @intCast(list_look.effectiveColumns(list_settings.columns, SAMPLES.len));
     const scale = bench.scaleFor(@floatFromInt(sizes.column_width * @as(i32, @intCast(column_count))));
-    const shown = profile.shownColors();
-    // A unique border colour varies per character, so a sample stands in for it.
-    const active_color = if (shown.uses_unique_border_colors) style.UNIQUE_SAMPLE else shown.active_color;
+    // A unique colour varies per character, so a sample stands in for it.
+    const active_color = if (list_settings.use_unique_active_colors) style.UNIQUE_SAMPLE else profile.listActiveColor();
     const uses_unique_names = list_settings.use_unique_character_name_colors;
     const stat_settings: list_look.StatSettings = .{ .list_settings = list_settings, .mining = &profile.mining, .bounty = &profile.bounty };
 
@@ -604,7 +599,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     for (SAMPLES, &name_colors, &system_colors) |sample, *name_color, *system_color| {
         const plain_name = if (sample.state == .active) list_look.ACTIVE_NAME else list_look.NAME;
         name_color.* = if (uses_unique_names) character_colors.colorFor(arena, sample.name, &.{}) else plain_name;
-        system_color.* = if (shown.uses_unique_system_colors and sample.system.len > 0) system_store.colorFor(arena, sample.system, &.{}) else shown.system_name_color;
+        system_color.* = if (list_settings.use_unique_system_colors and sample.system.len > 0) system_store.colorFor(arena, sample.system, &.{}) else list_settings.system_name_color;
     }
 
     var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
@@ -685,11 +680,9 @@ fn indicator(context: *ui.Frame, key: ui.Key, color: u32, is_lit: bool, look: *c
 fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part) !void {
     try requirementNotices(window, context, part);
 
-    const follows_thumbnails = window.session.showsThumbnails();
     switch (part) {
         .panel => try layout(window, context, list_view),
         .active => {
-            if (follows_thumbnails) return window.widgets.notice(context, .src(@src()), "Follows the thumbnails' active border color.");
             try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's mark gets its own color.");
             const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_active_colors"));
@@ -697,7 +690,6 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
             try group.close(context);
         },
-        // The list's own setting in every view mode, unlike the active and system colors.
         .names => {
             try window.bind.toggle(context, list_view, "use_unique_character_name_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each character's name gets its own color.");
@@ -705,7 +697,6 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
         .systems => {
             try window.bind.toggle(context, list_view, "show_system_security", "Show Security Status");
             try window.widgets.hintText(context, .src(@src()), "Beside the system's name, in the game's colors.");
-            if (follows_thumbnails) return window.widgets.notice(context, .src(@src()), "Colors follow the thumbnails' system name settings.");
             try window.bind.toggle(context, list_view, "use_unique_system_colors", "Unique Colors");
             try window.widgets.hintText(context, .src(@src()), "Each system gets its own color; System Colors overrides it.");
             const group = try window.widgets.openGroup(context, .src(@src()), !list_view.get("use_unique_system_colors"));

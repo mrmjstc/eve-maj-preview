@@ -46,11 +46,11 @@ pub const Store = struct {
         self.character.deinit(self.allocator);
     }
 
-    /// A custom override first, then the unique generated colour if enabled, then the configured default.
-    pub fn systemNameColor(self: *Store, config: *const config_mod.Config, system_name: []const u8) u32 {
+    /// A custom colour first, then a unique one if `colors` has those on, then its plain one, which an unknown system's empty name gets.
+    pub fn systemNameColor(self: *Store, config: *const config_mod.Config, colors: config_mod.ViewColors, system_name: []const u8) u32 {
+        if (system_name.len == 0) return colors.system_name_color;
         if (config.findSystemColor(system_name)) |custom_color| return custom_color;
-        const shown = config.shownColors();
-        if (!shown.uses_unique_system_colors) return shown.system_name_color;
+        if (!colors.uses_unique_system_colors) return colors.system_name_color;
 
         self.load();
 
@@ -61,41 +61,31 @@ pub const Store = struct {
         return self.system.colorFor(self.allocator, system_name, overrides[0..override_count]);
     }
 
-    /// As systemNameColor, but a system with no unique colour yet gets the configured default rather than a new one.
-    pub fn knownSystemNameColor(self: *Store, config: *const config_mod.Config, system_name: []const u8) u32 {
+    /// As systemNameColor, but a system with no unique colour yet gets the plain one rather than a new one.
+    pub fn knownSystemNameColor(self: *Store, config: *const config_mod.Config, colors: config_mod.ViewColors, system_name: []const u8) u32 {
         if (config.findSystemColor(system_name)) |custom_color| return custom_color;
-        const shown = config.shownColors();
-        if (!shown.uses_unique_system_colors) return shown.system_name_color;
+        if (!colors.uses_unique_system_colors) return colors.system_name_color;
 
         self.load();
-        return self.system.existingColor(system_name) orelse shown.system_name_color;
+        return self.system.existingColor(system_name) orelse colors.system_name_color;
     }
 
-    /// The character's own override, then the unique colour if enabled; null means the caller's own default.
-    pub fn characterNameColor(self: *Store, config: *const config_mod.Config, character_name: []const u8) ?u32 {
-        return self.nameColor(config, character_name, config.shownColors().uses_unique_name_colors);
-    }
-
-    /// characterNameColor for the client list, whose unique name colours are its own setting in every view mode.
-    pub fn listNameColor(self: *Store, config: *const config_mod.Config, character_name: []const u8) ?u32 {
-        return self.nameColor(config, character_name, config.list_view.use_unique_character_name_colors);
-    }
-
-    /// The character's own active border colour, else the unique colour if enabled; the others are left as set.
-    pub fn characterBorderColors(self: *Store, config: *const config_mod.Config, character_name: []const u8) ?config_mod.CharacterBorderColors {
+    /// The character's own active border colour, else the unique colour if `colors` has them on; the others are left as set.
+    pub fn characterBorderColors(self: *Store, config: *const config_mod.Config, colors: config_mod.ViewColors, character_name: []const u8) ?config_mod.CharacterBorderColors {
         const configured = if (config.findCharacterConst(character_name)) |character| character.border_colors else null;
-        if (!config.shownColors().uses_unique_border_colors) return configured;
+        if (!colors.uses_unique_active_colors) return configured;
 
-        var colors: config_mod.CharacterBorderColors = configured orelse .{};
-        if (colors.active_border_color == null) colors.active_border_color = self.characterColor(config, character_name);
-        return colors;
+        var border_colors: config_mod.CharacterBorderColors = configured orelse .{};
+        if (border_colors.active_border_color == null) border_colors.active_border_color = self.characterColor(config, character_name);
+        return border_colors;
     }
 
-    fn nameColor(self: *Store, config: *const config_mod.Config, character_name: []const u8, uses_unique: bool) ?u32 {
+    /// The character's own override, then the unique colour if `colors` has them on; null means the caller's own default.
+    pub fn characterNameColor(self: *Store, config: *const config_mod.Config, colors: config_mod.ViewColors, character_name: []const u8) ?u32 {
         if (config.findCharacterConst(character_name)) |character| {
             if (character.name_color) |custom_color| return custom_color;
         }
-        if (!uses_unique) return null;
+        if (!colors.uses_unique_name_colors) return null;
 
         return self.characterColor(config, character_name);
     }
