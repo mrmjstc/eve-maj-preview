@@ -92,22 +92,20 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_simple_mode = window.session.global().get("simple_mode");
     // Setup turns on Log Monitoring and its overlays, which Simple Mode ignores.
     if (!is_simple_mode) try gettingStarted(window, context);
-    try needsAttention(window, context);
+    try needsAttention(window, context, is_simple_mode);
     try yourGroups(window, context);
     try whatsOn(window, context, is_simple_mode);
 }
 
-/// Left out once every step is done.
+/// Left out once the profile is set up.
 fn gettingStarted(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
+    if (isSetUp(profile)) return;
     const steps = [_]Step{
         .{ .label = "Turn On Log Monitoring", .missing = "No system names or game alerts yet", .target = .log_monitoring, .is_done = window.session.global().target.chatlog.enabled },
         .{ .label = "Make a Hotkey Group", .missing = "No group with a Cycle Forward key yet", .target = .hotkey_group, .is_done = hasCyclingGroup(profile) },
         .{ .label = "Place Your Thumbnails", .missing = "Drag one where you want it, or use Thumbnail Spaces", .target = .placement, .is_done = setup.isPlaced(profile) },
     };
-    var done_count: usize = 0;
-    for (steps) |step| done_count += @intFromBool(step.is_done);
-    if (done_count == steps.len) return;
 
     const section = try window.widgets.openSection(context, "Get Started", "Each step ticks itself off once it's set up.", &style.section);
     const intro = try window.widgets.openRow(context, .src(@src()));
@@ -135,19 +133,31 @@ fn gettingStarted(window: *Window, context: *ui.Frame) !void {
     try section.close(context);
 }
 
-/// Left out while no hotkeys conflict; Get Started already says when Log Monitoring is off.
-fn needsAttention(window: *Window, context: *ui.Frame) !void {
+/// Log Monitoring doesn't count: once Get Started's other steps are done, Needs Attention is what asks for it.
+fn isSetUp(profile: *const config.Config) bool {
+    return hasCyclingGroup(profile) and setup.isPlaced(profile);
+}
+
+/// Left out while nothing does.
+fn needsAttention(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
     const arena = context.arena();
+    const profile = window.session.profile().target;
     const conflicts = try hotkey.findConflicts(window.session, arena);
-    if (conflicts.len == 0) return;
+    const has_alerts_without_logs = !is_simple_mode and isSetUp(profile) and profile.notifications.enabled and !window.session.global().target.chatlog.enabled;
+    if (conflicts.len == 0 and !has_alerts_without_logs) return;
 
     const section = try window.widgets.openSection(context, "Needs Attention", "", &style.section);
-    var key_name: std.Io.Writer.Allocating = .init(arena);
-    try hotkey.writeCombos(&key_name.writer, conflicts[0..1]);
-    var holders: std.Io.Writer.Allocating = .init(arena);
-    try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
-    const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
-    try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .tab = .hotkeys });
+    if (conflicts.len > 0) {
+        var key_name: std.Io.Writer.Allocating = .init(arena);
+        try hotkey.writeCombos(&key_name.writer, conflicts[0..1]);
+        var holders: std.Io.Writer.Allocating = .init(arena);
+        try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
+        const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
+        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .tab = .hotkeys });
+    }
+    if (has_alerts_without_logs) {
+        try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", chatlog.PLACE);
+    }
     try section.close(context);
 }
 

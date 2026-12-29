@@ -1560,6 +1560,7 @@
   "Needs Attention": "Wymaga uwagi",
   "{key} is used by {holders}, so changes can't be saved until one is changed.": "{key} jest używany przez: {holders}, więc zmian nie da się zapisać, dopóki jeden nie zostanie zmieniony.",
   "Go to Hotkeys": "Przejdź do: Skróty klawiszowe",
+  "Alerts are on, but Log Monitoring is off, so game events can't alert you.": "Alerty są włączone, ale monitorowanie logów jest wyłączone, więc zdarzenia z gry nie mogą cię powiadomić.",
   "Your Groups": "Twoje grupy",
   "Characters you cycle through with a key. Click one to edit it.": "Postacie, między którymi przełączasz się klawiszem. Kliknij grupę, aby ją edytować.",
   "No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients.": "Brak grup skrótów. Większość graczy przełącza klienty grupą z klawiszem Przełącz do przodu.",

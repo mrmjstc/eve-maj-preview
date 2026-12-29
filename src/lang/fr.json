@@ -1560,6 +1560,7 @@
   "Needs Attention": "À vérifier",
   "{key} is used by {holders}, so changes can't be saved until one is changed.": "{key} est utilisé par {holders} : les modifications ne peuvent pas être enregistrées tant que l'un n'est pas changé.",
   "Go to Hotkeys": "Aller à Raccourcis",
+  "Alerts are on, but Log Monitoring is off, so game events can't alert you.": "Les alertes sont activées, mais la surveillance des logs est désactivée : les événements du jeu ne peuvent pas vous alerter.",
   "Your Groups": "Vos groupes",
   "Characters you cycle through with a key. Click one to edit it.": "Les personnages que vous faites défiler avec une touche. Cliquez sur l'un pour le modifier.",
   "No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients.": "Aucun groupe de raccourcis pour l'instant. Un groupe et une touche Suivant : c'est ainsi que la plupart des joueurs changent de client.",
