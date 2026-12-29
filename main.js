@@ -3,6 +3,7 @@
 const REPO = "mrmjstc/eve-maj-preview";
 
 // From the README's Performance table: CPU in ms per second (shown as % of one core), memory in MB.
+// The cards above the chart repeat the logs, switching and memory figures.
 const BENCHMARKS = [
   { tool: "EVE-Maj Preview 1.0.12", ours: true, idle: 0.4, logs: 0.89, switching: 1.66, memory: 6 },
   { tool: "EVE-APM Preview 0.9.9", idle: 0.92, logs: 2.63, switching: 4.07, memory: 14 },
@@ -13,13 +14,13 @@ const BENCHMARKS = [
   { tool: "EVE-MultiPreview 3.1.23", idle: 7.46, logs: 53.38, switching: 41.04, memory: 156 },
 ];
 
-const CPU_UNIT = "Share of one CPU core in use";
+const CPU_UNIT = "Share of one core. Lower is better.";
 
 const METRICS = {
-  idle: { title: "Idle", unit: CPU_UNIT },
-  logs: { title: "While chat and combat are busy", unit: CPU_UNIT },
-  switching: { title: "Switching clients every second", unit: CPU_UNIT },
-  memory: { title: "Memory", unit: "Memory in use" },
+  idle: { title: "CPU use while idle", unit: CPU_UNIT },
+  logs: { title: "CPU use while chat and combat are busy", unit: CPU_UNIT },
+  switching: { title: "CPU use while switching clients every second", unit: CPU_UNIT },
+  memory: { title: "Memory use", unit: "With 20 clients open. Lower is better." },
 };
 
 function formatValue(value, metric) {
@@ -63,13 +64,12 @@ function renderChart(metric) {
 function showTooltip(event, row, metric) {
   const tooltip = document.getElementById("tooltip");
   const card = tooltip.parentElement.getBoundingClientRect();
-  const spec = METRICS[metric];
   const ratio = row.ours ? "" : ` · ${(row[metric] / BENCHMARKS[0][metric]).toFixed(1)}× EVE-Maj Preview`;
   tooltip.innerHTML = "";
   const name = document.createElement("strong");
   name.textContent = row.tool + (row.note ? ` (${row.note})` : "");
   const detail = document.createElement("span");
-  detail.textContent = `${spec.title}: ${formatValue(row[metric], metric)}${ratio}`;
+  detail.textContent = formatValue(row[metric], metric) + ratio;
   tooltip.append(name, detail);
   tooltip.hidden = false;
 
@@ -160,6 +160,15 @@ function setupShotTabs() {
   }
 }
 
+function setupClip() {
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const clip = document.getElementById("clip");
+  clip.autoplay = false;
+  clip.pause();
+  clip.controls = true;
+}
+
+setupClip();
 renderChart("logs");
 renderTable();
 setupMetricTabs();

@@ -64,7 +64,10 @@
     <p class="release-line"><span id="release-info">Latest release on GitHub</span> · <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/CHANGELOG.md">Changelog</a> · <a href="https://github.com/mrmjstc/eve-maj-preview/blob/main/docs/BUILDING.md">Build from source</a></p>
 
     <figure class="hero-shot">
-      <img src="img/thumbnails.gif" alt="Three EVE client thumbnails with character names and the current system, the active one outlined" width="789" height="147">
+      <video id="clip" autoplay loop muted playsinline poster="img/clip.webp" width="1776" height="242" aria-label="Four client thumbnails: the active one's outline moves along as a hotkey cycles through them, then one flashes red as it's warp scrambled">
+        <source src="img/clip.webm" type="video/webm">
+        <source src="img/clip.mp4" type="video/mp4">
+      </video>
     </figure>
 
   </div>
@@ -76,7 +79,8 @@
 
     <div class="feature-grid">
       <article class="feature">
-        <h3>Previews</h3>
+        <img class="feature-shot" src="img/previews.webp" alt="Four client thumbnails with character names and systems, the active one outlined" width="596" height="348" loading="lazy">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5L14 3.5L14 12.5L2 12.5L2 3.5"/></svg>Previews</h3>
         <ul>
           <li><strong>Live thumbnails</strong> of all your clients, updated as you play</li>
           <li><strong>Compact list</strong> with one row per client, showing its name and system</li>
@@ -85,33 +89,8 @@
         </ul>
       </article>
       <article class="feature">
-        <h3>Switching</h3>
-        <ul>
-          <li><strong>Hotkey groups</strong> let you cycle through or switch between clients using your keyboard</li>
-          <li><strong>Quick groups</strong> are temporary hotkey groups</li>
-          <li><strong>Alert cycling</strong> jumps between the characters that recently had an alert</li>
-          <li><strong>Stream Deck buttons</strong> can switch characters, load profiles and more</li>
-        </ul>
-      </article>
-      <article class="feature">
-        <h3>Alerts</h3>
-        <ul>
-          <li><strong>Game alerts</strong> colour or flash a character's thumbnail border</li>
-          <li><strong>Chat alerts</strong> for messages in the channels you pick</li>
-          <li><strong>Spoken alerts</strong> read out what happened, so you don't need to look</li>
-          <li><strong>Alert history</strong> keeps the ones you missed</li>
-        </ul>
-      </article>
-      <article class="feature">
-        <h3>Map and intel</h3>
-        <ul>
-          <li><strong>Region map</strong> showing gates, security, kills, jumps and sovereignty</li>
-          <li><strong>Your characters and intel</strong> on the map, with each report pinned to its system</li>
-          <li><strong>Intel panel</strong> lists every report from your intel channels in one place</li>
-        </ul>
-      </article>
-      <article class="feature">
-        <h3>Overlays</h3>
+        <img class="feature-shot" src="img/overlays.webp" alt="A thumbnail showing damage in and out, bounty ISK per hour and the current system" width="860" height="502" loading="lazy">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8L4 5L8 3.75L12 5L14.5 8L12 11L8 12.25L4 11L1.5 8"/><circle cx="8" cy="8" r="2"/></svg>Overlays</h3>
         <ul>
           <li><strong>Current system</strong> shown on each thumbnail</li>
           <li><strong>Combat DPS</strong> dealt and taken, per character</li>
@@ -121,7 +100,35 @@
         </ul>
       </article>
       <article class="feature">
-        <h3>Keeping your PC fast</h3>
+        <img class="feature-shot" src="img/alerts.webp" alt="Thumbnails outlined for a warp scramble and a full cargo hold, beside the alert history" width="583" height="340" loading="lazy">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11L4 7.5M4 7.5L4.14 6.46L4.54 5.5L5.17 4.67L6 4.04L6.96 3.64L8 3.5L9.04 3.64L10 4.04L10.83 4.67L11.46 5.5L11.86 6.46L12 7.5M12 7.5L12 11L13.2 12.5L2.8 12.5L4 11M6.5 14.5L9.5 14.5"/></svg>Alerts</h3>
+        <ul>
+          <li><strong>Game alerts</strong> colour or flash a character's thumbnail border</li>
+          <li><strong>Chat alerts</strong> for messages in the channels you pick</li>
+          <li><strong>Spoken alerts</strong> read out what happened, so you don't need to look</li>
+          <li><strong>Alert history</strong> keeps the ones you missed</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <img class="feature-shot" src="img/map.webp" alt="Part of the map, with three characters, intel reports circled in red and a list of the reports" width="596" height="348" loading="lazy">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4L6 2.5L10 4L14 2.5L14 12L10 13.5L6 12L2 13.5L2 4M6 2.5L6 12M10 4L10 13.5"/></svg>Map and intel</h3>
+        <ul>
+          <li><strong>Region map</strong> showing gates, security, kills, jumps and sovereignty</li>
+          <li><strong>Your characters and intel</strong> on the map, with each report pinned to its system</li>
+          <li><strong>Intel panel</strong> lists every report from your intel channels in one place</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4L14.5 4L14.5 12L1.5 12L1.5 4M5 9.5L11 9.5"/><circle cx="4.5" cy="6.8" r="0.8" fill="currentColor" stroke="none"/><circle cx="7" cy="6.8" r="0.8" fill="currentColor" stroke="none"/><circle cx="9.5" cy="6.8" r="0.8" fill="currentColor" stroke="none"/><circle cx="12" cy="6.8" r="0.8" fill="currentColor" stroke="none"/></svg>Switching</h3>
+        <ul>
+          <li><strong>Hotkey groups</strong> let you cycle through or switch between clients using your keyboard</li>
+          <li><strong>Quick groups</strong> are temporary hotkey groups</li>
+          <li><strong>Alert cycling</strong> jumps between the characters that recently had an alert</li>
+          <li><strong>Stream Deck buttons</strong> can switch characters, load profiles and more</li>
+        </ul>
+      </article>
+      <article class="feature">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2L4 9L8 9L6.5 14L12 7L8 7L9.5 2"/></svg>Keeping your PC fast</h3>
         <ul>
           <li><strong>Auto-minimize</strong> sends clients you're not using to the taskbar, apart from any you exclude</li>
           <li><strong>CPU Priority</strong> gives the client you're on more of your PC's power (Windows only)</li>
@@ -135,17 +142,32 @@
 <section class="section section-alt" id="performance">
   <div class="wrap">
     <h2 class="section-title">Performance</h2>
-    <p class="section-lede">How hard each preview tool works your PC with 20 EVE clients open. Lower is better.</p>
+    <p class="section-lede">What EVE-Maj Preview and other preview tools use with 20 EVE clients open.</p>
 
     <div class="stats">
-      <div class="stat"><span class="stat-value">0.1%</span><span class="stat-label">of one CPU core, even with chat and combat busy</span></div>
-      <div class="stat"><span class="stat-value">6 MB</span><span class="stat-label">of memory with 20 clients open</span></div>
-      <div class="stat"><span class="stat-value">6 MB</span><span class="stat-label">download, with nothing else to install</span></div>
+      <article class="stat">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4L12 4L12 12L4 12L4 4M6.5 6.5L9.5 6.5L9.5 9.5L6.5 9.5L6.5 6.5M6 4L6 1.5M10 4L10 1.5M6 14.5L6 12M10 14.5L10 12M4 6L1.5 6M4 10L1.5 10M14.5 6L12 6M14.5 10L12 10"/></svg>CPU use</h3>
+        <p class="stat-value">0.09%</p>
+        <p class="stat-label">of one core while chat and combat are busy</p>
+        <p class="stat-more">Other tools use <strong>0.26%</strong> to <strong>5.34%</strong></p>
+      </article>
+      <article class="stat">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4L14.5 4L14.5 12L1.5 12L1.5 4M5 9.5L11 9.5"/><circle cx="4.5" cy="6.8" r="0.8" fill="currentColor" stroke="none"/><circle cx="7" cy="6.8" r="0.8" fill="currentColor" stroke="none"/><circle cx="9.5" cy="6.8" r="0.8" fill="currentColor" stroke="none"/><circle cx="12" cy="6.8" r="0.8" fill="currentColor" stroke="none"/></svg>CPU when switching</h3>
+        <p class="stat-value">0.17%</p>
+        <p class="stat-label">of one core, switching clients every second</p>
+        <p class="stat-more">Other tools use <strong>0.41%</strong> to <strong>4.10%</strong></p>
+      </article>
+      <article class="stat">
+        <h3><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5L14.5 4.5L14.5 11.5L1.5 11.5L1.5 4.5M4.5 7L4.5 9M8 7L8 9M11.5 7L11.5 9M4 11.5L4 13.5M8 11.5L8 13.5M12 11.5L12 13.5"/></svg>Memory use</h3>
+        <p class="stat-value">6 MB</p>
+        <p class="stat-label">with 20 clients open</p>
+        <p class="stat-more">Other tools use <strong>14 MB</strong> to <strong>188 MB</strong></p>
+      </article>
     </div>
 
     <div class="chart-card">
       <div class="chart-head">
-        <h3 id="chart-title">While chat and combat are busy</h3>
+        <h3 id="chart-title">CPU use while chat and combat are busy</h3>
         <div class="segmented metric-tabs" role="tablist" aria-label="Measurement">
           <button type="button" role="tab" data-metric="idle">Idle</button>
           <button type="button" role="tab" data-metric="logs" aria-selected="true">Chat and combat</button>
@@ -153,7 +175,7 @@
           <button type="button" role="tab" data-metric="memory">Memory</button>
         </div>
       </div>
-      <p class="chart-unit" id="chart-unit">Share of one CPU core in use</p>
+      <p class="chart-unit" id="chart-unit">Share of one core. Lower is better.</p>
       <div class="chart" id="chart" aria-describedby="chart-unit"></div>
       <div class="tooltip" id="tooltip" hidden></div>
 
