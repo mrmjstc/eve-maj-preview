@@ -10,6 +10,9 @@ pub const OUTGOING_COLOR: u32 = 0xFF68CA6B;
 pub const MINING_COLOR: u32 = 0xFF7E98E7;
 pub const BOUNTY_COLOR: u32 = 0xFFE1C747;
 
+/// What shows a rate; each averages and refreshes it by its own settings.
+pub const Surface = enum { thumbnails, client_list };
+
 /// The tracker runs while its DPS is shown or the Taking Damage, Attacked by Player or Stopped Shooting alert is on; see Config.tracksCombat.
 pub const Combat = struct {
     window_seconds: u32 = 60,

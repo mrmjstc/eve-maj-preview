@@ -1,6 +1,7 @@
 //! Per-character combat, mining and bounty rates over a sliding window.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
+const activity = @import("../config/activity.zig");
 const lasers_mod = @import("lasers.zig");
 const stats = @import("stats.zig");
 const fixed_text = @import("../util/fixed_text.zig");
@@ -9,6 +10,7 @@ const log = @import("../log.zig");
 const Ticks = clock.Ticks;
 const FixedText = fixed_text.FixedText;
 const MiningTrend = stats.MiningTrend;
+const Surface = activity.Surface;
 const slog = log.Scoped("activity_tracker");
 
 /// Ring-buffer capacity per character; a window holding more events is rated over the time the newest 512 span.
@@ -25,6 +27,16 @@ const SUSTAINED_FIRE_MS: u64 = 15 * std.time.ms_per_s;
 
 /// How far over its average the full rate can be and still count as steady; any lower shows rises that aren't real.
 const STEADY_SHARE: f32 = 0.2;
+
+/// How long each surface averages a rate over.
+pub const WindowSeconds = std.EnumArray(Surface, u32);
+
+/// One surface's window over the events every surface shares.
+const Span = struct {
+    window_ms: u64,
+    /// The first event after a whole window of quiet.
+    streak_start: Ticks = .{},
+};
 
 const WindowSum = struct {
     total: f32 = 0,
@@ -47,24 +59,24 @@ const WindowSum = struct {
     }
 
     /// Per second over the full ring's span, else the window once the streak fills it, else the streak so far; null while too short to trust.
-    fn rate(self: WindowSum, streak_start: Ticks, now: Ticks, window_ms: u64, ring_full_from: ?Ticks, warm_up: WarmUp) ?f32 {
+    fn rate(self: WindowSum, span: Span, now: Ticks, ring_full_from: ?Ticks, warm_up: WarmUp) ?f32 {
         if (self.event_count == 0) return 0.0;
         if (ring_full_from) |from| {
             const covered_ms = now.elapsedSince(from);
             if (covered_ms < MIN_RATE_SPAN_MS) return null;
             return self.total / seconds(covered_ms);
         }
-        const streak_ms = now.elapsedSince(streak_start);
-        if (streak_ms >= window_ms) return self.total / seconds(window_ms);
+        const streak_ms = now.elapsedSince(span.streak_start);
+        if (streak_ms >= span.window_ms) return self.total / seconds(span.window_ms);
         if (self.after_first_moment_count == 0) {
             if (warm_up == .to_newest or streak_ms < MIN_RATE_SPAN_MS) return null;
-            return self.total / seconds(window_ms);
+            return self.total / seconds(span.window_ms);
         }
         const end = switch (warm_up) {
             .to_now => now,
             .to_newest => self.newest,
         };
-        const elapsed_ms = end.elapsedSince(streak_start);
+        const elapsed_ms = end.elapsedSince(span.streak_start);
         if (elapsed_ms < MIN_RATE_SPAN_MS) return null;
         return self.after_first_moment / seconds(elapsed_ms);
     }
@@ -97,7 +109,7 @@ pub const CombatWindow = struct {
     /// The current run's latest shot, hit or miss; meaningless between runs.
     last_shot: Ticks = .{},
 
-    pub fn init(window_seconds: u32) CombatWindow {
+    pub fn init(window_seconds: WindowSeconds) CombatWindow {
         return .{ .ring = .init(window_seconds) };
     }
 
@@ -157,19 +169,20 @@ pub const CombatWindow = struct {
     }
 
     /// Per second, or null while the span is too short to trust (see WindowSum.rate); warm-up runs to now, since hits arrive irregularly.
-    pub fn computeDps(self: *const CombatWindow, now: Ticks) Dps {
+    pub fn computeDps(self: *const CombatWindow, now: Ticks, surface: Surface) Dps {
         const ring = &self.ring;
-        if (ring.isQuiet(now)) return .{ .incoming = 0.0, .outgoing = 0.0 };
+        const span = ring.spans.get(surface);
+        if (ring.isQuiet(now, span)) return .{ .incoming = 0.0, .outgoing = 0.0 };
         var incoming: WindowSum = .{};
         var outgoing: WindowSum = .{};
-        var it = ring.recent(now);
+        var it = ring.recent(now, span);
         while (it.next()) |entry| {
             const sum = if (entry.is_incoming) &incoming else &outgoing;
-            sum.add(@floatFromInt(entry.amount), entry.timestamp, ring.streak_start);
+            sum.add(@floatFromInt(entry.amount), entry.timestamp, span.streak_start);
         }
         return .{
-            .incoming = incoming.rate(ring.streak_start, now, ring.window_ms, it.ringFullFrom(), .to_now),
-            .outgoing = outgoing.rate(ring.streak_start, now, ring.window_ms, it.ringFullFrom(), .to_now),
+            .incoming = incoming.rate(span, now, it.ringFullFrom(), .to_now),
+            .outgoing = outgoing.rate(span, now, it.ringFullFrom(), .to_now),
         };
     }
 };
@@ -186,6 +199,14 @@ pub const MiningRates = struct { m3: ?f32, isk: ?f32 };
 /// What follows a stop the game logs while the laser stays idle.
 pub const LoggedStop = enum { raises_idle_alert, stays_quiet };
 
+/// The lasers' full rate, averaged for one surface's trend.
+const FullRateAverage = struct {
+    /// Per second, over about the surface's window; null until there's a rate to average.
+    m3: ?f32 = null,
+    /// When it was last brought up to date.
+    updated: Ticks = .{},
+};
+
 pub const MiningWindow = struct {
     ring: Ring(MiningEvent),
     lasers: lasers_mod.Lasers = .{},
@@ -199,12 +220,9 @@ pub const MiningWindow = struct {
     is_miss_proven: bool = false,
     /// When the stopped alert fired, or zero; cleared by the next yield.
     last_stopped_alert: Ticks = .{},
-    /// The lasers' full rate in m3 per second, averaged over about the window; null until there's a rate to average.
-    average_full_rate: ?f32 = null,
-    /// When `average_full_rate` was last brought up to date.
-    trend_updated: Ticks = .{},
+    full_rate_averages: std.EnumArray(Surface, FullRateAverage) = .initFill(.{}),
 
-    pub fn init(window_seconds: u32) MiningWindow {
+    pub fn init(window_seconds: WindowSeconds) MiningWindow {
         return .{ .ring = .init(window_seconds) };
     }
 
@@ -229,25 +247,27 @@ pub const MiningWindow = struct {
     }
 
     /// Goes by full cycles, so a critical success or a cut-short yield can't move it; null without a learned cycle or a recent yield, unless a laser stopped.
-    pub fn trend(self: *MiningWindow, now: Ticks) ?MiningTrend {
+    pub fn trend(self: *MiningWindow, now: Ticks, surface: Surface) ?MiningTrend {
         const has_idle_laser = self.hasIdleLaser(now);
         const laser_counts = self.lasers.counts(now.ms);
         // Fewer cycling than fitted can also mean one is only late.
         const is_down = has_idle_laser or laser_counts.active_count == 0;
         const mining_count = if (is_down) laser_counts.active_count else laser_counts.fitted_count;
-        const elapsed_ms = now.elapsedSince(self.trend_updated);
-        self.trend_updated = now;
-        const full_rate = if (self.ring.isQuiet(now)) null else self.lasers.fullRate(mining_count);
+        const average = self.full_rate_averages.getPtr(surface);
+        const elapsed_ms = now.elapsedSince(average.updated);
+        average.updated = now;
+        const span = self.ring.spans.get(surface);
+        const full_rate = if (self.ring.isQuiet(now, span)) null else self.lasers.fullRate(mining_count);
         const rate = full_rate orelse {
-            self.average_full_rate = null;
+            average.m3 = null;
             return if (has_idle_laser) .down else null;
         };
-        const previous_average = self.average_full_rate orelse rate;
-        const elapsed_share = @as(f32, @floatFromInt(elapsed_ms)) / @as(f32, @floatFromInt(self.ring.window_ms));
-        const average = previous_average + (rate - previous_average) * (1 - @exp(-elapsed_share));
-        self.average_full_rate = average;
+        const previous_m3 = average.m3 orelse rate;
+        const elapsed_share = @as(f32, @floatFromInt(elapsed_ms)) / @as(f32, @floatFromInt(span.window_ms));
+        const average_m3 = previous_m3 + (rate - previous_m3) * (1 - @exp(-elapsed_share));
+        average.m3 = average_m3;
         if (is_down) return .down;
-        return if (rate > average * (1 + STEADY_SHARE)) .up else .steady;
+        return if (rate > average_m3 * (1 + STEADY_SHARE)) .up else .steady;
     }
 
     /// From when the game logs why a laser stopped, or another keeps to a cycle it missed, until every laser mines again.
@@ -257,16 +277,16 @@ pub const MiningWindow = struct {
     }
 
     /// Warm-up runs to the newest yield, since yields come in cycles.
-    fn computeRate(self: *const MiningWindow, now: Ticks) ?f32 {
-        return self.ring.rate("m3", now, .to_newest);
+    fn computeRate(self: *const MiningWindow, now: Ticks, surface: Surface) ?f32 {
+        return self.ring.rate("m3", now, surface, .to_newest);
     }
 
-    pub fn computeIskRate(self: *const MiningWindow, now: Ticks) ?f32 {
-        return self.ring.rate("isk", now, .to_newest);
+    pub fn computeIskRate(self: *const MiningWindow, now: Ticks, surface: Surface) ?f32 {
+        return self.ring.rate("isk", now, surface, .to_newest);
     }
 
-    pub fn computeRates(self: *const MiningWindow, now: Ticks) MiningRates {
-        return .{ .m3 = self.computeRate(now), .isk = self.computeIskRate(now) };
+    pub fn computeRates(self: *const MiningWindow, now: Ticks, surface: Surface) MiningRates {
+        return .{ .m3 = self.computeRate(now, surface), .isk = self.computeIskRate(now, surface) };
     }
 
     /// True once when a laser has sat idle for `idle_ms`, unless the game logged a stop that keeps the alert quiet.
@@ -328,7 +348,7 @@ pub const BountyEvent = struct {
 pub const BountyWindow = struct {
     ring: Ring(BountyEvent),
 
-    pub fn init(window_seconds: u32) BountyWindow {
+    pub fn init(window_seconds: WindowSeconds) BountyWindow {
         return .{ .ring = .init(window_seconds) };
     }
 
@@ -337,8 +357,8 @@ pub const BountyWindow = struct {
     }
 
     /// ISK per second; see MiningWindow.computeRate.
-    pub fn computeIskRate(self: *const BountyWindow, now: Ticks) ?f32 {
-        return self.ring.rate("isk", now, .to_newest);
+    pub fn computeIskRate(self: *const BountyWindow, now: Ticks, surface: Surface) ?f32 {
+        return self.ring.rate("isk", now, surface, .to_newest);
     }
 };
 
@@ -347,7 +367,7 @@ pub const MiningTracker = Tracker(MiningWindow);
 pub const BountyTracker = Tracker(BountyWindow);
 
 /// One locked Window per character, read by the main thread and fed by the chatlog worker.
-/// `Window`: `init(window_seconds: u32)`, `addEntry` and a `ring` field.
+/// `Window`: `init(window_seconds: WindowSeconds)`, `addEntry` and a `ring` field.
 fn Tracker(comptime Window: type) type {
     return struct {
         allocator: std.mem.Allocator,
@@ -356,11 +376,11 @@ fn Tracker(comptime Window: type) type {
         /// Guarded by mutex.
         windows: std.StringHashMapUnmanaged(Window),
         /// Changed only while the worker is stopped.
-        window_seconds: u32,
+        window_seconds: WindowSeconds,
 
         const Self = @This();
 
-        pub fn init(allocator: std.mem.Allocator, io: std.Io, window_seconds: u32) Self {
+        pub fn init(allocator: std.mem.Allocator, io: std.Io, window_seconds: WindowSeconds) Self {
             return .{
                 .allocator = allocator,
                 .io = io,
@@ -376,11 +396,13 @@ fn Tracker(comptime Window: type) type {
             self.windows.deinit(self.allocator);
         }
 
-        /// Worker thread stopped only; existing history is kept and rated over the new length.
-        pub fn setWindowSeconds(self: *Self, window_seconds: u32) void {
+        /// Worker thread stopped only; existing history is kept and rated over the new lengths.
+        pub fn setWindowSeconds(self: *Self, window_seconds: WindowSeconds) void {
             self.window_seconds = window_seconds;
             var it = self.windows.valueIterator();
-            while (it.next()) |window| window.ring.window_ms = @as(u64, window_seconds) * std.time.ms_per_s;
+            while (it.next()) |window| {
+                for (&window.ring.spans.values, window_seconds.values) |*span, seconds| span.window_ms = @as(u64, seconds) * std.time.ms_per_s;
+            }
         }
 
         pub fn removeCharacter(self: *Self, character_name: []const u8) void {
@@ -439,32 +461,35 @@ fn Ring(comptime Event: type) type {
         /// Next write slot.
         head: usize = 0,
         entry_count: usize = 0,
-        window_ms: u64,
         last_hit: Ticks = .{},
-        streak_start: Ticks = .{},
+        spans: std.EnumArray(Surface, Span),
 
         const Self = @This();
 
-        fn init(window_seconds: u32) Self {
-            return .{ .window_ms = @as(u64, window_seconds) * std.time.ms_per_s };
+        fn init(window_seconds: WindowSeconds) Self {
+            var spans: std.EnumArray(Surface, Span) = .initUndefined();
+            for (&spans.values, window_seconds.values) |*span, seconds| span.* = .{ .window_ms = @as(u64, seconds) * std.time.ms_per_s };
+            return .{ .spans = spans };
         }
 
-        /// Overwrites the oldest event once full; an event after a whole window of quiet starts a new streak.
+        /// Overwrites the oldest event once full.
         fn push(self: *Self, event: Event) void {
             self.entries[self.head] = event;
             self.head = (self.head + 1) % RING_CAPACITY;
             if (self.entry_count < RING_CAPACITY) self.entry_count += 1;
-            if (self.isQuiet(event.timestamp)) self.streak_start = event.timestamp;
+            for (&self.spans.values) |*span| {
+                if (self.isQuiet(event.timestamp, span.*)) span.streak_start = event.timestamp;
+            }
             if (event.timestamp.ms > self.last_hit.ms) self.last_hit = event.timestamp;
         }
 
-        fn isQuiet(self: *const Self, now: Ticks) bool {
-            return self.last_hit.isZero() or now.elapsedSince(self.last_hit) >= self.window_ms;
+        fn isQuiet(self: *const Self, now: Ticks, span: Span) bool {
+            return self.last_hit.isZero() or now.elapsedSince(self.last_hit) >= span.window_ms;
         }
 
         /// The events in the window before `now`, newest first.
-        fn recent(self: *const Self, now: Ticks) Recent {
-            return .{ .ring = self, .cutoff = .{ .ms = now.ms -| self.window_ms }, .oldest = now };
+        fn recent(self: *const Self, now: Ticks, span: Span) Recent {
+            return .{ .ring = self, .cutoff = .{ .ms = now.ms -| span.window_ms }, .oldest = now };
         }
 
         const Recent = struct {
@@ -489,13 +514,14 @@ fn Ring(comptime Event: type) type {
             }
         };
 
-        /// `field` per second over the window ending at `now`; see WindowSum.rate.
-        fn rate(self: *const Self, comptime field: []const u8, now: Ticks, warm_up: WindowSum.WarmUp) ?f32 {
-            if (self.isQuiet(now)) return 0.0;
+        /// `field` per second over the surface's window ending at `now`; see WindowSum.rate.
+        fn rate(self: *const Self, comptime field: []const u8, now: Ticks, surface: Surface, warm_up: WindowSum.WarmUp) ?f32 {
+            const span = self.spans.get(surface);
+            if (self.isQuiet(now, span)) return 0.0;
             var sum: WindowSum = .{};
-            var it = self.recent(now);
-            while (it.next()) |entry| sum.add(@field(entry, field), entry.timestamp, self.streak_start);
-            return sum.rate(self.streak_start, now, self.window_ms, it.ringFullFrom(), warm_up);
+            var it = self.recent(now, span);
+            while (it.next()) |entry| sum.add(@field(entry, field), entry.timestamp, span.streak_start);
+            return sum.rate(span, now, it.ringFullFrom(), warm_up);
         }
     };
 }
@@ -538,67 +564,67 @@ fn readTrends(window: *MiningWindow, start_ms: u64, cycle_ms: u64, laser_count: 
         if ((now_ms - start_ms) % cycle_ms == 0) {
             for (0..laser_count) |index| window.addEntry(100, 0, ticksAt(now_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
         }
-        if (window.trend(ticksAt(now_ms + 500))) |trend| trends.getPtr(trend).* += 1;
+        if (window.trend(ticksAt(now_ms + 500), .thumbnails)) |trend| trends.getPtr(trend).* += 1;
     }
     return trends;
 }
 
 test "CombatWindow withholds a rate until hits span three seconds, only for a direction with hits" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(2_000), .is_incoming = true });
-    const dps = window.computeDps(ticksAt(2_000));
+    const dps = window.computeDps(ticksAt(2_000), .thumbnails);
     try testing.expect(dps.incoming == null);
     try testing.expectEqual(0.0, dps.outgoing.?);
 }
 
 test "CombatWindow warms up on the hits after the first moment, over the time since" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     window.addEntry(.{ .amount = 50, .timestamp = ticksAt(3_000), .is_incoming = false });
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(5_000), .is_incoming = true });
-    const dps = window.computeDps(ticksAt(5_000));
+    const dps = window.computeDps(ticksAt(5_000), .thumbnails);
     try testing.expectEqual(25.0, dps.incoming.?);
     try testing.expectEqual(12.5, dps.outgoing.?);
 }
 
 test "CombatWindow shows a lone first-second volley over the window after 3 seconds" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
-    try testing.expect(window.computeDps(ticksAt(2_000)).incoming == null);
-    try testing.expectEqual(10.0, window.computeDps(ticksAt(4_500)).incoming.?);
+    try testing.expect(window.computeDps(ticksAt(2_000), .thumbnails).incoming == null);
+    try testing.expectEqual(10.0, window.computeDps(ticksAt(4_500), .thumbnails).incoming.?);
 }
 
 test "CombatWindow withholds a rate rather than misreading a hit logged after now" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(5_000), .is_incoming = true });
-    try testing.expect(window.computeDps(ticksAt(4_000)).incoming == null);
+    try testing.expect(window.computeDps(ticksAt(4_000), .thumbnails).incoming == null);
 }
 
 test "MiningWindow waits for a second cycle after a lone first one" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     window.addEntry(30, 3_000, ticksAt(1_000), null);
-    try testing.expect(window.computeRate(ticksAt(10_000)) == null);
+    try testing.expect(window.computeRate(ticksAt(10_000), .thumbnails) == null);
 }
 
 test "CombatWindow rates a streak a window old as its total over the window" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     var timestamp_ms: u64 = 1_000;
     while (timestamp_ms <= 20_000) : (timestamp_ms += 1_000) window.addEntry(.{ .amount = 100, .timestamp = ticksAt(timestamp_ms), .is_incoming = true });
-    try testing.expectEqual(100.0, window.computeDps(ticksAt(20_500)).incoming.?);
+    try testing.expectEqual(100.0, window.computeDps(ticksAt(20_500), .thumbnails).incoming.?);
 }
 
 test "CombatWindow reports zero once the last hit leaves the window" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(5_000), .is_incoming = true });
-    const dps = window.computeDps(ticksAt(15_000));
+    const dps = window.computeDps(ticksAt(15_000), .thumbnails);
     try testing.expectEqual(0.0, dps.incoming.?);
     try testing.expectEqual(0.0, dps.outgoing.?);
 }
 
 test "CombatWindow keeps only the newest hits once the ring wraps" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     for (0..RING_CAPACITY + 88) |i| {
         window.addEntry(.{ .amount = 1, .timestamp = ticksAt(1_000 + @as(u64, i) * 10), .is_incoming = true });
     }
@@ -606,11 +632,11 @@ test "CombatWindow keeps only the newest hits once the ring wraps" {
     const newest_ms = 1_000 + @as(u64, RING_CAPACITY + 87) * 10;
     const oldest_ms = 1_000 + @as(u64, 88) * 10;
     const span_seconds = @as(f32, @floatFromInt(newest_ms - oldest_ms)) / std.time.ms_per_s;
-    try testing.expectApproxEqAbs(@as(f32, RING_CAPACITY) / span_seconds, window.computeDps(ticksAt(newest_ms)).incoming.?, 0.01);
+    try testing.expectApproxEqAbs(@as(f32, RING_CAPACITY) / span_seconds, window.computeDps(ticksAt(newest_ms), .thumbnails).incoming.?, 0.01);
 }
 
 test "CombatWindow alerts once per burst of incoming damage" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     try testing.expect(!window.checkDamageAlert());
 
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
@@ -625,7 +651,7 @@ test "CombatWindow alerts once per burst of incoming damage" {
 }
 
 test "CombatWindow player alert names the newest player to hit, while an NPC's or excluded hit raises none" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(2_000), .is_incoming = true, .counts_for_alert = false, .player_attacker = "Some Pilot" });
     try testing.expectEqual(null, window.checkPlayerAlert());
@@ -639,7 +665,7 @@ test "CombatWindow player alert names the newest player to hit, while an NPC's o
 }
 
 test "CombatWindow stopped alert fires once after sustained fire, and again after more" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     shootFor(&window, 1_000, 16_000, 100);
     try testing.expect(!window.checkStoppedAlert(ticksAt(60_999), STOPPED_MS));
     try testing.expect(window.checkStoppedAlert(ticksAt(61_000), STOPPED_MS));
@@ -650,7 +676,7 @@ test "CombatWindow stopped alert fires once after sustained fire, and again afte
 }
 
 test "CombatWindow stopped alert ignores fire that never lasted, however many stray shots there are" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     shootFor(&window, 1_000, 11_000, 100);
     try testing.expect(!window.checkStoppedAlert(ticksAt(56_000), STOPPED_MS));
     shootFor(&window, 60_000, 60_000, 100);
@@ -658,7 +684,7 @@ test "CombatWindow stopped alert ignores fire that never lasted, however many st
 }
 
 test "CombatWindow counts a miss as a shot, without it touching the DPS" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     shootFor(&window, 1_000, 16_000, 100);
     shootFor(&window, 21_000, 56_000, 0);
     try testing.expectEqual(4, window.ring.entry_count);
@@ -668,28 +694,28 @@ test "CombatWindow counts a miss as a shot, without it touching the DPS" {
 }
 
 test "CombatWindow keeps showing a lone volley's DPS while only misses follow" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000), .is_incoming = true });
     for ([_]u64{ 3_000, 5_000, 7_000 }) |miss_ms| window.addEntry(.{ .amount = 0, .timestamp = ticksAt(miss_ms), .is_incoming = true });
-    try testing.expectEqual(10.0, window.computeDps(ticksAt(8_000)).incoming.?);
-    try testing.expectEqual(0.0, window.computeDps(ticksAt(11_000)).incoming.?);
+    try testing.expectEqual(10.0, window.computeDps(ticksAt(8_000), .thumbnails).incoming.?);
+    try testing.expectEqual(0.0, window.computeDps(ticksAt(11_000), .thumbnails).incoming.?);
 }
 
 test "CombatWindow rates your damage from your first hit when enemies only missed before it" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     for ([_]u64{ 1_000, 3_000, 5_000 }) |miss_ms| window.addEntry(.{ .amount = 0, .timestamp = ticksAt(miss_ms), .is_incoming = true });
     for ([_]u64{ 6_000, 8_000, 10_000 }) |hit_ms| window.addEntry(.{ .amount = 100, .timestamp = ticksAt(hit_ms), .is_incoming = false });
-    try testing.expectEqual(50.0, window.computeDps(ticksAt(10_000)).outgoing.?);
+    try testing.expectEqual(50.0, window.computeDps(ticksAt(10_000), .thumbnails).outgoing.?);
 }
 
 test "CombatWindow damage alert fires for a miss" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     window.addEntry(.{ .amount = 0, .timestamp = ticksAt(1_000), .is_incoming = true });
     try testing.expect(window.checkDamageAlert());
 }
 
 test "CombatWindow stopped alert neither starts nor waits on incoming damage" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     for (0..30) |second| window.addEntry(.{ .amount = 100, .timestamp = ticksAt(1_000 + @as(u64, second) * 1_000), .is_incoming = true });
     try testing.expect(!window.checkStoppedAlert(ticksAt(90_000), STOPPED_MS));
 
@@ -699,7 +725,7 @@ test "CombatWindow stopped alert neither starts nor waits on incoming damage" {
 }
 
 test "CombatWindow stopped alert never fires for a character that hasn't shot, or once its shots are forgotten" {
-    var window: CombatWindow = .init(10);
+    var window: CombatWindow = .init(.initFill(10));
     try testing.expect(!window.checkStoppedAlert(ticksAt(1_000_000), STOPPED_MS));
     shootFor(&window, 1_000_000, 1_015_000, 100);
     window.forgetShots();
@@ -707,46 +733,46 @@ test "CombatWindow stopped alert never fires for a character that hasn't shot, o
 }
 
 test "MiningWindow warms up on the yields after the first, to the newest" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     window.addEntry(30, 3_000, ticksAt(1_000), null);
     window.addEntry(30, 3_000, ticksAt(4_000), null);
-    try testing.expectEqual(10.0, window.computeRate(ticksAt(4_000)).?);
-    try testing.expectEqual(1_000.0, window.computeIskRate(ticksAt(4_000)).?);
-    try testing.expectEqual(10.0, window.computeRate(ticksAt(9_000)).?);
+    try testing.expectEqual(10.0, window.computeRate(ticksAt(4_000), .thumbnails).?);
+    try testing.expectEqual(1_000.0, window.computeIskRate(ticksAt(4_000), .thumbnails).?);
+    try testing.expectEqual(10.0, window.computeRate(ticksAt(9_000), .thumbnails).?);
 }
 
 test "MiningWindow counts two lasers yielding together as one cycle" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     var timestamp_ms: u64 = 1_000;
     while (timestamp_ms <= 37_000) : (timestamp_ms += 12_000) {
         window.addEntry(110, 0, ticksAt(timestamp_ms), null);
         window.addEntry(110, 0, ticksAt(timestamp_ms), null);
     }
-    try testing.expectApproxEqAbs(@as(f32, 220.0 / 12.0), window.computeRate(ticksAt(40_000)).?, 0.001);
+    try testing.expectApproxEqAbs(@as(f32, 220.0 / 12.0), window.computeRate(ticksAt(40_000), .thumbnails).?, 0.001);
 }
 
 test "MiningWindow rates a streak a window old as its total over the window" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     var timestamp_ms: u64 = 1_000;
     while (timestamp_ms <= 121_000) : (timestamp_ms += 12_000) window.addEntry(110, 0, ticksAt(timestamp_ms), null);
-    try testing.expectApproxEqAbs(@as(f32, 550.0 / 60.0), window.computeRate(ticksAt(121_500)).?, 0.001);
+    try testing.expectApproxEqAbs(@as(f32, 550.0 / 60.0), window.computeRate(ticksAt(121_500), .thumbnails).?, 0.001);
 }
 
 test "MiningWindow starts a new streak after a whole window of quiet" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     window.addEntry(110, 0, ticksAt(1_000), null);
     window.addEntry(110, 0, ticksAt(13_000), null);
     window.addEntry(110, 0, ticksAt(100_000), null);
-    try testing.expect(window.computeRate(ticksAt(100_000)) == null);
+    try testing.expect(window.computeRate(ticksAt(100_000), .thumbnails) == null);
 }
 
 test "BountyWindow reports zero before the first payout" {
-    const window: BountyWindow = .init(60);
-    try testing.expectEqual(0.0, window.computeIskRate(ticksAt(1_000)).?);
+    const window: BountyWindow = .init(.initFill(60));
+    try testing.expectEqual(0.0, window.computeIskRate(ticksAt(1_000), .thumbnails).?);
 }
 
 test "MiningWindow idle alert fires once when one of two lasers stops, and again after it's back" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     try testing.expectEqual(1, mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 1));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000 + 2 * EIGHT_CYCLES_MS, 2));
@@ -754,7 +780,7 @@ test "MiningWindow idle alert fires once when one of two lasers stops, and again
 }
 
 test "MiningWindow idle alert fires once when every laser stops without a reason, and again after they're back" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     for (0..2) |round| {
         const start_ms = 1_000 + round * 2 * EIGHT_CYCLES_MS;
         try testing.expectEqual(0, mineSecondBySecond(&window, start_ms, 2));
@@ -763,7 +789,7 @@ test "MiningWindow idle alert fires once when every laser stops without a reason
 }
 
 test "MiningWindow marks a laser stopped by a full hold as idle at once, without the idle alert" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
@@ -776,7 +802,7 @@ test "MiningWindow marks a laser stopped by a full hold as idle at once, without
 }
 
 test "MiningWindow marks a laser that stops without a reason once the other yields without it" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const missed_ms = 1_000 + EIGHT_CYCLES_MS;
     window.addEntry(100, 0, ticksAt(missed_ms), .{ .m3 = 100, .ore_hash = 1 });
@@ -786,7 +812,7 @@ test "MiningWindow marks a laser that stops without a reason once the other yiel
 }
 
 test "MiningWindow keeps a laser that missed its cycle marked once the other stops too, until both mine again" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const missed_ms = 1_000 + EIGHT_CYCLES_MS;
     _ = mineSecondBySecond(&window, missed_ms, 1);
@@ -797,7 +823,7 @@ test "MiningWindow keeps a laser that missed its cycle marked once the other sto
 }
 
 test "MiningWindow forgets an idle laser after five minutes without mining" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     _ = mineSecondBySecond(&window, 1_000, 2);
     const missed_ms = 1_000 + EIGHT_CYCLES_MS;
     _ = mineSecondBySecond(&window, missed_ms, 1);
@@ -806,7 +832,7 @@ test "MiningWindow forgets an idle laser after five minutes without mining" {
 }
 
 test "MiningWindow stopped alert waits for a yield to be overdue on a cycle longer than its window" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     const cycle_ms = 68_000;
     var now_ms: u64 = 1_000;
     for (0..4) |_| {
@@ -818,7 +844,7 @@ test "MiningWindow stopped alert waits for a yield to be overdue on a cycle long
 }
 
 test "MiningWindow idle alert fires for an unexplained stop once every laser has mined again" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
@@ -829,7 +855,7 @@ test "MiningWindow idle alert fires for an unexplained stop once every laser has
 }
 
 test "MiningWindow idle alert stays quiet when the game stops both lasers and one starts again" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
@@ -840,9 +866,9 @@ test "MiningWindow idle alert stays quiet when the game stops both lasers and on
 }
 
 test "MiningWindow.trend is unknown at first, then steady through critical successes" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     window.addEntry(100, 0, ticksAt(1_000), .{ .m3 = 100, .ore_hash = 1 });
-    try testing.expectEqual(null, window.trend(ticksAt(2_000)));
+    try testing.expectEqual(null, window.trend(ticksAt(2_000), .thumbnails));
     _ = readTrends(&window, 1_000 + MINING_CYCLE_MS, MINING_CYCLE_MS, 2);
     const start_ms = 1_000 + EIGHT_CYCLES_MS + MINING_CYCLE_MS;
     window.addEntry(300, 0, ticksAt(start_ms), null);
@@ -850,37 +876,37 @@ test "MiningWindow.trend is unknown at first, then steady through critical succe
 }
 
 test "MiningWindow.trend is down while a laser is idle, up as it mines again, then steady" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     _ = readTrends(&window, 1_000, MINING_CYCLE_MS, 2);
     _ = readTrends(&window, 1_000 + EIGHT_CYCLES_MS, MINING_CYCLE_MS, 1);
-    try testing.expectEqual(.down, window.trend(ticksAt(1_000 + 2 * EIGHT_CYCLES_MS)));
+    try testing.expectEqual(.down, window.trend(ticksAt(1_000 + 2 * EIGHT_CYCLES_MS), .thumbnails));
     const trends = readTrends(&window, 1_000 + 2 * EIGHT_CYCLES_MS, MINING_CYCLE_MS, 2);
     try testing.expect(trends.get(.up) > 10);
-    try testing.expectEqual(.steady, window.trend(ticksAt(1_000 + 3 * EIGHT_CYCLES_MS)));
+    try testing.expectEqual(.steady, window.trend(ticksAt(1_000 + 3 * EIGHT_CYCLES_MS), .thumbnails));
 }
 
 test "MiningWindow.trend is up for a while once a boost shortens the cycle" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     _ = readTrends(&window, 1_000, 30_000, 2);
     const boosted_ms = 1_000 + 8 * 30_000;
     try testing.expect(readTrends(&window, boosted_ms, MINING_CYCLE_MS, 2).get(.up) > 10);
     _ = readTrends(&window, boosted_ms + EIGHT_CYCLES_MS, MINING_CYCLE_MS, 2);
-    try testing.expectEqual(.steady, window.trend(ticksAt(boosted_ms + 2 * EIGHT_CYCLES_MS)));
+    try testing.expectEqual(.steady, window.trend(ticksAt(boosted_ms + 2 * EIGHT_CYCLES_MS), .thumbnails));
 }
 
 test "MiningWindow.trend is down once every laser is overdue, and gone once the rate is" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     _ = readTrends(&window, 1_000, MINING_CYCLE_MS, 2);
     const last_yield_ms = 1_000 + EIGHT_CYCLES_MS - MINING_CYCLE_MS + 200;
-    try testing.expectEqual(.steady, window.trend(ticksAt(last_yield_ms + MINING_CYCLE_MS)));
-    try testing.expectEqual(.down, window.trend(ticksAt(last_yield_ms + MINING_CYCLE_MS + 5_000)));
-    try testing.expectEqual(null, window.trend(ticksAt(last_yield_ms + 60_000)));
+    try testing.expectEqual(.steady, window.trend(ticksAt(last_yield_ms + MINING_CYCLE_MS), .thumbnails));
+    try testing.expectEqual(.down, window.trend(ticksAt(last_yield_ms + MINING_CYCLE_MS + 5_000), .thumbnails));
+    try testing.expectEqual(null, window.trend(ticksAt(last_yield_ms + 60_000), .thumbnails));
 }
 
 test "MiningWindow idle alert fires once after the rock runs out under every laser, unless one stopped for another reason" {
     for ([_]struct { LoggedStop, usize }{ .{ .raises_idle_alert, 1 }, .{ .stays_quiet, 0 } }) |case| {
         const second_stop, const expected_count = case;
-        var window: MiningWindow = .init(60);
+        var window: MiningWindow = .init(.initFill(60));
         try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
         const burst_ms = 1_000 + EIGHT_CYCLES_MS;
         for (0..2) |index| window.addEntry(100, 0, ticksAt(burst_ms + index * 200), .{ .m3 = 100, .ore_hash = 1 });
@@ -892,7 +918,7 @@ test "MiningWindow idle alert fires once after the rock runs out under every las
 }
 
 test "MiningWindow idle alert stays quiet when every laser mines again soon after its rock runs out" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     const burst_ms = 1_000 + EIGHT_CYCLES_MS;
     for (0..2) |index| {
@@ -903,7 +929,7 @@ test "MiningWindow idle alert stays quiet when every laser mines again soon afte
 }
 
 test "MiningWindow idle alert stays quiet while a laser moved to a new rock mines its first cycle" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     const cycle_seconds = 45;
     const offset_seconds = 18;
     const rock_gone_seconds = 8 * cycle_seconds + 40;
@@ -926,14 +952,14 @@ test "MiningWindow idle alert stays quiet while a laser moved to a new rock mine
 }
 
 test "MiningWindow forgets its fitted lasers on resetLasers" {
-    var window: MiningWindow = .init(60);
+    var window: MiningWindow = .init(.initFill(60));
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000, 2));
     window.resetLasers();
     try testing.expectEqual(0, mineSecondBySecond(&window, 1_000 + EIGHT_CYCLES_MS, 1));
 }
 
 test "MiningTracker stopped alert fires once until mining resumes" {
-    var tracker: MiningTracker = .init(testing.allocator, testing.io, 60);
+    var tracker: MiningTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer tracker.deinit();
 
     try tracker.addEntry("Some Pilot", .{ 10, 0, ticksAt(4_000), null });
@@ -946,21 +972,46 @@ test "MiningTracker stopped alert fires once until mining resumes" {
 }
 
 test "CombatTracker reports zero for a character it hasn't seen" {
-    var tracker: CombatTracker = .init(testing.allocator, testing.io, 10);
+    var tracker: CombatTracker = .init(testing.allocator, testing.io, .initFill(10));
     defer tracker.deinit();
-    const dps = tracker.query("Nobody", CombatWindow.computeDps, .{ticksAt(1_000)}, .{ .incoming = 0.0, .outgoing = 0.0 });
+    const dps = tracker.query("Nobody", CombatWindow.computeDps, .{ ticksAt(1_000), .thumbnails }, .{ .incoming = 0.0, .outgoing = 0.0 });
     try testing.expectEqual(0.0, dps.incoming.?);
     try testing.expect(!tracker.query("Nobody", CombatWindow.checkDamageAlert, .{}, false));
 }
 
 test "MiningTracker keeps its history and rates it over a new window length" {
-    var tracker: MiningTracker = .init(testing.allocator, testing.io, 60);
+    var tracker: MiningTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer tracker.deinit();
     var timestamp_ms: u64 = 1_000;
     while (timestamp_ms <= 121_000) : (timestamp_ms += 12_000) try tracker.addEntry("Some Pilot", .{ 110, 0, ticksAt(timestamp_ms), null });
 
-    try testing.expectApproxEqAbs(@as(f32, 550.0 / 60.0), tracker.query("Some Pilot", MiningWindow.computeRates, .{ticksAt(121_500)}, .{ .m3 = 0.0, .isk = 0.0 }).m3.?, 0.001);
+    try testing.expectApproxEqAbs(@as(f32, 550.0 / 60.0), tracker.query("Some Pilot", MiningWindow.computeRates, .{ ticksAt(121_500), .thumbnails }, .{ .m3 = 0.0, .isk = 0.0 }).m3.?, 0.001);
 
-    tracker.setWindowSeconds(120);
-    try testing.expectApproxEqAbs(@as(f32, 1_100.0 / 120.0), tracker.query("Some Pilot", MiningWindow.computeRates, .{ticksAt(121_500)}, .{ .m3 = 0.0, .isk = 0.0 }).m3.?, 0.001);
+    tracker.setWindowSeconds(.initFill(120));
+    try testing.expectApproxEqAbs(@as(f32, 1_100.0 / 120.0), tracker.query("Some Pilot", MiningWindow.computeRates, .{ ticksAt(121_500), .thumbnails }, .{ .m3 = 0.0, .isk = 0.0 }).m3.?, 0.001);
+}
+
+test "each surface rates the same hits over its own window, and starts its own streaks" {
+    var window: CombatWindow = .init(.init(.{ .thumbnails = 10, .client_list = 60 }));
+    shootFor(&window, 1_000, 61_000, 100);
+    try testing.expectEqual(20.0, window.computeDps(ticksAt(61_500), .thumbnails).outgoing.?);
+    try testing.expectEqual(20.0, window.computeDps(ticksAt(61_500), .client_list).outgoing.?);
+
+    // Quiet for the shorter window alone.
+    try testing.expectEqual(0.0, window.computeDps(ticksAt(76_500), .thumbnails).outgoing.?);
+    try testing.expectEqual(15.0, window.computeDps(ticksAt(76_500), .client_list).outgoing.?);
+    window.addEntry(.{ .amount = 600, .timestamp = ticksAt(77_000), .is_incoming = false });
+    try testing.expect(window.computeDps(ticksAt(78_000), .thumbnails).outgoing == null);
+    try testing.expectEqual(25.0, window.computeDps(ticksAt(78_000), .client_list).outgoing.?);
+}
+
+test "MiningWindow.trend averages over each surface's own window" {
+    var window: MiningWindow = .init(.init(.{ .thumbnails = 60, .client_list = 3600 }));
+    _ = mineSecondBySecond(&window, 1_000, 1);
+    const both_ms = 1_000 + EIGHT_CYCLES_MS;
+    for (std.enums.values(Surface)) |surface| try testing.expectEqual(.steady, window.trend(ticksAt(both_ms), surface));
+    for (0..3) |index| _ = mineSecondBySecond(&window, both_ms + index * EIGHT_CYCLES_MS, 2);
+    const later_ms = both_ms + 3 * EIGHT_CYCLES_MS;
+    try testing.expectEqual(.steady, window.trend(ticksAt(later_ms), .thumbnails));
+    try testing.expectEqual(.up, window.trend(ticksAt(later_ms), .client_list));
 }

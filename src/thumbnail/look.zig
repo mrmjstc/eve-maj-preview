@@ -274,14 +274,14 @@ fn shownStats(thumbnail_config: *const config_mod.Thumbnail, stats: *const Activ
     const mining = &thumbnail_config.mining_text;
     const resources = &thumbnail_config.resources_text;
     var shown: ActivityStats = .{};
-    if (combat.incoming.shown) shown.incoming_dps = stats.shownIncoming();
-    if (combat.outgoing.shown) shown.outgoing_dps = stats.shownOutgoing();
+    if (combat.incoming.shown) shown.rates.incoming_dps = stats.rates.shownIncoming();
+    if (combat.outgoing.shown) shown.rates.outgoing_dps = stats.rates.shownOutgoing();
     if (mining.shown) {
-        shown.mining_rate = stats.shownMining();
-        if (mining.show_isk_rate) shown.mining_isk_rate = stats.shownMiningIsk();
-        if (mining.show_trend) shown.mining_trend = stats.mining_trend;
+        shown.rates.mining_rate = stats.rates.shownMining();
+        if (mining.show_isk_rate) shown.rates.mining_isk_rate = stats.rates.shownMiningIsk();
+        if (mining.show_trend) shown.rates.mining_trend = stats.rates.mining_trend;
     }
-    if (thumbnail_config.bounty_text.shown) shown.bounty_isk_rate = stats.shownBounty();
+    if (thumbnail_config.bounty_text.shown) shown.rates.bounty_isk_rate = stats.rates.shownBounty();
     if (resources.shown) {
         shown.has_resources = stats.has_resources;
         if (resources.show_cpu) shown.cpu_percent = stats.cpu_percent;
@@ -791,8 +791,8 @@ test "the session timer shows only for a logged-in character with the timer on" 
 test "a change to a reading the thumbnail doesn't show isn't a redraw" {
     var config = try testConfig();
     defer config.deinit();
-    const calm: ActivityStats = .{ .incoming_dps = 10, .outgoing_dps = 5, .has_dps = true };
-    const hurt: ActivityStats = .{ .incoming_dps = 20, .outgoing_dps = 5, .has_dps = true };
+    const calm: ActivityStats = .{ .rates = .{ .incoming_dps = 10, .outgoing_dps = 5, .has_dps = true } };
+    const hurt: ActivityStats = .{ .rates = .{ .incoming_dps = 20, .outgoing_dps = 5, .has_dps = true } };
     var first = testSubject(.inactive);
     first.stats = &calm;
     var second = testSubject(.inactive);
@@ -807,12 +807,14 @@ test "the overlay gets only the readings its texts show" {
     var config = try testConfig();
     defer config.deinit();
     const stats: ActivityStats = .{
-        .incoming_dps = 10,
-        .outgoing_dps = 5,
-        .mining_rate = 3,
-        .mining_isk_rate = 900,
-        .bounty_isk_rate = 70,
-        .mining_trend = .down,
+        .rates = .{
+            .incoming_dps = 10,
+            .outgoing_dps = 5,
+            .mining_rate = 3,
+            .mining_isk_rate = 900,
+            .bounty_isk_rate = 70,
+            .mining_trend = .down,
+        },
         .cpu_percent = 4,
         .ram_mb = 1024,
         .vram_mb = 256,
@@ -837,9 +839,9 @@ test "the overlay gets only the readings its texts show" {
     thumbnail.resources_text.show_ram = false;
     thumbnail.resources_text.show_vram = false;
     const some = renderSettings(&config, &subject).stats;
-    try testing.expectEqual(3, some.mining_rate);
-    try testing.expectEqual(null, some.mining_isk_rate);
-    try testing.expectEqual(null, some.mining_trend);
+    try testing.expectEqual(3, some.rates.mining_rate);
+    try testing.expectEqual(null, some.rates.mining_isk_rate);
+    try testing.expectEqual(null, some.rates.mining_trend);
     try testing.expectEqual(4, some.cpu_percent);
     try testing.expectEqual(0, some.ram_mb);
     try testing.expect(!some.has_vram);

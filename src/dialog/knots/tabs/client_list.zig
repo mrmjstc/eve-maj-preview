@@ -157,7 +157,7 @@ const Look = struct {
     }
 };
 
-/// The list's own prefix and colour fields for one rate, then its tracker's settings shared with the thumbnails.
+/// The list's fields for one rate.
 const StatRows = struct {
     /// Keys its rows apart from the other rates'.
     show_field: []const u8,
@@ -165,8 +165,8 @@ const StatRows = struct {
     prefix_label: []const u8,
     prefix_hint: []const u8,
     color_field: []const u8,
-    /// The rate's tracker section, whose settings the Text Overlays preview edits too.
-    tracker: []const u8,
+    window_field: []const u8,
+    interval_field: []const u8,
     /// Null for DPS, always per second.
     unit: ?struct { field: []const u8, label: []const u8, hint: []const u8 } = null,
     /// Mining's only.
@@ -589,7 +589,6 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     // A unique colour varies per character, so a sample stands in for it.
     const active_color = if (list_settings.use_unique_active_colors) style.UNIQUE_SAMPLE else profile.listActiveColor();
     const uses_unique_names = list_settings.use_unique_character_name_colors;
-    const stat_settings: list_look.StatSettings = .{ .list_settings = list_settings, .mining = &profile.mining, .bounty = &profile.bounty };
 
     // A fresh store per frame picks the samples' colours as the panel would for these names.
     var character_colors: color_mod.AutoColors = .{};
@@ -606,11 +605,11 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     for (std.enums.values(list_look.Stat)) |stat| {
         const kind = list_look.statKind(list_settings, stat);
         const sample = SAMPLE_VALUES.get(kind);
-        const unit = list_look.rateUnit(stat_settings, stat);
+        const unit = list_look.rateUnit(list_settings, stat);
         const value = switch (kind) {
             .incoming_dps, .outgoing_dps, .bounty_isk => sample,
-            .mining_volume => sample * profile.mining.m3_rate_unit.seconds() / std.time.s_per_min,
-            .mining_isk => sample * profile.mining.isk_rate_unit.seconds() / std.time.s_per_min,
+            .mining_volume => sample * list_settings.mining_m3_rate_unit.seconds() / std.time.s_per_min,
+            .mining_isk => sample * list_settings.mining_isk_rate_unit.seconds() / std.time.s_per_min,
         };
         var writer: std.Io.Writer = .fixed(try arena.alloc(u8, list_look.STAT_TEXT_MAX));
         list_look.writeStat(&writer, .{ .stat = stat, .kind = kind, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
@@ -618,7 +617,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
             .text = writer.buffered(),
             .has_trend = stat == .mining_rate and list_settings.show_mining_trend,
             .color = list_look.statColor(list_settings, stat),
-            .is_shown = list_look.showsStat(stat_settings, stat),
+            .is_shown = list_look.showsStat(list_settings, stat),
         });
     }
 
@@ -633,7 +632,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .shows_systems = list_settings.show_system_name,
         .shows_security = list_settings.show_system_security,
         .shows_notifications = list_settings.show_notifications,
-        .shows_totals = list_look.showsTotals(stat_settings),
+        .shows_totals = list_look.showsTotals(list_settings),
         .is_grouped = list_settings.group_by_system,
         .indicator = list_settings.indicator_style,
         .stat_labels = stat_labels,
@@ -716,7 +715,8 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             .prefix_label = "Show IN: Prefix",
             .prefix_hint = "Puts IN: before the number so it's easy to tell apart.",
             .color_field = "incoming_dps_color",
-            .tracker = "combat",
+            .window_field = "dps_window_seconds",
+            .interval_field = "dps_update_interval_ms",
         }),
         .outgoing_dps => try statSettings(window, context, list_view, .{
             .show_field = "show_outgoing_dps",
@@ -724,7 +724,8 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             .prefix_label = "Show OUT: Prefix",
             .prefix_hint = "Puts OUT: before the number so it's easy to tell apart.",
             .color_field = "outgoing_dps_color",
-            .tracker = "combat",
+            .window_field = "dps_window_seconds",
+            .interval_field = "dps_update_interval_ms",
         }),
         .mining_rate => switch (list_view.get("mining_measure")) {
             inline .volume, .isk => |measure| try statSettings(window, context, list_view, .{
@@ -733,12 +734,13 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
                 .prefix_label = "Show M: Prefix",
                 .prefix_hint = "Puts M: before the rate so it's easy to tell apart.",
                 .color_field = "mining_rate_color",
-                .tracker = "mining",
+                .window_field = "mining_window_seconds",
+                .interval_field = "mining_update_interval_ms",
                 .trend_field = "show_mining_trend",
                 .measure_field = "mining_measure",
                 .unit = switch (measure) {
-                    .volume => .{ .field = "m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
-                    .isk => .{ .field = "isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
+                    .volume => .{ .field = "mining_m3_rate_unit", .label = "m3 Per", .hint = "Shows m3 mined per minute or per hour." },
+                    .isk => .{ .field = "mining_isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
                 },
             }),
         },
@@ -748,8 +750,9 @@ fn settings(window: *Window, context: *ui.Frame, list_view: ListRef, part: Part)
             .prefix_label = "Show ISK: Prefix",
             .prefix_hint = "Puts ISK: before the rate so it's easy to tell apart.",
             .color_field = "bounty_rate_color",
-            .tracker = "bounty",
-            .unit = .{ .field = "isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
+            .window_field = "bounty_window_seconds",
+            .interval_field = "bounty_update_interval_ms",
+            .unit = .{ .field = "bounty_isk_rate_unit", .label = "ISK Per", .hint = "Shows ISK earned per minute or per hour." },
         }),
         .totals => try window.widgets.paragraph(context, .src(@src()), "Adds up the rates the rows show."),
     }
@@ -764,8 +767,7 @@ fn requirementNotices(window: *Window, context: *ui.Frame, part: Part) !void {
         .systems, .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .totals => true,
     };
     if (needs_chatlog and !is_monitoring) try window.widgets.notice(context, .src(@src()), "Requires Log Monitoring to be enabled.");
-    const stat_settings: list_look.StatSettings = .{ .list_settings = &profile.list_view, .mining = &profile.mining, .bounty = &profile.bounty };
-    if (part == .totals and !list_look.showsAnyStat(stat_settings)) try window.widgets.notice(context, .src(@src()), "Needs at least one rate shown on the rows.");
+    if (part == .totals and !list_look.showsAnyStat(&profile.list_view)) try window.widgets.notice(context, .src(@src()), "Needs at least one rate shown on the rows.");
     if (part == .notifications and !is_monitoring) try window.widgets.notice(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.");
     if (part == .notifications and !profile.notifications.enabled) try window.widgets.notice(context, .src(@src()), "Requires alerts switched on in the Alert Options tab.");
 }
@@ -778,18 +780,10 @@ fn statSettings(window: *Window, context: *ui.Frame, list_view: ListRef, comptim
         try window.widgets.hintText(context, .str("knots.client_list.trend.hint:" ++ rows.show_field), "A green up arrow while the rate climbs, a green = while it's steady, and a red down arrow while a laser is idle.");
     }
     try window.bind.rgb(context, list_view, rows.color_field, "Text Color");
-    try sharedSettings(window, context, list_view, rows);
-}
-
-/// The fields the Text Overlays preview edits for the rate too, with the list's own m3 or ISK choice above the period it picks.
-fn sharedSettings(window: *Window, context: *ui.Frame, list_view: ListRef, comptime rows: StatRows) !void {
-    var tracker = window.session.profile().child(rows.tracker);
-    // The Text Overlays preview binds these fields at the list's index.
-    tracker.index = list_view.index + 1;
-    const key = "knots.client_list.shared:" ++ rows.show_field;
-    try window.bind.number(context, tracker, "window_seconds", "Averaging Window", .{ .unit = "s" });
+    const key = "knots.client_list.rate:" ++ rows.show_field;
+    try window.bind.number(context, list_view, rows.window_field, "Averaging Window", .{ .unit = "s" });
     try window.widgets.hintText(context, .str(key ++ ":window"), "The rate is averaged over this time.");
-    try window.bind.number(context, tracker, "update_interval_ms", "Update Interval", .{ .unit = "s", .shows_seconds = true });
+    try window.bind.number(context, list_view, rows.interval_field, "Update Interval", .{ .unit = "s", .shows_seconds = true });
     try window.widgets.hintText(context, .str(key ++ ":interval"), "How often the number changes.");
     if (rows.measure_field) |field| {
         const options = &.{ "m3", "ISK" };
@@ -801,7 +795,7 @@ fn sharedSettings(window: *Window, context: *ui.Frame, list_view: ListRef, compt
         try window.widgets.hintText(context, .str(key ++ ":measure"), "The volume mined, or what it's worth at the General tab's ore prices.");
     }
     if (rows.unit) |unit| {
-        try window.bind.segmented(context, tracker, unit.field, unit.label, &.{ "Minute", "Hour" });
+        try window.bind.segmented(context, list_view, unit.field, unit.label, &.{ "Minute", "Hour" });
         try window.widgets.hintText(context, .str(key ++ ":unit"), unit.hint);
     }
 }

@@ -403,7 +403,7 @@ pub const ListWindow = struct {
             hasher.update(std.mem.asBytes(&render_state));
             hasher.update(std.mem.asBytes(&self.isExcluded(client)));
             var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-            panel_look.hashSettings(&hasher, list_look.statReadings(self.statSettings(), &client.stats, &readings_buffer));
+            panel_look.hashSettings(&hasher, list_look.statReadings(&self.config.list_view, &client.list_rates, &readings_buffer));
             if (client.system_name.len > 0) hasher.update(std.mem.asBytes(&look.system_color));
             if (look.name_color) |name_color| hasher.update(std.mem.asBytes(&name_color));
             if (focus.isActive(client)) hasher.update(std.mem.asBytes(&look.active_color));
@@ -419,11 +419,6 @@ pub const ListWindow = struct {
         }
 
         return hasher.final();
-    }
-
-    fn statSettings(self: *const ListWindow) list_look.StatSettings {
-        const config = self.config;
-        return .{ .list_settings = &config.list_view, .mining = &config.mining, .bounty = &config.bounty };
     }
 
     /// Called every tick; redraws only when the render signature changed.
@@ -474,7 +469,7 @@ pub const ListWindow = struct {
 
         try self.sortRows(clients);
         // Room for stats whether or not there are any yet, so the list doesn't grow when combat starts.
-        const row_height = if (list_look.showsAnyStat(self.statSettings())) sizes.stats_row_height else sizes.row_height;
+        const row_height = if (list_look.showsAnyStat(&self.config.list_view)) sizes.stats_row_height else sizes.row_height;
         const lines_bottom = try list_look.layOutLines(self.panel.panelAllocator(), &self.lines, self.rows.items, self.names.items, .{
             .columns = @intCast(columns),
             .groups_by_system = self.config.groupsBySystem(),
@@ -485,7 +480,7 @@ pub const ListWindow = struct {
 
         const is_collapsed = list_settings.collapsed;
         // Kept while every rate is zero, so the list doesn't grow when combat starts; it pads the bottom itself.
-        const shows_totals = list_look.showsTotals(self.statSettings());
+        const shows_totals = list_look.showsTotals(&self.config.list_view);
         const content_bottom = if (shows_totals) lines_bottom + sizes.footer_height else lines_bottom + list_look.BOTTOM_PADDING;
         const panel_height = panel_header.panelHeight(is_collapsed, content_bottom);
         var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
@@ -588,7 +583,7 @@ pub const ListWindow = struct {
         var totals: list_look.Totals = .initFill(.{});
         for (self.rows.items) |client_index| {
             var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-            list_look.addReadings(&totals, list_look.statReadings(self.statSettings(), &clients[client_index].stats, &readings_buffer));
+            list_look.addReadings(&totals, list_look.statReadings(&self.config.list_view, &clients[client_index].list_rates, &readings_buffer));
         }
         pixel_buffer.fillBox(canvas, .{ .left = 0, .top = top, .right = panel_width, .bottom = top + 1 }, list_look.DIVIDER);
         const y = top + @divTrunc(height - text.small_height, 2);
@@ -598,7 +593,7 @@ pub const ListWindow = struct {
         const label_width = writer.drawFitted(list_look.TOTALS_TEXT, left, y, list_look.MUTED, right - left);
         writer.select(text.small_font);
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-        drawStats(canvas, writer, &self.config.list_view, list_look.totalReadings(self.statSettings(), &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
+        drawStats(canvas, writer, &self.config.list_view, list_look.totalReadings(&self.config.list_view, &totals, &readings_buffer), left + label_width + list_look.STAT_GAP, y, right);
     }
 
     /// `column` is within `line`; `client_index` is into `clients`.
@@ -651,7 +646,7 @@ pub const ListWindow = struct {
         const text_left = column_left + list_look.textLeft(indicator_style);
         const right_x = column_left + column_width - list_look.PADDING_X;
         var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-        const readings = list_look.statReadings(self.statSettings(), &client.stats, &readings_buffer);
+        const readings = list_look.statReadings(&self.config.list_view, &client.list_rates, &readings_buffer);
 
         writer.select(text.slot_font);
         const slot_left = self.drawRightSlot(canvas, writer, client, look, .{

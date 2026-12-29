@@ -2,6 +2,7 @@
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const config_mod = @import("../config.zig");
+const activity = @import("../config/activity.zig");
 const stats_mod = @import("stats.zig");
 const roster_mod = @import("../clients/roster.zig");
 const scout = @import("../clients/scout.zig");
@@ -14,9 +15,12 @@ const schedule = @import("../util/schedule.zig");
 const log = @import("../log.zig");
 
 const ActivityStats = stats_mod.ActivityStats;
+const Rates = stats_mod.Rates;
+const Surface = activity.Surface;
 const Roster = roster_mod.Roster;
 const Config = config_mod.Config;
 const Notifier = notifier_mod.Notifier;
+const WindowSeconds = tracker_mod.WindowSeconds;
 const slog = log.Scoped("activity");
 
 /// Independent of the overlays' refresh; even an alert with no throttle repeats no faster than this.
@@ -44,9 +48,9 @@ pub const Trackers = struct {
     resources: ?*resources_mod.ResourceTracker = null,
     /// Owned; main thread only.
     ping: ?*ping_mod.Tracker = null,
-    last_dps_update: clock.Ticks = .{},
-    last_mining_update: clock.Ticks = .{},
-    last_bounty_update: clock.Ticks = .{},
+    last_dps_updates: std.EnumArray(Surface, clock.Ticks) = .initFill(.{}),
+    last_mining_updates: std.EnumArray(Surface, clock.Ticks) = .initFill(.{}),
+    last_bounty_updates: std.EnumArray(Surface, clock.Ticks) = .initFill(.{}),
     last_resource_update: clock.Ticks = .{},
     last_ping_update: clock.Ticks = .{},
     last_alert_check: clock.Ticks = .{},
@@ -62,9 +66,13 @@ pub const Trackers = struct {
             if (!active_monitor.isWorkerStopped("trackers")) return;
         }
         const has_monitor = monitor != null;
-        self.reconcile(tracker_mod.CombatTracker, &self.combat, has_monitor and config.tracksCombat(), config.combat.window_seconds, "Combat DPS");
-        self.reconcile(tracker_mod.MiningTracker, &self.mining, has_monitor and config.tracksMining(), config.mining.window_seconds, "Mining rate");
-        self.reconcile(tracker_mod.BountyTracker, &self.bounty, has_monitor and config.tracksBounty(), config.bounty.window_seconds, "Bounty rate");
+        const list_view = &config.list_view;
+        const dps_windows: WindowSeconds = .init(.{ .thumbnails = config.combat.window_seconds, .client_list = list_view.dps_window_seconds });
+        const mining_windows: WindowSeconds = .init(.{ .thumbnails = config.mining.window_seconds, .client_list = list_view.mining_window_seconds });
+        const bounty_windows: WindowSeconds = .init(.{ .thumbnails = config.bounty.window_seconds, .client_list = list_view.bounty_window_seconds });
+        self.reconcile(tracker_mod.CombatTracker, &self.combat, has_monitor and config.tracksCombat(), dps_windows, "Combat DPS");
+        self.reconcile(tracker_mod.MiningTracker, &self.mining, has_monitor and config.tracksMining(), mining_windows, "Mining rate");
+        self.reconcile(tracker_mod.BountyTracker, &self.bounty, has_monitor and config.tracksBounty(), bounty_windows, "Bounty rate");
         self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
         self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
 
@@ -80,7 +88,7 @@ pub const Trackers = struct {
         self.destroy(ping_mod.Tracker, &self.ping, null);
     }
 
-    fn reconcile(self: *Trackers, comptime T: type, slot: *?*T, is_enabled: bool, window_seconds: u32, label: []const u8) void {
+    fn reconcile(self: *Trackers, comptime T: type, slot: *?*T, is_enabled: bool, window_seconds: WindowSeconds, label: []const u8) void {
         if (!is_enabled) {
             self.destroy(T, slot, label);
             slog.debug("{s} tracking disabled", .{label});
@@ -88,7 +96,7 @@ pub const Trackers = struct {
         }
         if (slot.*) |tracker| {
             tracker.setWindowSeconds(window_seconds);
-            slog.debug("{s} tracking kept ({d}s window)", .{ label, window_seconds });
+            slog.debug("{s} tracking kept ({d}s window, {d}s in the client list)", .{ label, window_seconds.get(.thumbnails), window_seconds.get(.client_list) });
             return;
         }
         const tracker = self.allocator.create(T) catch |err| {
@@ -97,7 +105,7 @@ pub const Trackers = struct {
         };
         tracker.* = .init(self.allocator, self.io, window_seconds);
         slot.* = tracker;
-        slog.debug("{s} tracking enabled ({d}s window)", .{ label, window_seconds });
+        slog.debug("{s} tracking enabled ({d}s window, {d}s in the client list)", .{ label, window_seconds.get(.thumbnails), window_seconds.get(.client_list) });
     }
 
     /// For the trackers that sample the OS rather than read the logs.
@@ -127,14 +135,7 @@ pub const Trackers = struct {
     /// `now` is the tick's start, so the schedule holds however long the work takes.
     pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
         const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
-        // The combat and mining trackers are also kept for their alerts alone, when a pushed rate would only redraw thumbnails.
-        if (self.combat) |t| {
-            if (config.showsDps()) pushThrottled(tracker_mod.CombatTracker, pushDps, t, context, &self.last_dps_update, config.combat.update_interval_ms);
-        }
-        if (self.mining) |t| {
-            if (config.showsMiningRate()) pushThrottled(tracker_mod.MiningTracker, pushMining, t, context, &self.last_mining_update, config.mining.update_interval_ms);
-        }
-        if (self.bounty) |t| pushThrottled(tracker_mod.BountyTracker, pushBounty, t, context, &self.last_bounty_update, config.bounty.update_interval_ms);
+        for (std.enums.values(Surface)) |surface| self.pushRates(config, surface, context);
 
         if (schedule.isDue(now.elapsedSince(self.last_alert_check), ALERT_CHECK_INTERVAL_MS, tick_interval_ms)) {
             self.last_alert_check = now;
@@ -158,6 +159,32 @@ pub const Trackers = struct {
                 has_changed = true;
             }
             if (has_changed) pushPing(tracker, notifier.roster, windows);
+        }
+    }
+
+    /// A tracker can be running for its alerts or the other surface alone, when a pushed rate would only cause redraws.
+    fn pushRates(self: *Trackers, config: *const Config, surface: Surface, context: TickContext) void {
+        const list_view = &config.list_view;
+        if (self.combat) |tracker| {
+            const interval_ms = switch (surface) {
+                .thumbnails => config.combat.update_interval_ms,
+                .client_list => list_view.dps_update_interval_ms,
+            };
+            if (config.showsDps(surface)) pushThrottled(tracker_mod.CombatTracker, pushDps, tracker, surface, context, self.last_dps_updates.getPtr(surface), interval_ms);
+        }
+        if (self.mining) |tracker| {
+            const interval_ms = switch (surface) {
+                .thumbnails => config.mining.update_interval_ms,
+                .client_list => list_view.mining_update_interval_ms,
+            };
+            if (config.showsMiningRate(surface)) pushThrottled(tracker_mod.MiningTracker, pushMining, tracker, surface, context, self.last_mining_updates.getPtr(surface), interval_ms);
+        }
+        if (self.bounty) |tracker| {
+            const interval_ms = switch (surface) {
+                .thumbnails => config.bounty.update_interval_ms,
+                .client_list => list_view.bounty_update_interval_ms,
+            };
+            if (config.showsBountyRate(surface)) pushThrottled(tracker_mod.BountyTracker, pushBounty, tracker, surface, context, self.last_bounty_updates.getPtr(surface), interval_ms);
         }
     }
 
@@ -187,30 +214,30 @@ pub const Trackers = struct {
     }
 };
 
-fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.EveWindow, clock.Ticks) void, tracker: *T, context: TickContext, last_update: *clock.Ticks, interval_ms: u32) void {
+fn pushThrottled(comptime T: type, comptime per_window: fn (*T, *Roster, scout.EveWindow, clock.Ticks, Surface) void, tracker: *T, surface: Surface, context: TickContext, last_update: *clock.Ticks, interval_ms: u32) void {
     if (!schedule.isDue(context.now.elapsedSince(last_update.*), interval_ms, context.tick_interval_ms)) return;
     last_update.* = context.now;
 
     for (context.windows) |eve_window| {
-        per_window(tracker, context.roster, eve_window, context.now);
+        per_window(tracker, context.roster, eve_window, context.now, surface);
     }
 }
 
-fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
-    const dps = tracker.query(eve_window.character_name, tracker_mod.CombatWindow.computeDps, .{now}, .{ .incoming = 0.0, .outgoing = 0.0 });
-    roster.updateStats(eve_window.window, ActivityStats.setDps, .{ dps.incoming, dps.outgoing });
+fn pushDps(tracker: *tracker_mod.CombatTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks, surface: Surface) void {
+    const dps = tracker.query(eve_window.character_name, tracker_mod.CombatWindow.computeDps, .{ now, surface }, .{ .incoming = 0.0, .outgoing = 0.0 });
+    roster.updateRates(eve_window.window, surface, Rates.setDps, .{ dps.incoming, dps.outgoing });
 }
 
-fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
-    const rates = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.computeRates, .{now}, .{ .m3 = 0.0, .isk = 0.0 });
-    roster.updateStats(eve_window.window, ActivityStats.setMining, .{ rates.m3, rates.isk });
-    const trend = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.trend, .{now}, null);
-    roster.updateStats(eve_window.window, ActivityStats.setMiningTrend, .{trend});
+fn pushMining(tracker: *tracker_mod.MiningTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks, surface: Surface) void {
+    const rates = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.computeRates, .{ now, surface }, .{ .m3 = 0.0, .isk = 0.0 });
+    roster.updateRates(eve_window.window, surface, Rates.setMining, .{ rates.m3, rates.isk });
+    const trend = tracker.query(eve_window.character_name, tracker_mod.MiningWindow.trend, .{ now, surface }, null);
+    roster.updateRates(eve_window.window, surface, Rates.setMiningTrend, .{trend});
 }
 
-fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks) void {
-    const isk_rate = tracker.query(eve_window.character_name, tracker_mod.BountyWindow.computeIskRate, .{now}, 0.0);
-    roster.updateStats(eve_window.window, ActivityStats.setBounty, .{isk_rate});
+fn pushBounty(tracker: *tracker_mod.BountyTracker, roster: *Roster, eve_window: scout.EveWindow, now: clock.Ticks, surface: Surface) void {
+    const isk_rate = tracker.query(eve_window.character_name, tracker_mod.BountyWindow.computeIskRate, .{ now, surface }, 0.0);
+    roster.updateRates(eve_window.window, surface, Rates.setBounty, .{isk_rate});
 }
 
 fn pushResources(tracker: *resources_mod.ResourceTracker, roster: *Roster, windows: []const scout.EveWindow, now: clock.Ticks) void {

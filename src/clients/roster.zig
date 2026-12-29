@@ -3,6 +3,7 @@ const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const window_id = @import("../platform/window_id.zig");
 const config_mod = @import("../config.zig");
+const activity = @import("../config/activity.zig");
 const auto_colors_mod = @import("auto_colors.zig");
 const scout = @import("scout.zig");
 const name_book = @import("name_book.zig");
@@ -17,6 +18,8 @@ const EveWindow = scout.EveWindow;
 const NameBook = name_book.NameBook;
 const NotificationStack = stack.NotificationStack;
 const ActivityStats = stats_mod.ActivityStats;
+const Rates = stats_mod.Rates;
+const Surface = activity.Surface;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("roster");
 
@@ -66,8 +69,10 @@ pub const Client = struct {
     notifications: NotificationStack = .{},
     /// When control/activation.zig last brought it forward; "suppress when clicked" counts from it.
     last_click_time: clock.Ticks = .{},
-    /// What the activity trackers last pushed; only Roster writes it.
+    /// What the activity trackers last pushed for its thumbnail; only Roster writes it.
     stats: ActivityStats = .{},
+    /// The same rates by the client list's own settings; only Roster writes it.
+    list_rates: Rates = .{},
     /// Catches a minimize or restore with no focus change; refreshMinimized keeps it current.
     was_minimized: bool = false,
     /// When auto-minimize's delay counts from: joining, a profile switch, or the last tick it was active or minimized, whichever is latest.
@@ -202,6 +207,16 @@ pub const Roster = struct {
         }
     }
 
+    /// `setter` is a Rates setter, which returns whether a value changed.
+    pub fn updateRates(self: *Roster, window: WindowId, surface: Surface, comptime setter: anytype, args: anytype) void {
+        const client = self.mutableByWindow(window) orelse return;
+        const rates = switch (surface) {
+            .thumbnails => &client.stats.rates,
+            .client_list => &client.list_rates,
+        };
+        if (@call(.auto, setter, .{rates} ++ args)) client.revision +%= 1;
+    }
+
     /// `setter` is an ActivityStats setter, which returns whether a value changed.
     pub fn updateStats(self: *Roster, window: WindowId, comptime setter: anytype, args: anytype) void {
         const client = self.mutableByWindow(window) orelse return;
@@ -274,7 +289,8 @@ pub const Roster = struct {
         for (self.clients.items) |*client| {
             self.clearSystem(client);
             if (client.notifications.dismissLogDriven(self.allocator)) client.revision +%= 1;
-            if (client.stats.clearLogReadings()) client.revision +%= 1;
+            if (client.stats.rates.clear()) client.revision +%= 1;
+            if (client.list_rates.clear()) client.revision +%= 1;
         }
     }
 
@@ -588,18 +604,24 @@ test "a system update older than the one shown is skipped, and an undated one al
     try testing.expectEqualStrings("Amarr", client.system_name);
 }
 
-test "a stats push that changes a reading bumps the revision, and clearing log readings drops the rate" {
+test "a rate pushed for one surface bumps the revision and leaves the other's alone, and clearing log readings drops only rates" {
     var roster: Roster = .init(testing.allocator);
     defer roster.deinit();
     roster.sync(&.{testWindow(1, "Alpha", 500)});
-    roster.updateStats(.fromInt(1), ActivityStats.setDps, .{ 120.0, 80.0 });
+    roster.updateRates(.fromInt(1), .thumbnails, Rates.setDps, .{ 120.0, 80.0 });
     const client = roster.byWindow(.fromInt(1)) orelse return error.TestExpectedClient;
     try testing.expectEqual(1, client.revision);
-    try testing.expectEqual(120.0, roster.readingsOf(.fromInt(1)).stats.incoming_dps);
-
-    roster.clearLogReadings();
-    try testing.expect(!client.stats.has_dps);
+    try testing.expectEqual(120.0, roster.readingsOf(.fromInt(1)).stats.rates.incoming_dps);
+    try testing.expect(!client.list_rates.has_dps);
+    roster.updateRates(.fromInt(1), .client_list, Rates.setDps, .{ 60.0, 40.0 });
     try testing.expectEqual(2, client.revision);
+    try testing.expectEqual(60.0, client.list_rates.incoming_dps);
+    try testing.expectEqual(120.0, client.stats.rates.incoming_dps);
+
+    roster.updateStats(.fromInt(1), ActivityStats.setPing, .{ true, 30 });
+    roster.clearLogReadings();
+    try testing.expect(!client.stats.rates.has_dps and !client.list_rates.has_dps);
+    try testing.expectEqual(30, client.stats.ping_ms);
 }
 
 test "a window the roster doesn't track reads as no alerts, no readings and no session" {
@@ -607,7 +629,7 @@ test "a window the roster doesn't track reads as no alerts, no readings and no s
     defer roster.deinit();
     const readings = roster.readingsOf(.fromInt(7));
     try testing.expect(readings.alerts.isEmpty());
-    try testing.expect(!readings.stats.has_dps);
+    try testing.expect(!readings.stats.rates.has_dps);
     try testing.expectEqual(null, readings.sessionMinutes(.{ .ms = 60_000 }));
 }
 

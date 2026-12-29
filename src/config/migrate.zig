@@ -31,7 +31,9 @@ const TREND_VERSION = 12;
 /// Profiles from before this had one switch for both DPS texts beside each one's own; see dpsSwitchesFromShared.
 const DPS_SWITCHES_VERSION = 13;
 /// Profiles from before this shared client list settings with the map and the thumbnails; see listSettingsApart.
-pub const LIST_SETTINGS_VERSION = 14;
+const LIST_SETTINGS_VERSION = 14;
+/// Profiles from before this had the client list average, refresh and count its rates by the overlays' settings; see listRatesApart.
+pub const LIST_RATES_APART_VERSION = 15;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
@@ -51,6 +53,19 @@ const LIST_FOLLOWED = [_]struct { from: []const []const u8, to: []const u8, defa
     .{ .from = &.{ "thumbnail", "systemNameText", "usesUniqueColors" }, .to = "useUniqueSystemColors", .default = .{ .bool = false } },
     .{ .from = &.{ "thumbnail", "hideWhenNoEveFocus" }, .to = "hideWhenNoEveFocus", .default = .{ .bool = false } },
     .{ .from = &.{ "thumbnail", "hideDebounceMs" }, .to = "hideDebounceMs", .default = .{ .integer = 500 } },
+};
+
+/// The overlays' rate settings the client list went by before LIST_RATES_APART_VERSION; its own have the same defaults.
+const LIST_RATE_SETTINGS = [_]struct { section: []const u8, from: []const u8, to: []const u8 }{
+    .{ .section = "combat", .from = "windowSeconds", .to = "dpsWindowSeconds" },
+    .{ .section = "combat", .from = "updateIntervalMs", .to = "dpsUpdateIntervalMs" },
+    .{ .section = "mining", .from = "windowSeconds", .to = "miningWindowSeconds" },
+    .{ .section = "mining", .from = "updateIntervalMs", .to = "miningUpdateIntervalMs" },
+    .{ .section = "mining", .from = "m3RateUnit", .to = "miningM3RateUnit" },
+    .{ .section = "mining", .from = "iskRateUnit", .to = "miningIskRateUnit" },
+    .{ .section = "bounty", .from = "windowSeconds", .to = "bountyWindowSeconds" },
+    .{ .section = "bounty", .from = "updateIntervalMs", .to = "bountyUpdateIntervalMs" },
+    .{ .section = "bounty", .from = "iskRateUnit", .to = "bountyIskRateUnit" },
 };
 
 /// Each client list rate's switch, and the overlay section whose `enabled` it used to need.
@@ -270,6 +285,7 @@ pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try trendsFromLasers(arena, root);
     try dpsSwitchesFromShared(arena, root);
     try listSettingsApart(arena, root);
+    try listRatesApart(arena, root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -525,6 +541,16 @@ fn listSettingsApart(arena: std.mem.Allocator, root: *Value) !void {
     for (LIST_FOLLOWED) |followed| {
         const value = if (valueAt(root, followed.from)) |thumbnail_value| thumbnail_value.* else followed.default;
         try list_view.put(arena, followed.to, value);
+    }
+}
+
+/// Copies the overlays' rate settings into the client list's own.
+fn listRatesApart(arena: std.mem.Allocator, root: *Value) !void {
+    if (!isBefore(root, LIST_RATES_APART_VERSION)) return;
+    for (LIST_RATE_SETTINGS) |setting| {
+        const value = values.get(root.object.get(setting.section), setting.from) orelse continue;
+        const list_view = try sectionObject(arena, root, "listView") orelse return;
+        try list_view.put(arena, setting.to, value);
     }
 }
 
@@ -1228,4 +1254,26 @@ test "the map takes over the client list's active colour, whatever the view" {
         \\{"formatVersion":13,"listView":{"columns":2}}
     );
     try testing.expect(unset.object.get("mapPanel") == null);
+}
+
+test "the client list takes over the overlays' rate settings, whatever the view" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const customized = try migrated(arena.allocator(),
+        \\{"formatVersion":14,"display":{"viewMode":"Thumbnails"},"combat":{"windowSeconds":30,"updateIntervalMs":2000},
+        \\ "mining":{"windowSeconds":300,"m3RateUnit":"Minute"},"bounty":{"iskRateUnit":"Minute"}}
+    );
+    const list_view = customized.object.get("listView");
+    try testing.expectEqual(30, values.integerAt(list_view, "dpsWindowSeconds").?);
+    try testing.expectEqual(2000, values.integerAt(list_view, "dpsUpdateIntervalMs").?);
+    try testing.expectEqual(300, values.integerAt(list_view, "miningWindowSeconds").?);
+    try testing.expectEqualStrings("Minute", values.stringAt(list_view, "miningM3RateUnit").?);
+    try testing.expect(values.get(list_view, "miningIskRateUnit") == null);
+    try testing.expectEqualStrings("Minute", values.stringAt(list_view, "bountyIskRateUnit").?);
+    try testing.expectEqual(30, values.integerAt(customized.object.get("combat"), "windowSeconds").?);
+
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":15,"combat":{"windowSeconds":30},"listView":{"dpsWindowSeconds":90}}
+    );
+    try testing.expectEqual(90, values.integerAt(current.object.get("listView"), "dpsWindowSeconds").?);
 }

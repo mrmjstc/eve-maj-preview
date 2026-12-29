@@ -296,7 +296,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
     - Identity: an owned copy of the character name, the login time, and the display name, character colour and minimize exclusion read from the profile.
     - Location: the current system and Travel Mode's jumps. Only `updateSystem` writes the system, and it ignores log events older than the one it has. The system is cleared at logout and when log monitoring is turned off.
     - Window state: minimized or not, when it went idle, and when a click last brought it forward.
-    - Readings: combat, mining and bounty figures.
+    - Readings: combat, mining and bounty rates, in `stats` for its thumbnail and `list_rates` for the client list.
     - Alerts: the ones on screen and their throttle.
     - `last_sync`: whether the last sync saw it join or log in.
     - `revision`: bumped on every change a view displays, so views can tell when to redraw.
@@ -542,7 +542,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `activity/trend_mark.zig` (pure, tested): draws the trend `MiningWindow.trend` works out, a green ▲ or = or a red ▼ after the mining rate, as rows of pixels sized to the text's font, so it looks alike in every font. The thumbnails and the Client List draw it; the dialog's previews share its shape.
   - `session_starts` backdates a character's login (Session Timer) via `Scout.backdateLogin`; the roster mirrors it on its next sync.
 - **Main-thread samplers (`activity/`):**
-  - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled.
+  - `runtime.zig` (`Trackers`): matches trackers to the config while the worker is stopped, keeping history for those that stay enabled. Thumbnails and the client list (`config/activity.zig`'s `Surface`) share one tracker's events, each averaged over its own window and pushed through `Roster.updateRates` at its own interval.
   - `resources.zig` samples CPU, RAM and VRAM per client process through `platform/process_usage.zig`; `ping.zig` finds each client's game server through `platform/tcp_connections.zig` and pings it with `platform/icmp_echo.zig`'s echoes, polled each tick. Both follow `store.live`, so they preview before Save, and write onto the roster client's `stats` (`activity/stats.zig`) through `Roster.updateStats`.
   - `stat_text.zig` (pure): how a rate reads wherever it's shown, e.g. `IN: 412` or `M: 1,284 m3/hr`.
   - `ore_prices.zig` (`Fetcher`) fetches Jita prices through `esi_prices.zig` on a one-shot thread. It runs for Fetch Prices, or when `ores.zig`'s `PriceCheck` (pure, tested) finds the saved ones older than `ore_price_refresh` allows; that check runs hourly, and only with no EVE client open.

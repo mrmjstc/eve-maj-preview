@@ -50,16 +50,25 @@ pub const ListView = struct {
     show_outgoing_dps: bool = false,
     show_outgoing_prefix: bool = true,
     outgoing_dps_color: u32 = activity.OUTGOING_COLOR,
+    dps_window_seconds: u32 = 60,
+    dps_update_interval_ms: u32 = 1000,
     show_mining_rate: bool = false,
     show_mining_prefix: bool = true,
-    /// Its period is Mining's m3_rate_unit or isk_rate_unit.
+    /// Its period is mining_m3_rate_unit or mining_isk_rate_unit.
     mining_measure: activity.MiningMeasure = .volume,
+    mining_m3_rate_unit: activity.RateUnit = .hour,
+    mining_isk_rate_unit: activity.RateUnit = .hour,
     /// A ▲, = or ▼ after the mining rate, for where it's heading.
     show_mining_trend: bool = true,
     mining_rate_color: u32 = activity.MINING_COLOR,
+    mining_window_seconds: u32 = 60,
+    mining_update_interval_ms: u32 = 1000,
     show_bounty_rate: bool = false,
     show_bounty_prefix: bool = true,
     bounty_rate_color: u32 = activity.BOUNTY_COLOR,
+    bounty_isk_rate_unit: activity.RateUnit = .hour,
+    bounty_window_seconds: u32 = 1200,
+    bounty_update_interval_ms: u32 = 1000,
     /// A line under the rows adding up their shown rates.
     show_totals: bool = false,
     hide_when_no_eve_focus: bool = false,
@@ -72,8 +81,15 @@ pub const ListView = struct {
         .column_width = .{ 120, 500 },
         .font_size = ranges_mod.FONT_SIZE,
         .opacity = ranges_mod.OPACITY,
+        .dps_window_seconds = activity.Combat.ranges.window_seconds,
+        .dps_update_interval_ms = activity.Combat.ranges.update_interval_ms,
+        .mining_window_seconds = activity.Mining.ranges.window_seconds,
+        .mining_update_interval_ms = activity.Mining.ranges.update_interval_ms,
+        .bounty_window_seconds = activity.Bounty.ranges.window_seconds,
+        .bounty_update_interval_ms = activity.Bounty.ranges.update_interval_ms,
         .hide_debounce_ms = ranges_mod.HIDE_DEBOUNCE_MS,
     };
+    pub const zero_means_default = .{ "dps_window_seconds", "mining_window_seconds", "bounty_window_seconds" };
 
     pub fn validate(self: *ListView) void {
         ranges_mod.clamp(ListView, self);

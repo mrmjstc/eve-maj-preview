@@ -52,6 +52,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 12 migrates on load: `thumbnail.miningText.showLasers` becomes `showTrend` and `listView.showMiningLasers` becomes `showMiningTrend`; a `mining.idleAlertWindowSeconds` still at the old default `30` is removed, so it takes the new one.
 - `formatVersion` below 13 migrates on load: `thumbnail.combatText.shown` is removed; `incoming.shown` and `outgoing.shown` stay on only where it was on too.
 - `formatVersion` below 14 migrates on load: `listView.activeColor` is copied to `mapPanel.activeClientColor`; then, with `ThumbnailsAndList`, `listView` takes the `thumbnail` settings it used to follow: `borderColor` and `useUniqueCharacterBorderColors` for its active colour, `systemNameText`'s `color` and `usesUniqueColors`, `hideWhenNoEveFocus` and `hideDebounceMs`.
+- `formatVersion` below 15 migrates on load: `combat`, `mining` and `bounty`'s `windowSeconds`, `updateIntervalMs`, `m3RateUnit` and `iskRateUnit` are copied to `listView`'s own, such as `dpsWindowSeconds` and `miningM3RateUnit`.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -374,7 +375,7 @@ Every type except `HotkeySuspend`, `ProfileSwitch` and `AutoMinimizeToggle` also
 
 ### listView
 
-The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per client; click activates, Shift+click toggles exclusion, drag the header to move. Its settings are its own in every view mode, apart from the `thumbnail` ones; only per-character colours, display names, `systemColors` and the rate units are shared. The visibility toggle hides and shows it together with the thumbnails. With `ClientList`, the History, Intel and Map panels colour names by its `useUnique…NameColors`, `useUniqueSystemColors` and `systemNameColor`; in every other view mode they follow the thumbnails'.
+The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per client; click activates, Shift+click toggles exclusion, drag the header to move. Its settings are its own in every view mode, apart from the `thumbnail` ones; only per-character colours, display names and `systemColors` are shared. The visibility toggle hides and shows it together with the thumbnails. With `ClientList`, the History, Intel and Map panels colour names by its `useUnique…NameColors`, `useUniqueSystemColors` and `systemNameColor`; in every other view mode they follow the thumbnails'.
 
 | Key | Type | Default | Range / values | Notes |
 |---|---|---|---|---|
@@ -404,12 +405,15 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `notificationChipColor` | colour? | `null` | | For types without `chipColor`. `null` = a shade of the border colour. |
 | `showIncomingDps`, `showOutgoingDps`, `showMiningRate`, `showBountyRate` | bool | `false` | | Independent of the thumbnails' texts (`thumbnail.miningText.shown` and the like). While any shows, every row keeps a second line for them under its name. |
 | `showIncomingPrefix`, `showOutgoingPrefix`, `showMiningPrefix`, `showBountyPrefix` | bool | `true` | | `IN: `, `OUT: `, `M: `, `ISK: `, as on the thumbnails. |
-| `miningMeasure` | enum | `Volume` | `Volume` `Isk` | The mining rate in m³, or in ISK priced from the [ore table](#global-settings), per `mining`'s `m3RateUnit` or `iskRateUnit`. |
+| `miningMeasure` | enum | `Volume` | `Volume` `Isk` | The mining rate in m³, or in ISK priced from the [ore table](#global-settings), per `miningM3RateUnit` or `miningIskRateUnit`. |
+| `miningM3RateUnit`, `miningIskRateUnit`, `bountyIskRateUnit` | enum | `Hour` | `Hour` `Minute` | Each rate's period. |
 | `showMiningTrend` | bool | `true` | | A green `▲` or `=` or a red `▼` after the mining rate, as on the thumbnails. |
 | `incomingDpsColor` | colour | `0xFFE05A4E` | | |
 | `outgoingDpsColor` | colour | `0xFF68CA6B` | | |
 | `miningRateColor` | colour | `0xFF7E98E7` | | |
 | `bountyRateColor` | colour | `0xFFE1C747` | | |
+| `dpsWindowSeconds`, `miningWindowSeconds`, `bountyWindowSeconds` | int | `60`, `60`, `1200` | 5–600, 30–3600, 60–3600 | **0 = default.** The time each rate, and mining's trend, is averaged over, as in [combat](#combat), [mining](#mining) and [bounty](#bounty). |
+| `dpsUpdateIntervalMs`, `miningUpdateIntervalMs`, `bountyUpdateIntervalMs` | int | `1000` | 1000–10000 | How often each rate is refreshed. |
 | `showTotals` | bool | `false` | | A line under the rows adding up their shown rates. |
 | `hideWhenNoEveFocus` | bool | `false` | | |
 | `hideDebounceMs` | int | `500` | 0–5000 | |
@@ -703,7 +707,7 @@ Per-character opt-out: `characters[].excludeFromCloseAll`.
 
 ### combat
 
-Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. Misses don't affect DPS: an enemy's (`misses you completely`) counts only as a hit for `TakingDamage`, and your own only as a shot for `StoppedShooting`. Repairs, boosts and transfers are ignored.
+Incoming/outgoing DPS from gamelog `(combat)` lines, for [thumbnail.combatText](#thumbnailcombattext) and the Client List; the tracker runs while either shows the rate or `TakingDamage`, `AttackedByPlayer` or `StoppedShooting` is on. Lines with `" from "` after the amount are incoming, else `" to "` outgoing. Misses don't affect DPS: an enemy's (`misses you completely`) counts only as a hit for `TakingDamage`, and your own only as a shot for `StoppedShooting`. Repairs, boosts and transfers are ignored. `windowSeconds` and `updateIntervalMs` here, and in `mining` and `bounty`, are the thumbnails'; the Client List has [its own](#listview).
 
 | Key | Type | Default | Range | Notes |
 |---|---|---|---|---|
@@ -732,8 +736,8 @@ The trend compares what the lasers mining yield at full cycles with its average 
 |---|---|---|---|---|
 | `windowSeconds` | int | `60` | 30–3600 | **0 = default.** Rate = m³ in window ÷ window. Early on, units after the first cycle ÷ time from first to latest yield. |
 | `updateIntervalMs` | int | `1000` | 1000–10000 | |
-| `m3RateUnit` | enum | `Hour` | `Hour` `Minute` | The m3 rate's period, on thumbnails and the Client List. |
-| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | The ISK rate's period, on thumbnails and the Client List. |
+| `m3RateUnit` | enum | `Hour` | `Hour` `Minute` | The m3 rate's period on thumbnails. |
+| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | The ISK rate's period on thumbnails. |
 | `idleAlertWindowSeconds` | int | `15` | 10–240 | **0 = default.** `MiningIdle` fires once when a laser has been idle this long, a cycle or so later if it was stopped or cut short first, as it may have started again; rearms once every laser mines again. It also fires when every laser stops; if the log gives no reason, only once they had kept two steady cycles. Not after `CargoFull` or `CrystalBroke`. |
 | `stoppedAlertWindowSeconds` | int | `60` | 30–3600 | **0 = default.** `MiningStopped` fires once after this long with no events, or once a yield is overdue if the learned laser cycle is longer; rearms on mining. |
 
@@ -745,7 +749,7 @@ ISK rate from gamelog `(bounty)` lines (`… ISK added to next bounty payout`), 
 |---|---|---|---|---|
 | `windowSeconds` | int | `1200` | 60–3600 | **0 = default.** |
 | `updateIntervalMs` | int | `1000` | 1000–10000 | |
-| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | The ISK rate's period, on thumbnails and the Client List. |
+| `iskRateUnit` | enum | `Hour` | `Hour` `Minute` | The ISK rate's period on thumbnails. |
 
 ### resources
 

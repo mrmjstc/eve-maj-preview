@@ -537,7 +537,7 @@ test "every Cargo Full line stops a laser, even one whose alert is held back, an
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
@@ -567,7 +567,7 @@ test "a laser's empty rock or drifting out of range stops it, but a mining drone
         var fixture: Fixture = undefined;
         fixture.init();
         defer fixture.deinit();
-        var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+        var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, .initFill(60));
         defer mining.deinit();
         fixture.interpreter.setTrackers(null, &mining, null);
         var file = gamelog("Alpha");
@@ -585,7 +585,7 @@ test "a jump forgets the lasers mined with before it" {
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, 60);
+    var mining: tracker_mod.MiningTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer mining.deinit();
     fixture.interpreter.setTrackers(null, &mining, null);
     var file = gamelog("Alpha");
@@ -600,7 +600,7 @@ test "combat hits feed the combat tracker, and an excluded weapon's hit doesn't 
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer combat.deinit();
     fixture.interpreter.setTrackers(&combat, null, null);
     fixture.interpreter.setDamageAlertExcludedWeapons("heavy missile");
@@ -621,7 +621,7 @@ test "only a player's hit arms the player alert, though an NPC's and a miss arm 
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer combat.deinit();
     fixture.interpreter.setTrackers(&combat, null, null);
     var file = gamelog("Alpha");
@@ -658,7 +658,7 @@ test "your own misses keep a run of shots going, and a jump or undocking ends it
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, 60);
+    var combat: tracker_mod.CombatTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer combat.deinit();
     fixture.interpreter.setTrackers(&combat, null, null);
     var file = gamelog("Alpha");
@@ -682,7 +682,7 @@ test "a bounty payout feeds the bounty tracker" {
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var bounty: tracker_mod.BountyTracker = .init(testing.allocator, testing.io, 60);
+    var bounty: tracker_mod.BountyTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer bounty.deinit();
     fixture.interpreter.setTrackers(null, null, &bounty);
     var file = gamelog("Alpha");
@@ -698,7 +698,7 @@ test "forget drops a character's tracker history" {
     var fixture: Fixture = undefined;
     fixture.init();
     defer fixture.deinit();
-    var bounty: tracker_mod.BountyTracker = .init(testing.allocator, testing.io, 60);
+    var bounty: tracker_mod.BountyTracker = .init(testing.allocator, testing.io, .initFill(60));
     defer bounty.deinit();
     fixture.interpreter.setTrackers(null, null, &bounty);
     var file = gamelog("Alpha");

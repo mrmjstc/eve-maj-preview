@@ -5,7 +5,7 @@ const activity = @import("../config/activity.zig");
 const panels = @import("../config/panels.zig");
 const characters = @import("../config/characters.zig");
 const color = @import("../util/color.zig");
-const stats_mod = @import("../activity/stats.zig");
+const stats = @import("../activity/stats.zig");
 const stat_text = @import("../activity/stat_text.zig");
 const strings = @import("../util/strings.zig");
 const palette = @import("../palette.zig");
@@ -15,7 +15,7 @@ const ListView = panels.ListView;
 const Character = characters.Character;
 const IndicatorStyle = types.ListIndicatorStyle;
 const RateUnit = activity.RateUnit;
-const ActivityStats = stats_mod.ActivityStats;
+const Rates = stats.Rates;
 
 pub const BOTTOM_PADDING: i32 = 4;
 pub const PADDING_X: i32 = palette.PADDING_X;
@@ -98,7 +98,7 @@ pub const StatReading = struct {
     /// Written after the value as " m3/min" or " ISK/hr"; null for DPS.
     unit: ?RateUnit = null,
     /// Mining's only, drawn after the rate; null for no mark.
-    trend: ?stats_mod.MiningTrend = null,
+    trend: ?stats.MiningTrend = null,
 };
 
 /// In pixels.
@@ -110,13 +110,6 @@ pub const Metrics = struct {
     stats_row_height: i32,
     /// The totals line under the rows.
     footer_height: i32,
-};
-
-/// The list's own settings, and the overlays' whose rate units it follows.
-pub const StatSettings = struct {
-    list_settings: *const ListView,
-    mining: *const activity.Mining,
-    bounty: *const activity.Bounty,
 };
 
 /// One stat summed over the rows showing it.
@@ -339,8 +332,7 @@ pub fn countText(buffer: *[COUNT_TEXT_MAX]u8, count: usize) []const u8 {
     return std.mem.print(buffer, "{d}", .{count}) catch unreachable;
 }
 
-pub fn showsStat(settings: StatSettings, stat: Stat) bool {
-    const list_settings = settings.list_settings;
+pub fn showsStat(list_settings: *const ListView, stat: Stat) bool {
     return switch (stat) {
         .incoming_dps => list_settings.show_incoming_dps,
         .outgoing_dps => list_settings.show_outgoing_dps,
@@ -350,41 +342,41 @@ pub fn showsStat(settings: StatSettings, stat: Stat) bool {
 }
 
 /// Rows keep a line for stats while this holds.
-pub fn showsAnyStat(settings: StatSettings) bool {
+pub fn showsAnyStat(list_settings: *const ListView) bool {
     for (std.enums.values(Stat)) |stat| {
-        if (showsStat(settings, stat)) return true;
+        if (showsStat(list_settings, stat)) return true;
     }
     return false;
 }
 
 /// The list keeps a totals line under its rows while this holds.
-pub fn showsTotals(settings: StatSettings) bool {
-    return settings.list_settings.show_totals and showsAnyStat(settings);
+pub fn showsTotals(list_settings: *const ListView) bool {
+    return list_settings.show_totals and showsAnyStat(list_settings);
 }
 
-/// What a client's row shows of `stats`, in writing order; a rate the list hides is left out.
-pub fn statReadings(settings: StatSettings, stats: *const ActivityStats, out: *[STAT_COUNT]StatReading) []const StatReading {
+/// What a client's row shows of `rates`, in writing order; a rate the list hides is left out.
+pub fn statReadings(list_settings: *const ListView, rates: *const Rates, out: *[STAT_COUNT]StatReading) []const StatReading {
     var reading_count: usize = 0;
     for (std.enums.values(Stat)) |stat| {
-        if (!showsStat(settings, stat)) continue;
-        const unit = rateUnit(settings, stat);
+        if (!showsStat(list_settings, stat)) continue;
+        const unit = rateUnit(list_settings, stat);
         const period_seconds: f32 = if (unit) |known| known.seconds() else 1.0;
         const per_second = switch (stat) {
-            .incoming_dps => stats.shownIncoming(),
-            .outgoing_dps => stats.shownOutgoing(),
-            .mining_rate => switch (settings.list_settings.mining_measure) {
-                .volume => stats.shownMining(),
-                .isk => stats.shownMiningIsk(),
+            .incoming_dps => rates.shownIncoming(),
+            .outgoing_dps => rates.shownOutgoing(),
+            .mining_rate => switch (list_settings.mining_measure) {
+                .volume => rates.shownMining(),
+                .isk => rates.shownMiningIsk(),
             },
-            .bounty_rate => stats.shownBounty(),
+            .bounty_rate => rates.shownBounty(),
         } orelse continue;
         out[reading_count] = .{
             .stat = stat,
-            .kind = statKind(settings.list_settings, stat),
+            .kind = statKind(list_settings, stat),
             .value = per_second * period_seconds,
-            .has_prefix = hasPrefix(settings.list_settings, stat),
+            .has_prefix = hasPrefix(list_settings, stat),
             .unit = unit,
-            .trend = if (stat == .mining_rate and settings.list_settings.show_mining_trend) stats.mining_trend else null,
+            .trend = if (stat == .mining_rate and list_settings.show_mining_trend) rates.mining_trend else null,
         };
         reading_count += 1;
     }
@@ -397,32 +389,32 @@ pub fn addReadings(totals: *Totals, readings: []const StatReading) void {
 }
 
 /// Each stat some row shows, in writing order.
-pub fn totalReadings(settings: StatSettings, totals: *const Totals, out: *[STAT_COUNT]StatReading) []const StatReading {
+pub fn totalReadings(list_settings: *const ListView, totals: *const Totals, out: *[STAT_COUNT]StatReading) []const StatReading {
     var reading_count: usize = 0;
     for (std.enums.values(Stat)) |stat| {
         const total = totals.get(stat);
         if (total.row_count == 0) continue;
         out[reading_count] = .{
             .stat = stat,
-            .kind = statKind(settings.list_settings, stat),
+            .kind = statKind(list_settings, stat),
             .value = total.sum,
-            .has_prefix = hasPrefix(settings.list_settings, stat),
-            .unit = rateUnit(settings, stat),
+            .has_prefix = hasPrefix(list_settings, stat),
+            .unit = rateUnit(list_settings, stat),
         };
         reading_count += 1;
     }
     return out[0..reading_count];
 }
 
-/// The overlay's period, which the list follows; null for DPS, always per second.
-pub fn rateUnit(settings: StatSettings, stat: Stat) ?RateUnit {
+/// Null for DPS, always per second.
+pub fn rateUnit(list_settings: *const ListView, stat: Stat) ?RateUnit {
     return switch (stat) {
         .incoming_dps, .outgoing_dps => null,
-        .mining_rate => switch (settings.list_settings.mining_measure) {
-            .volume => settings.mining.m3_rate_unit,
-            .isk => settings.mining.isk_rate_unit,
+        .mining_rate => switch (list_settings.mining_measure) {
+            .volume => list_settings.mining_m3_rate_unit,
+            .isk => list_settings.mining_isk_rate_unit,
         },
-        .bounty_rate => settings.bounty.isk_rate_unit,
+        .bounty_rate => list_settings.bounty_isk_rate_unit,
     };
 }
 
@@ -484,10 +476,6 @@ fn groupRows(allocator: std.mem.Allocator, rows: []usize, names: []const RowName
 }
 
 const testing = std.testing;
-const TEST_LIST_SETTINGS: ListView = .{};
-const TEST_MINING: activity.Mining = .{};
-const TEST_BOUNTY: activity.Bounty = .{};
-const TEST_STAT_SETTINGS: StatSettings = .{ .list_settings = &TEST_LIST_SETTINGS, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
 
 fn testNames(display_name: []const u8, character_name: []const u8, system_name: []const u8) RowNames {
     return .{ .display_name = display_name, .character_name = character_name, .system_name = system_name };
@@ -547,25 +535,22 @@ test "statReadings leaves out what the list hides, so a change to it isn't a red
         .show_mining_trend = false,
         .show_bounty_rate = false,
     };
-    const settings: StatSettings = .{ .list_settings = &list_settings, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
-    const before: ActivityStats = .{ .incoming_dps = 10, .outgoing_dps = 5, .mining_rate = 2, .bounty_isk_rate = 70 };
-    const after: ActivityStats = .{ .incoming_dps = 99, .outgoing_dps = 5, .mining_rate = 2, .bounty_isk_rate = 80, .mining_trend = .down, .has_dps = true };
+    const before: Rates = .{ .incoming_dps = 10, .outgoing_dps = 5, .mining_rate = 2, .bounty_isk_rate = 70 };
+    const after: Rates = .{ .incoming_dps = 99, .outgoing_dps = 5, .mining_rate = 2, .bounty_isk_rate = 80, .mining_trend = .down, .has_dps = true };
     var before_buffer: [STAT_COUNT]StatReading = undefined;
     var after_buffer: [STAT_COUNT]StatReading = undefined;
-    const readings = statReadings(settings, &before, &before_buffer);
+    const readings = statReadings(&list_settings, &before, &before_buffer);
     try testing.expectEqual(2, readings.len);
     try testing.expectEqual(5, readings[0].value);
-    try testing.expectEqual(2 * TEST_MINING.m3_rate_unit.seconds(), readings[1].value);
-    try testing.expectEqualSlices(StatReading, readings, statReadings(settings, &after, &after_buffer));
+    try testing.expectEqual(2 * list_settings.mining_m3_rate_unit.seconds(), readings[1].value);
+    try testing.expectEqualSlices(StatReading, readings, statReadings(&list_settings, &after, &after_buffer));
 }
 
 test "mining shows its ISK rate in its own period when the list measures it in ISK" {
-    const list_settings: ListView = .{ .show_mining_rate = true, .mining_measure = .isk };
-    const mining: activity.Mining = .{ .m3_rate_unit = .hour, .isk_rate_unit = .minute };
-    const settings: StatSettings = .{ .list_settings = &list_settings, .mining = &mining, .bounty = &TEST_BOUNTY };
-    const stats: ActivityStats = .{ .mining_rate = 2, .mining_isk_rate = 500, .mining_trend = .up };
+    const list_settings: ListView = .{ .show_mining_rate = true, .mining_measure = .isk, .mining_m3_rate_unit = .hour, .mining_isk_rate_unit = .minute };
+    const rates: Rates = .{ .mining_rate = 2, .mining_isk_rate = 500, .mining_trend = .up };
     var buffer: [STAT_COUNT]StatReading = undefined;
-    const readings = statReadings(settings, &stats, &buffer);
+    const readings = statReadings(&list_settings, &rates, &buffer);
     try testing.expectEqualSlices(StatReading, &.{
         .{ .stat = .mining_rate, .kind = .mining_isk, .value = 500 * 60, .has_prefix = true, .unit = .minute, .trend = .up },
     }, readings);
@@ -576,18 +561,17 @@ test "mining shows its ISK rate in its own period when the list measures it in I
     var total_buffer: [STAT_COUNT]StatReading = undefined;
     try testing.expectEqualSlices(StatReading, &.{
         .{ .stat = .mining_rate, .kind = .mining_isk, .value = 2 * 500 * 60, .has_prefix = true, .unit = .minute },
-    }, totalReadings(settings, &totals, &total_buffer));
+    }, totalReadings(&list_settings, &totals, &total_buffer));
 
-    const unpriced: ActivityStats = .{ .mining_rate = 2 };
-    try testing.expectEqual(0, statReadings(settings, &unpriced, &buffer).len);
+    const unpriced: Rates = .{ .mining_rate = 2 };
+    try testing.expectEqual(0, statReadings(&list_settings, &unpriced, &buffer).len);
 }
 
 test "mining in ISK drops its prefix when the list hides it" {
     const list_settings: ListView = .{ .show_mining_rate = true, .show_mining_prefix = false, .mining_measure = .isk };
-    const settings: StatSettings = .{ .list_settings = &list_settings, .mining = &TEST_MINING, .bounty = &TEST_BOUNTY };
-    const stats: ActivityStats = .{ .mining_rate = 2, .mining_isk_rate = 100 };
+    const rates: Rates = .{ .mining_rate = 2, .mining_isk_rate = 100 };
     var readings_buffer: [STAT_COUNT]StatReading = undefined;
-    const readings = statReadings(settings, &stats, &readings_buffer);
+    const readings = statReadings(&list_settings, &rates, &readings_buffer);
     try testing.expectEqual(1, readings.len);
     var text_buffer: [STAT_TEXT_MAX]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&text_buffer);
@@ -595,7 +579,8 @@ test "mining in ISK drops its prefix when the list hides it" {
     try testing.expectEqualStrings("360k ISK/hr", writer.buffered());
 }
 
-test "totalReadings sums the rows showing each stat, in the overlay's period" {
+test "totalReadings sums the rows showing each stat, in its period" {
+    const list_settings: ListView = .{ .mining_m3_rate_unit = .minute };
     var totals: Totals = .initFill(.{});
     addReadings(&totals, &.{
         .{ .stat = .incoming_dps, .kind = .incoming_dps, .value = 100, .has_prefix = true },
@@ -603,11 +588,11 @@ test "totalReadings sums the rows showing each stat, in the overlay's period" {
     });
     addReadings(&totals, &.{.{ .stat = .incoming_dps, .kind = .incoming_dps, .value = 25, .has_prefix = true }});
     var out: [STAT_COUNT]StatReading = undefined;
-    const readings = totalReadings(TEST_STAT_SETTINGS, &totals, &out);
+    const readings = totalReadings(&list_settings, &totals, &out);
     try testing.expectEqual(2, readings.len);
     try testing.expectEqual(125, readings[0].value);
     try testing.expectEqual(40, readings[1].value);
-    try testing.expectEqual(TEST_MINING.m3_rate_unit, readings[1].unit);
+    try testing.expectEqual(.minute, readings[1].unit);
 }
 
 test "systemGroupOrder orders systems by their first client, not their size, and clients without one last" {

@@ -121,7 +121,7 @@ pub const Hotkeys = hotkeys_mod.Hotkeys;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.LIST_SETTINGS_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.LIST_RATES_APART_VERSION;
 
 /// How the thumbnails or the client list colour names and the active client.
 pub const ViewColors = struct {
@@ -462,25 +462,39 @@ pub const Config = struct {
     pub fn tracksCombat(self: *const Config) bool {
         const notifications = &self.notifications;
         const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.taking_damage).enabled or notifications.alertFor(.attacked_by_player).enabled or notifications.alertFor(.stopped_shooting).enabled);
-        return has_alerts or self.showsDps();
+        return has_alerts or self.showsDps(.thumbnails) or self.showsDps(.client_list);
     }
 
-    pub fn showsDps(self: *const Config) bool {
-        const combat_text = &self.thumbnail.combat_text;
-        const list_view = &self.list_view;
-        return combat_text.incoming.shown or combat_text.outgoing.shown or
-            (self.display.view_mode.showsClientList() and (list_view.show_incoming_dps or list_view.show_outgoing_dps));
+    pub fn showsDps(self: *const Config, surface: activity.Surface) bool {
+        return switch (surface) {
+            .thumbnails => self.thumbnail.combat_text.incoming.shown or self.thumbnail.combat_text.outgoing.shown,
+            .client_list => self.display.view_mode.showsClientList() and (self.list_view.show_incoming_dps or self.list_view.show_outgoing_dps),
+        };
     }
 
     /// Its rate is shown, or Mining Idle or Mining Stopped would fire.
     pub fn tracksMining(self: *const Config) bool {
         const notifications = &self.notifications;
         const has_alerts = self.showsGameAlerts() and (notifications.alertFor(.mining_idle).enabled or notifications.alertFor(.mining_stopped).enabled);
-        return has_alerts or self.showsMiningRate();
+        return has_alerts or self.showsMiningRate(.thumbnails) or self.showsMiningRate(.client_list);
     }
 
-    pub fn showsMiningRate(self: *const Config) bool {
-        return self.thumbnail.mining_text.shown or (self.display.view_mode.showsClientList() and self.list_view.show_mining_rate);
+    pub fn showsMiningRate(self: *const Config, surface: activity.Surface) bool {
+        return switch (surface) {
+            .thumbnails => self.thumbnail.mining_text.shown,
+            .client_list => self.display.view_mode.showsClientList() and self.list_view.show_mining_rate,
+        };
+    }
+
+    pub fn tracksBounty(self: *const Config) bool {
+        return self.showsBountyRate(.thumbnails) or self.showsBountyRate(.client_list);
+    }
+
+    pub fn showsBountyRate(self: *const Config, surface: activity.Surface) bool {
+        return switch (surface) {
+            .thumbnails => self.thumbnail.bounty_text.shown,
+            .client_list => self.display.view_mode.showsClientList() and self.list_view.show_bounty_rate,
+        };
     }
 
     /// Only the thumbnails show them.
@@ -491,10 +505,6 @@ pub const Config = struct {
     /// Only the thumbnails show it.
     pub fn tracksPing(self: *const Config) bool {
         return self.thumbnail.ping_text.shown;
-    }
-
-    pub fn tracksBounty(self: *const Config) bool {
-        return self.thumbnail.bounty_text.shown or (self.display.view_mode.showsClientList() and self.list_view.show_bounty_rate);
     }
 
     pub fn validate(self: *Config) void {
@@ -726,7 +736,7 @@ test "the combat tracker runs for Taking Damage, Attacked by Player or Stopped S
     try testing.expect(!config.tracksCombat());
     config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = true;
     try testing.expect(config.tracksCombat());
-    try testing.expect(!config.showsDps());
+    try testing.expect(!config.showsDps(.thumbnails) and !config.showsDps(.client_list));
     config.notifications.type_configs.map.getPtr(.stopped_shooting).enabled = false;
     config.notifications.type_configs.map.getPtr(.attacked_by_player).enabled = true;
     try testing.expect(config.tracksCombat());

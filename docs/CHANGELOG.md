@@ -35,7 +35,7 @@
 - Lower memory use, and less CPU while dragging the Map
 - Windows: thumbnails appear all at once at startup and when a profile brings them back, no longer one by one
 - Client List: the Setup order is now called Custom, with a link to the Characters tab where it's set
-- Client List: its colors and Hide When No EVE Focus are its own when shown beside thumbnails too, no longer the thumbnails'
+- Client List: its colors, rate settings and Hide When No EVE Focus are its own, no longer the thumbnails'
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 - Mining: removed the circle per laser, which could miscount them
 - Laser Idle is now Mining Idle: it also fires when every laser stops, such as after a rock runs out, and waits 15 seconds by default instead of 30, or as few as 10

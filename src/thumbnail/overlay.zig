@@ -24,6 +24,7 @@ const log = @import("../log.zig");
 
 const ThumbnailWindow = window.ThumbnailWindow;
 const ActivityStats = stats_mod.ActivityStats;
+const Rates = stats_mod.Rates;
 const RenderSettings = look.RenderSettings;
 const TextStyle = look.TextStyle;
 const TextPosition = types.TextPosition;
@@ -264,9 +265,9 @@ pub fn renderOverlay(tools: *Tools, cache: *RenderCache, target: *const thumbnai
     try addSessionTimer(&layout, fonts, settings);
     if (settings.shows_text) {
         const stats = &settings.stats;
-        try addCombat(&layout, fonts, config, stats, settings);
-        try addMining(&layout, fonts, config, stats, settings);
-        try addBounty(&layout, fonts, config, stats, settings);
+        try addCombat(&layout, fonts, config, &stats.rates, settings);
+        try addMining(&layout, fonts, config, &stats.rates, settings);
+        try addBounty(&layout, fonts, config, &stats.rates, settings);
         try addResources(&layout, fonts, config, stats, settings);
         try addPing(&layout, fonts, config, stats, settings);
     }
@@ -382,9 +383,9 @@ fn addStyledText(layout: *Layout, fonts: Fonts, slot: font_cache.FontSlot, text:
     });
 }
 
-fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
+fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, rates: *const Rates, settings: RenderSettings) !void {
     const combat = &config.thumbnail.combat_text;
-    if (stats.shownIncoming()) |rate| {
+    if (rates.shownIncoming()) |rate| {
         const style = &combat.incoming.style;
         const font = try fonts.scaled(.combat, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .incoming_dps, .value = rate, .has_prefix = combat.incoming.show_prefix });
@@ -397,7 +398,7 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
             .bg_corner_radius = scalePixels(style.bg_corner_radius, fonts.scale),
         });
     }
-    if (stats.shownOutgoing()) |rate| {
+    if (rates.shownOutgoing()) |rate| {
         const style = &combat.outgoing.style;
         const font = try fonts.scaled(.combat_outgoing, style.font_name, style.font_size, style.font_weight);
         const text = statText(layout, .{ .kind = .outgoing_dps, .value = rate, .has_prefix = combat.outgoing.show_prefix });
@@ -412,9 +413,9 @@ fn addCombat(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     }
 }
 
-fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
+fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, rates: *const Rates, settings: RenderSettings) !void {
     const mining = &config.thumbnail.mining_text;
-    const rate = stats.shownMining() orelse return;
+    const rate = rates.shownMining() orelse return;
     const font = try fonts.scaled(.mining, mining.style.font_name, mining.style.font_size, mining.style.font_weight);
 
     var texts: [MAX_STACK_LINES][]const u8 = undefined;
@@ -422,12 +423,12 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     const unit = config.mining.m3_rate_unit;
     texts[0] = statText(layout, .{ .kind = .mining_volume, .value = rate * unit.seconds(), .has_prefix = mining.show_prefix, .unit = unit });
 
-    if (stats.shownMiningIsk()) |isk_per_second| {
+    if (rates.shownMiningIsk()) |isk_per_second| {
         const isk_unit = config.mining.isk_rate_unit;
         texts[text_count] = statText(layout, .{ .kind = .mining_isk, .value = isk_per_second * isk_unit.seconds(), .has_prefix = false, .unit = isk_unit });
         text_count += 1;
     }
-    const mark: ?trend_mark.Mark = if (stats.mining_trend) |trend| .forFont(trend, @floatFromInt(scalePixels(mining.style.font_size, fonts.scale))) else null;
+    const mark: ?trend_mark.Mark = if (rates.mining_trend) |trend| .forFont(trend, @floatFromInt(scalePixels(mining.style.font_size, fonts.scale))) else null;
     layout.addStack(font, texts[0..text_count], mark, .{
         .anchor = mining.style.position,
         .offset_x = mining.style.offset_x,
@@ -438,9 +439,9 @@ fn addMining(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, st
     });
 }
 
-fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, stats: *const ActivityStats, settings: RenderSettings) !void {
+fn addBounty(layout: *Layout, fonts: Fonts, config: *const config_mod.Config, rates: *const Rates, settings: RenderSettings) !void {
     const bounty = &config.thumbnail.bounty_text;
-    const isk_per_second = stats.shownBounty() orelse return;
+    const isk_per_second = rates.shownBounty() orelse return;
     const font = try fonts.scaled(.bounty, bounty.style.font_name, bounty.style.font_size, bounty.style.font_weight);
     const unit = config.bounty.isk_rate_unit;
     const text = statText(layout, .{ .kind = .bounty_isk, .value = isk_per_second * unit.seconds(), .has_prefix = bounty.show_prefix, .unit = unit });
