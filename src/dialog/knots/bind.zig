@@ -585,6 +585,7 @@ pub const Bind = struct {
             .show_hex = !is_aligned,
             .show_alpha = shows_alpha,
             .reset = if (default != null) &is_reset else null,
+            .reset_label = lang.text("Reset"),
         })).changed;
         try self.widgets.nameColor(context, picker_key, shown);
         if (is_reset) if (default) |reset_argb| return .{ .argb = reset_argb, .is_reset = true };

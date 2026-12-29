@@ -29,6 +29,8 @@ is_unset: bool = false,
 show_rainbow: bool = false,
 /// EVE-Maj patch: set, the popup ends with a Reset button, disabled while `is_unset`; clicking it sets this true and closes the popup.
 reset: ?*bool = null,
+/// EVE-Maj patch: the Reset button's text, so a translated app can pass its own.
+reset_label: []const u8 = "Reset",
 
 pub const Parts = struct {
     /// Fixed `width` / `height` size the color swatch.
@@ -378,7 +380,7 @@ fn renderPopover(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
     if (self.reset) |reset| {
         if ((try (Button{
             .key = self.key.indexed(RESET_INDEX),
-            .label = "Reset",
+            .label = self.reset_label,
             .disabled = self.is_unset,
             .style = self.parts.reset,
             .parts = .{ .label = self.parts.reset_label },

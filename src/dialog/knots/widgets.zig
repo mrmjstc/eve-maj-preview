@@ -971,6 +971,7 @@ pub const Widgets = struct {
             .show_alpha = false,
             .is_unset = current == null,
             .reset = &is_reset,
+            .reset_label = lang.text("Reset"),
         })).changed) change = .{ .set = color_convert.toArgb(value) };
         try self.nameColor(context, key.indexed(3), current orelse fallback);
         if (is_reset) change = .cleared;

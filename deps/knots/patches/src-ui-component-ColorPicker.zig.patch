@@ -1,5 +1,5 @@
 diff --git a/src/ui/component/ColorPicker.zig b/src/ui/component/ColorPicker.zig
-index afd7936..3e07ca7 100644
+index afd7936..d462afd 100644
 --- a/src/ui/component/ColorPicker.zig
 +++ b/src/ui/component/ColorPicker.zig
 @@ -1,5 +1,6 @@
@@ -17,7 +17,7 @@ index afd7936..3e07ca7 100644
  const State = ui_mod.State;
  const Style = ui_mod.Style;
  const UI = ui_mod.UI;
-@@ -17,6 +19,16 @@ key: Key,
+@@ -17,6 +19,18 @@ key: Key,
  /// The trigger; also styles the hex field in the popup.
  style: *const Style = &.{},
  parts: Parts = .{},
@@ -31,10 +31,12 @@ index afd7936..3e07ca7 100644
 +show_rainbow: bool = false,
 +/// EVE-Maj patch: set, the popup ends with a Reset button, disabled while `is_unset`; clicking it sets this true and closes the popup.
 +reset: ?*bool = null,
++/// EVE-Maj patch: the Reset button's text, so a translated app can pass its own.
++reset_label: []const u8 = "Reset",
  
  pub const Parts = struct {
      /// Fixed `width` / `height` size the color swatch.
-@@ -27,6 +39,9 @@ pub const Parts = struct {
+@@ -27,6 +41,9 @@ pub const Parts = struct {
      area: *const Style = &.{},
      /// Hue and alpha strips; a fixed `height` sizes them.
      strip: *const Style = &.{},
@@ -44,7 +46,7 @@ index afd7936..3e07ca7 100644
  };
  
  pub const base = struct {
-@@ -43,7 +58,8 @@ pub const base = struct {
+@@ -43,7 +60,8 @@ pub const base = struct {
          .focus = &.{ .background = .elevated, .border_color = .accent },
          .open = &.{ .background = .elevated, .border_color = .accent },
      };
@@ -54,7 +56,7 @@ index afd7936..3e07ca7 100644
      pub const popup: Style = .{
          .width = .fixed(240),
          .direction = .column,
-@@ -58,12 +74,16 @@ pub const base = struct {
+@@ -58,12 +76,16 @@ pub const base = struct {
      };
      pub const area: Style = .{ .width = .grow(), .height = .fixed(150) };
      pub const strip: Style = .{ .width = .grow(), .height = .fixed(16) };
@@ -71,7 +73,7 @@ index afd7936..3e07ca7 100644
      popup_w: f32,
      inner_w: f32,
      area_h: f32,
-@@ -85,6 +105,7 @@ fn metrics(self: *const ColorPicker, ui: *UI) Metrics {
+@@ -85,6 +107,7 @@ fn metrics(self: *const ColorPicker, ui: *UI) Metrics {
      return .{
          .swatch_w = fixedOr(swatch.layout.width, 18),
          .swatch_h = fixedOr(swatch.layout.height, 18),
@@ -79,7 +81,7 @@ index afd7936..3e07ca7 100644
          .popup_w = popup_w,
          .inner_w = @max(0, popup_w - popup.layout.padding.left() - popup.layout.padding.right()),
          .area_h = fixedOr(area.layout.height, 150),
-@@ -107,6 +128,7 @@ const HUE_INDEX: usize = 5;
+@@ -107,6 +130,7 @@ const HUE_INDEX: usize = 5;
  const ALPHA_INDEX: usize = 6;
  const PREVIEW_INDEX: usize = 7;
  const HEX_INDEX: usize = 8;
@@ -87,7 +89,7 @@ index afd7936..3e07ca7 100644
  
  pub fn open(self: *const ColorPicker, frame: *Frame) !Element.Id {
      const ui = frame.ui();
-@@ -138,7 +160,11 @@ pub fn open(self: *const ColorPicker, frame: *Frame) !Element.Id {
+@@ -138,7 +162,11 @@ pub fn open(self: *const ColorPicker, frame: *Frame) !Element.Id {
      const m = self.metrics(ui);
      const root = ui.resolveStyle(id, .{ .base = &base.root, .user = self.style }, ui.states(id, .{ .open = s.open }), null);
      var config = root.element(.{ .interactive = true });
@@ -100,7 +102,7 @@ index afd7936..3e07ca7 100644
      return try ui.openResolved(self.key, &root, config, null);
  }
  
-@@ -161,32 +187,46 @@ pub fn close(self: *const ColorPicker, frame: *Frame) !void {
+@@ -161,32 +189,46 @@ pub fn close(self: *const ColorPicker, frame: *Frame) !void {
  
      var swatch_cmds: std.ArrayList(Decoration.DrawCmd) = .empty;
      const arena = frame.arena();
@@ -160,7 +162,7 @@ index afd7936..3e07ca7 100644
          var deco = try ui.textDecoration(hex, content.font_size, content.font, false);
          deco.text.color = content.foreground;
          _ = try ui.open(self.key.indexed(TEXT_INDEX), .{ .width = .fit(), .height = .fit() }, deco);
-@@ -316,7 +356,10 @@ fn renderPopover(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
+@@ -316,7 +358,10 @@ fn renderPopover(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
      const popup_id = self.key.indexed(POPUP_INDEX).hash();
  
      const line_h = try ui.lineHeight(parent.font_size, parent.font);
@@ -172,7 +174,7 @@ index afd7936..3e07ca7 100644
      const p = placePopup(s.viewport_box, s.anchor_box, m.popup_w, popup_h);
  
      _ = try ui.state.getOrCreate(.measured, ui.allocator, popup_id);
-@@ -328,9 +371,24 @@ fn renderPopover(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
+@@ -328,9 +373,24 @@ fn renderPopover(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
  
      try self.renderSvControl(frame, s, m);
      try self.renderHueControl(frame, s, m);
@@ -184,7 +186,7 @@ index afd7936..3e07ca7 100644
 +    if (self.reset) |reset| {
 +        if ((try (Button{
 +            .key = self.key.indexed(RESET_INDEX),
-+            .label = "Reset",
++            .label = self.reset_label,
 +            .disabled = self.is_unset,
 +            .style = self.parts.reset,
 +            .parts = .{ .label = self.parts.reset_label },
@@ -198,7 +200,7 @@ index afd7936..3e07ca7 100644
  
      ui.close();
  }
-@@ -407,6 +465,25 @@ fn renderSvControl(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicke
+@@ -407,6 +467,25 @@ fn renderSvControl(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicke
      ui.close();
  }
  
@@ -224,7 +226,7 @@ index afd7936..3e07ca7 100644
  fn renderHueControl(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker, m: Metrics) !void {
      const ui = frame.ui();
      const id = self.key.indexed(HUE_INDEX).hash();
-@@ -454,7 +531,7 @@ fn renderAlphaControl(self: *const ColorPicker, frame: *Frame, s: *State.ColorPi
+@@ -454,7 +533,7 @@ fn renderAlphaControl(self: *const ColorPicker, frame: *Frame, s: *State.ColorPi
      const arena = frame.arena();
      const w = m.inner_w;
      const h = m.strip_h;
@@ -233,7 +235,7 @@ index afd7936..3e07ca7 100644
  
      const solid = hsvToLinearColor(s.hue, s.saturation, s.value, 1).value;
      const transparent = .{ solid[0], solid[1], solid[2], 0 };
-@@ -488,9 +565,10 @@ fn renderPreview(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
+@@ -488,9 +567,10 @@ fn renderPreview(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker,
      const half = w * 0.5;
      const original = if (s.has_original) s.original_color else self.value.value;
  
@@ -247,7 +249,7 @@ index afd7936..3e07ca7 100644
      try cmds.append(arena, .{ .line = .{ .from = .{ half, 0 }, .to = .{ half, h }, .color = .{ 0, 0, 0, 0.35 }, .thickness = 1 } });
      try cmds.append(arena, .{ .stroke_rect = .{ .x = 0.5, .y = 0.5, .w = w - 1, .h = h - 1, .color = .{ 0, 0, 0, 0.35 }, .corner_radius = .all(3.5) } });
  
-@@ -516,7 +594,7 @@ fn renderHexField(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker
+@@ -516,7 +596,7 @@ fn renderHexField(self: *const ColorPicker, frame: *Frame, s: *State.ColorPicker
      const display = if (s.editing_hex)
          s.hex_buf[0..s.hex_len]
      else
@@ -256,7 +258,7 @@ index afd7936..3e07ca7 100644
      var deco = try ui.textDecoration(display, field.content.font_size, field.content.font, false);
      deco.text.color = field.content.foreground;
      _ = try ui.open(self.key.indexed(HEX_INDEX + 100), .{ .width = .fit(), .height = .fit() }, deco);
-@@ -538,7 +616,9 @@ fn setColorFromState(self: *const ColorPicker, frame: *Frame, s: *State.ColorPic
+@@ -538,7 +618,9 @@ fn setColorFromState(self: *const ColorPicker, frame: *Frame, s: *State.ColorPic
      try setColor(self, frame, s, hsvToLinearColor(s.hue, s.saturation, s.value, s.alpha));
  }
  
@@ -267,7 +269,7 @@ index afd7936..3e07ca7 100644
      if (std.meta.eql(self.value.value, color.value)) return;
      self.value.* = color;
      syncStateFromColor(s, color);
-@@ -551,7 +631,8 @@ fn pointInBox(m: *const State.Measured, mouse_pos: [2]f64) [2]f32 {
+@@ -551,7 +633,8 @@ fn pointInBox(m: *const State.Measured, mouse_pos: [2]f64) [2]f32 {
      return .{ x, y };
  }
  
@@ -277,7 +279,7 @@ index afd7936..3e07ca7 100644
      var y: f32 = 0;
      var row: usize = 0;
      while (y < h) : ({
-@@ -564,12 +645,22 @@ fn appendCheckerboard(cmds: *std.ArrayList(Decoration.DrawCmd), allocator: std.m
+@@ -564,12 +647,22 @@ fn appendCheckerboard(cmds: *std.ArrayList(Decoration.DrawCmd), allocator: std.m
              x += cell;
              col += 1;
          }) {
