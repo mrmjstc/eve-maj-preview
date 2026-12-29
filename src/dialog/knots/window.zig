@@ -109,7 +109,6 @@ pub const Window = struct {
         self.performance.deinit();
         self.client_windows.deinit();
         self.backups.deinit();
-        self.update_notice.deinit();
         self.whats_new.deinit();
         self.setup.deinit(self.allocator);
         self.import_dialog.deinit(self.allocator);

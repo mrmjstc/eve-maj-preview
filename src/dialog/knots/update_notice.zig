@@ -2,7 +2,6 @@
 const std = @import("std");
 const ui = @import("ui");
 const shell = @import("../../platform/shell.zig");
-const update = @import("../../update.zig");
 const install_mod = @import("../../update/install.zig");
 const release = @import("../../update/release.zig");
 const release_notes = @import("release_notes.zig");
@@ -28,23 +27,15 @@ const Check = enum { pending, done };
 pub const State = struct {
     check: Check = .pending,
     is_open: bool = false,
-    /// Holds found's strings; null until a release is shown.
-    arena: ?std.heap.ArenaAllocator = null,
-    /// Borrows from arena.
-    found: ?release.Found = null,
     /// Worked out as the prompt opens rather than each frame, since Windows reads the registry for it.
     kind: release.Kind = .portable,
-
-    pub fn deinit(self: *State) void {
-        if (self.arena) |*arena| arena.deinit();
-        self.arena = null;
-        self.found = null;
-    }
 };
 
 /// Opens the prompt if there's a release to show, for About's link or the tray; the caller draws the frame that shows it.
 pub fn openIfAvailable(window: *Window) void {
-    _ = openWithRelease(window, window.session.appContext().io);
+    if (window.session.appContext().update_checker.found() == null) return;
+    window.update_notice.kind = install_mod.detectKind();
+    window.update_notice.is_open = true;
 }
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
@@ -52,7 +43,11 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     check(window, context);
     const notice = &window.update_notice;
     if (!notice.is_open) return;
-    const found = notice.found orelse return;
+    // Null once a newer check finds the release withdrawn.
+    const found = window.session.appContext().update_checker.found() orelse {
+        notice.is_open = false;
+        return;
+    };
     const dialog = try widgets.openModal(context, MODAL_KEY, &notice.is_open, &style.modal_notes, lang.text("Update Available!"));
     const line = Rect{ .key = .src(@src()), .style = &style.text_link_row };
     _ = try line.open(context);
@@ -144,33 +139,15 @@ fn megabytes(arena: std.mem.Allocator, bytes: u64) ![]const u8 {
     return arena.print("{d:.1}", .{@as(f64, @floatFromInt(bytes)) / BYTES_PER_MB});
 }
 
-/// Each frame until a release is found or no check is still running; the check the window starts redraws it as it ends.
+/// Opens the prompt once, on the first frame with a release to show; a check that ends while the window is open redraws it.
 fn check(window: *Window, context: *ui.Frame) void {
     if (window.update_notice.check == .done) return;
     if (window.session.global().get("disable_update_checks")) {
         window.update_notice.check = .done;
         return;
     }
-    if (!openWithRelease(window, window.session.appContext().io)) {
-        if (!update.g_update_status.isChecking()) window.update_notice.check = .done;
-        return;
-    }
+    openIfAvailable(window);
+    if (!window.update_notice.is_open) return;
     window.update_notice.check = .done;
     context.requestRedraw();
-}
-
-/// False while no release has been found.
-fn openWithRelease(window: *Window, io: std.Io) bool {
-    const notice = &window.update_notice;
-    var arena: std.heap.ArenaAllocator = .init(window.allocator);
-    const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse {
-        arena.deinit();
-        return false;
-    };
-    notice.deinit();
-    notice.arena = arena;
-    notice.found = found;
-    notice.kind = install_mod.detectKind();
-    notice.is_open = true;
-    return true;
 }

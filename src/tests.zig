@@ -196,6 +196,7 @@ test {
     _ = @import("tray/menu.zig");
     _ = @import("tray/menu_layout.zig");
     _ = @import("tray/notice.zig");
+    _ = @import("update.zig");
     _ = @import("update/changelog.zig");
     _ = @import("update/release.zig");
     _ = @import("update/signature.zig");

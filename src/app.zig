@@ -48,7 +48,9 @@ const left_behind_mod = @import("travel/left_behind.zig");
 const cpu_priority_mod = @import("performance/cpu_priority.zig");
 const tray = @import("tray.zig");
 const notice = @import("tray/notice.zig");
+const update = @import("update.zig");
 const install = @import("update/install.zig");
+const startup = @import("update/startup.zig");
 const dialog_host = @import("dialog/dialog_host.zig");
 const schedule = @import("util/schedule.zig");
 const detached = @import("util/detached.zig");
@@ -115,6 +117,8 @@ pub const Persistent = struct {
     left_behind: left_behind_mod.Checker = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
+    /// Checks at startup and each time the configuration window opens, which its thread can outlive.
+    update_checker: update.Checker,
     /// The install before startup, then Update Now's; its thread can outlive the configuration window that started it.
     update_install: install.Install = .{},
 };
@@ -180,6 +184,7 @@ pub const App = struct {
                 .auto_minimizer = .init(allocator),
                 .cpu_priority = .init(allocator),
                 .ore_prices = .init(allocator),
+                .update_checker = .init(allocator),
             },
             .trackers = .init(allocator, io),
             .scout = .init(allocator),
@@ -225,6 +230,7 @@ pub const App = struct {
         self.persistent.auto_minimizer.deinit();
         self.persistent.cpu_priority.deinit();
         self.persistent.ore_prices.deinit();
+        self.persistent.update_checker.deinit();
         self.cycle.deinit(self.allocator);
         self.persistent.auto_move.deinit();
         self.persistent.exclusions.deinit();
@@ -291,7 +297,20 @@ pub const App = struct {
             .scout = &self.scout,
             .character_ids = &self.character_ids,
             .ore_prices = &self.persistent.ore_prices,
+            .update_checker = &self.persistent.update_checker,
             .update_install = &self.persistent.update_install,
+        };
+    }
+
+    /// For the update check and Auto-Update that run before start.
+    pub fn startupContext(self: *App) startup.Context {
+        return .{
+            .allocator = self.allocator,
+            .io = self.io,
+            .settings = &self.global_settings,
+            .checker = &self.persistent.update_checker,
+            .update_install = &self.persistent.update_install,
+            .mailbox = self.mailbox(),
         };
     }
 
@@ -694,6 +713,10 @@ pub const App = struct {
         switch (event) {
             .switch_profile => self.runPendingProfileSwitch(),
             .ore_prices_fetched => self.applyFetchedOrePrices(),
+            .update_checked => {
+                self.persistent.update_checker.takeResult();
+                if (self.dialog) |dialog| dialog.run_command(.update_checked);
+            },
             .chatlog_findings => self.showChatlogFindings(),
             .knots_command => |command| if (self.dialog) |dialog| dialog.run_command(command),
             .timer => |timer| switch (timer) {

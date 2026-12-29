@@ -1131,6 +1131,13 @@ def check_platform(s):
                 s.add(i, "facade-os-call", "Win32 and Xlib calls belong in a backend under platform/windows/ or platform/x11/")
 
 
+def check_globals(s):
+    """§7: a mutable global is private to its file, so no other file or thread can change it unseen."""
+    for i, code in enumerate(s.codes[:s.first_test]):
+        if re.match(r"^pub (?:threadlocal )?var ", code):
+            s.add(i, "public-global", "keep the global private and offer functions for what others need of it, or let App own the state and lend it")
+
+
 def check_threads(s):
     """§7: a one-shot thread starts through util/background.zig, so it's handed a counted cell rather than a pointer to its owner."""
     if s.path in THREAD_STARTERS:
@@ -1239,6 +1246,7 @@ def check_file(path, text, tests_imports, allowed, used):
     check_win32(s)
     check_geometry(s)
     check_platform(s)
+    check_globals(s)
     check_threads(s)
     check_app(s)
     check_simple_mode(s)

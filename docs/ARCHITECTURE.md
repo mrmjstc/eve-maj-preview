@@ -80,7 +80,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - Create the hidden timer window, whose messages are the main loop's `Mailbox`; `App.init` takes that mailbox, and the profile and `CharacterIds` as `App.Loaded`.
    - Set `app.g_app`, start the dialog host (`dialog/knots/host.zig`) and load the UI language (`lang/`).
 7. **Startup update** (`update/startup.zig`, shared with `main_linux.zig`, which each hands its own wait):
-   - Unless update checks are disabled, start the update check thread (`update.zig`).
+   - Unless update checks are disabled, start an update check (`update.zig`'s `Checker`).
    - With Auto-Update (`auto_update`), wait for it, at most 3 s and showing nothing. If it finds a newer release, install it with the App's `update_install`, which Update Now uses later, then exit without starting the App.
    - The install shows a grey splash (`update/progress_splash.zig`) that colours in from the bottom up as the download goes. There is no splash otherwise.
    - A copy started with `--after-update` doesn't wait or install.
@@ -127,7 +127,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `pending_click`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `pending_click`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_checker` (`update.Checker`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -186,6 +186,7 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 | `WM_MAILBOX`: `switch_profile` | `App.runPendingProfileSwitch`. |
 | `WM_MAILBOX`: `knots_command` | `DialogHooks.run_command` (`dialog/knots/host.zig`): dialog work that replaces documents or touches the app, run between frames. |
 | `WM_MAILBOX`: `ore_prices_fetched` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
+| `WM_MAILBOX`: `update_checked` | `update.Checker.takeResult`, then a redraw of the open dialog. |
 | `WM_MAILBOX`: `chatlog_findings` | `App.showChatlogFindings`: delivers what the chatlog worker just queued and redraws the thumbnails, client list and alert panels, rather than waiting for the next tick. |
 | `WM_ENDSESSION` | `App.saveBeforeAbruptExit`: writes pending auto colours and log lines, since Windows may end the process once it returns. |
 
@@ -248,7 +249,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Chatlog worker | `chatlog.zig` | Mutex-guarded queues in `chatlog/queue.zig`, and a `chatlog_findings` event once it queues findings, coalesced until main drains them. |
 | TTS worker | `notifications/tts.zig`, speaking through `platform/speech.zig` (STA COM and SAPI on Windows, speech-dispatcher on Linux) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Sound worker | `notifications/sound.zig`, playing through `platform/sound_player.zig` (Media Foundation + `waveOut` on Windows, `paplay` on Linux) | Fire-and-forget command queue (`notifications/worker.zig`). |
-| Update check | `update.zig` (one-shot at startup and each time the dialog opens) | Mutex-guarded `update.Status`. |
+| Update check | `update.zig` (one-shot at startup and each time the dialog opens; App's, lent to the dialog) | A `util/background.zig` `Job`, then an `update_checked` event. |
 | Update install | `update/install.zig` (one-shot, from Update Now or at startup; App's `Install`, lent to the dialog) | Atomics on `Install`. Update Now's also posts a `knots_command` event per stage and every 256 KB, then one to exit; the startup install's wait reads the atomics. |
 | Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/background.zig` `Queue`, then a `knots_command` event. |
 | Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/background.zig` `Queue`, then an `ore_prices_fetched` event. |
@@ -259,7 +260,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Pilot lookups | `map/pilots_feed.zig` (one-shot when a new intel report links names ESI hasn't been asked about, while the Intel Panel or card shows and Look Up Pilots is on) | A `Job`, taken on the tick or an open menu's timer. |
 | zKillboard feed | `map/zkill_feed.zig` (one-shot runs while the Map Panel shows kills; see [Map data and feeds](#map-data-and-feeds-map)) | A `Job`, taken on the tick. Its read position and requested IDs (`Progress`) travel in the batch: a run holds them until main takes it. |
 
-The dialog helpers, ore prices and map feeds all run through `util/background.zig`. A feed uses a `Job` (one run at a time, newest result kept); the dialog helpers and ore prices use a `Queue` (results stacked). A run's thread is handed a counted cell, never a pointer to its owner, so the owner may be freed mid-run: whichever lets go last frees the cell and any result nobody took. Results pass through `util/handoff.zig`'s lock-free `Slot` and `Stack`, so neither thread waits on the other. `style_check.py`'s `thread-spawn` rule keeps new threads on it; the threads in the allow file are long-lived workers, or reach only globals and state kept for the app's run.
+The update check, dialog helpers, ore prices and map feeds all run through `util/background.zig`. The update check and the feeds use a `Job` each (one run at a time, newest result kept); the dialog helpers and ore prices use a `Queue` (results stacked). A run's thread is handed a counted cell, never a pointer to its owner, so the owner may be freed mid-run: whichever lets go last frees the cell and any result nobody took. Results pass through `util/handoff.zig`'s lock-free `Slot` and `Stack`, so neither thread waits on the other. `style_check.py`'s `thread-spawn` rule keeps new threads on it; the threads in the allow file are long-lived workers, or reach only state kept for the app's run.
 
 ### Worker lifecycles and limits
 
@@ -647,7 +648,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - Win32 callbacks have no context pointer: window procs and hooks read `app.g_app` (or `app.currentThumbnailSet()`) and pass it down; modules below them never read the global. `Scout`'s hooks get it back as the `context` it gives `window_scan.setReports`, so it stays testable. The dialog keeps a private `g_host`, read only in `host.zig`.
 - A panel finds its own struct from its window: its owner attaches it with `PanelWindow.attachOwner`, and the window proc reads it back with `windows/panel_window.zig`'s `ownerOf` (on X11, the registry does). Panels reach `App` only through `PANEL_HOST` (the Map Panel through `MapPanel.host`, set by `App.init`).
 - The dialog reaches `App` only through `dialog/dialog_host.zig`.
-  - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher and the update install.
+  - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher, the update checker and the update install.
   - It also takes `DIALOG_HOST`: thumbnail set, notifier, timer window, save, profile switch, requests. It hands back `DialogHooks`.
   - `import_cycles.py` fails if `dialog/` imports `app.zig`.
 - `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`, which `import_cycles.py` checks. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
@@ -677,7 +678,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `log.zig` | Buffered rotating file log, `Scoped(name)`, and the debug console through `platform/debug_console.zig`: a console Windows allocates (`windows/debug_console.zig`), or on Linux a terminal window reading a named pipe (`linux/debug_terminal.zig`), unless the app was started from a terminal. The backends never log, as they run under the log's lock. |
 | `palette.zig` | The app's colours, sizes and fonts; the overlay panels, the map's default colours and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
 | `app_mark.zig` | The app's mark, drawn by the tray icon, the Map Panel's title bar and the update splash. |
-| `update.zig` | GitHub release check, and the result the tray menu, the config dialog and an install read. |
+| `update.zig` | The GitHub release check, and the release it last found, which the tray menu, the config dialog and startup's install read. |
 | `update/` | Update Now, and What's New's changelog (see [Updates](#updates-update)). |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
 

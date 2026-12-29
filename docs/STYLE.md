@@ -182,6 +182,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 ## 7. Globals and threads
 
 - Keep globals to what Win32 callbacks and singletons need. Everything else goes through a struct.
+- A global is private to its file, which offers functions for what others need of it. Only `app.g_app` is `pub`.
 - Pointer globals set at startup are `?*T = null`, and unwrapped at the use site.
 - Every field that more than one thread can reach has a doc comment naming its owning thread or the mutex that guards it. Declare the mutex next to the fields it guards.
 - Data owned by one thread stays owned by that thread. Hand data over through a queue (`chatlog/queue.zig`) rather than sharing it under a lock.

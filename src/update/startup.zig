@@ -1,16 +1,30 @@
 //! The update check each entry point starts, and the release Auto-Update installs before the App shows anything.
 const std = @import("std");
 const build_options = @import("build_options");
+const mailbox_mod = @import("../platform/mailbox.zig");
 const config = @import("../config.zig");
 const update = @import("../update.zig");
 const install = @import("install.zig");
 const progress_splash = @import("progress_splash.zig");
 const log = @import("../log.zig");
 
+const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("update");
 
 /// Nothing shows while it waits, so a slow network barely holds up startup; Update Now offers what a late check finds.
 const CHECK_WAIT_MS = 3000;
+
+/// What installBeforeStart works with, borrowed from App.
+pub const Context = struct {
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    settings: *config.Global,
+    checker: *update.Checker,
+    /// Update Now offers its install again if this one fails.
+    update_install: *install.Install,
+    /// Told when the check ends, by which time App may have started without it.
+    mailbox: Mailbox,
+};
 
 /// How a WaitUntil ended.
 pub const WaitEnd = enum {
@@ -35,25 +49,25 @@ pub const Condition = struct {
 pub const WaitUntil = *const fn (io: std.Io, condition: Condition, timeout_ms: ?u64) WaitEnd;
 
 /// Before the App starts: true once this copy should exit, as a newer release has taken over.
-/// `update_install`: App's, which Update Now offers again if this install fails.
 /// `is_after_update`: this copy is the one an update just started, so it installs nothing.
-pub fn installBeforeStart(allocator: std.mem.Allocator, io: std.Io, update_install: *install.Install, settings: *config.Global, is_after_update: bool, wait_until: WaitUntil) bool {
+pub fn installBeforeStart(context: Context, is_after_update: bool, wait_until: WaitUntil) bool {
+    const settings = context.settings;
     if (settings.disable_update_checks) {
         slog.info("Update checks are disabled", .{});
         return false;
     }
-    update.spawnCheck(update.checkForUpdatesBackground, .{ allocator, io, settings.update_channel == .dev }) catch |err| {
-        slog.warn("Failed to start update check thread: {}", .{err});
-        return false;
-    };
+    context.checker.start(settings.update_channel == .dev, context.mailbox);
     // A release that still reads as newer once installed would otherwise restart the app over and over.
     if (is_after_update or !settings.auto_update) return false;
-    return installFound(allocator, io, update_install, settings, wait_until);
+    return installFound(context, wait_until);
 }
 
 /// True once this copy should exit.
-fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *install.Install, settings: *config.Global, wait_until: WaitUntil) bool {
-    switch (wait_until(io, .{ .context = &update.g_update_status, .is_met = isCheckFinished }, CHECK_WAIT_MS)) {
+fn installFound(context: Context, wait_until: WaitUntil) bool {
+    const io = context.io;
+    const settings = context.settings;
+    const update_install = context.update_install;
+    switch (wait_until(io, .{ .context = context.checker, .is_met = isCheckFinished }, CHECK_WAIT_MS)) {
         .met => {},
         .timed_out => {
             slog.info("Starting before the update check finished; Update Now offers what it finds", .{});
@@ -61,9 +75,15 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *insta
         },
         .quit => return true,
     }
-    var arena: std.heap.ArenaAllocator = .init(allocator);
+    context.checker.takeResult();
+    var arena: std.heap.ArenaAllocator = .init(context.allocator);
     defer arena.deinit();
-    const found = update.g_update_status.cloneFound(io, arena.allocator()) orelse return false;
+    const newest = context.checker.found() orelse return false;
+    // Copied, since a command that arrives during the install's wait can open the settings window, whose own check replaces the result.
+    const found = newest.clone(arena.allocator()) catch |err| {
+        slog.warn("Failed to copy the found release, so only Update Now offers it: {}", .{err});
+        return false;
+    };
     // Still offered after restarting into it, so installing again would repeat at every start.
     if (std.mem.eql(u8, found.version, settings.last_auto_update_version)) {
         slog.warn("Failed to update to '{s}' at startup: v{s} is still running after it was installed, so only Update Now offers it", .{ found.version, build_options.version });
@@ -73,7 +93,7 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *insta
     // Left up as this copy exits, since the new one shows none.
     progress_splash.show();
     // The wait watches the install itself, so it posts no progress.
-    const end: WaitEnd = if (update_install.start(allocator, io, found, install.detectKind(), null))
+    const end: WaitEnd = if (update_install.start(context.allocator, io, found, install.detectKind(), null))
         // HTTP timeouts bound the download, so the wait needs no limit of its own.
         wait_until(io, .{ .context = update_install, .is_met = showInstallProgress }, null)
     else
@@ -89,10 +109,10 @@ fn installFound(allocator: std.mem.Allocator, io: std.Io, update_install: *insta
     return true;
 }
 
-/// `context`: the update.Status the check reports to.
+/// `context`: the update.Checker running the check.
 fn isCheckFinished(context: *const anyopaque) bool {
-    const status: *const update.Status = @ptrCast(@alignCast(context));
-    return status.checks_finished.load(.acquire) > 0;
+    const checker: *const update.Checker = @ptrCast(@alignCast(context));
+    return !checker.isChecking();
 }
 
 /// Colours the splash in as the install gets further; true once the install stops or hands over.

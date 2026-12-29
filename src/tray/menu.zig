@@ -1,7 +1,6 @@
 //! What the tray's menu lists, read from the app as it opens, and what each item does; each system's tray draws it.
 const std = @import("std");
 const config_mod = @import("../config.zig");
-const update = @import("../update.zig");
 const app_mod = @import("../app.zig");
 const host = @import("../dialog/knots/host.zig");
 const hotkey_groups = @import("../dialog/knots/tabs/hotkey_groups.zig");
@@ -40,9 +39,6 @@ const MAX_PROFILE_ITEMS = 1000;
 
 /// Keeps each group submenu's item IDs inside their range above its base.
 const MAX_GROUP_ITEMS = 1000;
-
-/// Long enough for any release's version; the About tab uses the same size.
-const VERSION_TEXT_MAX = 64;
 
 /// The items that run a global action, as a hotkey or protocol link would; the rest the tray handles itself.
 const MENU_ACTIONS = [_]Action{
@@ -125,7 +121,8 @@ pub const Commands = struct {
         var entries: std.ArrayList(Entry) = .empty;
 
         // The update item goes first, where it's easy to see and far from Close All Clients.
-        if (try updateLabel(app.io, arena)) |label| {
+        if (app.persistent.update_checker.found()) |found| {
+            const label = try lang.format(arena, "Update to {version}\u{2026}", .{ .version = found.version });
             try entries.append(arena, .{ .id = ID_UPDATE, .label = label, .has_rule_below = true });
         }
         try entries.append(arena, .{ .id = ID_OPEN_CONFIG, .label = lang.text("Open EVE-Maj Preview Settings"), .is_default = true });
@@ -255,13 +252,6 @@ fn groupCommand(id: u16) ?GroupCommand {
         return .{ .group_index = id - ID_CLOSE_GROUP_BASE, .action = .close };
     }
     return null;
-}
-
-/// Names the new version, but only while an update is waiting.
-fn updateLabel(io: std.Io, arena: std.mem.Allocator) !?[]const u8 {
-    var version_buffer: [VERSION_TEXT_MAX]u8 = undefined;
-    const version = update.g_update_status.terminatedVersion(io, &version_buffer) orelse return null;
-    return try lang.format(arena, "Update to {version}\u{2026}", .{ .version = version });
 }
 
 /// Each group's item ID is `id_base` plus its index.

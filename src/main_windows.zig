@@ -20,7 +20,6 @@ const hook_thread = @import("hotkeys/windows/hook_thread.zig");
 const tts = @import("notifications/tts.zig");
 const sound = @import("notifications/sound.zig");
 const run = @import("protocol/run.zig");
-const update = @import("update.zig");
 const swap = @import("update/swap.zig");
 const startup = @import("update/startup.zig");
 const host = @import("dialog/knots/host.zig");
@@ -129,14 +128,13 @@ fn mainImpl(init: std.process.Init) !void {
     defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
-    defer update.g_update_status.deinit(init.io);
     // Before anything starts a thread, so it runs before the deinits of the state they use, even on a failed startup.
     defer app.waitForBackgroundThreads();
 
     defer tts.shutdown();
     defer sound.shutdown();
 
-    if (startup.installBeforeStart(allocator, init.io, &app.persistent.update_install, &app.global_settings, parsed.is_after_update, pumpMessagesUntil)) return;
+    if (startup.installBeforeStart(app.startupContext(), parsed.is_after_update, pumpMessagesUntil)) return;
     try app.start(timer_hwnd);
     focus_grant.install(timer_hwnd);
     defer focus_grant.uninstall();

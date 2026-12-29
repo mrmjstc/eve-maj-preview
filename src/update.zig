@@ -1,109 +1,108 @@
-//! Checking GitHub for a newer release, and the result the tray menu, the config dialog and an install read.
+//! Checking GitHub for a newer release, and the one last found, which the tray menu, the config dialog and startup's install read.
 const std = @import("std");
 const build_options = @import("build_options");
 const http_client = @import("platform/http_client.zig");
+const mailbox_mod = @import("platform/mailbox.zig");
 const release = @import("update/release.zig");
-const detached = @import("util/detached.zig");
+const background = @import("util/background.zig");
+const events = @import("events.zig");
 const log = @import("log.zig");
 
 const Found = release.Found;
+const Mailbox = mailbox_mod.Mailbox;
 const slog = log.Scoped("update");
 
-/// Written by the check thread, read on the main thread and by an install.
-pub const Status = struct {
-    mutex: std.Io.Mutex = .init,
-    /// Holds found's strings; guarded by mutex.
-    arena: ?std.heap.ArenaAllocator = null,
-    /// The newest release past this version; guarded by mutex.
-    found: ?Found = null,
-    /// Counted up by spawnCheck before each check's thread starts.
-    checks_started: std.atomic.Value(u32) = .init(0),
-    /// Counted up as each check ends, whatever it found.
-    checks_finished: std.atomic.Value(u32) = .init(0),
+/// What one check found.
+const Checked = struct {
+    /// Holds found's strings.
+    arena: std.heap.ArenaAllocator,
+    /// Null when no release is newer than this version.
+    found: ?Found,
+};
 
-    /// Copies `found`, or forgets the last release when it's null.
-    pub fn set(self: *Status, io: std.Io, allocator: std.mem.Allocator, found: ?Found) !void {
-        var arena: std.heap.ArenaAllocator = .init(allocator);
-        errdefer arena.deinit();
-        const copy = if (found) |release_found| try release_found.clone(arena.allocator()) else null;
+const CheckJob = background.Job(Checked, destroyChecked);
 
-        try self.mutex.lock(io);
-        defer self.mutex.unlock(io);
-        self.freeLocked();
-        self.arena = arena;
-        self.found = copy;
+/// App's, lent to the configuration window; main thread only.
+pub const Checker = struct {
+    /// Thread-safe, as the checks allocate their results from it.
+    allocator: std.mem.Allocator,
+    checks: CheckJob = .{},
+    /// From the last check that didn't fail, or null before one; owned, freed in deinit.
+    latest: ?*Checked = null,
+
+    pub fn init(allocator: std.mem.Allocator) Checker {
+        return .{ .allocator = allocator };
     }
 
-    fn freeLocked(self: *Status) void {
-        if (self.arena) |*arena| arena.deinit();
-        self.arena = null;
-        self.found = null;
+    /// A check still going frees its result.
+    pub fn deinit(self: *Checker) void {
+        if (self.latest) |latest| destroyChecked(self.allocator, latest);
+        self.checks.deinit();
     }
 
-    pub fn isChecking(self: *const Status) bool {
-        return self.checks_started.load(.acquire) != self.checks_finished.load(.acquire);
-    }
-
-    pub fn deinit(self: *Status, io: std.Io) void {
-        self.mutex.lock(io) catch return;
-        defer self.mutex.unlock(io);
-        self.freeLocked();
-    }
-
-    /// Null if no update is available or the version doesn't fit in `buffer`.
-    pub fn terminatedVersion(self: *Status, io: std.Io, buffer: []u8) ?[:0]const u8 {
-        self.mutex.lock(io) catch |err| {
-            slog.warn("Failed to lock update status mutex: {}", .{err});
-            return null;
+    /// `includes_dev_builds`: offers prereleases too.
+    /// `mailbox`: gets update_checked once the check ends, even if it failed; a check already going stands in for a new one.
+    pub fn start(self: *Checker, includes_dev_builds: bool, mailbox: Mailbox) void {
+        if (self.isChecking()) return;
+        self.checks.start(self.allocator, checkThread, .{ includes_dev_builds, mailbox }) catch |err| {
+            slog.warn("Failed to start an update check: {}", .{err});
         };
-        defer self.mutex.unlock(io);
-        const found = self.found orelse return null;
-        if (found.version.len >= buffer.len) return null;
-        return std.mem.printSentinel(buffer, "{s}", .{found.version}, 0) catch unreachable;
     }
 
-    /// A copy whose strings live in `arena`; null if no update is available.
-    pub fn cloneFound(self: *Status, io: std.Io, arena: std.mem.Allocator) ?Found {
-        self.mutex.lock(io) catch |err| {
-            slog.warn("Failed to lock update status mutex: {}", .{err});
-            return null;
-        };
-        defer self.mutex.unlock(io);
-        const found = self.found orelse return null;
-        return found.clone(arena) catch |err| {
-            slog.warn("Failed to copy the found release: {}", .{err});
-            return null;
-        };
+    pub fn isChecking(self: *const Checker) bool {
+        return self.checks.isBusy();
+    }
+
+    /// The newest release past this version, if a check has found one; borrows from the checker until the next takeResult.
+    pub fn found(self: *const Checker) ?Found {
+        const latest = self.latest orelse return null;
+        return latest.found;
+    }
+
+    /// Replaces the last check's result with a newer one, if any has come in; between frames only, as the window draws from `found`.
+    pub fn takeResult(self: *Checker) void {
+        const checked = self.checks.take() orelse return;
+        if (self.latest) |replaced| destroyChecked(self.allocator, replaced);
+        self.latest = checked;
     }
 };
 
-pub var g_update_status: Status = .{};
-
-/// Counts the check as started before its thread runs; `function` calls checkForUpdatesBackground, which counts it finished.
-pub fn spawnCheck(comptime function: anytype, args: anytype) !void {
-    _ = g_update_status.checks_started.fetchAdd(1, .release);
-    errdefer _ = g_update_status.checks_finished.fetchAdd(1, .release);
-    try detached.spawn(function, args);
+/// Copies `found`; free with destroyChecked.
+fn createChecked(allocator: std.mem.Allocator, found: ?Found) !*Checked {
+    const checked = try allocator.create(Checked);
+    errdefer allocator.destroy(checked);
+    checked.* = .{ .arena = .init(allocator), .found = null };
+    errdefer checked.arena.deinit();
+    if (found) |newest| checked.found = try newest.clone(checked.arena.allocator());
+    return checked;
 }
 
-/// Stores what it finds in g_update_status; spawnCheck's thread runs it. `includes_dev_builds` offers prereleases too.
-pub fn checkForUpdatesBackground(allocator: std.mem.Allocator, io: std.Io, includes_dev_builds: bool) void {
-    defer _ = g_update_status.checks_finished.fetchAdd(1, .release);
+fn destroyChecked(allocator: std.mem.Allocator, checked: *Checked) void {
+    checked.arena.deinit();
+    allocator.destroy(checked);
+}
+
+fn checkThread(run: CheckJob.Run, includes_dev_builds: bool, mailbox: Mailbox) void {
+    if (checkForUpdates(run.allocator(), includes_dev_builds)) |checked| {
+        run.deliver(checked);
+    } else |err| {
+        slog.warn("Failed to check for updates: {}", .{err});
+    }
+    events.AppEvent.post(.update_checked, mailbox) catch |err| {
+        slog.warn("Failed to pass on the update check's result, so it waits for the next check: {}", .{err});
+    };
+}
+
+/// Free with destroyChecked.
+fn checkForUpdates(allocator: std.mem.Allocator, includes_dev_builds: bool) !*Checked {
+    // GitHub's reply is far larger than the one release kept from it.
     var arena: std.heap.ArenaAllocator = .init(allocator);
     defer arena.deinit();
-    const found = checkForUpdates(arena.allocator(), includes_dev_builds) catch |err| {
-        slog.warn("Failed to check for updates: {}", .{err});
-        return;
-    };
-    g_update_status.set(io, allocator, found) catch |err| {
-        slog.warn("Failed to store update status: {}", .{err});
-        return;
-    };
-    if (found) |release_found| slog.info("Update available stored: {s}", .{release_found.version});
+    return createChecked(allocator, try newestRelease(arena.allocator(), includes_dev_builds));
 }
 
-/// Borrows from `arena`.
-fn checkForUpdates(arena: std.mem.Allocator, includes_dev_builds: bool) !?Found {
+/// Null when this version is the newest; borrows from `arena`.
+fn newestRelease(arena: std.mem.Allocator, includes_dev_builds: bool) !?Found {
     const current_version = build_options.version;
     slog.info("Checking for updates (current: {s}{s})", .{ current_version, if (includes_dev_builds) ", dev builds included" else "" });
     const current = release.parseTagVersion(current_version) catch |err| {
@@ -127,4 +126,52 @@ fn checkForUpdates(arena: std.mem.Allocator, includes_dev_builds: bool) !?Found 
     };
     slog.info("Update available: {s} -> {s}", .{ current_version, found.version });
     return found;
+}
+
+const testing = std.testing;
+
+fn foundRelease(version: []const u8) Found {
+    return .{ .version = version, .page_url = release.RELEASES_URL, .notes = null, .assets = .{} };
+}
+
+/// Ends a check on the test's own thread, as if it had found `found`.
+fn deliverCheck(checker: *Checker, found: ?Found) !void {
+    const run = try checker.checks.beginHere(testing.allocator);
+    defer run.end();
+    run.deliver(try createChecked(testing.allocator, found));
+}
+
+test "a check's release shows once its result is taken" {
+    var checker: Checker = .init(testing.allocator);
+    defer checker.deinit();
+    try testing.expectEqual(null, checker.found());
+    try deliverCheck(&checker, foundRelease("v1.1.0"));
+    try testing.expectEqual(null, checker.found());
+    checker.takeResult();
+    try testing.expectEqualStrings("v1.1.0", checker.found().?.version);
+}
+
+test "taking a result when no check has finished since keeps the last one" {
+    var checker: Checker = .init(testing.allocator);
+    defer checker.deinit();
+    try deliverCheck(&checker, foundRelease("v1.1.0"));
+    checker.takeResult();
+    checker.takeResult();
+    try testing.expectEqualStrings("v1.1.0", checker.found().?.version);
+}
+
+test "a check that finds nothing newer forgets the last release" {
+    var checker: Checker = .init(testing.allocator);
+    defer checker.deinit();
+    try deliverCheck(&checker, foundRelease("v1.1.0"));
+    checker.takeResult();
+    try deliverCheck(&checker, null);
+    checker.takeResult();
+    try testing.expectEqual(null, checker.found());
+}
+
+test "a result never taken is freed with the checker" {
+    var checker: Checker = .init(testing.allocator);
+    defer checker.deinit();
+    try deliverCheck(&checker, foundRelease("v1.1.0"));
 }

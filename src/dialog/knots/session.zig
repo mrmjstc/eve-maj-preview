@@ -497,6 +497,7 @@ const testing = std.testing;
 const Scout = std.meta.Child(@FieldType(dialog_host.Context, "scout"));
 const CharacterIds = std.meta.Child(@FieldType(dialog_host.Context, "character_ids"));
 const Fetcher = std.meta.Child(@FieldType(dialog_host.Context, "ore_prices"));
+const Checker = std.meta.Child(@FieldType(dialog_host.Context, "update_checker"));
 const Install = std.meta.Child(@FieldType(dialog_host.Context, "update_install"));
 
 /// Stands in for App: nothing runs, and a Save does nothing or fails.
@@ -549,6 +550,7 @@ const TestApp = struct {
     scout: Scout,
     character_ids: CharacterIds,
     ore_prices: Fetcher,
+    update_checker: Checker,
     update_install: Install = .{},
     session: Session = undefined,
 
@@ -560,6 +562,7 @@ const TestApp = struct {
             .scout = .init(testing.allocator),
             .character_ids = .{ .allocator = testing.allocator, .io = testing.io },
             .ore_prices = .init(testing.allocator),
+            .update_checker = .init(testing.allocator),
         };
         self.session = .init(.{
             .allocator = testing.allocator,
@@ -569,6 +572,7 @@ const TestApp = struct {
             .scout = &self.scout,
             .character_ids = &self.character_ids,
             .ore_prices = &self.ore_prices,
+            .update_checker = &self.update_checker,
             .update_install = &self.update_install,
         }, app_host);
         try self.session.begin();
@@ -576,6 +580,7 @@ const TestApp = struct {
 
     fn deinit(self: *TestApp) void {
         self.session.end();
+        self.update_checker.deinit();
         self.ore_prices.deinit();
         self.character_ids.deinit();
         // Not scout.deinit, which links X11 into the test build; the scout is never scanned, so holds nothing.

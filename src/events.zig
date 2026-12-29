@@ -44,6 +44,8 @@ pub const AppEvent = union(enum) {
     switch_profile,
     /// The prices wait in ore_prices.Fetcher.takeAll.
     ore_prices_fetched,
+    /// The result waits in update.Checker.takeResult.
+    update_checked,
     /// The findings wait in chatlog.Monitor.drain.
     chatlog_findings,
     knots_command: Command,
@@ -66,6 +68,7 @@ pub const AppEvent = union(enum) {
         return switch (tag) {
             .switch_profile => .switch_profile,
             .ore_prices_fetched => .ore_prices_fetched,
+            .update_checked => .update_checked,
             .chatlog_findings => .chatlog_findings,
             .knots_command => .{ .knots_command = std.enums.fromInt(Command, event_payload) orelse return null },
             .timer => .{ .timer = Timer.fromId(event_payload) orelse return null },
@@ -85,7 +88,7 @@ pub const AppEvent = union(enum) {
 
     fn payload(self: AppEvent) usize {
         return switch (self) {
-            .switch_profile, .ore_prices_fetched, .chatlog_findings, .hotkeys_state_changed => 0,
+            .switch_profile, .ore_prices_fetched, .update_checked, .chatlog_findings, .hotkeys_state_changed => 0,
             .knots_command => |command| @backingInt(command),
             .timer => |timer| @backingInt(timer),
             // The ID is stored as unsigned bits above the repeat bit, so a negative one decodes back to itself.
@@ -101,6 +104,7 @@ test "every event decodes back to itself" {
     const sent = [_]AppEvent{
         .switch_profile,
         .ore_prices_fetched,
+        .update_checked,
         .chatlog_findings,
         .{ .knots_command = .portrait_loaded },
         .{ .timer = .hide_debounce },

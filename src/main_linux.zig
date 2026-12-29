@@ -32,7 +32,6 @@ const tts = @import("notifications/tts.zig");
 const hooks = @import("hotkeys/hooks.zig");
 const events = @import("events.zig");
 const lang = @import("lang/lang.zig");
-const update = @import("update.zig");
 const startup = @import("update/startup.zig");
 const swap = @import("update/swap.zig");
 const detached = @import("util/detached.zig");
@@ -176,7 +175,6 @@ fn mainImpl(init: std.process.Init) !void {
     defer host.deinit();
     lang.init(allocator, app.global_settings.language);
     defer lang.deinit();
-    defer update.g_update_status.deinit(init.io);
     // Before anything starts a thread, so it runs before the deinits of the state they use, even on a failed startup.
     defer app.waitForBackgroundThreads();
 
@@ -185,7 +183,7 @@ fn mainImpl(init: std.process.Init) !void {
     dialog_window.setLoopWait(.{ .context = &main_loop, .wait = waitForDialog });
     defer dialog_window.setLoopWait(null);
 
-    if (startup.installBeforeStart(allocator, init.io, &app.persistent.update_install, &app.global_settings, parsed.is_after_update, waitUntil)) return;
+    if (startup.installBeforeStart(app.startupContext(), parsed.is_after_update, waitUntil)) return;
     try app.start({});
     listenForExitSignals();
 

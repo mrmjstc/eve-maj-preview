@@ -42,7 +42,6 @@ bare-catch log.zig catch  # the logger's own lock, file and rotate paths
 catch-fallback log.zig catch  # the logger's timestamp and file paths
 # §4 exception, teardown and crash paths that can't act on a failure.
 bare-catch platform/windows/crash.zig catch {}  # mid-crash stack trace writes; nothing to do but log what fit
-bare-catch update.zig self.mutex.lock(io) catch return;  # update.Status.deinit, a teardown path
 catch-fallback performance/cpu_priority.zig apply(&process.os_process, .{}) catch continue;  # restoreAll, at exit
 # §4 exception, bounded formatting whose truncation is visible.
 bare-catch activity/stat_text.zig catch {}  # write, per row and thumbnail per tick
@@ -138,12 +137,14 @@ enum-from-int map/stats.zig return @fromBackingInt(@intCast(index));  # the indi
 # §6 decl literal: T is a comptime parameter just asked for this very declaration.
 decl-literal config/wire.zig return T.fromWire(saved, allocator);  # reads beside fromWire(T, ...), the file's own function
 
-# §7 threads started without util/background.zig: long-lived workers their owner joins, and one-shot threads that reach only globals or state kept for the app's run.
+# §7 threads started without util/background.zig: long-lived workers their owner joins, and a one-shot thread that reaches only state kept for the app's run.
 thread-spawn chatlog.zig threads.spawn(workerMain  # the chatlog worker, joined by Monitor.stop
 thread-spawn hotkeys/windows/hook_thread.zig threads.spawn(threadMain  # the hook thread, joined at exit after the hooks come off
 thread-spawn notifications/worker.zig threads.spawn(run  # the audio workers, joined by Worker.stop
 thread-spawn update/install.zig detached.spawn(run  # reaches App's Install, kept for the app's run, and a Job it owns
-thread-spawn update.zig detached.spawn(function  # the update check, writing only the global update.Status (and, from the settings window, posting to the mailbox)
+
+# §7: the one global other files read.
+public-global app.zig pub var g_app  # window procs and hooks find the app through it
 
 # §8: native types a facade passes through untouched, which §8 lets it re-export.
 facade-reexport platform/live_preview.zig pub const NativeEvent  # the event loop's native event

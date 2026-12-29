@@ -2,7 +2,6 @@
 const std = @import("std");
 const knots = @import("knots");
 const ui = @import("ui");
-const mailbox_mod = @import("../../platform/mailbox.zig");
 const window_event = @import("../../platform/window_event.zig");
 const dialog_window = @import("../../platform/dialog_window.zig");
 const file_picker = @import("../../platform/file_picker.zig");
@@ -13,7 +12,6 @@ const geometry = @import("../../util/geometry.zig");
 const config = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const scout = @import("../../clients/scout.zig");
-const update = @import("../../update.zig");
 const release = @import("../../update/release.zig");
 const panel_host = @import("../../panels/panel_host.zig");
 const region_select = @import("../tools/region_select.zig");
@@ -431,16 +429,13 @@ pub const Host = struct {
         };
     }
 
-    /// Finds a release that came out since the app started; runs on its own thread.
+    /// Finds a release that came out since the app started.
     fn startUpdateCheck(self: *Host) void {
         const mailbox = self.session.mailbox() orelse {
             slog.err("Failed to check for updates: the main loop isn't ready", .{});
             return;
         };
-        const includes_dev_builds = self.session.global().get("update_channel") == .dev;
-        update.spawnCheck(checkThenRedraw, .{ self.allocator, self.io, mailbox, includes_dev_builds }) catch |err| {
-            slog.warn("Failed to start update check thread: {}", .{err});
-        };
+        self.session.appContext().update_checker.start(self.session.global().get("update_channel") == .dev, mailbox);
     }
 
     /// Stored even once the window has closed, since the cache outlives it.
@@ -750,14 +745,6 @@ fn routeInput(context: *anyopaque, input: dialog_window.Input) bool {
         },
         .event => |event| return host.handleEvent(event),
     }
-}
-
-/// Update check thread only.
-fn checkThenRedraw(allocator: std.mem.Allocator, io: std.Io, mailbox: mailbox_mod.Mailbox, includes_dev_builds: bool) void {
-    update.checkForUpdatesBackground(allocator, io, includes_dev_builds);
-    events.AppEvent.post(.{ .knots_command = .update_checked }, mailbox) catch |err| {
-        slog.warn("Failed to show the update check's result: {}", .{err});
-    };
 }
 
 /// Fetched prices fill in the table, kept until Save.

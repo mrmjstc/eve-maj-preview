@@ -16,7 +16,7 @@ pub const Command = enum {
     portrait_loaded,
     /// Another language was picked: the window takes its width and title.
     fit_language,
-    /// The update check that started with the window has finished; the next frame shows its result.
+    /// App has taken an update check's result, which the next frame shows.
     update_checked,
     /// Update Now's download moved on, or it stopped; the update notice shows how far it got.
     update_progress,

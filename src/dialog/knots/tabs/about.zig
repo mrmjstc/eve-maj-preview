@@ -2,7 +2,6 @@
 const ui = @import("ui");
 const build_options = @import("build_options");
 const shell = @import("../../../platform/shell.zig");
-const update = @import("../../../update.zig");
 const update_notice = @import("../update_notice.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
@@ -23,8 +22,6 @@ const FEATURE_REQUEST_URL = REPOSITORY_URL ++ "/issues/new?template=feature_requ
 
 const THANKS = [_][]const u8{ "Aulis", "Cy", "Amaliana", "Technoprobe", "Yabu Kusanagi", "Sevey", "GlassBlunt", "The Llama", "khivus", "Z4NR34L", "GrayM3rc", "Rhazien Shardani" };
 const THANKS_COLUMNS = 3;
-/// Holds a release's tag, e.g. "v1.0.9".
-const VERSION_TEXT_MAX = 64;
 /// A bold label then its value, inset like a row.
 const FACT_ROW: ui.Style = .{ .direction = .row, .@"align" = .center, .gap = 6, .padding = .xy(style.ROW_INSET, 0) };
 
@@ -88,9 +85,8 @@ fn versionFact(window: *Window, context: *ui.Frame) !void {
     _ = try row.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Version:"), .style = &style.fact_label });
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = build_options.version, .style = &style.hint_plain });
-    var buffer: [VERSION_TEXT_MAX]u8 = undefined;
-    if (update.g_update_status.terminatedVersion(window.session.appContext().io, &buffer)) |version| {
-        const label = try lang.format(context.arena(), "{version} available", .{ .version = version });
+    if (window.session.appContext().update_checker.found()) |found| {
+        const label = try lang.format(context.arena(), "{version} available", .{ .version = found.version });
         if (try widgets.link(context, .src(@src()), label)) {
             update_notice.openIfAvailable(window);
             context.requestRedraw();
