@@ -106,7 +106,7 @@ img { max-width: 100%; height: auto; }
     radial-gradient(ellipse 70% 50% at 50% 0%, rgba(217, 164, 65, 0.10), transparent 70%),
     var(--bg);
 }
-.wordmark { width: min(390px, 80%); margin-bottom: 32px; }
+.logo { width: 160px; margin-bottom: 32px; }
 .hero h1 { font-size: clamp(32px, 6vw, 56px); letter-spacing: -0.02em; margin-bottom: 18px; }
 .lede { color: var(--text-muted); font-size: clamp(17px, 2.2vw, 20px); max-width: 640px; margin: 0 auto 40px; }
 
