@@ -12,7 +12,6 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
-const Button = ui.component.Button;
 const TextInput = ui.component.TextInput;
 const ProfileRef = session.Ref(config.Config);
 const GroupRef = session.Ref(config.HotkeyGroup);
@@ -242,14 +241,21 @@ fn addMember(window: *Window, group: GroupRef) void {
 fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index: usize, row_style: *const ui.Style) !bool {
     const row = Rect{ .key = MEMBER_ROW_KEY.indexed(member_index), .style = row_style };
     _ = try row.open(context);
-    try widgets.dragHandle(context, memberHandleKey(member_index));
-    const name = group.target.characters.items[member_index];
+    const arena = context.arena();
+    // Copied, since the box can replace it before the × is drawn.
+    const name = try arena.dupe(u8, group.target.characters.items[member_index]);
+    const box_label = lang.text("Character Name");
+    // A blank name's box shows its label.
+    const shown_name = if (name.len > 0) name else box_label;
+    try widgets.dragHandle(context, memberHandleKey(member_index), try lang.format(arena, "Move {name}", .{ .name = shown_name }));
     try memberPortrait(window, context, name, member_index);
     const name_key = ui.Key.str("knots.groups.member.name").indexed(member_index);
+    const previous_name = window.widgets.useControlName(try arena.print("{s}, {d}", .{ box_label, member_index + 1 }));
     if (try window.bind.stringBox(context, name_key, name, "Character Name", &style.text_input)) |typed| {
         group.setStringAt("characters", member_index, typed);
     }
-    const is_removed = (try context.interact(Button{ .key = ui.Key.str("knots.groups.member.remove").indexed(member_index), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked;
+    _ = window.widgets.useControlName(previous_name);
+    const is_removed = try widgets.crossButton(context, ui.Key.str("knots.groups.member.remove").indexed(member_index), try lang.format(arena, "Remove {name}", .{ .name = shown_name }));
     try row.close(context);
     if (try window.suggest.openClients(window.session, context, name_key, window.bind.typedText(name_key), group.target.characters.items)) |picked| group.setStringAt("characters", member_index, picked);
     return is_removed;

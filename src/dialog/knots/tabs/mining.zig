@@ -118,6 +118,8 @@ fn oreCell(window: *Window, context: *ui.Frame, catalog_index: usize) !void {
     const cell = Rect{ .key = ui.Key.str("knots.ore.cell").indexed(catalog_index), .style = &style.table_cell };
     _ = try cell.open(context);
     try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.name").indexed(catalog_index), .content = entry.name, .style = &style.table_name_cell });
+    const previous_name = window.widgets.useControlName(entry.name);
+    defer _ = window.widgets.useControlName(previous_name);
     if (try window.bind.valueBox(context, ui.Key.str("knots.ore.price").indexed(catalog_index), orePrice(window, entry), &style.price_input)) |typed| {
         setOrePrice(window, entry.name, typed);
     }

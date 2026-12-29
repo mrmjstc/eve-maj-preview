@@ -118,7 +118,7 @@ fn ultraPotato(window: *Window, context: *ui.Frame) !void {
     const is_eve_running = scout.anyEveClient(window.session.appContext().scout.eveWindows());
     const row = try window.widgets.openBinding(context, .src(@src()), "EVE Settings Profile");
     const paths = try potatoSelect(window, context);
-    if (try widgets.glyphButton(context, .src(@src()), .refresh, "", &style.icon_button, false)) {
+    if (try widgets.iconButton(context, .src(@src()), .refresh, lang.text("Refresh EVE Settings Profiles"), &style.icon_button)) {
         window.performance.is_potato_rescan_due = true;
         window.performance.is_backup_rescan_due = true;
         window.performance.is_lock_rescan_due = true;
@@ -161,7 +161,7 @@ fn backupRow(window: *Window, context: *ui.Frame, paths: []const []const u8, can
         _ = try context.interact(Button{ .key = .src(@src()), .label = lang.text("Restore"), .disabled = true, .style = &style.disabled_button });
     }
     if (chosen) |backup_path| {
-        if (try window.widgets.confirmButton(context, .src(@src()), "\u{00D7}", "OK", &style.icon_button_danger_text, &style.icon_button_confirm)) deleteBackup(window, backup_path);
+        if (try window.widgets.confirmCrossButton(context, .src(@src()), lang.text("Delete Backup"), true)) deleteBackup(window, backup_path);
     }
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "Restore replaces the profile's settings with the chosen backup; \u{00D7} deletes it.");

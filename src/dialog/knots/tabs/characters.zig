@@ -209,12 +209,14 @@ fn thumbnailSize(window: *Window, context: *ui.Frame, character: CharacterRef) !
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
     const size: config.CharacterThumbnailSize = character.get("thumbnail_size") orelse .{};
     var next = size;
+    window.widgets.useRowPart(lang.text("Width"));
     switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.width").indexed(character.index), size.width, try arena.print("{d}", .{inherited.width}), "px")) {
         .unchanged => {},
         .cleared => next.width = null,
         .value => |width| next.width = width,
     }
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "\u{00D7}", .style = &style.muted_text });
+    window.widgets.useRowPart(lang.text("Height"));
     switch (try window.bind.optionalUnitValueBox(context, ui.Key.str("knots.character.height").indexed(character.index), size.height, try arena.print("{d}", .{inherited.height}), "px")) {
         .unchanged => {},
         .cleared => next.height = null,
@@ -295,10 +297,7 @@ fn windowPosition(window: *Window, context: *ui.Frame, character: CharacterRef) 
     const shown = if (saved) |position| try context.arena().print("{d}, {d}", .{ position.x, position.y }) else lang.text("Not set");
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = shown, .style = &style.muted_text });
     const name = character.get("name");
-    const clear_key = ui.Key.str("knots.character.position.clear").indexed(character.index);
-    if (saved == null) {
-        _ = try context.interact(Button{ .key = clear_key, .label = "\u{00D7}", .disabled = true, .style = &style.icon_button_disabled_text });
-    } else if (try window.widgets.confirmButton(context, clear_key, "\u{00D7}", "OK", &style.icon_button_danger_text, &style.icon_button_confirm)) {
+    if (try window.widgets.confirmCrossButton(context, ui.Key.str("knots.character.position.clear").indexed(character.index), lang.text("Clear Saved Position"), saved != null)) {
         positions.clear(window.session, name) catch |err| {
             slog.err("Failed to clear the window position of '{s}': {}", .{ name, err });
             window.status.show(.failure, "Failed to save: {err}", .{ .err = err });

@@ -69,9 +69,11 @@ fn directory(window: *Window, context: *ui.Frame, chatlog: ChatlogRef, comptime 
     if (tip) |t| _ = try t.open(context);
     try window.bind.styledTextBox(context, chatlog, field, row_settings.placeholder, &style.path_input);
     if (tip) |t| try t.close(context);
-    if ((try context.interact(Button{ .key = .str("knots.chatlog.browse:" ++ field), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) {
+    const browse_key: ui.Key = .str("knots.chatlog.browse:" ++ field);
+    if ((try context.interact(Button{ .key = browse_key, .label = lang.text("Browse"), .style = &style.plain_button })).clicked) {
         window.host.browseFolder(row_settings.target, row_settings.title);
     }
+    try context.ui().setAccessibilityName(browse_key.hash(), try window.widgets.rowAction(context, lang.text("Browse")));
     try row.close(context);
     try window.widgets.hintText(context, .str("knots.chatlog.dir.hint:" ++ field), row_settings.hint);
 }

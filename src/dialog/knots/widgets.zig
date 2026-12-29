@@ -33,6 +33,8 @@ const MENU_GAP: f32 = 4;
 const ACCENT_PRESET_INDEX = 10;
 /// Movement under this is a click, not a drag; matches knots' own click slop (press_drag_threshold_sq).
 pub const DRAG_THRESHOLD = 8;
+/// The label of crossButton, and of a hotkey combo's own remove badge.
+pub const CROSS = "\u{00D7}";
 /// How long a confirm button waits for its second click.
 const CONFIRM_TIMEOUT_MS = 2000;
 /// A row's divider wrapper is keyed as the row's own key indexed by this.
@@ -164,6 +166,7 @@ pub const Row = struct {
         open.is_row_click_pending = false;
         open.binding_row = null;
         open.row_label = null;
+        open.row_part = null;
         if (self.controls) |controls| try controls.close(context);
         try self.rect.close(context);
         if (self.divider) |divider| try divider.close(context);
@@ -397,6 +400,8 @@ const Modes = struct {
     is_in_field_group: bool = false,
     /// Set by useUndividedRows: rows that belong with the one above go without a divider.
     is_undivided: bool = false,
+    /// Set by useRowGroup: what rows put before their label in their controls' names; borrowed for the frame.
+    row_group: ?[]const u8 = null,
 };
 
 /// A section of the open tab, which the sidebar lists to jump to.
@@ -436,8 +441,10 @@ const Open = struct {
     is_row_click_pending: bool = false,
     /// The open binding row, for controlsRoom; null outside one.
     binding_row: ?BindingRow = null,
-    /// The settings row's shown label, which nameControl gives its controls; borrowed for the frame, null outside a labelled row.
+    /// The settings row's shown label, after any row_group, which nameControl gives its controls; borrowed for the frame, null outside a labelled row.
     row_label: ?[]const u8 = null,
+    /// Set by useRowPart: which of the row's controls are being drawn; borrowed for the frame.
+    row_part: ?[]const u8 = null,
     /// Set by listSections: sections opened from here on are recorded for the sidebar.
     is_listing_sections: bool = false,
 };
@@ -708,8 +715,7 @@ pub const Widgets = struct {
         const tip = Tooltip{ .key = key, .content = label };
         _ = try tip.open(context);
         const button_key = partKey(key, .wrapped);
-        const is_clicked = try glyphButton(context, button_key, .group, "", button_style, false);
-        try context.ui().setAccessibilityName(button_key.hash(), label);
+        const is_clicked = try iconButton(context, button_key, .group, label, button_style);
         try tip.close(context);
         return is_clicked;
     }
@@ -772,21 +778,39 @@ pub const Widgets = struct {
         return previous;
     }
 
+    /// Puts `name`, already translated, before the row labels in the names of the controls drawn next; returns the previous one, for putting back.
+    pub fn useRowGroup(self: *Widgets, name: ?[]const u8) ?[]const u8 {
+        const previous = self.modes.row_group;
+        self.modes.row_group = name;
+        return previous;
+    }
+
+    /// Ends the names of the controls drawn next with `part`, already translated, until the row closes or null drops it.
+    pub fn useRowPart(self: *Widgets, part: ?[]const u8) void {
+        self.open.row_part = part;
+    }
+
+    /// Names a button that many rows have, e.g. "Cycle Forward, Set key"; `action`, already translated, stands alone outside a labelled row.
+    pub fn rowAction(self: *const Widgets, context: *ui.Frame, action: []const u8) ![]const u8 {
+        const name = try self.controlName(context) orelse return action;
+        return joinedName(context, name, action);
+    }
+
     /// Gives the control keyed `key`, once drawn, the settings row's label as its name, for screen readers and UI tests.
     pub fn nameControl(self: *const Widgets, context: *ui.Frame, key: ui.Key) !void {
-        const name = self.open.row_label orelse return;
+        const name = try self.controlName(context) orelse return;
         try context.ui().setAccessibilityName(key.hash(), name);
     }
 
     /// nameControl for a colour swatch, which knots leaves out of the accessibility tree: a button with its colour as the value.
     pub fn nameColor(self: *const Widgets, context: *ui.Frame, key: ui.Key, argb: u32) !void {
-        const name = self.open.row_label orelse return;
+        const name = try self.controlName(context) orelse return;
         try describeColor(context, key, name, argb, null);
     }
 
     /// nameControl for a dropdown, which knots names by its choice: `choice` moves to its value.
     pub fn nameSelect(self: *const Widgets, context: *ui.Frame, key: ui.Key, choice: []const u8) !void {
-        const name = self.open.row_label orelse return;
+        const name = try self.controlName(context) orelse return;
         const ui_state = context.ui();
         const is_open = if (ui_state.state.get(.select_input, key.hash())) |state| state.open else false;
         try ui_state.setAccessibility(key.hash(), .{ .role = .select, .name = name, .state = .{ .expanded = is_open, .value_text = choice } });
@@ -1055,6 +1079,17 @@ pub const Widgets = struct {
         return false;
     }
 
+    /// crossButton that asks for a second click, showing OK meanwhile; it can't be clicked while `is_enabled` is false.
+    pub fn confirmCrossButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8, is_enabled: bool) !bool {
+        const is_confirmed = if (is_enabled) try self.confirmButton(context, key, CROSS, "OK", &style.icon_button_danger_text, &style.icon_button_confirm) else blk: {
+            _ = try context.interact(Button{ .key = key, .label = CROSS, .disabled = true, .style = &style.icon_button_disabled_text });
+            break :blk false;
+        };
+        const is_armed = self.pending.confirm_key == key.hash();
+        try context.ui().setAccessibilityName(key.hash(), if (is_armed) try joinedName(context, name, lang.text("OK")) else name);
+        return is_confirmed;
+    }
+
     /// A list item's Remove button, which asks for a second click.
     pub fn removeButton(self: *Widgets, context: *ui.Frame, key: ui.Key) !bool {
         return self.confirmButton(context, key, "Remove", "Confirm", &style.plain_button, &style.confirm_button);
@@ -1312,7 +1347,7 @@ pub const Widgets = struct {
         spacer.* = .{ .width = .fixed(position * style.SWITCH_TRAVEL) };
         const button = Button{ .key = key, .style = &style.switch_track };
         const response = try button.openResponse(context);
-        try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = self.open.row_label orelse "", .state = .{ .checked = is_checked.* } });
+        try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = try self.controlName(context) orelse "", .state = .{ .checked = is_checked.* } });
         try context.e(Rect{ .key = partKey(key, .spacer), .style = spacer });
         try context.e(Rect{ .key = partKey(key, .knob), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
         try button.close(context);
@@ -1320,6 +1355,13 @@ pub const Widgets = struct {
         is_checked.* = !is_checked.*;
         context.requestRedraw();
         return true;
+    }
+
+    /// The settings row's label, then the part of the row being drawn; null outside a labelled row.
+    fn controlName(self: *const Widgets, context: *ui.Frame) !?[]const u8 {
+        const label = self.open.row_label orelse return null;
+        const part = self.open.row_part orelse return label;
+        return try joinedName(context, label, part);
     }
 
     fn reorderLifted(self: *const Widgets, context: *ui.Frame, base: ui.Key) ?Lifted {
@@ -1337,7 +1379,7 @@ pub const Widgets = struct {
     /// Inside a tooltip when last frame gave the row a hint.
     fn rowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, label_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
         self.open.last_labelled_row = row_key;
-        self.open.row_label = shown;
+        self.open.row_label = if (self.modes.row_group) |group| try joinedName(context, group, shown) else shown;
         const label = Text{ .selectable = false, .key = label_key, .content = shown, .style = label_style };
         const hint = self.carried.row_hints_before.find(row_key.hash()) orelse return context.e(label);
         // Sized like the label, so a label that grows still pushes the row's controls to its end.
@@ -1679,11 +1721,11 @@ pub fn openInlineGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group
     return openAnyGroup(context, key, &style.group_inline, is_enabled);
 }
 
-/// A grip that a row is dragged by, for reorderRowByHandle.
-pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
+/// A grip that a row is dragged by, for reorderRowByHandle; `name`, already translated, is for screen readers.
+pub fn dragHandle(context: *ui.Frame, key: ui.Key, name: []const u8) !void {
     const handle = Button{ .key = key, .style = &style.drag_handle };
     const response = try handle.openResponse(context);
-    try context.ui().setAccessibilityName(response.id, lang.text("Move"));
+    try context.ui().setAccessibilityName(response.id, name);
     if (response.hovered) context.ui().requestCursor(.move);
     const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
@@ -1694,14 +1736,27 @@ pub fn dragHandle(context: *ui.Frame, key: ui.Key) !void {
     try handle.close(context);
 }
 
-/// A button whose label starts with a drawn glyph, for symbols Geist lacks.
+/// A button whose label starts with a drawn glyph, for symbols Geist lacks; iconButton is for a glyph alone.
 pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool) !bool {
-    return tintedGlyphButton(context, key, glyph, label, button_style, is_disabled, if (is_disabled) style.MUTED else style.TEXT);
+    const shown = lang.text(label);
+    return tintedGlyphButton(context, key, glyph, shown, shown, button_style, is_disabled, if (is_disabled) style.MUTED else style.TEXT);
 }
 
-/// An icon button drawn borderless and muted until `is_lit`, e.g. while its row is hovered, so a column of them doesn't crowd what's beside them.
-pub fn quietIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, is_lit: bool) !bool {
-    return tintedGlyphButton(context, key, glyph, "", if (is_lit) &style.icon_button else &style.icon_button_quiet, false, if (is_lit) style.TEXT else style.MUTED);
+/// A drawn glyph alone; `name`, already translated, says what it does to a screen reader.
+pub fn iconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, name: []const u8, button_style: *const ui.Style) !bool {
+    return tintedGlyphButton(context, key, glyph, name, "", button_style, false, style.TEXT);
+}
+
+/// iconButton drawn borderless and muted until `is_lit`, e.g. while its row is hovered, so a column of them doesn't crowd what's beside them.
+pub fn quietIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, name: []const u8, is_lit: bool) !bool {
+    return tintedGlyphButton(context, key, glyph, name, "", if (is_lit) &style.icon_button else &style.icon_button_quiet, false, if (is_lit) style.TEXT else style.MUTED);
+}
+
+/// A red × that clears or removes something; `name`, already translated, says what to a screen reader.
+pub fn crossButton(context: *ui.Frame, key: ui.Key, name: []const u8) !bool {
+    const is_clicked = (try context.interact(Button{ .key = key, .label = CROSS, .style = &style.icon_button_danger_text })).clicked;
+    try context.ui().setAccessibilityName(key.hash(), name);
+    return is_clicked;
 }
 
 /// Accent text with a hand cursor on hover; true when clicked.
@@ -1732,20 +1787,25 @@ pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextO
     return text_style;
 }
 
-fn tintedGlyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool, color: ui.Color) !bool {
+/// `name` and `label` are already translated; an empty `label` leaves the glyph alone.
+fn tintedGlyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, name: []const u8, label: []const u8, button_style: *const ui.Style, is_disabled: bool, color: ui.Color) !bool {
     const button = Button{ .key = key, .disabled = is_disabled, .style = if (is_disabled) try disabledLook(context, button_style) else button_style };
     const response = try button.openResponse(context);
-    const shown = lang.text(label);
-    if (shown.len > 0) try context.ui().setAccessibilityName(response.id, shown);
+    try context.ui().setAccessibilityName(response.id, name);
     const glyph_key = partKey(key, .glyph);
     try context.e(Canvas{
         .key = glyph_key,
         .commands = try glyphs.commands(context.arena(), glyph, glyphs.TAB_SIZE, color.value),
         .style = &style.tab_glyph,
     });
-    if (shown.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = if (is_disabled) &style.muted_text else &style.button_text });
+    if (label.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = label, .style = if (is_disabled) &style.muted_text else &style.button_text });
     try button.close(context);
     return response.clicked and !is_disabled;
+}
+
+/// A comma reads as a pause in every language, where a phrase built from the two would need its own grammar.
+fn joinedName(context: *ui.Frame, name: []const u8, detail: []const u8) ![]const u8 {
+    return context.arena().print("{s}, {s}", .{ name, detail });
 }
 
 /// How wide a master list must be to show `name` on one line after `lead`, with nothing after it.

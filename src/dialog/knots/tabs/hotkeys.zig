@@ -20,6 +20,9 @@ const Window = window_mod.Window;
 
 const DOTLAN_URL = "https://evemaps.dotlan.net/";
 const ADASHBOARD_URL = "https://adashboard.info/intel";
+/// Also names a row whose app or URL is still blank.
+const APP_HOTKEYS = "App Hotkeys";
+const URL_HOTKEYS = "URL Hotkeys";
 
 const SIMPLE_CLIENT_CYCLING_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_cycle_all_clients_backward", .next = "hotkey_cycle_all_clients_forward", .hint = "Every logged-in client, in Characters tab order." } },
@@ -291,11 +294,11 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         try rows(window, context, global, &OUTSIDE_ROWS);
         if (!is_bound_only) try window.widgets.separator(context, .str("knots.hotkeys.separator.last_app"));
         if (!is_bound_only or counts.apps > 0) {
-            try window.widgets.subheading(context, .src(@src()), "App Hotkeys");
+            try window.widgets.subheading(context, .src(@src()), APP_HOTKEYS);
             try appHotkeys(window, context);
         }
         if (!is_bound_only or counts.urls > 0) {
-            try window.widgets.subheading(context, .src(@src()), "URL Hotkeys");
+            try window.widgets.subheading(context, .src(@src()), URL_HOTKEYS);
             try urlHotkeys(window, context);
         }
         try outside.close(context);
@@ -352,6 +355,9 @@ fn closeAllSwitches(window: *Window, context: *ui.Frame) !void {
     const close_all = window.session.profile().child("close_all");
     const was_undivided = window.widgets.useUndividedRows(true);
     defer _ = window.widgets.useUndividedRows(was_undivided);
+    // Client Cycling has a Skip Excluded Characters too.
+    const previous_group = window.widgets.useRowGroup(lang.text(comptime labels.hotkeyLabel("hotkey_close_all").text));
+    defer _ = window.widgets.useRowGroup(previous_group);
     try window.bind.toggle(context, close_all, "exclude_cycle_excluded_clients", "Skip Excluded Characters");
     try window.widgets.hintText(context, .src(@src()), "Leaves out characters excluded with Shift+Click or the Toggle Character Exclusion hotkey.");
     try window.bind.toggle(context, close_all, "exclude_login_screen_clients", "Skip Logged-Out Clients");
@@ -414,6 +420,8 @@ fn pair(window: *Window, context: *ui.Frame, ref: anytype, comptime previous: []
     const is_bound_only = window.hotkeys.is_bound_only;
     if (is_bound_only and !isSet(ref, previous) and !isSet(ref, next)) return;
     const group = try window.widgets.openFieldGroup(context, .str("knots.hotkeys.pair:" ++ previous), label.text);
+    const previous_group = window.widgets.useRowGroup(lang.text(label.text));
+    defer _ = window.widgets.useRowGroup(previous_group);
     inline for (.{ .{ previous, "Cycle Backward" }, .{ next, "Cycle Forward" } }) |half| {
         if (!is_bound_only or isSet(ref, half[0])) {
             const row = try window.widgets.openWrappingBinding(context, .str("knots.hotkeys.half:" ++ half[0]), half[1]);
@@ -446,8 +454,11 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
         if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.app").indexed(index), .style = &style.list_row };
         _ = try row.open(context);
+        const executable_name = entry.get("executable_name");
+        const previous_name = window.widgets.useControlName(if (executable_name.len > 0) try lang.format(context.arena(), "App '{name}'", .{ .name = executable_name }) else lang.text(APP_HOTKEYS));
+        defer _ = window.widgets.useControlName(previous_name);
         try window.bind.textBox(context, entry, "executable_name", "e.g., Discord.exe");
-        if (try widgets.glyphButton(context, ui.Key.str("knots.hotkeys.app.pick").indexed(index), .crosshair, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
+        if (try pickButton(window, context, ui.Key.str("knots.hotkeys.app.pick").indexed(index))) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
         try window.hotkey.field(context, entry, "hotkey");
         try row.close(context);
         try picker(window, context, entry);
@@ -464,16 +475,25 @@ fn appHotkeys(window: *Window, context: *ui.Frame) !void {
 fn draftAppRow(window: *Window, context: *ui.Frame, index: usize) !void {
     const row = Rect{ .key = .str("knots.hotkeys.app.draft"), .style = &style.list_row };
     _ = try row.open(context);
+    const previous_name = window.widgets.useControlName(lang.text(APP_HOTKEYS));
+    defer _ = window.widgets.useControlName(previous_name);
     if (try window.bind.stringBox(context, .str("knots.hotkeys.app.draft.name"), "", "e.g., Discord.exe", &style.text_input)) |typed| {
         if (std.mem.trim(u8, typed, " ").len > 0) addAppHotkey(window, "executable_name", typed);
     }
-    if (try widgets.glyphButton(context, .str("knots.hotkeys.app.draft.pick"), .crosshair, "Pick Running Window", &style.add_button, false)) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
+    if (try pickButton(window, context, .str("knots.hotkeys.app.draft.pick"))) window_picker.open(&window.status, window.allocator, &window.hotkeys.picker, index);
     try window.hotkey.field(context, DraftAppHotkey{ .window = window, .index = index }, "hotkey");
     try row.close(context);
     if (try window_picker.select(context, &window.hotkeys.picker, .str("knots.hotkeys.app.picker"), index)) |chosen| {
         addAppHotkey(window, "executable_name", chosen.executable);
         window_picker.close(&window.hotkeys.picker);
     }
+}
+
+/// Opens the row's window picker; returns whether it was clicked.
+fn pickButton(window: *Window, context: *ui.Frame, key: ui.Key) !bool {
+    const is_clicked = try widgets.glyphButton(context, key, .crosshair, "Pick Running Window", &style.add_button, false);
+    try context.ui().setAccessibilityName(key.hash(), try window.widgets.rowAction(context, lang.text("Pick Running Window")));
+    return is_clicked;
 }
 
 /// A new app hotkey with just `field` set; `value` is of that field's type, e.g. the executable's name.
@@ -497,6 +517,8 @@ fn urlHotkeys(window: *Window, context: *ui.Frame) !void {
         if (window.hotkeys.is_bound_only and !isSet(entry, "hotkey")) continue;
         const row = Rect{ .key = ui.Key.str("knots.hotkeys.url").indexed(index), .style = &style.list_row };
         _ = try row.open(context);
+        const previous_name = window.widgets.useControlName(try urlRowName(context, entry.get("url")));
+        defer _ = window.widgets.useControlName(previous_name);
         try window.bind.textBox(context, entry, "url", "https://example.com");
         try window.hotkey.field(context, entry, "hotkey");
         try row.close(context);
@@ -531,6 +553,8 @@ fn hasUrlHotkey(window: *Window, site: []const u8) bool {
 fn draftUrlRow(window: *Window, context: *ui.Frame, key: ui.Key, index: usize, url: []const u8) !void {
     const row = Rect{ .key = key, .style = &style.list_row };
     _ = try row.open(context);
+    const previous_name = window.widgets.useControlName(try urlRowName(context, url));
+    defer _ = window.widgets.useControlName(previous_name);
     if (try window.bind.stringBox(context, key.indexed(1), url, "https://example.com", &style.text_input)) |typed| {
         if (std.mem.trim(u8, typed, " ").len > 0) {
             if (window.session.global().append("url_hotkeys", .{})) |added| added.set("url", typed);
@@ -538,6 +562,11 @@ fn draftUrlRow(window: *Window, context: *ui.Frame, key: ui.Key, index: usize, u
     }
     try window.hotkey.field(context, DraftUrlHotkey{ .window = window, .index = index, .url = url }, "hotkey");
     try row.close(context);
+}
+
+/// What names a URL hotkey's controls, since its row has no label.
+fn urlRowName(context: *ui.Frame, url: []const u8) ![]const u8 {
+    return if (url.len > 0) lang.format(context.arena(), "URL '{url}'", .{ .url = url }) else lang.text(URL_HOTKEYS);
 }
 
 /// Whether the hotkey `entry`, a session.Ref, has no text and no key; never while its box is being typed in.

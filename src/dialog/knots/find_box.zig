@@ -68,8 +68,7 @@ pub fn show(window: *Window, context: *ui.Frame) !?Tab {
         .placeholder = lang.text("Search settings..."),
     });
     try showCount(window, context);
-    const is_closed = try widgets.quietIconButton(context, CLOSE_KEY, .window_close, ui_state.isHoveredWithin(CLOSE_KEY.hash()));
-    try ui_state.setAccessibilityName(CLOSE_KEY.hash(), lang.text("Close"));
+    const is_closed = try widgets.quietIconButton(context, CLOSE_KEY, .window_close, lang.text("Close"), ui_state.isHoveredWithin(CLOSE_KEY.hash()));
     try box.close(context);
     if (is_closed) closeInPlace(window, context);
     return target;

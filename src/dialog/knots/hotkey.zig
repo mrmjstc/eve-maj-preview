@@ -215,10 +215,11 @@ pub const Recorder = struct {
         }
         if (self.showsTypingButton()) {
             const is_editing = self.manualEditFor(id) != null;
+            const name = try self.widgets.rowAction(context, lang.text("Type Keys"));
             const is_clicked = if (is_editing)
-                try widgets_mod.glyphButton(context, key.indexed(4), .pencil, "", &style.hotkey_edit_on, false)
+                try widgets_mod.iconButton(context, key.indexed(4), .pencil, name, &style.hotkey_edit_on)
             else
-                try widgets_mod.quietIconButton(context, key.indexed(4), .pencil, is_row_lit);
+                try widgets_mod.quietIconButton(context, key.indexed(4), .pencil, name, is_row_lit);
             if (is_clicked) {
                 if (is_editing) self.commitManual(ref, field_name) else try self.startManual(id, current);
                 // The row was drawn before the click switched it, so the box or the keys show from the next frame.
@@ -268,7 +269,8 @@ pub const Recorder = struct {
         _ = try holder.open(context);
         const caps = Button{ .key = caps_key, .style = &keycaps.caps };
         const response = try caps.openResponse(context);
-        try self.widgets.nameControl(context, caps_key);
+        const combo_name = try comboName(context, combo);
+        try ui_state.setAccessibilityName(caps_key.hash(), try self.widgets.rowAction(context, combo_name));
         try comboCaps(context, caps_key, combo, keycaps, std.mem.findScalar(u32, self.conflicts, combo) != null);
         try caps.close(context);
         var action: ComboAction = if (response.clicked) .replace else .none;
@@ -279,7 +281,9 @@ pub const Recorder = struct {
             badge.* = style.hotkey_remove.with(.{
                 .offset = .{ box.w() - keycaps.size.combo_padding_x - style.HOTKEY_REMOVE_SIZE + style.HOTKEY_REMOVE_OVERHANG, -style.HOTKEY_REMOVE_OVERHANG },
             });
-            if ((try context.interact(Button{ .key = remove_key, .label = "\u{00D7}", .style = badge })).clicked) action = .remove;
+            if ((try context.interact(Button{ .key = remove_key, .label = widgets_mod.CROSS, .style = badge })).clicked) action = .remove;
+            const remove_name = try lang.format(context.arena(), "Remove {name}", .{ .name = combo_name });
+            try ui_state.setAccessibilityName(remove_key.hash(), try self.widgets.rowAction(context, remove_name));
         }
         try holder.close(context);
         if (is_caps_focused and ui_state.input.containsKey(.delete)) action = .remove;
@@ -332,11 +336,8 @@ pub const Recorder = struct {
         const shown = lang.text(tip_text);
         const tip = Tooltip{ .key = key, .content = shown, .style = &style.hotkey_add_gap };
         _ = try tip.open(context);
-        const button_key = widgets_mod.partKey(key, .wrapped);
-        const is_clicked = try widgets_mod.quietIconButton(context, button_key, .add, is_lit);
-        try context.ui().setAccessibilityName(button_key.hash(), shown);
-        // The row's label wins where there is one, since every hotkey's + has the same tooltip.
-        try self.widgets.nameControl(context, button_key);
+        // Every hotkey's + has the same tooltip, so its name takes the row's label as well.
+        const is_clicked = try widgets_mod.quietIconButton(context, widgets_mod.partKey(key, .wrapped), .add, try self.widgets.rowAction(context, shown), is_lit);
         try tip.close(context);
         return is_clicked;
     }
@@ -630,6 +631,13 @@ fn comboWidth(context: *ui.Frame, combo: u32, keycaps: *const style.Keycaps) !f3
 fn capWidth(context: *ui.Frame, name: []const u8, keycaps: *const style.Keycaps) !f32 {
     const text_width = try widgets_mod.textWidth(context, try std.ascii.allocUpperString(context.arena(), name), &keycaps.text);
     return text_width + 2 * (keycaps.size.cap_padding_x + style.KEYCAP_BORDER);
+}
+
+/// `combo` as text, e.g. "Ctrl+1", made in the frame's arena.
+fn comboName(context: *ui.Frame, combo: u32) ![]const u8 {
+    var name: std.Io.Writer.Allocating = .init(context.arena());
+    try vk.writeDisplayKey(&name.writer, combo);
+    return name.written();
 }
 
 /// `combo`'s key as its cap shows it; a key without a name is written as hex, made in the frame's arena.

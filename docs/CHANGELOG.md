@@ -59,6 +59,7 @@
 - Quitting while an alert sound plays no longer waits for the sound to end
 - Settings window: a panel's settings link doing nothing until the mouse moved, and a hotkey on a Greek keyboard's accent key showing as a box
 - Settings window: shrinking until its settings were cut off or out of reach
+- Settings window: icon buttons, and boxes sharing a row, having no name of their own for screen readers
 - Windows installer: Check for updates at startup couldn't be ticked without Install updates automatically
 - Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)

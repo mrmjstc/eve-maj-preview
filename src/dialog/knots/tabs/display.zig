@@ -8,6 +8,7 @@ const client_list = @import("client_list.zig");
 const text_overlays = @import("text_overlays.zig");
 const stage = @import("thumbnails/stage.zig");
 const system_colors = @import("system_colors.zig");
+const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
@@ -231,8 +232,11 @@ fn borders(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
 fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, comptime fields: BorderFields, is_color_overridden: bool) !void {
     const row = try window.widgets.openBinding(context, .str("knots.border.row:" ++ fields.label), fields.label);
     const settings = try widgets.openInlineGroup(context, .str("knots.border.settings:" ++ fields.label), thumbnail.get(fields.show_field));
+    window.widgets.useRowPart(lang.text("Width"));
     try window.bind.unitNumberBox(context, thumbnail, fields.width_field, "px", .{});
+    window.widgets.useRowPart(lang.text("Style"));
     try window.bind.choiceBox(context, thumbnail, fields.style_field);
+    window.widgets.useRowPart(lang.text("Color"));
     // Unique colours replace it per character.
     const color = try widgets.openInlineGroup(context, .str("knots.border.color:" ++ fields.label), !is_color_overridden);
     if (comptime @FieldType(config.Thumbnail, fields.color_field) == ?u32) {
@@ -242,6 +246,7 @@ fn borderRow(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, compt
     }
     try color.close(context);
     try settings.close(context);
+    window.widgets.useRowPart(null);
     try window.bind.toggle(context, thumbnail, fields.show_field, "");
     try row.close(context);
     try window.widgets.hintText(context, .str("knots.border.hint:" ++ fields.label), fields.hint);

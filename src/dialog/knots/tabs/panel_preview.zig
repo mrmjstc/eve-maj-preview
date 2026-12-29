@@ -148,8 +148,10 @@ pub const Part = struct {
         }
     };
 
-    /// `base` sets the part's layout, background and padding; `inset` is that padding's left and top, where its absolute children start.
-    pub fn open(context: *ui.Frame, key: ui.Key, base: ui.Style, inset: [2]f32, state: State) !Part {
+    /// `name`: already translated, for screen readers.
+    /// `base`: the part's layout, background and padding.
+    /// `inset`: that padding's left and top, where its absolute children start.
+    pub fn open(context: *ui.Frame, key: ui.Key, name: []const u8, base: ui.Style, inset: [2]f32, state: State) !Part {
         const ui_state = context.ui();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
         const is_hidden = state.isHidden();
@@ -166,6 +168,7 @@ pub const Part = struct {
         });
         const button = Button{ .key = key, .style = part_style };
         const response = try button.openResponse(context);
+        try ui_state.setAccessibilityName(response.id, name);
         if (response.hovered and !is_hidden) ui_state.requestCursor(.pointer);
         return .{ .button = button, .state = state, .inset = inset, .is_hovered = response.hovered, .is_clicked = response.clicked };
     }
@@ -185,7 +188,7 @@ pub const Part = struct {
     }
 };
 
-/// Which of a preview's parts is selected, and the parts list that picks one; `Kind` is the tab's enum of parts.
+/// Which of a preview's parts is selected, and the parts list that picks one; `Kind` is the tab's enum of parts, with a `label` in English.
 pub fn Picker(comptime Kind: type) type {
     return struct {
         part_key: ui.Key,
@@ -215,7 +218,7 @@ pub fn Picker(comptime Kind: type) type {
 
         /// As Part.open, keyed for `part`; a click picks it.
         pub fn openPart(self: *Self, window: *Window, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
-            const open: Part = try .open(context, self.keyOf(part), base, inset, self.stateOf(part, is_shown));
+            const open: Part = try .open(context, self.keyOf(part), lang.text(part.label()), base, inset, self.stateOf(part, is_shown));
             if (open.is_clicked) try self.pick(window, context, part);
             return open;
         }
@@ -224,6 +227,7 @@ pub fn Picker(comptime Kind: type) type {
         pub fn header(self: *Self, window: *Window, context: *ui.Frame, part: Kind, key: ui.Key, title: []const u8, count: []const u8, scale: f32) !void {
             const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
             const response = try button.openResponse(context);
+            try context.ui().setAccessibilityName(response.id, lang.text(part.label()));
             if (response.hovered) context.ui().requestCursor(.pointer);
             try headerBar(context, key, title, count, scale);
             try button.close(context);

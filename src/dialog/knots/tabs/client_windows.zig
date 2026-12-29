@@ -113,7 +113,7 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     if (window.client_windows.sources == null or window.client_windows.is_sources_rescan_due) scanSources(window);
     const set_all = try window.widgets.openBinding(context, .src(@src()), "Copy Position From");
     const source = try sourceSelect(window, context);
-    if (try widgets.glyphButton(context, .src(@src()), .refresh, "", &style.icon_button, false)) {
+    if (try widgets.iconButton(context, .src(@src()), .refresh, lang.text("Refresh Clients"), &style.icon_button)) {
         window.client_windows.is_sources_rescan_due = true;
         context.requestRedraw();
     }

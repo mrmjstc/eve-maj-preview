@@ -183,8 +183,10 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const unplaced = try window.widgets.openFieldGroup(context, .str("knots.manual.new"), "Unplaced");
     const start = try window.widgets.openBinding(context, .src(@src()), "Start Position");
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "X", .style = &style.muted_text });
+    window.widgets.useRowPart("X");
     try window.bind.unitNumberBox(context, display, "start_x", "px", .{});
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "Y", .style = &style.muted_text });
+    window.widgets.useRowPart("Y");
     try window.bind.unitNumberBox(context, display, "start_y", "px", .{});
     try start.close(context);
     try window.widgets.hintText(context, .src(@src()), "Characters with no saved position line up from here, left to right.");
@@ -509,11 +511,10 @@ fn regionRow(window: *Window, context: *ui.Frame, space_id: u32) !void {
     const row = try window.widgets.openBinding(context, .src(@src()), shown);
     if (current == null) {
         if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Draw"), .style = &style.plain_button })).clicked) window.host.startRegionSelect(space_id, false);
-        _ = try context.interact(Button{ .key = .str("knots.region.clear"), .label = "\u{00D7}", .disabled = true, .style = &style.icon_button_disabled_text });
     } else {
         if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Edit"), .style = &style.plain_button })).clicked) window.host.startRegionSelect(space_id, true);
-        if (try window.widgets.confirmButton(context, .str("knots.region.clear"), "\u{00D7}", "OK", &style.icon_button_danger_text, &style.icon_button_confirm)) region.clear(window.session, space_id);
     }
+    if (try window.widgets.confirmCrossButton(context, .str("knots.region.clear"), lang.text("Clear Region"), current != null)) region.clear(window.session, space_id);
     try row.close(context);
 }
 

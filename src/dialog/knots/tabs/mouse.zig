@@ -3,6 +3,7 @@ const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
+const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Window = window_mod.Window;
@@ -57,6 +58,9 @@ fn exclusion(window: *Window, context: *ui.Frame) !void {
 }
 
 fn exclusionOverlay(window: *Window, context: *ui.Frame) !void {
+    // Check Marks has rows with the same labels.
+    const previous_group = window.widgets.useRowGroup(lang.text("Character Exclusion"));
+    defer _ = window.widgets.useRowGroup(previous_group);
     const thumbnail = window.session.profile().child("thumbnail");
     try window.bind.choice(context, thumbnail, "exclusion_overlay_style", "Mark Style");
     try window.widgets.hintText(context, .src(@src()), "How excluded thumbnails are marked.");
@@ -78,6 +82,8 @@ fn checkMark(window: *Window, context: *ui.Frame) !void {
 }
 
 fn checkMarkOverlay(window: *Window, context: *ui.Frame) !void {
+    const previous_group = window.widgets.useRowGroup(lang.text("Check Marks"));
+    defer _ = window.widgets.useRowGroup(previous_group);
     const thumbnail = window.session.profile().child("thumbnail");
     try window.bind.choice(context, thumbnail, "check_mark_overlay_style", "Mark Style");
     try window.widgets.hintText(context, .src(@src()), "How checked thumbnails are marked.");

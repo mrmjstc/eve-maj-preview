@@ -76,7 +76,8 @@ const Part = enum {
     bounty_rate,
     totals,
 
-    fn label(self: Part) []const u8 {
+    /// In English; panel_preview translates it.
+    pub fn label(self: Part) []const u8 {
         return switch (self) {
             .panel => "Panel",
             .active => "Active Client",

@@ -258,7 +258,7 @@ fn members(window: *Window, context: *ui.Frame, draft: *Draft) !void {
             window.images.image(.default_portrait, key.indexed(2), &style.roster_portrait);
         if (portrait) |image| try context.e(image);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = name, .style = &style.setup_member_name });
-        if ((try context.interact(Button{ .key = key.indexed(4), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) removed_index = index;
+        if (try widgets.crossButton(context, key.indexed(4), try lang.format(context.arena(), "Remove {name}", .{ .name = name }))) removed_index = index;
         try row.close(context);
     }
     if (removed_index) |index| {

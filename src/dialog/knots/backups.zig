@@ -55,14 +55,21 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         const row = try window.widgets.openModalFieldRow(context, ROW_KEY.indexed(index));
         const parsed = config.parseBackupName(backup);
         try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(1), .content = parsed.name, .style = &style.label_aligned });
-        if (parsed.saved_at_seconds) |seconds| try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(4), .content = try savedAt(arena, seconds), .style = &style.muted_text });
-        if ((try context.interact(Button{ .key = ROW_KEY.indexed(index).indexed(2), .label = lang.text("Restore"), .style = &style.plain_button })).clicked) {
+        const saved_at = if (parsed.saved_at_seconds) |seconds| try savedAt(arena, seconds) else "";
+        if (saved_at.len > 0) try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(4), .content = saved_at, .style = &style.muted_text });
+        // Several backups can share a profile's name, so their buttons are told apart by the time as well.
+        _ = window.widgets.useControlName(parsed.name);
+        if (saved_at.len > 0) window.widgets.useRowPart(saved_at);
+        const restore_key = ROW_KEY.indexed(index).indexed(2);
+        const is_restore_clicked = (try context.interact(Button{ .key = restore_key, .label = lang.text("Restore"), .style = &style.plain_button })).clicked;
+        try context.ui().setAccessibilityName(restore_key.hash(), try window.widgets.rowAction(context, lang.text("Restore")));
+        if (is_restore_clicked) {
             // The naming prompt it opens takes this one's place.
             window.backups.is_open = false;
             window.host.restoreBackup(backup, parsed.name);
             context.requestRedraw();
         }
-        if (try window.widgets.confirmButton(context, ROW_KEY.indexed(index).indexed(3), "\u{00D7}", "OK", &style.icon_button_danger_text, &style.icon_button_confirm)) {
+        if (try window.widgets.confirmCrossButton(context, ROW_KEY.indexed(index).indexed(3), try window.widgets.rowAction(context, lang.text("Delete Backup")), true)) {
             profiles.request(window, .delete_backup, backup, null);
         }
         try row.close(context);

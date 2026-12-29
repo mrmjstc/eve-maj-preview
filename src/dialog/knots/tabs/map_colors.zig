@@ -168,7 +168,10 @@ fn activity(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
 fn sovereignty(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     const section: ColorSection = try .open(window, context, "Sovereignty", "System markers while the map shows Sov, or ADM after a second click on Sov.");
     const row = try window.widgets.openWrappingBinding(context, .src(@src()), "Alliances Without a Logo Color");
-    inline for (ALLIANCE_FIELDS) |field| try window.bind.rgbBox(context, ref, field);
+    inline for (ALLIANCE_FIELDS, 1..) |field, position| {
+        window.widgets.useRowPart(try context.arena().print("{d}", .{position}));
+        try window.bind.rgbBox(context, ref, field);
+    }
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "Alliances normally take their logo's color. The rest take these in order, the largest on the map first.");
     try color(window, context, ref, "other_holder_color", "Other Holders", "Alliances left over once those ten colors are used.");

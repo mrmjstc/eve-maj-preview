@@ -81,7 +81,8 @@ const Part = enum {
     timestamp,
     merged,
 
-    fn label(self: Part) []const u8 {
+    /// In English; panel_preview translates it.
+    pub fn label(self: Part) []const u8 {
         return switch (self) {
             .panel => "Panel",
             .filters => "Category Filters",

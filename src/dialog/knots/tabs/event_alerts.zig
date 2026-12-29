@@ -525,7 +525,8 @@ fn textBox(window: *Window, context: *ui.Frame, ref: TypeRef, notification_type:
     // The box keeps its placeholder until the frame is drawn, so it can't point at this stack buffer.
     try window.bind.styledTextBox(context, ref, name, try context.arena().dupe(u8, notification.defaultText(sample, &buffer)), &style.custom_text_input);
     if (context.ui().focused(bind.boxKey(ref, name).hash())) window.kept.event_alerts.last_text_field.set(notification_type, field);
-    if ((try context.interact(Button{ .key = ui.Key.str("knots.events.text.clear:" ++ name).indexed(ref.index), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) {
+    const clear_name = lang.text("Clear Text");
+    if (try widgets.crossButton(context, ui.Key.str("knots.events.text.clear:" ++ name).indexed(ref.index), if (has_states) try window.widgets.rowAction(context, clear_name) else clear_name)) {
         ref.set(name, null);
     }
     try row.close(context);
@@ -581,7 +582,7 @@ fn sound(window: *Window, context: *ui.Frame, ref: TypeRef, sound_target: picker
     const path = ref.get("sound_path") orelse "";
     // The file's name only; the full path is what's saved.
     try widgets.boxedText(context, .src(@src()), if (path.len == 0) "None" else std.Io.Dir.path.basename(path), &style.path_box, if (path.len == 0) &style.path_text_empty else &style.path_text);
-    if (path.len > 0 and (try context.interact(Button{ .key = .src(@src()), .label = "\u{00D7}", .style = &style.icon_button_danger_text })).clicked) ref.set("sound_path", null);
+    if (path.len > 0 and try widgets.crossButton(context, .src(@src()), lang.text("Clear Sound File"))) ref.set("sound_path", null);
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseSoundFile(sound_target);
     try row.close(context);
     try window.widgets.hintText(context, .src(@src()), "A WAV or MP3 file.");

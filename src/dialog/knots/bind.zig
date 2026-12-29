@@ -199,15 +199,21 @@ pub const Bind = struct {
 
     /// Width × height boxes in px, for a row the caller opens.
     pub fn sizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime width_field: []const u8, comptime height_field: []const u8) !void {
+        defer self.widgets.useRowPart(null);
+        self.widgets.useRowPart(lang.text("Width"));
         try self.unitNumberBox(context, ref, width_field, "px", .{});
         try context.e(Text{ .selectable = false, .key = fieldKey(ref, width_field).indexed(SIZE_TIMES_INDEX), .content = "\u{00D7}", .style = &style.muted_text });
+        self.widgets.useRowPart(lang.text("Height"));
         try self.unitNumberBox(context, ref, height_field, "px", .{});
     }
 
     /// Font, size in px and weight boxes, for a row the caller opens; narrow enough to share a row beside a preview's parts list.
     pub fn fontBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime name_field: []const u8, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
+        defer self.widgets.useRowPart(null);
         try self.fontBox(context, ref, name_field);
+        self.widgets.useRowPart(lang.text("Size"));
         try self.unitNumberBox(context, ref, size_field, "px", .{});
+        self.widgets.useRowPart(lang.text("Weight"));
         try self.choiceBox(context, ref, weight_field);
     }
 
@@ -387,7 +393,9 @@ pub const Bind = struct {
         const key = fieldKey(ref, field).indexed(11);
         const row = try self.widgets.openWrappingBinding(context, key, label);
         // Fixed even in a field group, to leave room for the swatch.
+        self.widgets.useRowPart(lang.text("Opacity"));
         try self.alphaControls(context, ref, field, key, &style.slider_box_aligned);
+        self.widgets.useRowPart(lang.text("Color"));
         try self.rgbBox(context, ref, field);
         try row.close(context);
     }
