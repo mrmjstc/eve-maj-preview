@@ -67,6 +67,8 @@ fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
     try window.widgets.hintText(context, .src(@src()), "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.");
     try window.bind.toggle(context, ref, "look_up_pilots", "Look Up Pilots");
     try window.widgets.hintText(context, .src(@src()), "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.");
+    try window.bind.toggle(context, ref, "peek_on_hover", "Peek on Hover");
+    try window.widgets.hintText(context, .src(@src()), "Rest the mouse on a report to see its region on the map until you move off it. A system already on the map is only highlighted.");
     try window.bind.toggle(context, ref, "show_timestamp", "Show Timestamps");
     try window.widgets.hintText(context, .src(@src()), "Shows how long ago each row came in, like \"5m ago\".");
     try window.bind.toggle(context, ref, "merge_enabled", "Merge Repeats");

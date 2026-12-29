@@ -26,6 +26,7 @@ const panel_chrome = @import("../panel_chrome.zig");
 const panel_host = @import("../panel_host.zig");
 const panel_lifecycle = @import("../panel_lifecycle.zig");
 const panel_look = @import("../panel_look.zig");
+const peek_wait_mod = @import("../peek_wait.zig");
 const popup_menu = @import("../popup_menu.zig");
 const system_menu = @import("../system_menu.zig");
 const system_menu_actions = @import("../system_menu_actions.zig");
@@ -41,6 +42,7 @@ const security = @import("../../map/security.zig");
 const scout = @import("../../clients/scout.zig");
 const fixed_text = @import("../../util/fixed_text.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
+const log = @import("../../log.zig");
 
 const Point = geometry.Point;
 const Rect = geometry.Rect;
@@ -55,6 +57,7 @@ const Writer = panel_chrome.Writer;
 const MapState = state_mod.MapState;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const PanelWindow = panel_window.PanelWindow;
+const PeekWait = peek_wait_mod.PeekWait;
 const PilotsFeed = pilots_feed.PilotsFeed;
 const Regions = layout.Regions;
 const RegionIndex = universe.RegionIndex;
@@ -62,7 +65,10 @@ const Scene = scene_mod.Scene;
 const SystemIndex = universe.SystemIndex;
 const Theme = theme_mod.Theme;
 const TitleBar = title_bar_mod.TitleBar;
+const slog = log.Scoped("map_panel");
 
+/// Fires once the pointer has rested on an intel row; past map_panel.zig's own timer IDs.
+pub const PEEK_TIMER_ID: usize = 4;
 /// Granularity of ages baked into the render signature, so they don't redraw every tick.
 const AGE_BUCKET_MS: u64 = 15_000;
 /// When the screen's refresh rate can't be read.
@@ -141,6 +147,8 @@ pub const MapPanelWindow = struct {
     settled_region_ids: [layout.MAX_REGIONS]u32,
     /// The window is waiting for the mouse to leave, to clear the hover.
     is_tracking_mouse: bool = false,
+    /// For the Intel card's rows.
+    peek_wait: PeekWait = .{},
     /// The reports the Intel card lists; borrowed from App's intel, outlives the window.
     intel_history: ?*const history.History,
     /// The settings every profile shares, for Eve Stars; borrowed, outlives the window.
@@ -199,6 +207,8 @@ pub const MapPanelWindow = struct {
     }
 
     pub fn hide(self: *MapPanelWindow) void {
+        _ = self.dropPeek();
+        self.peek_wait = .{};
         self.panel.hide();
         if (self.mask) |*mask| mask.deinit();
         self.mask = null;
@@ -207,6 +217,7 @@ pub const MapPanelWindow = struct {
     /// Swaps a normal window for a click-through overlay or back, without an owner yet; the caller deinits the returned old one once the new one shows.
     pub fn replacePanel(self: *MapPanelWindow, context: panel_host.Context, class_name: [*:0]const u8, is_click_through: bool) !PanelWindow {
         const map_settings = &self.config.map_panel;
+        _ = self.dropPeek();
         const top_left = self.normalTopLeft();
         // A position the settings don't remember is only known from the window it replaces.
         const is_left_elsewhere = top_left.x != map_settings.x or top_left.y != map_settings.y;
@@ -232,6 +243,7 @@ pub const MapPanelWindow = struct {
         self.title = .{};
         self.title_bar.forgetPointer();
         self.is_tracking_mouse = false;
+        self.peek_wait = .{};
         self.state.hover = .none;
         self.state.pan = null;
         return replaced;
@@ -385,6 +397,48 @@ pub const MapPanelWindow = struct {
         self.state.ping = .{ .system = system, .started_ms = clock.Ticks.now().ms };
     }
 
+    /// `system` is the intel row's under the pointer, or null off the rows; whether a peek ended, which can move what's under the pointer.
+    pub fn followPeek(self: *MapPanelWindow, system: ?SystemIndex) bool {
+        switch (self.peek_wait.follow(if (self.config.intel_panel.peek_on_hover) system else null)) {
+            .none => return false,
+            .wait_ms => |delay_ms| {
+                self.panel.startTimer(PEEK_TIMER_ID, delay_ms) catch |err| slog.warn("Failed to start the timer for peeking at an intel row's system: {}", .{err});
+                return false;
+            },
+            .end => {
+                self.panel.stopTimer(PEEK_TIMER_ID);
+                return self.endPeek();
+            },
+        }
+    }
+
+    /// Once PEEK_TIMER_ID fires.
+    pub fn finishPeekWait(self: *MapPanelWindow) void {
+        self.panel.stopTimer(PEEK_TIMER_ID);
+        self.peekAt(self.peek_wait.finish() orelse return);
+    }
+
+    /// Shows `system` as if the pointer were on it, with its region open if it isn't on the map, until endPeek.
+    pub fn peekAt(self: *MapPanelWindow, system: SystemIndex) void {
+        _ = self.endPeek();
+        self.state.startPeek(system, self.isOnMap(system));
+    }
+
+    /// Whether there was one.
+    pub fn endPeek(self: *MapPanelWindow) bool {
+        if (self.state.peek == null) return false;
+        // Built now rather than by the next render, as isOnMap and the hit test read it before then.
+        if (self.state.endPeek()) self.ensureLayout(self.currentAreas());
+        return true;
+    }
+
+    /// endPeek, or an end to the wait for one, for input that acts on what the peek covers.
+    pub fn dropPeek(self: *MapPanelWindow) bool {
+        self.panel.stopTimer(PEEK_TIMER_ID);
+        self.peek_wait.settle();
+        return self.endPeek();
+    }
+
     /// In Range View or Jump Tree, or a region shown or its border systems, as last laid out.
     fn isOnMap(self: *const MapPanelWindow, system: SystemIndex) bool {
         return self.state.layout.nodeOf(system) != null;
@@ -497,7 +551,9 @@ pub const MapPanelWindow = struct {
 
     /// Fills timer_entries with the sov timers in the regions or system map shown, none over New Eden; call before the areas are measured.
     fn ensureTimers(self: *MapPanelWindow, scene: Scene) void {
-        const campaigns = if (self.state.is_picking_region) null else scene.shownCampaigns(self.config);
+        // Not a peek's, as a shorter list moves the Intel card's rows from under the pointer.
+        const home = self.state.homePlace();
+        const campaigns = if (home.is_picking_region) null else scene.shownCampaigns(self.config);
         const shown = campaigns orelse {
             self.state.timer_entry_count = 0;
             self.state.timers_signature = null;
@@ -507,12 +563,12 @@ pub const MapPanelWindow = struct {
         var hasher: std.hash.Wyhash = .init(8);
         hasher.update(std.mem.asBytes(&stats.fetched_ms));
         hasher.update(std.mem.asBytes(&stats.campaigns_revision));
-        self.hashShownSystems(&hasher);
+        hashSystemsOf(&hasher, &home);
         const signature = hasher.final();
         if (self.state.timers_signature == signature) return;
         self.state.timers_signature = signature;
-        const system_map = self.state.systemMap();
-        self.state.timer_entry_count = timer_list.build(shown, self.state.regions, if (system_map) |*around| around else null, &self.state.timer_entries).len;
+        const system_map = home.systemMap();
+        self.state.timer_entry_count = timer_list.build(shown, home.regions, if (system_map) |*around| around else null, &self.state.timer_entries).len;
     }
 
     /// The lowest the cards above the sov timer card may reach; its rows get up to half the column.
@@ -676,6 +732,8 @@ pub const MapPanelWindow = struct {
     }
 
     fn followActive(self: *MapPanelWindow) void {
+        // Waits for a peek to end, which would undo it.
+        if (self.state.peek != null) return;
         // Opened to plan from one system, so switching clients mustn't take it away.
         if (!self.config.map_panel.follow_active or self.state.hasSystemMap()) return;
         const active = self.state.marks.active() orelse return;
@@ -760,9 +818,8 @@ pub const MapPanelWindow = struct {
     }
 
     fn hashShownSystems(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
-        hasher.update(std.mem.sliceAsBytes(self.state.regions.slice()));
-        const system_map = self.state.systemMap() orelse return;
-        system_map.hash(hasher);
+        const shown = self.state.shownPlace();
+        hashSystemsOf(hasher, &shown);
     }
 
     fn hashBorder(self: *const MapPanelWindow, hasher: *std.hash.Wyhash) void {
@@ -1102,7 +1159,7 @@ pub const MapPanelWindow = struct {
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
         var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
         const covered = if (is_map_only) &.{} else self.coveredBoxes(&painter, &writer, &prepared, fonts, &covered_buffer);
-        if (self.revealPing(areas, covered, now_ms)) {
+        if (self.revealPing(areas, covered, now_ms) or self.revealPeek(areas, covered)) {
             self.ensureLayout(areas);
             self.ensurePortals(scene);
         }
@@ -1130,6 +1187,17 @@ pub const MapPanelWindow = struct {
         const node = self.state.layout.nodes[node_index.toInt()];
         self.state.layout.view = look.revealedView(self.state.layout.view, areas, covered, node.x, node.y) orelse return false;
         ping.started_ms = now_ms;
+        return true;
+    }
+
+    /// Pans a new peek's system out from under the cards, until the peek ends; whether the view moved.
+    fn revealPeek(self: *MapPanelWindow, areas: look.Areas, covered: []const Rect) bool {
+        const peek = if (self.state.peek) |*open| open else return false;
+        if (peek.is_revealed) return false;
+        peek.is_revealed = true;
+        const node_index = self.state.layout.nodeOf(peek.system) orelse return false;
+        const node = self.state.layout.nodes[node_index.toInt()];
+        self.state.movePeek(look.revealedView(self.state.layout.view, areas, covered, node.x, node.y) orelse return false);
         return true;
     }
 
@@ -1174,6 +1242,13 @@ fn overlayPlace(top_left: Point) Point {
 
 fn settingsSize(map_settings: *const config_mod.MapPanel) Size {
     return .{ .width = map_settings.width, .height = map_settings.height };
+}
+
+/// Which systems `place` shows, apart from any past the regions' borders.
+fn hashSystemsOf(hasher: *std.hash.Wyhash, place: *const state_mod.Place) void {
+    hasher.update(std.mem.sliceAsBytes(place.regions.slice()));
+    const system_map = place.systemMap() orelse return;
+    system_map.hash(hasher);
 }
 
 /// By whole pixels, so a ripple redraws only when it can show.

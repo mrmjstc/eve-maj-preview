@@ -613,7 +613,8 @@ pub const Painter = struct {
     fn drawMap(self: *const Painter, allocator: std.mem.Allocator, canvas: pixel_buffer.Canvas, scene: Scene, paint: *const MapPaint, now_ms: u64) void {
         const layout = &self.state.layout;
         const scale = look.markerScale(layout.view.zoom);
-        const hovered_node: ?NodeIndex = if (self.state.hover == .node) self.state.hover.node else null;
+        const hover = self.state.shownHover();
+        const hovered_node: ?NodeIndex = if (hover == .node) hover.node else null;
         const lifetime_ms = self.config.intel.shrinkMs();
         self.drawRegionDividers(allocator, canvas);
         look.drawJumpRows(canvas, self.areas.body, layout.jump_rows[0..layout.jump_row_count], self.colors.region_divider_color);
@@ -791,7 +792,7 @@ pub const Painter = struct {
 
     /// The constellation of the sov timer whose row or system is under the cursor.
     fn hoveredTimerConstellation(self: *const Painter, campaigns: *const Campaigns) ?ConstellationIndex {
-        const hover = self.state.hover;
+        const hover = self.state.shownHover();
         const system = if (hover == .timer_row)
             (self.state.timerEntryAt(hover.timer_row) orelse return null).system
         else if (hover == .node)

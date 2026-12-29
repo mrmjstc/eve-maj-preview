@@ -131,7 +131,18 @@ pub const MapPanel = struct {
         // Only a map the user hid, as showing it saves the profile.
         if (map_settings.hidden) panel_lifecycle.show(self, context) else self.visibility.force();
         const window = if (self.window) |*w| w else return;
+        _ = window.dropPeek();
         window.pingSystem(system);
+        self.redraw();
+    }
+
+    /// For the Intel Panel row the pointer rests on, until it's null; a map that isn't on screen stays off it.
+    pub fn peekAt(self: *MapPanel, system: ?SystemIndex) void {
+        const window = if (self.window) |*w| w else return;
+        if (!window.panel.isShown()) return;
+        if (system) |peeked| {
+            window.peekAt(peeked);
+        } else if (!window.endPeek()) return;
         self.redraw();
     }
 
@@ -393,6 +404,7 @@ pub const MapPanel = struct {
                         if (self.links) |links| links.pilots.pump(allocator, now_ms);
                         self.pump(allocator);
                     },
+                    window_mod.PEEK_TIMER_ID => window.finishPeekWait(),
                     else => {},
                 }
                 self.redrawAfterInput();

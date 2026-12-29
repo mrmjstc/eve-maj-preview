@@ -70,7 +70,10 @@ pub fn handleEvent(window: *MapPanelWindow, context: Context, event: WindowEvent
     switch (event) {
         .pointer_move => |point| return if (onMouseMove(window, context, point.x, point.y)) .redraw_paced else .none,
         .pointer_leave => onMouseLeave(window),
-        .left_press => |point| handleClick(window, context, point.x, point.y),
+        .left_press => |point| {
+            _ = window.dropPeek();
+            handleClick(window, context, point.x, point.y);
+        },
         .left_release => {
             endPan(window);
             endSelecting(window);
@@ -81,8 +84,14 @@ pub fn handleEvent(window: *MapPanelWindow, context: Context, event: WindowEvent
             if (window.state.search) |*open| open.is_selecting = false;
             return .none;
         },
-        .wheel => |wheel| return if (onWheel(window, wheel)) .redraw_paced else .none,
-        .right_press => |point| handleRightClick(window, context, point.x, point.y),
+        .wheel => |wheel| {
+            const has_ended_peek = window.dropPeek();
+            return if (onWheel(window, wheel) or has_ended_peek) .redraw_paced else .none;
+        },
+        .right_press => |point| {
+            _ = window.dropPeek();
+            handleRightClick(window, context, point.x, point.y);
+        },
         .text_input => |character| onSearchCharacter(window, character),
         .key_press => |key| onSearchKey(window, context, key),
         .focus_lost => {
@@ -136,9 +145,11 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
             return true;
         }
     }
-    const hover = window.state.hitTest(window.currentAreas(), x, y);
+    var hover = window.state.hitTest(window.currentAreas(), x, y);
+    const has_ended_peek = window.followPeek(if (hover == .intel_row) listedSystemAt(window, hover) else null);
+    if (has_ended_peek) hover = window.state.hitTest(window.currentAreas(), x, y);
     const is_pin_hovered = window.state.isPinHit(hover, x, y);
-    if (hover.eql(window.state.hover) and is_pin_hovered == window.state.is_pin_hovered) return false;
+    if (hover.eql(window.state.hover) and is_pin_hovered == window.state.is_pin_hovered) return has_ended_peek;
     window.state.hover = hover;
     window.state.is_pin_hovered = is_pin_hovered;
     if (window.state.hoveredRow(.popup_row)) |row| {
@@ -155,6 +166,7 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
 
 fn onMouseLeave(window: *MapPanelWindow) void {
     window.is_tracking_mouse = false;
+    _ = window.followPeek(null);
     window.state.hover = .none;
 }
 
@@ -633,6 +645,7 @@ fn togglePeeredId(window: *MapPanelWindow, id: u32) !void {
 /// The hotkeys stay suspended until the search closes.
 fn openSearch(window: *MapPanelWindow, context: Context) void {
     if (window.state.search != null) return;
+    _ = window.dropPeek();
     window.state.menu = null;
     window.state.region_menu = null;
     window.state.layers_menu = null;

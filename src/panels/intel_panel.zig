@@ -23,6 +23,7 @@ const panel_header = @import("panel_header.zig");
 const panel_look = @import("panel_look.zig");
 const panel_host = @import("panel_host.zig");
 const panel_lifecycle = @import("panel_lifecycle.zig");
+const peek_wait_mod = @import("peek_wait.zig");
 const popup_look = @import("popup_look.zig");
 const segmented = @import("segmented.zig");
 const system_menu = @import("system_menu.zig");
@@ -39,6 +40,7 @@ const Rect = geometry.Rect;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Font = text_mod.Font;
 const LinkedNames = linked_names.LinkedNames;
+const PeekWait = peek_wait_mod.PeekWait;
 const PilotsFeed = pilots_feed.PilotsFeed;
 const SystemIndex = universe.SystemIndex;
 const Writer = panel_chrome.Writer;
@@ -46,6 +48,9 @@ const slog = log.Scoped("intel_panel");
 
 pub const Window = history_window.HistoryWindow(Content);
 pub const Links = Window.Links;
+
+/// Fires once the pointer has rested on a row.
+const PEEK_TIMER_ID: usize = 1;
 
 /// Owns whether the Intel Panel shows: inside the map it shows with the map, and alone it has this window and its own settings.
 pub const IntelPanel = struct {
@@ -168,6 +173,7 @@ const Content = struct {
     /// From the last render, for clicks; null while the bar isn't drawn.
     range_layout: ?intel_look.RangeLayout = null,
     hovered_range: ?types.IntelRange = null,
+    peek_wait: PeekWait = .{},
     /// A row's right-click menu.
     menu: system_menu_window.SystemMenuWindow = .{},
     /// The notice up now came from this panel's menu rather than the map; cleared once it goes.
@@ -178,10 +184,13 @@ const Content = struct {
     }
 
     pub fn deinit(window: *Window) void {
+        followPeek(window, null);
         window.content.menu.deinit(window.panel.panelAllocator());
     }
 
+    /// Ends a peek too, as a panel that's hidden may not be told the pointer left it.
     pub fn closeMenu(window: *Window) void {
+        followPeek(window, null);
         window.content.menu.close();
     }
 
@@ -231,13 +240,16 @@ const Content = struct {
         }
         const row_index = window.rowAt(y) orelse return;
         const system = window.content.row_systems[row_index] orelse return;
+        // The click selects what the peek showed.
+        window.panel.stopTimer(PEEK_TIMER_ID);
+        window.content.peek_wait.settle();
         window.host.run(.{ .show_system = system });
     }
 
     /// Opens the menu of the row's system beside the cursor, in place of another row's; off the rows, it only closes one.
     pub fn onRightClick(window: *Window, _: i32, y: i32) void {
         const content = &window.content;
-        content.menu.close();
+        closeMenu(window);
         const row_index = window.rowAt(y) orelse return;
         const system = content.row_systems[row_index] orelse return;
         const cursor = input_state.cursorPosition() orelse {
@@ -255,6 +267,7 @@ const Content = struct {
 
     pub fn onMouseMove(window: *Window, x: i32, y: i32) void {
         const row_index = window.rowAt(y);
+        followPeek(window, if (row_index) |index| window.content.row_systems[index] else null);
         const range = if (window.content.range_layout) |layout| layout.rangeAt(x, y) else null;
         if (row_index == window.hovered_row and range == window.content.hovered_range) return;
         window.hovered_row = row_index;
@@ -263,9 +276,30 @@ const Content = struct {
     }
 
     pub fn onMouseLeave(window: *Window) void {
+        followPeek(window, null);
         window.hovered_row = null;
         window.content.hovered_range = null;
         window.redraw();
+    }
+
+    pub fn onTimer(window: *Window, id: usize) void {
+        if (id != PEEK_TIMER_ID) return;
+        window.panel.stopTimer(PEEK_TIMER_ID);
+        const system = window.content.peek_wait.finish() orelse return;
+        window.host.run(.{ .peek_at = system });
+    }
+
+    /// `system` is the one of the row under the pointer, or null off the rows.
+    fn followPeek(window: *Window, system: ?SystemIndex) void {
+        const can_peek = window.section().peek_on_hover and !window.content.menu.isOpen();
+        switch (window.content.peek_wait.follow(if (can_peek) system else null)) {
+            .none => {},
+            .wait_ms => |delay_ms| window.panel.startTimer(PEEK_TIMER_ID, delay_ms) catch |err| slog.warn("Failed to start the timer for peeking at a row's system: {}", .{err}),
+            .end => {
+                window.panel.stopTimer(PEEK_TIMER_ID);
+                window.host.run(.{ .peek_at = null });
+            },
+        }
     }
 
     /// The newest notice, if it's about this panel's menu: a pick from it, or what it waits on while it's open.

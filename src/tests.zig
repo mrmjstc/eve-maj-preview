@@ -155,6 +155,7 @@ test {
     _ = @import("panels/panel_header.zig");
     _ = @import("panels/panel_look.zig");
     _ = @import("panels/panel_menu_look.zig");
+    _ = @import("panels/peek_wait.zig");
     _ = @import("panels/popup_look.zig");
     _ = @import("panels/segmented.zig");
     _ = @import("panels/system_menu.zig");

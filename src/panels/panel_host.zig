@@ -32,6 +32,8 @@ pub const Request = union(enum) {
     activate: window_id.WindowId,
     /// On the Map Panel, for an Intel Panel row.
     show_system: universe.SystemIndex,
+    /// On the Map Panel, for the Intel Panel row the pointer rests on; null once it leaves.
+    peek_at: ?universe.SystemIndex,
     /// While the Map Panel's search has the keyboard.
     suspend_hotkeys,
     resume_hotkeys,

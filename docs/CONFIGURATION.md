@@ -569,6 +569,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 | `mergeWindowSec` | int | `10` | 1–300 | Max gap to merge. |
 | `colorSystemNames` | bool | `true` | | Draw each row's system in its name colour: `systemColors`, then unique colours if on, then the default. Doesn't need a rule's `colorSystemName`. |
 | `lookUpPilots` | bool | `false` | | While the panel shows, alone or as the map's card, asks ESI which names linked in the reports are pilots, so a report's menu can open them on zKillboard. The names of characters with a client running aren't sent. |
+| `peekOnHover` | bool | `true` | | Resting the mouse on a report, in the panel or the map's card, shows its system's region on the map until the mouse leaves the row. A system already on the map is only highlighted, as if the mouse were on it but without its tooltip. Needs the map on screen; nothing about the view is saved. |
 | `range` | enum | `All` | `OneJump` `FiveJumps` `TenJumps` `All` | *Detached.* Lists only reports this close to the nearest client; set by the range filter. Reports no client can reach show only under `All`. |
 | `muteSounds` | bool | `false` | | Silences intel alerts' sound and speech; the detached panel's speaker button. |
 

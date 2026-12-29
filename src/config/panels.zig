@@ -321,6 +321,8 @@ pub const IntelPanel = struct {
     color_system_names: bool = true,
     /// Asks ESI which names linked in its reports are pilots, for their rows' menus.
     look_up_pilots: bool = false,
+    /// Shows a row's system on the map, as if hovered there, while the pointer rests on the row.
+    peek_on_hover: bool = true,
     /// Set by the range filter over the rows.
     range: types.IntelRange = .all,
     /// Silences intel alerts' sounds and speech, from the header's speaker.

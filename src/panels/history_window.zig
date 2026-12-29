@@ -41,6 +41,7 @@ pub const Scene = struct {
 /// `Content` decls: `section`, its Config field and SettingsPage tag, then `name`, `History`, `Links`, its class, title, header and settings label.
 /// `Content` functions: `init`, `isListed`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
 /// `Content` menu functions: `onRightClick`, `closeMenu` and `deinit`, for a menu on its rows.
+/// `Content` timer function: `onTimer`, for a timer it starts on the window's panel.
 pub fn HistoryWindow(comptime Content: type) type {
     return struct {
         const Self = @This();
@@ -214,7 +215,8 @@ pub fn HistoryWindow(comptime Content: type) type {
                     if (comptime !@hasDecl(Content, "onRightClick")) return false;
                     if (!self.section().collapsed) Content.onRightClick(self, point.x, point.y);
                 },
-                .left_release, .capture_lost, .timer, .set_cursor, .move_ended, .caption_double_click, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
+                .timer => |id| if (comptime @hasDecl(Content, "onTimer")) Content.onTimer(self, id) else return false,
+                .left_release, .capture_lost, .set_cursor, .move_ended, .caption_double_click, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
             }
             return true;
         }

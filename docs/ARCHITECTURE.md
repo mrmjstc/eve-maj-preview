@@ -345,7 +345,7 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 - `panels/panels.zig` (`Panels`): the History, Intel and Map panels together, as `App` keeps them. It starts, syncs, updates and toggles them, says which are shown for the tray's tick marks and which windows are theirs, and works out the `Presence` their auto-hide reads. It also owns `Destinations`, the Eve Stars state behind every panel's menu on a system. Toggling an attached Intel Panel shows the map too. `click_through.zig` (pure, tested) says which panels let the mouse through, and holds the hotkey's and tray's pause.
 - `panels/panel_host.zig`: the panels' only way to reach `App`.
   - `Context` (allocator, store, auto colours, instance), from `App.panelContext`, is what a panel builds its window from.
-  - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map, suspending hotkeys or opening a settings page.
+  - `Host` (App's `PANEL_HOST`) gives the current `ThumbnailSet`, roster and cycle exclusions, and runs a `Request` such as activating a client, showing a system on the map or peeking at it, suspending hotkeys or opening a settings page.
 - `panels/list_view.zig` + `list_look.zig` (pure, tested): the client list in `client_list` and `thumbnails_and_list` modes, drawn from the roster. `list_look` holds the sizes, colours, stat text and row order (Tracked, Alphabetical, Configured, grouped by system), and is shared with the dialog preview and the History Panel.
   - Its Custom order is the profile's `characters` order, which Cycle All Clients and thumbnail spaces ordered by characters follow too. It's reordered in the Characters tab's roster, which the setting links to.
 - Shared by the panels in `panels/`:
@@ -361,7 +361,8 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
   - `history_look.zig` (pure, tested): the history rows' sizes, category chips, text, and which repeated entries merge into one row. Shared with the dialog's preview.
   - `history_rows.zig`: draws those rows, for `HistoryPanel`, `IntelPanel` (`panels/intel_panel.zig`) and the Map Panel's Intel card.
   - `intel_look.zig` (pure, tested): the detached Intel Panel's range filter, distance pills, faded old reports and row sizes.
-  - `history_window.zig`: `HistoryWindow(Content)`, the window the History and Intel panels share (setup, header, menu, render); each panel's `Content` adds its own rows' state, drawing and clicks, and the Intel Panel's a right-click menu.
+  - `history_window.zig`: `HistoryWindow(Content)`, the window the History and Intel panels share (setup, header, menu, render); each panel's `Content` adds its own rows' state, drawing and clicks, and the Intel Panel's a right-click menu and a timer.
+  - `peek_wait.zig` (pure, tested): `PeekWait`, how long the mouse rests on an intel report before the map peeks at its system, shared by the Intel Panel and the map's Intel card.
   - `popup_menu.zig` + `popup_look.zig`: a menu with two levels of submenu, plus tooltip placement. The Map Panel draws it inside itself, and the Intel Panel and Linux's tray in a window of its own, because `TrackPopupMenu` needs the foreground, which panels never take. `layOut` places the lists without drawing them, to size such a window. Row sizes, colours and the gaps between groups come from the theme's `menus`; the map and the Intel Panel's menu window keep its fonts in a `CachedFonts`.
   - `system_menu.zig` (pure, tested) + `system_menu_actions.zig`: a system's right-click menu, its rows and submenus and what pressing each asks for, and the part of that any panel can do: copying, opening sites and pilots, the route's settings and Eve Stars' sends. What only one panel can do comes back to it as a `PanelAction`.
   - `system_menu_window.zig`: that menu in a window of its own, for the Intel Panel, which is too small to hold it. The window covers every list the menu could open, clear between them, so it doesn't move as submenus open.
@@ -446,6 +447,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - A new intel pin or kill, or a system picked from the search, plays a ripple animation on its own fast timer, which stops once no ripple is playing.
 - The render signature decides whether a frame needs drawing. While sov timers or kills show, it includes the current minute, so countdowns, kill ages and fading kill marks keep updating.
 - A system with a sov timer gets a two-line name with the countdown under it, sized for the widest countdown so it never moves.
+- Peeking at a report's system (`MapState.peek`) sets aside what the map showed (its regions, view, selection and any Range View or Jump Tree) and puts it back when the peek ends. Meanwhile `shownHover` gives the peeked system as the one to light; tooltips read `hover`, so only the mouse on a system opens one. Nothing is saved, and a press, the wheel or the search ends the peek first, so each acts on the map as it was.
 - The right-click menu and search results are drawn inside the panel. A click anywhere on the map activates the window, as other windows do.
 - The search takes the keyboard, unbinding the hotkeys while it's open.
 

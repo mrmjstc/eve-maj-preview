@@ -1243,6 +1243,8 @@
   "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.": "Affiche chaque système de la même couleur que son nom sur les vignettes : d'abord les couleurs de système, puis les couleurs uniques si elles sont activées.",
   "Look Up Pilots": "Rechercher les pilotes",
   "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.": "Demande à CCP quels noms liés dans les rapports sont des pilotes, pour que le menu du clic droit d'un rapport puisse les ouvrir sur zKillboard. Laisse de côté vos personnages en cours d'exécution.",
+  "Peek on Hover": "Aperçu au survol",
+  "Rest the mouse on a report to see its region on the map until you move off it. A system already on the map is only highlighted.": "Laissez la souris sur un rapport pour voir sa région sur la carte jusqu'à ce que vous l'en retiriez. Un système déjà sur la carte est seulement mis en évidence.",
   "Shows or hides the intel panel.": "Affiche ou masque le panneau d'intel.",
   "Lets you use the panels set to Click Through, then lets clicks through them again.": "Permet d'utiliser les panneaux en 'Clics traversants', puis laisse à nouveau passer les clics.",
   "Intel Panel": "Panneau d'intel",

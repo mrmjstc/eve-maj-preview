@@ -5,6 +5,7 @@
 ### Added
 - Panel Theme: draw the Client List, Alert History, Intel Panel and Map like EVE's own windows, in EVE's font (Appearance tab)
 - Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, open it on a site or copy it, and with Look Up Pilots (off by default) open its pilots on zKillboard
+- Intel: rest the mouse on a report to peek at its region on the map until you move off it (Peek on Hover, on by default)
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
 - Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default
 - Map: Range View, in a system's right-click menu: every system a ship can jump to from there, in a circle by true distance
@@ -33,6 +34,7 @@
 - Thumbnails: Incoming DPS and Outgoing DPS each have one switch, in place of Enable Combat Overlays plus their own
 - New hotkey groups show on thumbnails as soon as Group Badge is turned on; it stays off by default
 - The Notified Characters hotkeys are now called Alerted Characters
+- Map: clicking a report, or picking a system from a list or the search, no longer moves the map when the system is already in view
 - Map: gates leaving a constellation or region are dashed, and Ansiblex gates are solid arcs
 - Hiding the Intel Panel or Alert History no longer turns it off in the settings
 - Lower memory use, and less CPU while dragging the Map

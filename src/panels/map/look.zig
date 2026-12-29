@@ -946,11 +946,11 @@ pub fn rippleAt(age_ms: u64) ?Ripple {
     };
 }
 
-/// The view panned to bring a ping to the middle of the map left of the cards; null if its whole ring already shows.
+/// The view panned to bring the system at `x`,`y` to the middle of the map left of the cards; null if its marker already shows.
 pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i32, y: i32) ?layout.View {
-    const reach: i32 = @intFromFloat(@ceil(RIPPLE_END_RADIUS * markerScale(view.zoom)));
-    const ring: Rect = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };
-    if (!ring.overlapsAny(covered) and areas.body.contains(ring)) return null;
+    const reach: i32 = @intFromFloat(@ceil(markers.NODE_RADIUS * markerScale(view.zoom)));
+    const marker: Rect = .{ .left = x - reach, .top = y - reach, .right = x + reach, .bottom = y + reach };
+    if (!marker.overlapsAny(covered) and areas.body.contains(marker)) return null;
     const free_right = if (areas.right_column_width > 0) @max(areas.map.left, areas.search_box.left - CARD_GAP) else areas.map.right;
     const target_x = @divTrunc(areas.map.left + free_right, 2);
     const target_y = areas.map.center().y;
@@ -1437,6 +1437,12 @@ test "a ping under the side cards pans left of them, and one in the clear stays 
     const moved = revealedView(.{}, areas, &covered, card.left + 20, 300).?;
     const moved_x = card.left + 20 + @as(i32, @intFromFloat(moved.pan_x));
     try testing.expect(moved_x < card.left - CARD_GAP);
+}
+
+test "a ping beside the side cards stays put, though its ring reaches under them" {
+    const areas: Areas = .init(sized(800, 600), 30, true);
+    const covered = [_]Rect{.{ .left = areas.search_box.left, .top = areas.intelTop(), .right = areas.body.right - CARD_MARGIN, .bottom = 400 }};
+    try testing.expectEqual(null, revealedView(.{}, areas, &covered, covered[0].left - 20, 300));
 }
 
 test "a storm's periphery gates are fainter than its core's" {

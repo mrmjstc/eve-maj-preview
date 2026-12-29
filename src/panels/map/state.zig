@@ -34,6 +34,7 @@ const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
 const SystemMap = system_map.SystemMap;
 const TrafficSpan = types.TrafficSpan;
+const View = layout_mod.View;
 
 /// What the pointer is over; card and popup rows are indices.
 pub const Hover = union(enum) {
@@ -79,7 +80,7 @@ pub const Hover = union(enum) {
 pub const MapPan = struct {
     start_x: i32,
     start_y: i32,
-    start_view: layout_mod.View,
+    start_view: View,
     has_moved: bool = false,
 };
 
@@ -89,6 +90,35 @@ pub const Ping = struct {
     /// In ms since boot.
     started_ms: u64,
     /// Checked once against the cards, so panning by hand during the ripple isn't undone.
+    is_revealed: bool = false,
+};
+
+/// What the map shows, for a peek to go back to.
+pub const Place = struct {
+    regions: Regions,
+    view: View,
+    is_picking_region: bool,
+    is_choosing_regions: bool,
+    chosen_regions: ?Regions,
+    focus_system: ?SystemIndex,
+    reach: ?Reach,
+    is_range_view: bool,
+    tree: ?JumpTree,
+
+    /// What shows in place of the regions; null while they do.
+    pub fn systemMap(self: *const Place) ?SystemMap {
+        if (self.tree) |tree| return .{ .tree = tree };
+        if (!self.is_range_view) return null;
+        return if (self.reach) |reach| .{ .range = reach } else null;
+    }
+};
+
+/// The system of an intel row the pointer rests on, shown as if the pointer were on the system itself.
+pub const Peek = struct {
+    system: SystemIndex,
+    /// What the map goes back to; null while the peek hasn't moved it.
+    covered: ?Place = null,
+    /// Checked once against the cards, as a ping is.
     is_revealed: bool = false,
 };
 
@@ -136,6 +166,8 @@ pub const MapState = struct {
     /// The selected system, ringed; null for none.
     focus_system: ?SystemIndex = null,
     ping: ?Ping = null,
+    /// Null unless the pointer rests on an intel row, here or in the Intel Panel.
+    peek: ?Peek = null,
     /// The jump range showing, kept across regions as it reaches past those on screen.
     reach: ?Reach = null,
     /// Draws `reach` as Range View, in place of the regions; means nothing without one.
@@ -229,10 +261,79 @@ pub const MapState = struct {
         return self.tree != null or self.rangeView() != null;
     }
 
-    /// What shows in place of the regions; null while they do.
+    /// As Place.systemMap.
     pub fn systemMap(self: *const MapState) ?SystemMap {
-        if (self.tree) |tree| return .{ .tree = tree };
-        return if (self.rangeView()) |reach| .{ .range = reach.* } else null;
+        const shown = self.shownPlace();
+        return shown.systemMap();
+    }
+
+    pub fn shownPlace(self: *const MapState) Place {
+        return .{
+            .regions = self.regions,
+            .view = self.layout.view,
+            .is_picking_region = self.is_picking_region,
+            .is_choosing_regions = self.is_choosing_regions,
+            .chosen_regions = self.chosen_regions,
+            .focus_system = self.focus_system,
+            .reach = self.reach,
+            .is_range_view = self.is_range_view,
+            .tree = self.tree,
+        };
+    }
+
+    /// What shows, or what a peek has moved the map away from.
+    pub fn homePlace(self: *const MapState) Place {
+        if (self.peek) |*peek| {
+            if (peek.covered) |covered| return covered;
+        }
+        return self.shownPlace();
+    }
+
+    /// Opens the region of `system` unless it `is_on_map`; call with no peek open.
+    pub fn startPeek(self: *MapState, system: SystemIndex, is_on_map: bool) void {
+        const row_hover = self.hover;
+        const covered: ?Place = if (is_on_map and !self.is_picking_region) null else self.shownPlace();
+        if (is_on_map) {
+            self.is_picking_region = false;
+        } else {
+            self.showRegions(.one(universe.systemInfo(system).region));
+        }
+        // showRegions clears it, though the pointer is still on the row.
+        if (row_hover == .intel_row) self.hover = row_hover;
+        self.is_pin_hovered = false;
+        self.peek = .{ .system = system, .covered = covered };
+    }
+
+    /// Pans to `view` until the peek ends; does nothing without one.
+    pub fn movePeek(self: *MapState, view: View) void {
+        const peek = if (self.peek) |*open| open else return;
+        if (peek.covered == null) peek.covered = self.shownPlace();
+        self.layout.view = view;
+    }
+
+    /// Whether the map went back to what the peek covered, which leaves `layout` to be built again.
+    pub fn endPeek(self: *MapState) bool {
+        const ended = self.peek orelse return false;
+        self.peek = null;
+        const covered = ended.covered orelse return false;
+        self.regions = covered.regions;
+        self.layout.view = covered.view;
+        self.is_picking_region = covered.is_picking_region;
+        self.is_choosing_regions = covered.is_choosing_regions;
+        self.chosen_regions = covered.chosen_regions;
+        self.focus_system = covered.focus_system;
+        self.reach = covered.reach;
+        self.is_range_view = covered.is_range_view;
+        self.tree = covered.tree;
+        // Any other hover is a place on the layout that's going.
+        if (self.hover != .intel_row) self.hover = .none;
+        return true;
+    }
+
+    /// What to light as hovered: a peek's system, which gets no tooltip, else what the pointer is on.
+    pub fn shownHover(self: *const MapState) Hover {
+        const peek = if (self.peek) |*open| open else return self.hover;
+        return .{ .node = self.layout.nodeOf(peek.system) orelse return self.hover };
     }
 
     pub fn openRangeView(self: *MapState, reach: Reach) void {
@@ -266,7 +367,9 @@ pub const MapState = struct {
         self.hover = .none;
     }
 
+    /// Drops any peek, without going back to what it covered.
     pub fn showRegions(self: *MapState, regions: Regions) void {
+        self.peek = null;
         self.leaveSystemMap();
         self.regions = regions;
         self.layout.view = .{};
@@ -415,7 +518,8 @@ pub const MapState = struct {
         if (self.focus_system == system or self.marks.countAt(system) > 0) return true;
         // Everything in Range View is in range, so there it singles out nothing.
         if (self.rangeView() == null and self.reach != null and !self.isOutOfRange(system)) return true;
-        return self.hover == .node and self.layout.nodes[self.hover.node.toInt()].system == system;
+        const hover = self.shownHover();
+        return hover == .node and self.layout.nodes[hover.node.toInt()].system == system;
     }
 
     /// What a render shows that the rest of the window's render signature doesn't cover.
@@ -434,6 +538,8 @@ pub const MapState = struct {
         std.hash.autoHash(hasher, self.hover);
         hasher.update(std.mem.asBytes(&self.is_pin_hovered));
         if (self.focus_system) |system| hasher.update(std.mem.asBytes(&system));
+        hasher.update(std.mem.asBytes(&(self.peek != null)));
+        if (self.peek) |*peek| hasher.update(std.mem.asBytes(&peek.system));
         if (self.reach) |*reach| {
             hasher.update(std.mem.asBytes(&reach.origin));
             hasher.update(std.mem.asBytes(&reach.ship));
@@ -469,6 +575,13 @@ fn forgeState() MapState {
 
 fn jitaNode(state: *const MapState) layout_mod.Node {
     return state.layout.nodes[state.layout.nodeOf(universe.findSystem("Jita").?).?.toInt()];
+}
+
+/// As the window does, which lays the map out again after each move.
+fn peekAt(state: *MapState, system: SystemIndex) void {
+    state.startPeek(system, state.layout.nodeOf(system) != null);
+    state.layout.system_map = state.systemMap();
+    state.layout.build(state.regions, TEST_AREAS.map);
 }
 
 test "a system's marker takes the hover" {
@@ -674,6 +787,86 @@ test "Range View and Jump Tree each close the other" {
     try testing.expectEqual(null, state.rangeView());
     try testing.expectEqual(null, state.reach);
     try testing.expect(state.systemMap().? == .tree);
+}
+
+test "a peek at a system on the map only lights it, leaving the map and its selection as they were" {
+    var state = forgeState();
+    const jita = universe.findSystem("Jita").?;
+    const perimeter = universe.findSystem("Perimeter").?;
+    state.focus_system = perimeter;
+    state.layout.view.zoom = 3;
+    state.hover = .{ .intel_row = 1 };
+    peekAt(&state, jita);
+    try testing.expectEqual(state.layout.nodeOf(jita).?, state.shownHover().node);
+    try testing.expect(state.isNoteworthy(jita));
+    try testing.expect(state.hover.eql(.{ .intel_row = 1 }));
+    try testing.expectEqual(perimeter, state.focus_system);
+    try testing.expectEqual(3, state.layout.view.zoom);
+    try testing.expect(!state.endPeek());
+    try testing.expect(state.shownHover().eql(.{ .intel_row = 1 }));
+}
+
+test "a peek elsewhere opens that region alone, then goes back to several regions, their zoom and selection" {
+    var state = forgeState();
+    const jita = universe.findSystem("Jita").?;
+    const amarr = universe.findSystem("Amarr").?;
+    try testing.expect(state.regions.add(universe.systemInfo(universe.findSystem("Rens").?).region));
+    const regions = state.regions;
+    state.focus_system = jita;
+    state.layout.view = .{ .zoom = 3, .pan_x = 5 };
+    state.hover = .{ .intel_row = 0 };
+    peekAt(&state, amarr);
+    try testing.expectEqualSlices(RegionIndex, &.{universe.systemInfo(amarr).region}, state.regions.slice());
+    try testing.expect(state.layout.view.isFitted());
+    try testing.expectEqual(null, state.focus_system);
+    try testing.expectEqual(state.layout.nodeOf(amarr).?, state.shownHover().node);
+    try testing.expect(state.hover.eql(.{ .intel_row = 0 }));
+    try testing.expectEqualSlices(RegionIndex, regions.slice(), state.homePlace().regions.slice());
+    try testing.expect(state.endPeek());
+    try testing.expectEqualSlices(RegionIndex, regions.slice(), state.regions.slice());
+    try testing.expectEqual(layout_mod.View{ .zoom = 3, .pan_x = 5 }, state.layout.view);
+    try testing.expectEqual(jita, state.focus_system);
+    try testing.expectEqual(null, state.peek);
+}
+
+test "a peek from New Eden, Range View or Jump Tree goes back to it" {
+    const jita = universe.findSystem("Jita").?;
+    const amarr = universe.findSystem("Amarr").?;
+    for ([_]SystemIndex{ jita, amarr }) |system| {
+        var state = forgeState();
+        state.is_picking_region = true;
+        peekAt(&state, system);
+        try testing.expect(!state.is_picking_region);
+        try testing.expect(state.endPeek());
+        try testing.expect(state.is_picking_region);
+    }
+    const far = universe.findSystem("1DQ1-A").?;
+    var ranged = forgeState();
+    ranged.openRangeView(.measure(far, .titan));
+    peekAt(&ranged, amarr);
+    try testing.expectEqual(null, ranged.systemMap());
+    try testing.expect(ranged.endPeek());
+    try testing.expectEqual(far, ranged.rangeView().?.origin);
+    var treed = forgeState();
+    treed.openJumpTree(.measure(far, 2));
+    peekAt(&treed, amarr);
+    try testing.expectEqual(null, treed.systemMap());
+    try testing.expect(treed.endPeek());
+    try testing.expectEqual(far, treed.systemMap().?.origin());
+}
+
+test "a peek that pans to its system pans back, and one replaced by other regions doesn't go back" {
+    var state = forgeState();
+    peekAt(&state, universe.findSystem("Jita").?);
+    state.movePeek(.{ .pan_x = 40 });
+    try testing.expectEqual(40, state.layout.view.pan_x);
+    try testing.expect(state.endPeek());
+    try testing.expect(state.isDefaultView());
+    const amarr = universe.findSystem("Amarr").?;
+    peekAt(&state, universe.findSystem("Rens").?);
+    state.showRegions(.one(universe.systemInfo(amarr).region));
+    try testing.expect(!state.endPeek());
+    try testing.expect(state.regions.contains(universe.systemInfo(amarr).region));
 }
 
 test "picking a region leaves Range View, but keeps a range marked on the regions" {
