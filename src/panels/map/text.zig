@@ -5,6 +5,7 @@ const map_colors = @import("../../config/map_colors.zig");
 const palette = @import("../../palette.zig");
 const theme = @import("../theme.zig");
 const look = @import("look.zig");
+const marks = @import("marks.zig");
 const ownership = @import("ownership.zig");
 const panel_look = @import("../panel_look.zig");
 const popup_look = @import("../popup_look.zig");
@@ -57,6 +58,8 @@ const LEGEND_MAX_ROWS = 6;
 const LEGEND_NAMED_ROWS = LEGEND_MAX_ROWS - 2;
 /// Past this, a line of who's in a system stops naming them.
 const MAX_CHARACTERS_NAMED = 4;
+/// The most rows naming who's at a pin; past it, the last counts the rest.
+const MAX_CLIENT_ROWS = 12;
 /// A count of systems, in a legend or a tooltip.
 const SYSTEMS_FORMAT = "{d} systems";
 /// The widest a sov timer's text under a name gets, for the room names keep for it.
@@ -153,6 +156,9 @@ pub const RegionFacts = struct {
     campaigns: ?*const Campaigns = null,
 };
 
+/// Where the clients a pin stands for are: in one system, or in New Eden anywhere in a region.
+pub const ClientPlace = union(enum) { system: SystemIndex, region: RegionIndex };
+
 /// Formats as the regions' names joined by " + "; borrows `regions`.
 const RegionNames = struct {
     regions: []const RegionIndex,
@@ -173,6 +179,8 @@ pub const Tooltip = struct {
     labels: [TOOLTIP_MAX_LINES][]const u8 = undefined,
     colors: [TOOLTIP_MAX_LINES]Ink = undefined,
     line_count: usize = 0,
+    /// Draws it as a card without any labels too; see isDetailed.
+    is_card: bool = false,
     /// The first line's colour.
     title_color: Ink = .text,
     /// After the title in `accent_color`, like a system's security; empty for none.
@@ -193,8 +201,9 @@ pub const Tooltip = struct {
         return if (index == 0) self.title_color else self.colors[index];
     }
 
-    /// Set when any line has a label, which draws it as a card: a heavier title over a rule, and the labels in a column.
+    /// Whether it's drawn as a card, with a heavier title over a rule and any labels in a column.
     pub fn isDetailed(self: *const Tooltip) bool {
+        if (self.is_card) return true;
         for (self.labels[0..self.line_count]) |line_label| {
             if (line_label.len > 0) return true;
         }
@@ -215,7 +224,7 @@ pub const Tooltip = struct {
     }
 
     /// Per hover, and bounded: a long line is cut, which the reader can see.
-    fn addInkRow(self: *Tooltip, comptime row_label: []const u8, row_ink: Ink, comptime format: []const u8, args: anytype) void {
+    fn addInkRow(self: *Tooltip, row_label: []const u8, row_ink: Ink, comptime format: []const u8, args: anytype) void {
         if (self.line_count == TOOLTIP_MAX_LINES) return;
         var writer: std.Io.Writer = .fixed(&self.lines[self.line_count]);
         writer.print(format, args) catch {};
@@ -265,7 +274,6 @@ pub fn layerLabel(layer: look.Layer) []const u8 {
         .ansiblex => "Ansiblex Gates",
         .kills => "zKillboard Kills",
         .intel => "Intel",
-        .names => "Character Names",
         .region_dividers => "Region Dividers",
     };
 }
@@ -273,11 +281,7 @@ pub fn layerLabel(layer: look.Layer) []const u8 {
 pub fn systemTooltip(colors: *const MapColors, facts: SystemFacts) Tooltip {
     var tooltip: Tooltip = .{};
     const info = universe.systemInfo(facts.system);
-    tooltip.add("{s}", .{universe.systemName(facts.system)});
-    var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
-    tooltip.accent = .print("{s}", .{security.securityText(&security_buffer, info.security_tenths)});
-    tooltip.accent_color = .{ .shade = security.securityTextColor(colors, info.security_tenths) };
-    tooltip.aside = .print("{s}", .{universe.regionName(info.region)});
+    addSystemTitle(&tooltip, colors, facts.system);
     tooltip.addRow("Constellation", "{s}", .{universe.constellationName(info.constellation)});
 
     if (facts.activity) |activity| {
@@ -336,6 +340,25 @@ pub fn regionTooltip(colors: *const MapColors, facts: RegionFacts) Tooltip {
         for (reported.slice()) |*campaign| count += @intFromBool(universe.systemInfo(campaign.system).region == region);
         if (count > 0) tooltip.addColoredRow("Sov timers", colors.sov_timer_color, "{d}", .{count});
     }
+    return tooltip;
+}
+
+/// Names `clients` in their order, each beside its system in a region.
+pub fn clientsTooltip(colors: *const MapColors, place: ClientPlace, clients: []const marks.Mark) Tooltip {
+    var tooltip: Tooltip = .{ .is_card = true };
+    switch (place) {
+        .system => |system| addSystemTitle(&tooltip, colors, system),
+        .region => |region| tooltip.add("{s}", .{universe.regionName(region)}),
+    }
+    const named = clients[0..if (clients.len > MAX_CLIENT_ROWS) MAX_CLIENT_ROWS - 1 else clients.len];
+    for (named) |client| {
+        const row_label = switch (place) {
+            .system => "",
+            .region => universe.systemName(client.system),
+        };
+        tooltip.addInkRow(row_label, .text, "{s}", .{client.label});
+    }
+    if (named.len < clients.len) tooltip.addInkRow("", .muted, "+{d} more", .{clients.len - named.len});
     return tooltip;
 }
 
@@ -530,11 +553,6 @@ pub fn incursionLegend(colors: *const MapColors, incursions: *const Incursions, 
     return if (legend.row_count > 0) legend else null;
 }
 
-/// `name` is the first of those in a system, and the others follow as a count.
-pub fn clientTagText(name: []const u8, other_count: usize) FixedText {
-    return if (other_count > 0) .print("{s} +{d}", .{ name, other_count }) else .print("{s}", .{name});
-}
-
 /// The system a gate to a region not shown leads to, and the region it's in.
 pub fn exitLabel(exit: layout.Exit) FixedText {
     return .print("{s} - {s}", .{ universe.systemName(exit.destination), universe.regionName(exit.region) });
@@ -616,7 +634,7 @@ pub fn bridgeTooltip(colors: *const MapColors, bridges: *const Bridges, from: Sy
     return tooltip;
 }
 
-/// As short as the wormhole card's rows need: "S", "M", "L", "XL" or "Cap".
+/// As short as the wormhole card's rows need: "S", "M", "L", "XL", "Cap" or "?".
 pub fn shipSizeShort(size: wormholes_mod.ShipSize) []const u8 {
     return switch (size) {
         .small => "S",
@@ -670,6 +688,15 @@ pub fn killVictimName(names: ?*const KillNames, kill: *const Kill) []const u8 {
 /// "4m ago"; `buffer` holds what's returned.
 pub fn killAge(buffer: *[panel_look.TIME_TEXT_MAX]u8, kill: *const Kill, now_seconds: i64) []const u8 {
     return panel_look.relativeTime(buffer, @as(u64, @intCast(@max(0, now_seconds - kill.time_seconds))) * std.time.ms_per_s);
+}
+
+fn addSystemTitle(tooltip: *Tooltip, colors: *const MapColors, system: SystemIndex) void {
+    const info = universe.systemInfo(system);
+    tooltip.add("{s}", .{universe.systemName(system)});
+    var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
+    tooltip.accent = .print("{s}", .{security.securityText(&security_buffer, info.security_tenths)});
+    tooltip.accent_color = .{ .shade = security.securityTextColor(colors, info.security_tenths) };
+    tooltip.aside = .print("{s}", .{universe.regionName(info.region)});
 }
 
 /// What a span sums, with how many hours each figure covers, which is fewer than the span's while Eve Stars' record is young.
@@ -893,6 +920,10 @@ const CAMPAIGN_REPLY =
     \\[{"attackers_score":0.4,"defender_id":99,"defender_score":0.6,"event_type":"ihub_defense","solar_system_id":30000142,"start_time":"2026-11-09T22:00:00Z"}]
 ;
 
+fn testClient(system: SystemIndex, name: []const u8) marks.Mark {
+    return .{ .system = system, .source_window = .fromInt(0x1000), .character_name = name, .label = name, .color = 0, .is_active = false };
+}
+
 test "the always on top control's tooltip gives its state, as a plain line" {
     try testing.expect(!mapControlTooltip(.always_on_top, true).isDetailed());
     try testing.expectEqualStrings("Always on Top: On", mapControlTooltip(.always_on_top, true).line(0));
@@ -966,11 +997,6 @@ test "Jump Tree is titled with its jumps and origin, and its rows with their jum
     try testing.expectEqualStrings("2", jumpRowLabel(.{ .jumps = 2, .top = 0, .bottom = 10 }).slice());
 }
 
-test "a client tag counts the others in the system" {
-    try testing.expectEqualStrings("Alpha", clientTagText("Alpha", 0).slice());
-    try testing.expectEqualStrings("Alpha +2", clientTagText("Alpha", 2).slice());
-}
-
 test "a system's tooltip reports what's known about it" {
     var snapshot: Snapshot = try .init(testing.allocator);
     defer snapshot.deinit();
@@ -1025,6 +1051,38 @@ test "many characters are counted rather than named" {
     const names = [_][]const u8{ "A", "B", "C", "D", "E" };
     const tooltip = systemTooltip(&DEFAULT_COLORS, .{ .system = universe.findSystem("Jita").?, .characters = &names });
     try testing.expectEqualStrings("5 characters", tooltip.line(tooltip.line_count - 1));
+}
+
+test "a pin's tooltip names who's there under the system, headed as the system's own tooltip is" {
+    const jita = universe.findSystem("Jita").?;
+    const tooltip = clientsTooltip(&DEFAULT_COLORS, .{ .system = jita }, &.{ testClient(jita, "Alpha"), testClient(jita, "Bravo") });
+    const system_tooltip = systemTooltip(&DEFAULT_COLORS, .{ .system = jita });
+    try testing.expectEqualStrings(system_tooltip.line(0), tooltip.line(0));
+    try testing.expectEqualStrings(system_tooltip.accent.slice(), tooltip.accent.slice());
+    try testing.expectEqualStrings(system_tooltip.aside.slice(), tooltip.aside.slice());
+    try testing.expect(tooltip.isDetailed());
+    try testing.expectEqual(3, tooltip.line_count);
+    try testing.expectEqualStrings("Alpha", tooltip.line(1));
+    try testing.expectEqualStrings("Bravo", tooltip.line(2));
+}
+
+test "a region's pin gives each client's system beside its name" {
+    const jita = universe.findSystem("Jita").?;
+    const perimeter = universe.findSystem("Perimeter").?;
+    const tooltip = clientsTooltip(&DEFAULT_COLORS, .{ .region = universe.systemInfo(jita).region }, &.{ testClient(jita, "Alpha"), testClient(perimeter, "Bravo") });
+    try testing.expectEqualStrings("The Forge", tooltip.line(0));
+    try testing.expectEqualStrings("Perimeter", tooltip.label(2));
+    try testing.expectEqualStrings("Bravo", tooltip.line(2));
+}
+
+test "a pin's tooltip counts the clients it has no row for" {
+    const jita = universe.findSystem("Jita").?;
+    const clients: [MAX_CLIENT_ROWS + 1]marks.Mark = @splat(testClient(jita, "Alpha"));
+    const full = clientsTooltip(&DEFAULT_COLORS, .{ .system = jita }, clients[0..MAX_CLIENT_ROWS]);
+    try testing.expectEqualStrings("Alpha", full.line(MAX_CLIENT_ROWS));
+    const over = clientsTooltip(&DEFAULT_COLORS, .{ .system = jita }, &clients);
+    try testing.expectEqual(full.line_count, over.line_count);
+    try testing.expectEqualStrings("+2 more", over.line(MAX_CLIENT_ROWS));
 }
 
 test "a system's tooltip says how far it is from a jump range's origin, and why it's out" {

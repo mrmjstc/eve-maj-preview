@@ -1,4 +1,4 @@
-//! The Map Panel's look: its sizes, colours, footer buttons, map markers, and where its parts sit; no I/O.
+//! The Map Panel's look: its sizes, colours, cards, buttons and map markers, and where its parts sit; no I/O.
 const std = @import("std");
 const geometry = @import("../../util/geometry.zig");
 const types = @import("../../config/types.zig");
@@ -9,6 +9,7 @@ const popup_look = @import("../popup_look.zig");
 const segmented = @import("../segmented.zig");
 const theme_mod = @import("../theme.zig");
 const glyphs = @import("../glyphs.zig");
+const client_pins = @import("client_pins.zig");
 const metric_segments = @import("metric_segments.zig");
 const storms = @import("../../map/storms.zig");
 const layout = @import("../../map/layout.zig");
@@ -107,7 +108,7 @@ const LINE_EDGE_ALPHA: u8 = 200;
 const REGION_DIVIDER_RADIUS: f32 = 0.75;
 /// How far from the canvas's edge a line between regions starts to fade, in pixels.
 const REGION_DIVIDER_EDGE_FADE: f32 = 80;
-/// The dark edge's width either side of a pin's ring.
+/// The dark edge's width either side of an intel pin's ring.
 const PIN_EDGE: f32 = 1;
 /// Markers grow more slowly than the map, and stop at this.
 const MAX_MARKER_SCALE: f32 = 1.8;
@@ -156,13 +157,14 @@ const LEGEND_RAMP_HEIGHT: i32 = 6;
 pub const LEGEND_SWATCH_SIZE: i32 = 10;
 /// How much of an area swatch's colour tints its fill inside the rim.
 const LEGEND_AREA_TINT_PERCENT = 25;
-/// The least from a marker's centre to its client tag.
-const CLIENT_TAG_OFFSET: i32 = 14;
-const CLIENT_TAG_GAP: i32 = 2;
-/// Steps a tag may move each way from beside its marker; further, it no longer reads as its system's.
-const CLIENT_TAG_STEPS = 3;
-/// The least of a tag's lead left showing between its marker's rings and its name.
-const CLIENT_TAG_LEAD = 4;
+/// The same whatever the map's and clients' colours, so a pin always stands out.
+const CLIENT_PIN_COLOR: u32 = 0xFFFFFFFF;
+/// Of a client pin's count, hole and edge.
+pub const CLIENT_PIN_INK: u32 = 0xFF000000;
+/// The dark edge that keeps a client's pin apart from what's under it.
+const PIN_OUTLINE: f32 = 1;
+/// The hole in the head of a pin over one client, by the head's radius; more show their count.
+const PIN_HOLE_SHARE: f32 = 0.36;
 /// How much bigger the busiest system's marker is than a quiet one's; kept small so a selected ring stays off its name.
 const HEAT_RADIUS_GROWTH: f32 = 1.5;
 /// How long a ripple's one ring takes to spread and fade, for a new pin, a kill or a ping.
@@ -171,7 +173,7 @@ const RIPPLE_MS: u64 = 600;
 const RIPPLE_START_RADIUS: f32 = 10;
 const RIPPLE_END_RADIUS: f32 = 52;
 const RIPPLE_THICKNESS: f32 = 2;
-/// The selected system's ring, heavier than a hover's so the two read apart.
+/// The selected system's ring, and a picked region's in New Eden; heavier than a hover's so they read apart.
 pub const FOCUS_RING_THICKNESS: f32 = 2.5;
 /// Around the selected system's ring.
 pub const FOCUS_OUTLINE_THICKNESS: f32 = 3;
@@ -216,7 +218,7 @@ pub const SPAN_ORDER = std.enums.values(TrafficSpan);
 /// In the bar along the map's bottom, left to right; Follow sits past a divider, as it moves the map rather than showing more on it.
 pub const Toggle = enum { layers, follow };
 /// What the Layers menu turns on and off, top to bottom.
-pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, kills, intel, names, region_dividers };
+pub const Layer = enum { storms, incursions, sov_timers, wormholes, ansiblex, kills, intel, region_dividers };
 
 /// What the side card lists: the Intel Panel's reports, or zKillboard's kills.
 pub const CardTab = enum { intel, kills };
@@ -644,7 +646,6 @@ pub fn isLayerShown(map_settings: *const panels.MapPanel, layer: Layer) bool {
         .ansiblex => map_settings.show_ansiblex,
         .kills => map_settings.show_kills,
         .intel => map_settings.show_intel,
-        .names => map_settings.show_character_names,
         .region_dividers => map_settings.show_region_dividers,
     };
 }
@@ -727,7 +728,7 @@ pub fn drawLineEdges(canvas: pixel_buffer.Canvas, mask: *const pixel_buffer.Mask
     pixel_buffer.fillMask(canvas, mask, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
 }
 
-/// Under a pin's ring at `radius`, as drawLineEdges is under a line.
+/// Under an intel pin's ring at `radius`, as drawLineEdges is under a line.
 pub fn drawPinEdge(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, edge_color: u32) void {
     pixel_buffer.drawRing(canvas, x, y, radius + PIN_EDGE, markers.RING_THICKNESS + 2 * PIN_EDGE, color.withAlpha(edge_color, LINE_EDGE_ALPHA));
 }
@@ -782,7 +783,7 @@ pub fn drawDivider(canvas: pixel_buffer.Canvas, theme: *const Theme, left: i32, 
     pixel_buffer.fillBox(canvas, .{ .left = left, .top = y, .right = right, .bottom = y + 1 }, theme.controls.divider);
 }
 
-/// The title, like the dialog's profile menu button; `accent` is set while it's hovered or its list is open.
+/// The title, like the dialog's profile menu button; `accent` is set while it's hovered or New Eden is open.
 pub fn drawTitleCard(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect, accent: ?u32) void {
     drawCutControl(canvas, theme, box, theme.controls.fill, accent orelse theme.controls.border);
 }
@@ -869,38 +870,12 @@ pub fn drawRamp(canvas: pixel_buffer.Canvas, left: i32, top: i32, line_height: i
     }
 }
 
-/// From a marker's centre to its client tag; `reach` is how far the rings around the marker go.
-pub fn clientTagOffset(reach: f32) i32 {
-    return @max(CLIENT_TAG_OFFSET, @as(i32, @intFromFloat(@ceil(reach))) + CLIENT_TAG_LEAD);
-}
-
-/// From just outside the rings `reach` around the marker at `x`,`y` to its tag's `box`.
-pub fn drawClientLead(canvas: pixel_buffer.Canvas, x: i32, y: i32, reach: f32, box: Rect, tag_color: u32) void {
-    const to_x = if (box.left > x) box.left else box.right - 1;
-    const to_y = box.center().y;
-    const delta_x: f32 = @floatFromInt(to_x - x);
-    const delta_y: f32 = @floatFromInt(to_y - y);
-    const length = @sqrt(delta_x * delta_x + delta_y * delta_y);
-    if (length <= reach) return;
-    const from_x = x + @as(i32, @intFromFloat(@round(delta_x * reach / length)));
-    const from_y = y + @as(i32, @intFromFloat(@round(delta_y * reach / length)));
-    pixel_buffer.drawLine(canvas, from_x, from_y, to_x, to_y, tag_color);
-}
-
-/// Stepped up then down from beside the marker until its chip clears `taken`, as names mostly sit below; null when no step fits `area`.
-pub fn clientTagBox(area: Rect, x: i32, y: i32, offset: i32, width: i32, height: i32, taken: []const Rect) ?Rect {
-    const right_left = x + offset;
-    const left = if (right_left + width <= area.right) right_left else x - offset - width;
-    const centred_top = y - @divTrunc(height, 2);
-    const step = height + CLIENT_TAG_GAP;
-    for (0..2 * CLIENT_TAG_STEPS + 1) |attempt| {
-        const distance: i32 = @intCast((attempt + 1) / 2);
-        const top = if (attempt % 2 == 1) centred_top - distance * step else centred_top + distance * step;
-        const box: Rect = .fromSized(.{ .left = left, .top = top, .width = width, .height = height });
-        if (!area.contains(box)) continue;
-        if (!layout.chipBox(box).overlapsAny(taken)) return box;
-    }
-    return null;
+/// `shows_hole` is for a head with no count in it.
+pub fn drawClientPin(canvas: pixel_buffer.Canvas, pin: *const client_pins.Pin, shows_hole: bool) void {
+    pixel_buffer.fillTeardrop(canvas, pin.head, pin.radius, pin.tip, PIN_OUTLINE, CLIENT_PIN_INK);
+    pixel_buffer.fillTeardrop(canvas, pin.head, pin.radius, pin.tip, 0, CLIENT_PIN_COLOR);
+    const head = pin.headPoint();
+    if (shows_hole) pixel_buffer.fillCircle(canvas, head.x, head.y, pin.radius * PIN_HOLE_SHARE, CLIENT_PIN_INK);
 }
 
 /// How warm `value` looks beside the busiest system shown, `peak`; a square root, so a quiet system isn't lost next to Jita.
@@ -1160,7 +1135,6 @@ fn heatShare(value: u32, peak: u32) f32 {
 const testing = std.testing;
 
 const DEFAULT_COLORS: MapColors = .{};
-const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 
 /// A panel with no title bar, its body at the corner.
 fn sized(width: i32, height: i32) Rect {
@@ -1427,36 +1401,6 @@ test "the zoom controls stack bottom right, the pin alone above them, and each f
     try testing.expectEqual(areas.mapControlBox(.zoom_in).bottom, areas.mapControlBox(.zoom_out).top);
     try testing.expectEqual(areas.zoomStack().top - CARD_GAP, areas.mapControlBox(.always_on_top).bottom);
     try testing.expectEqual(null, areas.mapControlAt(0, 0));
-}
-
-test "a client tag sits beside its marker, flips at the edge, and steps clear of another" {
-    const beside = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{}).?;
-    try testing.expect(beside.left > 100);
-    const flipped = clientTagBox(TEST_AREA, 750, 100, CLIENT_TAG_OFFSET, 60, 14, &.{}).?;
-    try testing.expect(flipped.right < 750);
-    const stepped = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{beside}).?;
-    try testing.expect(!stepped.overlaps(beside));
-    try testing.expect(clientTagBox(.{ .left = 0, .top = 0, .right = 200, .bottom = 10 }, 100, 5, CLIENT_TAG_OFFSET, 60, 14, &.{}) == null);
-}
-
-test "a client tag blocked beside its marker tries above before below" {
-    const beside = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{}).?;
-    const stepped = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{beside}).?;
-    try testing.expect(stepped.bottom <= beside.top);
-    const below = clientTagBox(TEST_AREA, 100, TEST_AREA.top + 4, CLIENT_TAG_OFFSET, 60, 14, &.{}).?;
-    try testing.expect(below.top > TEST_AREA.top + 4);
-}
-
-test "a client tag keeps its chip's padding from a name, not just its text" {
-    const beside = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{}).?;
-    const name: Rect = .{ .left = beside.left, .top = beside.bottom + 1, .right = beside.right, .bottom = beside.bottom + 15 };
-    const moved = clientTagBox(TEST_AREA, 100, 100, CLIENT_TAG_OFFSET, 60, 14, &.{name}).?;
-    try testing.expect(!std.meta.eql(moved, beside));
-}
-
-test "a client tag steps out past wide rings, and never closer than usual" {
-    try testing.expectEqual(CLIENT_TAG_OFFSET, clientTagOffset(2));
-    try testing.expectEqual(16 + CLIENT_TAG_LEAD, clientTagOffset(15.5));
 }
 
 test "an ADM's colour runs from the weakest hub's to the strongest's, and is quiet without a hub" {

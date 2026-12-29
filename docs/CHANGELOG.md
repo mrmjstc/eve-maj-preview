@@ -22,6 +22,8 @@
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 
 ### Changed
+- Map: a white pin marks each character's system, with a count when there's more than one; hover it for their names, which replaces Show Character Names
+- Map: the selected system's ring is white, whoever is there; change it under Selected System in Map Colors
 - Settings window: Map & Intel is now three tabs under a Map heading: Map Options, Intel and Map Colors
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: links go straight to the section they name, not just its tab

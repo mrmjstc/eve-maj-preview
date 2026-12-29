@@ -2,6 +2,7 @@
 const std = @import("std");
 const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
+const client_pins = @import("client_pins.zig");
 const look = @import("look.zig");
 const metric_segments = @import("metric_segments.zig");
 const marks_mod = @import("marks.zig");
@@ -115,6 +116,8 @@ pub const MapState = struct {
     /// What `label_widths` were measured for.
     label_widths_signature: ?u64 = null,
     hover: Hover = .none,
+    /// The pointer is on the pin over `hover`'s system or region, so its tooltip names who's there.
+    is_pin_hovered: bool = false,
     /// Null unless the left button is down on empty map.
     pan: ?MapPan = null,
     /// In ms since boot, of the last wheel notch over the map.
@@ -141,6 +144,8 @@ pub const MapState = struct {
     tree: ?JumpTree = null,
     /// Rebuilt each render; borrows from the roster.
     marks: marks_mod.Marks = .{},
+    /// Where the last render drew the marks' pins, for hit testing too; their clients' names are only good during a render.
+    pins: client_pins.Pins = .{},
     /// The Intel card's rows, from the last render.
     intel_rows: [history.CAPACITY]history_look.Row = undefined,
     intel_row_count: usize = 0,
@@ -341,6 +346,11 @@ pub const MapState = struct {
             if (card.rowAt(x, y)) |row_index| return .{ .timer_row = row_index };
             if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
+        if (self.pins.pinAt(x, y)) |pin| {
+            const system = pin.place.mark.system;
+            if (self.is_picking_region) return .{ .region = universe.systemInfo(system).region };
+            if (self.layout.nodeOf(system)) |node| return .{ .node = node };
+        }
         if (self.is_picking_region) {
             const region = self.overview.regionAt(x, y) orelse return .none;
             return .{ .region = region };
@@ -352,6 +362,11 @@ pub const MapState = struct {
         if (self.layout.exitAt(x, y)) |exit| return .{ .exit = exit };
         if (self.layout.portalAt(x, y)) |portal| return .{ .portal = portal };
         return .none;
+    }
+
+    /// Whether `hover`, from hitTest at `x`,`y`, is on the pin there rather than on what it points at.
+    pub fn isPinHit(self: *const MapState, hover: Hover, x: i32, y: i32) bool {
+        return (hover == .node or hover == .region) and self.pins.pinAt(x, y) != null;
     }
 
     /// A jump range is showing and doesn't take in `system`; its origin counts as taken in.
@@ -403,7 +418,7 @@ pub const MapState = struct {
         return self.hover == .node and self.layout.nodes[self.hover.node.toInt()].system == system;
     }
 
-    /// What a render shows that only input changes.
+    /// What a render shows that the rest of the window's render signature doesn't cover.
     pub fn hash(self: *const MapState, hasher: *std.hash.Wyhash) void {
         hasher.update(std.mem.asBytes(&self.is_picking_region));
         hasher.update(std.mem.sliceAsBytes(self.ringedRegions().slice()));
@@ -417,6 +432,7 @@ pub const MapState = struct {
         hasher.update(std.mem.asBytes(&self.pinned_scroll));
         hasher.update(std.mem.asBytes(&self.is_pinned_collapsed));
         std.hash.autoHash(hasher, self.hover);
+        hasher.update(std.mem.asBytes(&self.is_pin_hovered));
         if (self.focus_system) |system| hasher.update(std.mem.asBytes(&system));
         if (self.reach) |*reach| {
             hasher.update(std.mem.asBytes(&reach.origin));
@@ -460,6 +476,24 @@ test "a system's marker takes the hover" {
     const jita = jitaNode(&state);
     const hover = state.hitTest(TEST_AREAS, jita.x, jita.y);
     try testing.expectEqual(universe.findSystem("Jita").?, state.layout.nodes[hover.node.toInt()].system);
+}
+
+test "a client's pin takes the hover for its system, apart from the system's own marker" {
+    var state = forgeState();
+    const jita = jitaNode(&state);
+    state.pins = .init(&.{.{
+        .mark = .{ .system = jita.system, .source_window = .fromInt(1), .character_name = "", .label = "", .color = 0, .is_active = true },
+        .client_count = 1,
+        .x = jita.x,
+        .y = jita.y,
+        .reach = 5,
+    }}, .{});
+    const on_marker = state.hitTest(TEST_AREAS, jita.x, jita.y);
+    try testing.expect(!state.isPinHit(on_marker, jita.x, jita.y));
+    const head = state.pins.slice()[0].headPoint();
+    const on_pin = state.hitTest(TEST_AREAS, head.x, head.y);
+    try testing.expect(on_pin.eql(on_marker));
+    try testing.expect(state.isPinHit(on_pin, head.x, head.y));
 }
 
 test "a map control lies over the map" {

@@ -582,7 +582,6 @@ const EVE: Theme = .{
         .region_name_color = 0xFF6B6B6B,
         .client_color = EVE_BRIGHT,
         .selected_system_color = 0xFF404040,
-        .selection_ring_color = EVE_BRIGHT,
         .highlighted_gate_color = 0xFFD0D0D0,
         .local_gate_color = 0xFF5C5C5C,
         .region_divider_color = 0xFF262626,

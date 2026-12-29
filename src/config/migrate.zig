@@ -33,10 +33,14 @@ const DPS_SWITCHES_VERSION = 13;
 /// Profiles from before this shared client list settings with the map and the thumbnails; see listSettingsApart.
 const LIST_SETTINGS_VERSION = 14;
 /// Profiles from before this had the client list average, refresh and count its rates by the overlays' settings; see listRatesApart.
-pub const LIST_RATES_APART_VERSION = 15;
+const LIST_RATES_APART_VERSION = 15;
+/// Profiles from before this saved the old default off-white as the ring round the map's selected system.
+pub const WHITE_RING_VERSION = 16;
 
 /// The amber both colours defaulted to before FOLLOWS_ACCENT_VERSION.
 const OLD_ACCENT_DEFAULT: u32 = 0xFFD9A441;
+/// What mapPanel.colors.selectionRingColor defaulted to before WHITE_RING_VERSION.
+const OLD_RING_DEFAULT: u32 = 0xFFE8E6E1;
 /// What mining.idleAlertWindowSeconds defaulted to before TREND_VERSION.
 const OLD_IDLE_SECONDS = 30;
 /// Section and key of each colour that follows the accent when unset.
@@ -227,7 +231,6 @@ const PANEL_MOVES = [_]Move{
     .{ .old = "mapPanelExtraRegionId3", .section = "mapPanel", .new = "extraRegionId3" },
     .{ .old = "mapPanelFollowActive", .section = "mapPanel", .new = "followActive" },
     .{ .old = "mapPanelMetric", .section = "mapPanel", .new = "metric" },
-    .{ .old = "mapPanelShowCharacterNames", .section = "mapPanel", .new = "showCharacterNames" },
     .{ .old = "mapPanelLiveStats", .section = "mapPanel", .new = "liveStats" },
     .{ .old = "mapPanelShowStorms", .section = "mapPanel", .new = "showStorms" },
     .{ .old = "mapPanelShowIncursions", .section = "mapPanel", .new = "showIncursions" },
@@ -286,6 +289,7 @@ pub fn upgradeProfile(arena: std.mem.Allocator, root: *Value) !void {
     try dpsSwitchesFromShared(arena, root);
     try listSettingsApart(arena, root);
     try listRatesApart(arena, root);
+    whitenOldDefaultRing(root);
 }
 
 /// A profile's own chatlog section, from before Log Monitoring was shared by every profile; null when it has none.
@@ -304,13 +308,25 @@ pub fn hasSharedChatlog(global_root: Value) bool {
 fn followAccentFromOldDefault(root: *Value) void {
     if (!isBefore(root, FOLLOWS_ACCENT_VERSION)) return;
     for (ACCENT_FOLLOWERS) |follower| {
-        const section = root.object.getPtr(follower.section) orelse continue;
-        if (section.* != .object) continue;
-        const text = values.stringAt(section.*, follower.key) orelse continue;
-        // Text that isn't a colour can't be the old default.
-        const color = wire.parseHexColor(text) catch continue;
-        if (color == OLD_ACCENT_DEFAULT) _ = section.object.orderedRemove(follower.key);
+        if (root.object.getPtr(follower.section)) |section| unsetOldColor(section, follower.key, OLD_ACCENT_DEFAULT);
     }
+}
+
+/// Unsets a ring still at the old default, so it takes the new one; one set by hand to anything else stays.
+fn whitenOldDefaultRing(root: *Value) void {
+    if (!isBefore(root, WHITE_RING_VERSION)) return;
+    if (valueAt(root, &.{ "mapPanel", "colors" })) |colors| unsetOldColor(colors, "selectionRingColor", OLD_RING_DEFAULT);
+}
+
+/// Leaves anything but `old_default` alone.
+fn unsetOldColor(section: *Value, key: []const u8, old_default: u32) void {
+    if (colorAt(section.*, key) == old_default) _ = section.object.orderedRemove(key);
+}
+
+/// Null unless `section` is an object with a colour under `key`.
+fn colorAt(section: Value, key: []const u8) ?u32 {
+    const text = values.stringAt(section, key) orelse return null;
+    return wire.parseHexColor(text) catch null;
 }
 
 /// Keeps each list rate shown only where its overlay was on; a hidden one is unset, as the switches now default to hidden.
@@ -1276,4 +1292,23 @@ test "the client list takes over the overlays' rate settings, whatever the view"
         \\{"formatVersion":15,"combat":{"windowSeconds":30},"listView":{"dpsWindowSeconds":90}}
     );
     try testing.expectEqual(90, values.integerAt(current.object.get("listView"), "dpsWindowSeconds").?);
+}
+
+test "a selection ring at the old default is unset so it turns white, and a picked colour or a current profile's stays" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const old = try migrated(arena.allocator(),
+        \\{"formatVersion":15,"mapPanel":{"colors":{"selectionRingColor":"0xFFE8E6E1","pingColor":"0xFFE8E6E1"}}}
+    );
+    const colors = values.get(old.object.get("mapPanel"), "colors").?;
+    try testing.expect(values.get(colors, "selectionRingColor") == null);
+    try testing.expectEqualStrings("0xFFE8E6E1", values.stringAt(colors, "pingColor").?);
+    const picked = try migrated(arena.allocator(),
+        \\{"formatVersion":15,"mapPanel":{"colors":{"selectionRingColor":"0xFF112233"}}}
+    );
+    try testing.expectEqualStrings("0xFF112233", values.stringAt(values.get(picked.object.get("mapPanel"), "colors"), "selectionRingColor").?);
+    const current = try migrated(arena.allocator(),
+        \\{"formatVersion":16,"mapPanel":{"colors":{"selectionRingColor":"0xFFE8E6E1"}}}
+    );
+    try testing.expectEqualStrings("0xFFE8E6E1", values.stringAt(values.get(current.object.get("mapPanel"), "colors"), "selectionRingColor").?);
 }

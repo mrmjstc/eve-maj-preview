@@ -122,7 +122,7 @@ pub const Hotkeys = hotkeys_mod.Hotkeys;
 
 pub const PROFILE_FORMAT_IDENTIFIER = "eve-maj-preview";
 /// Bumped only for schema changes needing a migration, independent of the release version; see config/migrate.zig and Config.fromWire.
-pub const PROFILE_FORMAT_VERSION: u32 = migrate.LIST_RATES_APART_VERSION;
+pub const PROFILE_FORMAT_VERSION: u32 = migrate.WHITE_RING_VERSION;
 
 /// How the thumbnails or the client list colour names and the active client.
 pub const ViewColors = struct {

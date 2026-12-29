@@ -178,7 +178,7 @@ pub const MapPanel = struct {
     click_through: bool = false,
     /// While click-through: draws only what's on the map, with no background, buttons or cards.
     map_only: bool = false,
-    /// For the names on the map; its cards, buttons and tooltips use the configuration window's font.
+    /// For the names on the map; its cards, buttons and tooltips take their font from Config.panel_theme.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .bold,
@@ -203,8 +203,6 @@ pub const MapPanel = struct {
     metric: types.MapMetric = .security,
     /// Eve Stars sums the longer spans; without a token the map shows ESI's last hour whatever this holds.
     traffic_span: types.TrafficSpan = .hour,
-    /// Names the characters in a system beside it, as well as ringing it.
-    show_character_names: bool = true,
     /// Asks ESI and EVE-Scout, and with a token Eve Stars, for the map's figures while the panel shows.
     live_stats: bool = true,
     /// Off only hides them; live_stats is what fetches them.
@@ -244,7 +242,7 @@ pub const MapPanel = struct {
     peered_system_ids: std.ArrayList(u32) = .empty,
     /// Null follows accent_color, see Config.mapActiveColor; outside `colors`, whose palettes would replace it.
     active_client_color: ?u32 = null,
-    /// What the map is drawn in; its cards and buttons keep the app's own colours.
+    /// What the map is drawn in; its cards and buttons take their colours from Config.panel_theme.
     colors: MapColors = .{},
 
     /// The Forge.
@@ -312,7 +310,7 @@ pub const IntelPanel = struct {
     opacity: u8 = 255,
     /// While detached: the mouse goes to whatever is beneath it, unless the panels' click-through is paused.
     click_through: bool = false,
-    /// While detached; the map's Intel card uses the configuration window's font.
+    /// While detached; the map's Intel card takes its font from Config.panel_theme.
     font_name: []const u8 = types.DEFAULT_FONT,
     font_size: i32 = types.DEFAULT_FONT_SIZE,
     font_weight: types.FontWeight = .regular,

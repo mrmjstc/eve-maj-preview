@@ -390,7 +390,8 @@ The dialog helpers, ore prices and map feeds all run through `util/background.zi
 | `menu.zig` | *(pure, tested)* The right-click menu on a region, and the Layers checklist; a system's is `panels/system_menu.zig`. |
 | `search.zig` | *(pure, tested)* The search's query, cursor, selection and results. |
 | `marks.zig` | *(pure, tested)* The clients on the map. |
-| `look.zig` | *(pure, tested)* Sizes, colours blended from the profile's `config.MapColors`, footer buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
+| `client_pins.zig` | *(pure, tested)* Where the pins over the clients' systems go: each takes the size and lean that hides the fewest systems, names and other pins, and none moves when the active client changes. Hovering one shows a tooltip naming who's there. |
+| `look.zig` | *(pure, tested)* Sizes, colours blended from the profile's `config.MapColors`, cards, buttons, the panel's own markers (heat, kills, timers, portals, bridges), its `Areas`, and its cards' layout and scrolling. |
 | `coloring.zig` | *(pure, tested)* How markers and gates take their colour from the metric shown. |
 | `metric_segments.zig` | *(pure, tested)* Which metrics each metric bar segment shows, and the value a metric reads from a system. |
 | `ownership.zig` | *(pure, tested)* Who holds the shown systems and regions, ranked, and each holder's colour. |
@@ -440,7 +441,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 - Hover, panning and the mouse wheel redraw straight from their own messages, since waiting for the tick could mean a second's lag when idle. Redraws are capped at the screen's refresh rate; when a mouse move is skipped by that cap, a short timer draws its final position.
 - `PanelWindow.present` paints immediately instead of invalidating, because Windows holds back `WM_PAINT` while the mouse keeps moving.
 - A pan or zoom only recomputes positions. The systems and gates themselves are gathered again only when the regions, Range View or Jump Tree shown change, or, as Jump Tree fills the panel, when the panel is resized while it's open.
-- System names come from `LabelSprites`, so a frame blends them rather than drawing text; region names and client tags are drawn through the panel's `Writer`.
+- System names come from `LabelSprites`, so a frame blends them rather than drawing text; region names and the pins' counts are drawn through the panel's `Writer`.
 - Labels are placed after a render has measured the cards and legends drawn over the map, so names avoid them. They're placed again only when the set of systems with sov timers changes.
 - A new intel pin or kill, or a system picked from the search, plays a ripple animation on its own fast timer, which stops once no ripple is playing.
 - The render signature decides whether a frame needs drawing. While sov timers or kills show, it includes the current minute, so countdowns, kill ages and fading kill marks keep updating.

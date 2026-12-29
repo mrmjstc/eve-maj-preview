@@ -53,6 +53,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 - `formatVersion` below 13 migrates on load: `thumbnail.combatText.shown` is removed; `incoming.shown` and `outgoing.shown` stay on only where it was on too.
 - `formatVersion` below 14 migrates on load: `listView.activeColor` is copied to `mapPanel.activeClientColor`; then, with `ThumbnailsAndList`, `listView` takes the `thumbnail` settings it used to follow: `borderColor` and `useUniqueCharacterBorderColors` for its active colour, `systemNameText`'s `color` and `usesUniqueColors`, `hideWhenNoEveFocus` and `hideDebounceMs`.
 - `formatVersion` below 15 migrates on load: `combat`, `mining` and `bounty`'s `windowSeconds`, `updateIntervalMs`, `m3RateUnit` and `iskRateUnit` are copied to `listView`'s own, such as `dpsWindowSeconds` and `miningM3RateUnit`.
+- `formatVersion` below 16 migrates on load: a `mapPanel.colors.selectionRingColor` still at the old default `0xFFE8E6E1` is removed, so it takes the new one.
 - A profile with `thumbnailSpaces` but no `display.placementMode` gets `ThumbnailSpaces` if any space is enabled.
 
 ## Value formats
@@ -80,7 +81,7 @@ Profile file names: `<name>.json` with no path separators or `:*?"<>|`, not star
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `app` | string | `"eve-maj-preview"` | Rewritten on save. |
-| `formatVersion` | int | `12` | Read only to migrate; rewritten on save. |
+| `formatVersion` | int | `16` | Read only to migrate; rewritten on save. |
 | `accentColor` | colour | `0xFFD9A441` | This profile's accent: the config dialog, the panels, and the unset `listView.activeColor` and `thumbnail.borderColor`. |
 | `panelTheme` | enum | `EveMaj` | `Eve` draws the Client List, History, Intel and Map panels and their menus like EVE's own windows: its font in place of each panel's `fontName` (sizes and weights still apply), and its shades for colours still at their defaults and for the panels' accent. |
 
@@ -482,7 +483,6 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `wheelOpensNewEden` | bool | `true` | | Scrolling out past the fit, after a pause in the wheel, opens New Eden. Off, only the map's title and zoom-out button open it. |
 | `metric` | enum | `Security` | `Security`, `ShipKills`, `PodKills`, `NpcKills`, `NpcDelta`, `Jumps`, `Sovereignty`, `Adm`, `FactionWarfare` | What the markers show. `ShipKills` counts ships only. `Adm` colours each sov hub's system by its Activity Defense Multiplier, 1.0 to 6.0, and each region on the New Eden map by its hubs' average. `NpcDelta` is the change in NPC kills from the hour before, known once the panel has seen two hourly figures, or at once from Eve Stars with `evestarsToken`. `FactionWarfare` colours warzone systems by occupier, stronger the further each is contested. |
 | `trafficSpan` | enum | `Hour` | `Hour`, `Day`, `Week` | How far back ship, pod and NPC kills and jumps reach, from the span bar beside the metric bar. Past `Hour` the figures are Eve Stars' sums, so they need `evestarsToken` and `liveStats`; Eve Stars keeps kills 30 days and jumps 7, and only from 14 November 2026. `NpcDelta` always uses the last hour. |
-| `showCharacterNames` | bool | `true` | | Tag each system with a client in it; more than one shows as a count. |
 | `liveStats` | bool | `true` | | Fetch kills, jumps, sovereignty, sov hubs' ADMs and vulnerability windows, faction warfare, sov campaigns and incursions from ESI, and storms and Thera's and Turnur's connections from EVE-Scout, every 15 minutes while the panel shows; also each sov-holding alliance's logo, once, for its colour. |
 | `showStorms` | bool | `true` | | Mark metaliminal storms and the gates they cover. Needs `liveStats`. Off only hides them. |
 | `showIncursions` | bool | `true` | | Mark incursions, the systems they infest and where they stage. Needs `liveStats`. Off only hides them. |
@@ -514,7 +514,7 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 | `regionNameColor` | colour | `0xFF6B6E75` | The large names behind a region's systems. |
 | `clientColor` | colour | `0xFFE8E6E1` | Clients whose character has no colour of its own. |
 | `selectedSystemColor` | colour | `0xFF404145` | The disc behind the selected system. |
-| `selectionRingColor` | colour | `0xFFE8E6E1` | Around the selected and hovered system or region. |
+| `selectionRingColor` | colour | `0xFFFFFFFF` | Around the selected and hovered system or region. |
 | `highlightedGateColor` | colour | `0xFFD6D3CB` | The selected and hovered systems' gates. |
 | `pingColor` | colour | `0xFFFFFFFF` | The ripple on a system picked from the search or a list. |
 | `localGateColor` | colour | `0xFF5C5E64` | Gates within a constellation, and the lines between regions on the New Eden map. |

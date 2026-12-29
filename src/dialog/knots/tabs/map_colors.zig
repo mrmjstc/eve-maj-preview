@@ -122,8 +122,8 @@ fn base(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
 
 fn selection(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     const section: ColorSection = try .open(window, context, "Selection", "The system or region you clicked, and the one under the mouse.");
-    try color(window, context, ref, "selected_system_color", "Selected System", "The disc behind the system you clicked.");
-    try color(window, context, ref, "selection_ring_color", "Selection Ring", "The ring around the selected system or region, and the one under the mouse.");
+    try color(window, context, ref, "selection_ring_color", "Selected System", "The ring around the selected system or region, and the one under the mouse.");
+    try color(window, context, ref, "selected_system_color", "Selected System Disc", "The disc behind the system you clicked.");
     try color(window, context, ref, "highlighted_gate_color", "Highlighted Gates", "Gates of the selected system and the one under the mouse.");
     try color(window, context, ref, "ping_color", "Locate Ripple", "Points out a system you pick from the search or a list.");
     try section.close(context);

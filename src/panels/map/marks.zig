@@ -64,14 +64,26 @@ pub const Marks = struct {
         return count;
     }
 
-    /// Whether the mark at `index` is the one its system's tag names: the active client, else the first.
-    pub fn leadsSystem(self: *const Marks, index: usize) bool {
-        const mark = self.items[index];
-        for (self.slice(), 0..) |other, other_index| {
-            if (other.system != mark.system or other_index == index) continue;
-            if (other.is_active or (other_index < index and !mark.is_active)) return false;
+    /// The one named for `system`: the active client if it's there, else the first; null with none there.
+    pub fn leadOf(self: *const Marks, system: SystemIndex) ?Mark {
+        var first: ?Mark = null;
+        for (self.slice()) |mark| {
+            if (mark.system != system) continue;
+            if (mark.is_active) return mark;
+            if (first == null) first = mark;
         }
-        return true;
+        return first;
+    }
+
+    /// As leadOf, for a whole region.
+    pub fn leadIn(self: *const Marks, region: RegionIndex) ?Mark {
+        var first: ?Mark = null;
+        for (self.slice()) |mark| {
+            if (universe.systemInfo(mark.system).region != region) continue;
+            if (mark.is_active) return mark;
+            if (first == null) first = mark;
+        }
+        return first;
     }
 
     /// The labels of those in `system`, into `buffer`.
@@ -115,22 +127,24 @@ test "a full list drops the marks past it" {
     try testing.expectEqual(MAX_MARKS, marks.slice().len);
 }
 
-test "the first client in a system names its tag while none there is active" {
+test "a system's first client is named for it while none there is active" {
     var marks: Marks = .{};
     _ = marks.add(testMark("Jita", "Alpha", false));
     _ = marks.add(testMark("Jita", "Beta", false));
     _ = marks.add(testMark("Perimeter", "Gamma", false));
-    try testing.expect(marks.leadsSystem(0));
-    try testing.expect(!marks.leadsSystem(1));
-    try testing.expect(marks.leadsSystem(2));
+    try testing.expectEqualStrings("Alpha", marks.leadOf(universe.findSystem("Jita").?).?.character_name);
+    try testing.expectEqualStrings("Gamma", marks.leadOf(universe.findSystem("Perimeter").?).?.character_name);
+    try testing.expectEqual(null, marks.leadOf(universe.findSystem("Amarr").?));
 }
 
-test "the active client names its system's tag ahead of one listed before it" {
+test "the active client is named ahead of one listed before it, for its system and its region" {
     var marks: Marks = .{};
+    _ = marks.add(testMark("Perimeter", "Gamma", false));
     _ = marks.add(testMark("Jita", "Alpha", false));
     _ = marks.add(testMark("Jita", "Beta", true));
-    try testing.expect(!marks.leadsSystem(0));
-    try testing.expect(marks.leadsSystem(1));
+    const jita = universe.findSystem("Jita").?;
+    try testing.expectEqualStrings("Beta", marks.leadOf(jita).?.character_name);
+    try testing.expectEqualStrings("Beta", marks.leadIn(universe.systemInfo(jita).region).?.character_name);
     try testing.expectEqualStrings("Beta", marks.active().?.character_name);
 }
 

@@ -10,7 +10,7 @@ const MapColors = map_colors.MapColors;
 
 /// A system's marker, before the marker scale; the Map Panel grows a busy one.
 pub const NODE_RADIUS: f32 = 3.5;
-/// Just outside a client's ring, so neither hides the other; before the marker scale.
+/// Clear of the selected system's ring; before the marker scale.
 const INTEL_HALO_RADIUS: f32 = 11;
 /// Before the marker scale.
 const INTEL_HALO_PEAK_RADIUS: f32 = 20;

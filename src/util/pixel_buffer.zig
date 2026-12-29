@@ -487,6 +487,26 @@ pub fn drawRing(canvas: Canvas, center_x: i32, center_y: i32, radius: f32, thick
     }
 }
 
+/// A disc narrowing to a point at `tip`, which must lie outside it; grown by `spread` all round, anti-aliased, and clipped to the canvas.
+pub fn fillTeardrop(canvas: Canvas, center: @Vector(2, f32), radius: f32, tip: @Vector(2, f32), spread: f32, argb: u32) void {
+    const head_reach: @Vector(2, f32) = @splat(radius + spread + 1);
+    const tip_reach: @Vector(2, f32) = @splat(spread + 1);
+    const top_left = @floor(@min(center - head_reach, tip - tip_reach));
+    const bottom_right = @ceil(@max(center + head_reach, tip + tip_reach));
+    const box = clippedBox(canvas, .{
+        .left = @intFromFloat(top_left[0]),
+        .top = @intFromFloat(top_left[1]),
+        .right = @as(i32, @intFromFloat(bottom_right[0])) + 1,
+        .bottom = @as(i32, @intFromFloat(bottom_right[1])) + 1,
+    }) orelse return;
+    for (box.top..box.bottom) |pixel_y| {
+        for (box.left..box.right) |pixel_x| {
+            const distance = geometry.distanceToTeardrop(.{ @floatFromInt(pixel_x), @floatFromInt(pixel_y) }, center, radius, tip);
+            blendPixel(canvas, @intCast(pixel_x), @intCast(pixel_y), argb, spread + 0.5 - distance);
+        }
+    }
+}
+
 /// `mask` must be the canvas's size.
 pub fn fillMask(canvas: Canvas, mask: *const Mask, argb: u32) void {
     blendMask(canvas, mask, argb, null);
@@ -1239,4 +1259,15 @@ test "cornerRowInset leaves out the most at the edge row and nothing past the ra
     const insets = [_]usize{ 5, 3, 2, 1, 1, 0, 0, 0, 0 };
     for (insets, 0..) |inset, row| try testing.expectEqual(inset, cornerRowInset(8, row));
     try testing.expectEqual(0, cornerRowInset(0, 0));
+}
+
+test "a teardrop fills its disc and reaches its point, but nothing beside the point" {
+    var pixels: [40 * 40]u32 = @splat(0);
+    const canvas: Canvas = .{ .pixels = &pixels, .width = 40, .height = 40 };
+    fillTeardrop(canvas, .{ 20, 12 }, 8, .{ 20, 25 }, 0, 0xFFFFFFFF);
+    try testing.expectEqual(0xFFFFFFFF, pixels[12 * 40 + 20]);
+    try testing.expectEqual(0xFFFFFFFF, pixels[12 * 40 + 13]);
+    try testing.expect(pixels[25 * 40 + 20] != 0);
+    try testing.expectEqual(0, pixels[24 * 40 + 15]);
+    try testing.expectEqual(0, pixels[28 * 40 + 20]);
 }

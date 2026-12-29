@@ -121,6 +121,23 @@ pub fn distanceToSegment(point: @Vector(2, f32), start: @Vector(2, f32), end: @V
     return @sqrt(@reduce(.Add, offset * offset));
 }
 
+/// To the edge of a disc at `center` narrowing to a point at `tip`, which must lie outside the disc; negative inside.
+pub fn distanceToTeardrop(point: @Vector(2, f32), center: @Vector(2, f32), radius: f32, tip: @Vector(2, f32)) f32 {
+    const spine = tip - center;
+    const length = @sqrt(@reduce(.Add, spine * spine));
+    const axis = spine / @as(@Vector(2, f32), @splat(length));
+    // The sides run from the point to where they touch the disc.
+    const slope = radius / length;
+    const cosine = @sqrt(1 - slope * slope);
+    const offset = point - center;
+    const along = @reduce(.Add, offset * axis);
+    const across = @abs(offset[0] * axis[1] - offset[1] * axis[0]);
+    const down_side = cosine * along - slope * across;
+    if (down_side < 0) return @sqrt(@reduce(.Add, offset * offset)) - radius;
+    if (down_side > cosine * length) return @sqrt(@reduce(.Add, (point - tip) * (point - tip)));
+    return cosine * across + slope * along - radius;
+}
+
 const testing = std.testing;
 
 const TEST_RECT: Rect = .{ .left = 10, .top = 20, .right = 110, .bottom = 70 };
@@ -200,4 +217,15 @@ test "scalePixels rounds to the nearest pixel" {
 test "scalePixels stops at the largest i32" {
     try testing.expectEqual(std.math.maxInt(i32), scalePixels(std.math.maxInt(i32), 1.5));
     try testing.expectEqual(std.math.minInt(i32), scalePixels(std.math.minInt(i32), 1.5));
+}
+
+test "distanceToTeardrop measures from the disc, the sides and the point, and is negative inside" {
+    const center: @Vector(2, f32) = .{ 0, 0 };
+    const tip: @Vector(2, f32) = .{ 0, 10 };
+    try testing.expectEqual(-6, distanceToTeardrop(center, center, 6, tip));
+    try testing.expectEqual(4, distanceToTeardrop(.{ 0, -10 }, center, 6, tip));
+    try testing.expectEqual(5, distanceToTeardrop(.{ 0, 15 }, center, 6, tip));
+    // Beside the point: outside the shape, though nearer the middle than the point is.
+    try testing.expect(distanceToTeardrop(.{ 5, 8 }, center, 6, tip) > 0);
+    try testing.expect(distanceToTeardrop(.{ 0, 8 }, center, 6, tip) < 0);
 }

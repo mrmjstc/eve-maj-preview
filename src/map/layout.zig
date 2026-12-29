@@ -110,7 +110,7 @@ pub const NODE_CLEARANCE = 5;
 const MAX_LINKS = 16;
 /// Kept free on each side of a label, so two names on a line don't read as one.
 const LABEL_SIDE_GAP = 2;
-/// Around a client tag's name inside its chip, and the room a system's or exit's name keeps.
+/// The room that exits' and portals' names, rings' distances and rows' numbers keep around themselves.
 const CHIP_PADDING_X = 5;
 const CHIP_PADDING_Y = 2;
 /// How close the cursor must come to a system or an exit, in pixels.
@@ -1680,8 +1680,8 @@ const Fit = struct {
     }
 };
 
-/// A name's padded box: a client tag's chip, or the room a system's or exit's name keeps.
-pub fn chipBox(label: Rect) Rect {
+/// A name's box with the room it keeps around itself.
+fn chipBox(label: Rect) Rect {
     return .{
         .left = label.left - CHIP_PADDING_X,
         .top = label.top - CHIP_PADDING_Y,

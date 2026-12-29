@@ -1107,6 +1107,7 @@ pub const MapPanelWindow = struct {
             self.ensurePortals(scene);
         }
         self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
+        self.state.pins = painter.clientPins(&prepared.paint);
         painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, &prepared, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
         if (!is_map_only) self.drawFrame(bitmap, &writer);
 

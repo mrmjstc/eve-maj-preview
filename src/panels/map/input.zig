@@ -137,8 +137,10 @@ fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
         }
     }
     const hover = window.state.hitTest(window.currentAreas(), x, y);
-    if (hover.eql(window.state.hover)) return false;
+    const is_pin_hovered = window.state.isPinHit(hover, x, y);
+    if (hover.eql(window.state.hover) and is_pin_hovered == window.state.is_pin_hovered) return false;
     window.state.hover = hover;
+    window.state.is_pin_hovered = is_pin_hovered;
     if (window.state.hoveredRow(.popup_row)) |row| {
         if (window.state.search) |*open| open.picked_index = row;
     }
@@ -306,11 +308,8 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
                 return togglePeered(window, context.destinations, system);
             }
             window.state.focus_system = if (window.state.focus_system == system) null else system;
-            for (window.state.marks.slice()) |mark| {
-                if (mark.system != system) continue;
-                context.host.run(.{ .activate = mark.source_window });
-                return;
-            }
+            // The one listed first when its pin is hovered.
+            if (window.state.marks.leadOf(system)) |lead| context.host.run(.{ .activate = lead.source_window });
         },
         .exit => |exit_index| {
             const exit = window.state.layout.exits[exit_index.toInt()];
@@ -507,7 +506,6 @@ fn toggleLayer(window: *MapPanelWindow, layer: look.Layer) void {
         .ansiblex => window.store.update(.{ .map_panel = .{ .show_ansiblex = is_shown } }),
         .kills => window.store.update(.{ .map_panel = .{ .show_kills = is_shown } }),
         .intel => window.store.update(.{ .map_panel = .{ .show_intel = is_shown } }),
-        .names => window.store.update(.{ .map_panel = .{ .show_character_names = is_shown } }),
         .region_dividers => window.store.update(.{ .map_panel = .{ .show_region_dividers = is_shown } }),
     }
 }

@@ -7,6 +7,7 @@ const config_mod = @import("../../config.zig");
 const panel_chrome = @import("../panel_chrome.zig");
 const popup_look = @import("../popup_look.zig");
 const destinations_mod = @import("../destinations.zig");
+const client_pins = @import("client_pins.zig");
 const look = @import("look.zig");
 const marks = @import("marks.zig");
 const scene_mod = @import("scene.zig");
@@ -55,6 +56,7 @@ pub const Tooltips = struct {
     activity: ?*const Activity,
 
     fn tooltipFor(self: *const Tooltips, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
+        if (self.state.is_pin_hovered) return self.clientsTooltip();
         const colors = &self.config.map_panel.colors;
         const system: SystemIndex = switch (self.state.hover) {
             .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .popup_row, .submenu_row, .nested_row, .search_box => return null,
@@ -122,8 +124,46 @@ pub const Tooltips = struct {
         const tooltip = self.tooltipFor(scene, now_ms) orelse return;
         if (tooltip.line_count == 0) return;
         const shape = tooltipShape(writer, &tooltip, fonts);
-        const anchor = self.hoverAnchor();
+        var anchor = self.hoverAnchor();
+        // Past a pin that leans right, which the tooltip would cover.
+        if (self.hoveredPin()) |pin| anchor.x = @max(anchor.x, pin.headPoint().x);
         drawTextBox(bitmap, writer, &tooltip, popup_look.tooltipBox(self.areas.body, anchor.x, anchor.y, shape.size.x, shape.size.y), fonts, shape);
+    }
+
+    /// The active client first, if it's there; null once they've all left.
+    fn clientsTooltip(self: *const Tooltips) ?text_mod.Tooltip {
+        const pin = self.hoveredPin() orelse return null;
+        var buffer: [marks.MAX_MARKS]marks.Mark = undefined;
+        const place: text_mod.ClientPlace = if (self.state.hover == .region) .{ .region = self.state.hover.region } else .{ .system = pin.place.mark.system };
+        return text_mod.clientsTooltip(&self.config.map_panel.colors, place, self.marksAt(pin, &buffer));
+    }
+
+    /// Null while no pin is hovered, or once the clients there have left.
+    fn hoveredPin(self: *const Tooltips) ?*const client_pins.Pin {
+        if (!self.state.is_pin_hovered) return null;
+        for (self.state.pins.slice()) |*pin| {
+            if (self.isHovered(pin.place.mark.system)) return pin;
+        }
+        return null;
+    }
+
+    fn isHovered(self: *const Tooltips, system: SystemIndex) bool {
+        if (self.state.hover == .node) return self.state.layout.nodes[self.state.hover.node.toInt()].system == system;
+        if (self.state.hover == .region) return universe.systemInfo(system).region == self.state.hover.region;
+        return false;
+    }
+
+    /// `pin`'s own client first, then the rest there in the roster's order.
+    fn marksAt(self: *const Tooltips, pin: *const client_pins.Pin, buffer: *[marks.MAX_MARKS]marks.Mark) []const marks.Mark {
+        const lead = pin.place.mark;
+        buffer[0] = lead;
+        var count: usize = 1;
+        for (self.state.marks.slice()) |mark| {
+            if (mark.source_window == lead.source_window or !self.isHovered(mark.system)) continue;
+            buffer[count] = mark;
+            count += 1;
+        }
+        return buffer[0..count];
     }
 
     fn hoverAnchor(self: *const Tooltips) geometry.Point {

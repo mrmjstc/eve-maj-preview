@@ -21,7 +21,7 @@ pub const MapColors = struct {
     /// The disc behind the selected system.
     selected_system_color: u32 = color.mix(palette.BORDER, palette.CARD_BORDER, 50),
     /// Round the selected or hovered system or region.
-    selection_ring_color: u32 = palette.TEXT,
+    selection_ring_color: u32 = palette.WHITE,
     /// The gates of the hovered and selected systems.
     highlighted_gate_color: u32 = color.mix(palette.TEXT, palette.TEXT_SECONDARY, 50),
     ping_color: u32 = palette.WHITE,
