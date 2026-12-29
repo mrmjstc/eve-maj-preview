@@ -268,7 +268,7 @@ fn members(window: *Window, context: *ui.Frame, draft: *Draft) !void {
     var removed_index: ?usize = null;
     for (draft.characters.items, 0..) |name, index| {
         const key = MEMBER_KEY.indexed(index);
-        const row = Rect{ .key = key, .style = &style.member_row };
+        const row = Rect{ .key = key, .style = &style.setup_member_row };
         _ = try row.open(context);
         const portrait = window.host.portraits.image(context.arena(), key.indexed(1), name, &style.roster_portrait) orelse
             window.images.image(.default_portrait, key.indexed(2), &style.roster_portrait);
@@ -284,7 +284,7 @@ fn members(window: *Window, context: *ui.Frame, draft: *Draft) !void {
 }
 
 fn addMemberRow(window: *Window, context: *ui.Frame, draft: *Draft) !void {
-    const row = Rect{ .key = .src(@src()), .style = &style.member_add_row };
+    const row = Rect{ .key = .src(@src()), .style = &style.inline_row };
     _ = try row.open(context);
     const is_focused = context.ui().focused(ADD_MEMBER_KEY.hash());
     try context.e(TextInput{ .key = ADD_MEMBER_KEY, .buf = &draft.new_member, .allocator = window.allocator, .style = &style.text_input, .placeholder = lang.text("Add character name\u{2026}") });

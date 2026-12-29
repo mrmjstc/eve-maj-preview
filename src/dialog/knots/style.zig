@@ -825,7 +825,7 @@ pub const danger_button: Style = plain_button.with(.{
     },
 });
 
-pub const modal_actions: Style = .{ .width = .grow(), .direction = .row, .gap = 8, .justify = .end };
+pub const modal_actions: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8, .justify = .end };
 
 /// Wraps in the room the footer's buttons leave, so a long message can't push them out of the window.
 pub const status_info: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT_SECONDARY } };
@@ -1448,6 +1448,8 @@ const modal_scroll_pane: Style = .{ .width = .grow(), .direction = .column, .ove
 pub const modal_text_inline: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
 pub const setup_buttons: Style = .{ .direction = .row, .gap = 8 };
 pub const setup_status: Style = .{ .direction = .row, .@"align" = .center, .gap = 8 };
+/// member_row, flush with the prompt's text and buttons.
+pub const setup_member_row: Style = member_row.with(.{ .padding = .all(0) });
 pub const setup_member_name: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT } };
 
 /// The styles a hotkey's combos are drawn with, in one size.
