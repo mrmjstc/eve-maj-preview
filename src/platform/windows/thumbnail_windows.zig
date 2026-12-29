@@ -88,12 +88,12 @@ pub const Pair = struct {
     }
 
     pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
-        _ = win32.SetWindowPos(self.picture, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
+        _ = win32.SetWindowPos(self.picture, topmost.insertAfter(), rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreFront();
     }
 
     pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
-        _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
+        _ = win32.SetWindowPos(self.overlay, topmost.insertAfter(), rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
         topmost.restoreFront();
         _ = win32.UpdateWindow(self.overlay);
     }
@@ -126,7 +126,7 @@ pub const Pair = struct {
         _ = win32.SetWindowPos(self.picture, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
         // Read back, since moving the picture onto a monitor with another DPI has already resized it.
         const placed: geometry.Rect = self.screenRect() orelse .fromSized(.{ .left = x, .top = y, .width = width, .height = height });
-        _ = win32.SetWindowPos(self.overlay, win32.HWND_TOPMOST, placed.left, placed.top, placed.width(), placed.height(), size_flag | win32.SWP_NOACTIVATE);
+        _ = win32.SetWindowPos(self.overlay, topmost.insertAfter(), placed.left, placed.top, placed.width(), placed.height(), size_flag | win32.SWP_NOACTIVATE);
         topmost.restoreFront();
     }
 
@@ -185,6 +185,8 @@ pub const Pair = struct {
 pub const Batch = struct {
     /// Null once a step failed, after which DeferWindowPos has freed it.
     hdwp: ?win32.HDWP,
+    /// From topmost.insertAfter, looked up once for the whole batch.
+    insert_after: win32.HWND,
 
     pub fn begin(pair_count: usize) ?Batch {
         if (pair_count == 0) return null;
@@ -193,7 +195,7 @@ pub const Batch = struct {
             slog.warn("Failed to start moving or showing the thumbnails together: error {d}", .{win32.GetLastError()});
             return null;
         };
-        return .{ .hdwp = hdwp };
+        return .{ .hdwp = hdwp, .insert_after = topmost.insertAfter() };
     }
 
     pub fn place(self: *Batch, pair: *const Pair, x: i32, y: i32, size: ?Size) bool {
@@ -202,19 +204,23 @@ pub const Batch = struct {
         const height = if (size) |s| s.height else 0;
         const size_flag: u32 = if (size == null) win32.SWP_NOSIZE else 0;
         const after_picture = win32.DeferWindowPos(hdwp, pair.picture, win32.HWND_NOTOPMOST, x, y, width, height, size_flag | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-        return self.advance(if (after_picture) |next| win32.DeferWindowPos(next, pair.overlay, win32.HWND_TOPMOST, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) else null);
+        return self.advance(if (after_picture) |next| win32.DeferWindowPos(next, pair.overlay, self.insert_after, x, y, width, height, size_flag | win32.SWP_NOACTIVATE) else null);
     }
 
     pub fn raise(self: *Batch, pair: *const Pair) bool {
         const hdwp = self.hdwp orelse return false;
-        const after_picture = win32.deferRaiseTopmost(hdwp, pair.picture);
-        return self.advance(if (after_picture) |next| win32.deferRaiseTopmost(next, pair.overlay) else null);
+        const after_picture = self.deferRaise(hdwp, pair.picture, 0);
+        return self.advance(if (after_picture) |next| self.deferRaise(next, pair.overlay, 0) else null);
     }
 
     pub fn show(self: *Batch, pair: *const Pair) bool {
         const hdwp = self.hdwp orelse return false;
-        const after_picture = deferShow(hdwp, pair.picture);
-        return self.advance(if (after_picture) |next| deferShow(next, pair.overlay) else null);
+        const after_picture = self.deferRaise(hdwp, pair.picture, win32.SWP_SHOWWINDOW);
+        return self.advance(if (after_picture) |next| self.deferRaise(next, pair.overlay, win32.SWP_SHOWWINDOW) else null);
+    }
+
+    fn deferRaise(self: *const Batch, hdwp: win32.HDWP, hwnd: win32.HWND, show_flag: win32.UINT) ?win32.HDWP {
+        return win32.DeferWindowPos(hdwp, hwnd, self.insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE | show_flag);
     }
 
     /// Logs the batch's first failure; the steps after it are refused without a word.
@@ -324,10 +330,6 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
     _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
     _ = win32.FillRect(hdc, &rect, @ptrCast(brush));
     return true;
-}
-
-fn deferShow(hdwp: win32.HDWP, hwnd: win32.HWND) ?win32.HDWP {
-    return win32.DeferWindowPos(hdwp, hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE | win32.SWP_SHOWWINDOW);
 }
 
 fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:0]const u8, options: CreateOptions) !win32.HWND {

@@ -33,7 +33,7 @@ pub const OverlayWindow = struct {
     /// Moved to `rect`, or made there on first use; null, logged, if it can't be made.
     fn placed(self: *OverlayWindow, rect: geometry.Rect) ?win32.HWND {
         if (self.hwnd) |hwnd| {
-            _ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE);
+            _ = win32.SetWindowPos(hwnd, topmost.insertAfter(), rect.left, rect.top, rect.width(), rect.height(), win32.SWP_NOACTIVATE);
             topmost.restoreCeiling();
             return hwnd;
         }

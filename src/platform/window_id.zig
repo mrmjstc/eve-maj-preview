@@ -103,9 +103,19 @@ pub const WindowId = enum(usize) {
         return .fromInt(self.toInt());
     }
 
-    /// Topmost, leaving out the shell's windows, as Windows stacks those above the thumbnails anyway; never on X11.
+    /// Topmost, leaving out the shell's windows, which belong above the thumbnails; never on X11.
     pub fn isTopmostApp(self: WindowId) bool {
         return impl.isTopmostApp(self);
+    }
+
+    /// Puts Explorer's taskbar or tray flyout over the panels once it has focus; nothing for another window, or on X11.
+    pub fn raiseTaskbar(self: WindowId) void {
+        impl.raiseTaskbar(self);
+    }
+
+    /// Undoes raiseTaskbar as this client takes focus, so the taskbar doesn't stay over the game; nothing on X11.
+    pub fn putTaskbarBehind(self: WindowId) void {
+        impl.putTaskbarBehind(self);
     }
 
     /// The desktop, or on X11 a panel of the desktop's, which focus can land on without the user switching apps.
@@ -145,4 +155,9 @@ pub const OwnWindow = enum(usize) {
 /// Lifts the foreground lock ActivateOptions.locks took, which Windows keeps when focus leaves EVE other than by a click or Alt; nothing on X11.
 pub fn unlockForeground() void {
     impl.unlockForeground();
+}
+
+/// Undoes raiseTaskbar at exit, when no client may take focus again; nothing on X11.
+pub fn restoreTaskbar() void {
+    impl.restoreTaskbar();
 }

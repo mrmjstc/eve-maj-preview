@@ -1957,6 +1957,10 @@ pub fn toBool(value: BOOL) bool {
     return value != 0;
 }
 
+pub fn isWindowTopmost(hwnd: HWND) bool {
+    return GetWindowLongPtrA(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST != 0;
+}
+
 pub fn isWindowVisible(hwnd: HWND) bool {
     return toBool(IsWindowVisible(hwnd));
 }
@@ -1967,11 +1971,6 @@ pub fn visibleWindowRect(hwnd: HWND) ?RECT {
     if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &rect, @sizeOf(RECT)) == 0) return rect;
     if (toBool(GetWindowRect(hwnd, &rect))) return rect;
     return null;
-}
-
-/// Null if the batch failed.
-pub fn deferRaiseTopmost(hdwp: HDWP, hwnd: HWND) ?HDWP {
-    return DeferWindowPos(hdwp, hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 /// Asks for one WM_MOUSELEAVE when the cursor next leaves `hwnd`; false if it couldn't be armed.

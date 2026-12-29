@@ -199,9 +199,8 @@ pub const PanelWindow = struct {
 
     /// Goes through the topmost band, since Windows may refuse to raise a background app's window among the normal ones.
     pub fn bringForward(self: *const PanelWindow) void {
-        const flags = win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE;
-        _ = win32.SetWindowPos(self.hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, flags);
-        if (!self.is_topmost) _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+        topmost.raise(self.hwnd);
+        if (!self.is_topmost) _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
         topmost.restoreFront();
     }
 
@@ -213,8 +212,12 @@ pub const PanelWindow = struct {
     pub fn followTopmost(self: *PanelWindow, is_topmost: bool) void {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
-        _ = win32.SetWindowPos(self.hwnd, if (is_topmost) win32.HWND_TOPMOST else win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
-        if (is_topmost) topmost.restoreFront();
+        if (is_topmost) {
+            topmost.raise(self.hwnd);
+            topmost.restoreFront();
+        } else {
+            _ = win32.SetWindowPos(self.hwnd, win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        }
     }
 
     pub fn followAboveOverlays(self: *PanelWindow, is_above: bool) void {
@@ -238,7 +241,7 @@ pub const PanelWindow = struct {
 
     pub fn raiseTopmost(self: *const PanelWindow) void {
         if (!self.is_topmost) return;
-        _ = win32.SetWindowPos(self.hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
+        topmost.raise(self.hwnd);
         topmost.restoreCeiling();
     }
 
@@ -268,7 +271,7 @@ pub const PanelWindow = struct {
 
     /// An overlay on top is raised again as it's moved or sized; anything else keeps its place.
     fn zOrderOnMove(self: *const PanelWindow) ZOrder {
-        if (self.native == null and self.is_topmost) return .{ .insert_after = win32.HWND_TOPMOST, .flags = 0 };
+        if (self.native == null and self.is_topmost) return .{ .insert_after = topmost.insertAfter(), .flags = 0 };
         return .{ .insert_after = win32.HWND_NOTOPMOST, .flags = win32.SWP_NOZORDER };
     }
 

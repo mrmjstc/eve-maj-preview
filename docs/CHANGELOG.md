@@ -62,6 +62,7 @@
 - Import Settings skipping many hotkeys, EVE-O Preview's custom colors and Hover Zoom, and what an EVE-X profile shares with Default, and getting EVE-APM alert colors and durations wrong
 - DPS reading too low, or not showing, early in a fight when enemies miss you
 - Quitting while an alert sound plays no longer waits for the sound to end
+- Windows: panels and thumbnails covering the tray menu, and the taskbar and hidden tray icons while you use them
 - Settings window: a panel's settings link doing nothing until the mouse moved, and a hotkey on a Greek keyboard's accent key showing as a box
 - Settings window: shrinking until its settings were cut off or out of reach
 - Settings window: icon buttons, and boxes sharing a row, having no name of their own for screen readers

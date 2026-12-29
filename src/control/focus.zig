@@ -44,6 +44,7 @@ pub const Tracker = struct {
     pub fn deinit(self: *Tracker, main_mailbox: ?Mailbox) void {
         if (self.watch) |*watch| watch.close();
         self.watch = null;
+        window_id.restoreTaskbar();
         self.cancelHideTimers(main_mailbox);
     }
 
@@ -203,7 +204,12 @@ fn onForeground(foreground: ?WindowId) void {
         if (window.isTopmostApp()) arrange.reassertTopmost(thumbnail_set);
     }
 
-    if (!app.persistent.roster.isEveClient(window)) window_id.unlockForeground();
+    if (app.persistent.roster.isEveClient(window)) {
+        window.putTaskbarBehind();
+    } else {
+        window.raiseTaskbar();
+        window_id.unlockForeground();
+    }
     noteOtherApp(app, window);
     followForeground(app, window);
 }

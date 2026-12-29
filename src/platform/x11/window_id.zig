@@ -86,6 +86,12 @@ pub fn isTopmostApp(_: WindowId) bool {
     return false;
 }
 
+pub fn raiseTaskbar(_: WindowId) void {}
+
+pub fn putTaskbarBehind(_: WindowId) void {}
+
+pub fn restoreTaskbar() void {}
+
 pub fn unlockForeground() void {}
 
 /// X reports every leave anyway, as the windows ask for LeaveNotify.

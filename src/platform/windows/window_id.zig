@@ -3,6 +3,7 @@ const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const focus_grant = @import("focus_grant.zig");
+const topmost = @import("topmost.zig");
 const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
@@ -89,8 +90,19 @@ pub fn foreground() ?WindowId {
 
 pub fn isTopmostApp(window: WindowId) bool {
     const hwnd = handles.hwndOf(window);
-    const ex_style = win32.GetWindowLongPtrA(hwnd, win32.GWL_EXSTYLE);
-    return ex_style & win32.WS_EX_TOPMOST != 0 and !win32.isExplorerOwned(hwnd);
+    return win32.isWindowTopmost(hwnd) and !win32.isExplorerOwned(hwnd);
+}
+
+pub fn raiseTaskbar(window: WindowId) void {
+    topmost.raiseTaskbar(handles.hwndOf(window));
+}
+
+pub fn putTaskbarBehind(window: WindowId) void {
+    topmost.lowerTaskbar(handles.hwndOf(window));
+}
+
+pub fn restoreTaskbar() void {
+    topmost.lowerTaskbar(win32.HWND_NOTOPMOST);
 }
 
 pub fn unlockForeground() void {
