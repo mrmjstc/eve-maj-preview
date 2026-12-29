@@ -178,6 +178,7 @@ pub fn Queue(comptime Result: type, comptime destroy_result: fn (std.mem.Allocat
 /// `State`: defaults for every field, and `deinit(state, allocator)` to free what's left in it.
 fn Shared(comptime State: type) type {
     return struct {
+        /// Thread-safe, as the owner and every run use it.
         allocator: std.mem.Allocator,
         /// One for the owner, and one for each run still going.
         references: std.atomic.Value(u32) = .init(1),

@@ -370,7 +370,9 @@ pub const BountyTracker = Tracker(BountyWindow);
 /// `Window`: `init(window_seconds: WindowSeconds)`, `addEntry` and a `ring` field.
 fn Tracker(comptime Window: type) type {
     return struct {
+        /// Thread-safe, as both threads allocate from it.
         allocator: std.mem.Allocator,
+        /// Set by init and never changed, so both threads read it unlocked.
         io: std.Io,
         mutex: std.Io.Mutex = .init,
         /// Guarded by mutex.

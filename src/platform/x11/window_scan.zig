@@ -68,11 +68,11 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
     switch (event.type) {
         xlib.PropertyNotify => {
             const atom = event.xproperty.atom;
-            if (atom == connection.atoms.net_wm_name or atom == connection.atoms.wm_name) reports.renamed(handles.windowIdOf(event.xproperty.window));
+            if (atom == connection.atoms.net_wm_name or atom == connection.atoms.wm_name) reports.renamed(reports.context, handles.windowIdOf(event.xproperty.window));
         },
         // A minimized window is unmapped, and mapped again when it's restored.
-        xlib.UnmapNotify, xlib.MapNotify => reports.minimized(handles.windowIdOf(event.xdestroywindow.window)),
-        xlib.DestroyNotify => reports.destroyed(handles.windowIdOf(event.xdestroywindow.window)),
+        xlib.UnmapNotify, xlib.MapNotify => reports.minimized(reports.context, handles.windowIdOf(event.xdestroywindow.window)),
+        xlib.DestroyNotify => reports.destroyed(reports.context, handles.windowIdOf(event.xdestroywindow.window)),
         else => {},
     }
 }

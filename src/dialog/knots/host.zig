@@ -16,7 +16,6 @@ const scout = @import("../../clients/scout.zig");
 const update = @import("../../update.zig");
 const release = @import("../../update/release.zig");
 const panel_host = @import("../../panels/panel_host.zig");
-const hooks = @import("../../hotkeys/hooks.zig");
 const region_select = @import("../tools/region_select.zig");
 const dialog_host = @import("../dialog_host.zig");
 const command_mod = @import("../command.zig");
@@ -354,9 +353,6 @@ pub const Host = struct {
         var window: Window = undefined;
         window.init(self, requestFrame);
         defer window.deinit();
-        // Combos Windows acts on itself never reach the window, so its keyboard hook reports them.
-        hooks.setKeyCapturedHandler(onKeyCaptured);
-        defer hooks.setKeyCapturedHandler(null);
         defer self.region.cancel();
         self.portraits.begin(self.session.mailbox());
         self.portraits.is_shown = self.session.global().get("show_portraits");
@@ -608,7 +604,7 @@ const Running = struct {
     window: *Window,
 };
 
-/// Set by init; callbacks that carry no context, such as the tray's and the keyboard hook's, reach the window through it.
+/// Set by init; callbacks that carry no context, such as the tray's and DialogHooks', reach the window through it.
 var g_host: ?Host = null;
 
 /// At startup; returns what App asks of the window.
@@ -631,6 +627,7 @@ pub fn init(app_context: dialog_host.Context, app_host: dialog_host.Host) dialog
         .live_global = liveGlobal,
         .open_at = openAt,
         .use_fetched_ore_prices = useFetchedOrePrices,
+        .use_captured_key = useCapturedKey,
         .run_command = runCommand,
     };
 }
@@ -713,8 +710,8 @@ fn requestFrame() void {
     host.redraw();
 }
 
-/// Windows handles a bare Win press or Alt+Tab before the window sees it, so the keyboard hook reports it.
-fn onKeyCaptured(combo: u32) void {
+/// Ignored while the window is closed, as nothing records then.
+fn useCapturedKey(combo: u32) void {
     const host = currentHost() orelse return;
     const window = host.window orelse return;
     window.hotkey.onHookCapture(combo);

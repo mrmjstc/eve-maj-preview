@@ -127,7 +127,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `pending_click`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -182,7 +182,7 @@ Other threads wake the main thread with an `events.AppEvent` (`events.zig`), pos
 | `WM_COPYDATA` | `protocol/run.handleText`: `evemajpreview://` URLs from a second process, read by `single_instance.receivedUrl`. |
 | `WM_MAILBOX`: `hotkey` | `HotkeyManager.handleHotkeyPress` → `Commands` → `App.runHotkeyOutcome`. |
 | `WM_MAILBOX`: `hotkeys_state_changed` | Raises the "hotkeys suspended" or "resumed" notification. |
-| `WM_MAILBOX`: `key_captured` | `hooks.onKeyCaptured`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
+| `WM_MAILBOX`: `key_captured` | `DialogHooks.use_captured_key`: a bare Win press or Alt+Tab-like combo the dialog is recording. |
 | `WM_MAILBOX`: `switch_profile` | `App.runPendingProfileSwitch`. |
 | `WM_MAILBOX`: `knots_command` | `DialogHooks.run_command` (`dialog/knots/host.zig`): dialog work that replaces documents or touches the app, run between frames. |
 | `WM_MAILBOX`: `ore_prices_fetched` | `App.applyFetchedOrePrices`: saves a refresh, then hands every result to the dialog. |
@@ -644,7 +644,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 ## Module dependencies
 
 - Direct calls, no event bus. Code is handed `*App` or just what it needs.
-- Win32 callbacks have no context pointer: window procs and hooks read `app.g_app` (or `app.currentThumbnailSet()`) and pass it down; modules below them never read the global. `Scout` keeps a private pointer for its own hooks so it stays testable. The dialog does the same with `g_host`, read only in `host.zig`.
+- Win32 callbacks have no context pointer: window procs and hooks read `app.g_app` (or `app.currentThumbnailSet()`) and pass it down; modules below them never read the global. `Scout`'s hooks get it back as the `context` it gives `window_scan.setReports`, so it stays testable. The dialog keeps a private `g_host`, read only in `host.zig`.
 - A panel finds its own struct from its window: its owner attaches it with `PanelWindow.attachOwner`, and the window proc reads it back with `windows/panel_window.zig`'s `ownerOf` (on X11, the registry does). Panels reach `App` only through `PANEL_HOST` (the Map Panel through `MapPanel.host`, set by `App.init`).
 - The dialog reaches `App` only through `dialog/dialog_host.zig`.
   - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher and the update install.

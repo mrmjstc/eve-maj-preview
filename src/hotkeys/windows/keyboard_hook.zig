@@ -21,8 +21,6 @@ var g_hook: HookBindings = .{
 var g_presses: press_rules.KeyPresses = .{};
 /// KBDLLHOOKSTRUCT.time of the latest key press passed on to a window, 0 before any; written by the hook thread.
 var g_last_passed_press_ms: std.atomic.Value(u32) = .init(0);
-/// Main thread only: given each combo the hook captures while the config dialog records; set by the dialog.
-pub var g_on_key_captured: ?*const fn (combo: u32) void = null;
 
 /// For windows.zig, which sends each binding to the hook that sees it.
 pub fn bindings() *HookBindings {
@@ -41,12 +39,6 @@ pub fn armKeyCapture(mailbox: mailbox_mod.Mailbox) void {
 
 pub fn disarmKeyCapture() void {
     g_hook.unpin();
-}
-
-/// From the main loop's key_captured event.
-pub fn onKeyCaptured(combo: u32) void {
-    const on_key_captured = g_on_key_captured orelse return;
-    on_key_captured(combo);
 }
 
 fn releaseAll() void {

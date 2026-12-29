@@ -141,8 +141,7 @@ pub const Scout = struct {
     /// Points the window events at this Scout, which mustn't move afterwards.
     pub fn listenForEvents(self: *Scout, on_event: *const fn () void) void {
         self.on_event = on_event;
-        g_event_scout = self;
-        window_scan.setReports(.{ .renamed = onRenamed, .minimized = onMinimized, .destroyed = onDestroyed });
+        window_scan.setReports(.{ .context = self, .renamed = onRenamed, .minimized = onMinimized, .destroyed = onDestroyed });
     }
 
     fn reportEvent(self: *const Scout) void {
@@ -150,10 +149,7 @@ pub const Scout = struct {
     }
 
     pub fn deinit(self: *Scout) void {
-        if (g_event_scout == self) {
-            g_event_scout = null;
-            window_scan.setReports(null);
-        }
+        if (self.on_event != null) window_scan.setReports(null);
 
         var hooks = self.process_hooks.valueIterator();
         while (hooks.next()) |process_hooks| process_hooks.close();
@@ -430,9 +426,6 @@ const Scan = struct {
     filters: []const WindowFilter,
 };
 
-/// Set by listenForEvents, for the window event reports alone.
-var g_event_scout: ?*Scout = null;
-
 pub fn isGenericCharacterName(name: []const u8) bool {
     return std.mem.eql(u8, name, GENERIC_CHARACTER_NAME);
 }
@@ -591,23 +584,23 @@ fn trackIfMatching(scan: *const Scan, window: WindowId) void {
     scout.updateWindowTitle(window);
 }
 
-fn onRenamed(window: WindowId) void {
-    const scout = g_event_scout orelse return;
+fn onRenamed(context: *anyopaque, window: WindowId) void {
+    const scout: *Scout = @ptrCast(@alignCast(context));
     if (scout.indexOf(window) == null) return;
     scout.updateWindowTitle(window);
     scout.reportEvent();
 }
 
-fn onMinimized(window: WindowId) void {
-    const scout = g_event_scout orelse return;
+fn onMinimized(context: *anyopaque, window: WindowId) void {
+    const scout: *Scout = @ptrCast(@alignCast(context));
     if (scout.indexOf(window) == null) return;
     // The tick reads the new state, so a minimize only needs to wake it.
     scout.reportEvent();
 }
 
 /// By the window alone, since a partly destroyed window can't say what it was.
-fn onDestroyed(window: WindowId) void {
-    const scout = g_event_scout orelse return;
+fn onDestroyed(context: *anyopaque, window: WindowId) void {
+    const scout: *Scout = @ptrCast(@alignCast(context));
     if (scout.indexOf(window) == null) return;
     scout.pending_destroyed.append(scout.allocator, window) catch |err| {
         slog.warn("Failed to note destroyed window {x}, so it's dropped at the next scan instead: {}", .{ window.toInt(), err });

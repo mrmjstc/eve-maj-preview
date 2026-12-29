@@ -29,41 +29,35 @@ pub const HANDLER: thumbnail_windows.Handler = .{
 const ClickModifier = enum { none, shift, ctrl };
 
 /// A left press waiting for its release when clicks trigger on mouse-up; right-click drags instead.
-const ClickState = struct {
-    is_pending: bool = false,
-    target: ?WindowId = null,
-    source: ?WindowId = null,
-    modifier: ClickModifier = .none,
+pub const PendingClick = struct {
+    target: WindowId,
+    source: WindowId,
+    modifier: ClickModifier,
 };
-
-var g_click_state: ClickState = .{};
 
 /// A left press on `target` for `source`'s client: activates it, or with Shift or Ctrl toggles its exclusion or check mark.
 pub fn press(target: WindowId, source: WindowId) void {
-    const thumbnail_set = app.currentThumbnailSet() orelse return;
+    const running = app.g_app orelse return;
+    const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
     // Shift first, so Ctrl+Shift+click still excludes as it did before Ctrl+click had a use.
     const modifier: ClickModifier = if (input_state.isShiftDown()) .shift else if (input_state.isCtrlDown()) .ctrl else .none;
 
     if (thumbnail_set.config.interaction.click_trigger == .mouse_down) {
-        dispatchClick(source, modifier);
+        dispatchClick(running, source, modifier);
     } else {
-        g_click_state = .{
-            .is_pending = true,
-            .target = target,
-            .source = source,
-            .modifier = modifier,
-        };
+        running.pending_click = .{ .target = target, .source = source, .modifier = modifier };
     }
 }
 
 /// A left release on `target`, completing a press made there while clicks trigger on mouse-up.
 pub fn release(target: WindowId) void {
-    const click = g_click_state;
-    g_click_state = .{};
+    const running = app.g_app orelse return;
+    const click = running.pending_click orelse return;
+    running.pending_click = null;
 
-    const thumbnail_set = app.currentThumbnailSet() orelse return;
-    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or !click.is_pending or click.target != target) return;
-    if (click.source) |source| dispatchClick(source, click.modifier);
+    const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
+    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or click.target != target) return;
+    dispatchClick(running, click.source, click.modifier);
 }
 
 /// False when it's Default or fails to load, so the window's own cursor shows.
@@ -151,8 +145,7 @@ fn handleThumbnailCtrlClick(running: *app.App, source: WindowId) void {
     thumbnail_set.renderDirtyThumbnails(null);
 }
 
-fn dispatchClick(source: WindowId, modifier: ClickModifier) void {
-    const running = app.g_app orelse return;
+fn dispatchClick(running: *app.App, source: WindowId, modifier: ClickModifier) void {
     switch (modifier) {
         .none => activation.activate(running, source),
         .shift => handleThumbnailShiftClick(running, source),

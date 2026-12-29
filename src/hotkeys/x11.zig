@@ -187,10 +187,6 @@ pub fn deinit() void {
 pub fn logFailedPosts() void {}
 
 // The configuration window's recorder reads X keys itself.
-pub fn setKeyCapturedHandler(_: ?*const fn (combo: u32) void) void {}
-
-pub fn onKeyCaptured(_: u32) void {}
-
 pub fn armKeyCapture(_: Mailbox) void {}
 
 pub fn disarmKeyCapture() void {}

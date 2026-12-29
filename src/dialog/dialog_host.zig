@@ -82,5 +82,7 @@ pub const DialogHooks = struct {
     open_at: *const fn (page: panel_host.SettingsPage) void,
     /// After an ore price fetch, or for a `stale` one once App has saved its prices; `fetched` is borrowed for the call.
     use_fetched_ore_prices: *const fn (fetched: *const ore_prices_mod.Fetched) void,
+    /// For the hotkey field that's recording: a combo Windows acts on before the window sees it, as virtual_keys.combineKey makes it.
+    use_captured_key: *const fn (combo: u32) void,
     run_command: *const fn (command: Command) void,
 };

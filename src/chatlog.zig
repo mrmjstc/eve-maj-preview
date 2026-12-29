@@ -53,7 +53,9 @@ pub const PausedWorker = struct {
 };
 
 pub const Monitor = struct {
+    /// Thread-safe, as both threads allocate from it.
     allocator: std.mem.Allocator,
+    /// Set by create and never changed, so both threads read it unlocked.
     io: std.Io,
     /// Worker only, but for its folder paths, which never change after init.
     finder: discovery.LogFinder,
@@ -72,7 +74,7 @@ pub const Monitor = struct {
 
     /// Main thread only.
     worker_thread: ?std.Thread = null,
-    /// Set by the main thread to stop the worker, which reads it each loop.
+    /// Set by the main thread to stop the worker, which clears it as it stops.
     should_exit: std.atomic.Value(bool) = .init(false),
     /// Set by the main thread to stop the worker or hand it a command; reset by the worker as it wakes.
     wake_event: std.Io.Event = .unset,
@@ -223,7 +225,7 @@ pub const Monitor = struct {
     /// Pauses the worker; what it follows, and any rescan in progress, carry on when it's started again.
     pub fn stopWorkerThread(self: *Monitor) void {
         const thread = self.worker_thread orelse return;
-        self.should_exit.store(true, .release);
+        _ = self.should_exit.swap(true, .acq_rel);
         self.wake_event.set(self.io);
         thread.join();
         self.worker_thread = null;
@@ -231,7 +233,6 @@ pub const Monitor = struct {
 
     pub fn startWorkerThread(self: *Monitor) !void {
         if (self.worker_thread != null) return error.AlreadyRunning;
-        self.should_exit.store(false, .release);
         self.wake_event.reset();
         self.worker_thread = try threads.spawn(workerMain, .{self});
     }
@@ -305,7 +306,8 @@ pub const Monitor = struct {
     fn workerMain(self: *Monitor) void {
         slog.info("Chatlog worker thread started (TID: {})", .{std.Thread.getCurrentId()});
         var loop_count: u64 = 0;
-        while (!self.should_exit.load(.acquire)) : (loop_count += 1) {
+        // Swapped here and in stopWorkerThread, since a plain load could run before sleep's reset, which would then drop the stop's wake.
+        while (!self.should_exit.swap(false, .acq_rel)) : (loop_count += 1) {
             self.processCommands() catch |err| slog.err("Failed to process worker commands: {}", .{err});
             self.pollLogFiles();
             self.rescanForNewLogs() catch |err| slog.err("Failed to rescan for new logs: {}", .{err});

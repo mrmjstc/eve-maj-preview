@@ -185,7 +185,9 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - Pointer globals set at startup are `?*T = null`, and unwrapped at the use site.
 - Every field that more than one thread can reach has a doc comment naming its owning thread or the mutex that guards it. Declare the mutex next to the fields it guards.
 - Data owned by one thread stays owned by that thread. Hand data over through a queue (`chatlog/queue.zig`) rather than sharing it under a lock.
+  - **Exception, shared tables:** what one thread keeps adding to while another reads it in place is shared under a mutex (`activity/tracker.zig`, `chatlog/character_ids.zig`).
 - A one-shot background thread starts through `util/background.zig`'s `Job` or `Queue`, and is handed what it works on plus a `Run`, never a pointer to its owner. A thread that needs state across runs gets it moved in and hands it back with its result (`map/zkill_feed.zig`'s `Progress`).
+  - **Exception, progress:** a thread whose owner shows how far it has got may be given that owner, if App keeps the owner until exit and every field both threads reach is atomic (`update/install.zig`'s `Install`).
 
 ## 8. Platforms
 

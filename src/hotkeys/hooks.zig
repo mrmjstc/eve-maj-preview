@@ -64,17 +64,7 @@ pub fn logFailedPosts() void {
     impl.logFailedPosts();
 }
 
-/// Given each combo Windows' keyboard hook captures while the configuration window records, or null to stop.
-pub fn setKeyCapturedHandler(handler: ?*const fn (combo: u32) void) void {
-    impl.setKeyCapturedHandler(handler);
-}
-
-/// From the main loop's key_captured event, which only Windows' keyboard hook posts.
-pub fn onKeyCaptured(combo: u32) void {
-    impl.onKeyCaptured(combo);
-}
-
-/// Keeps Windows' keyboard hook installed while the configuration window records, reporting the combos it would otherwise act on first to `mailbox`.
+/// While a hotkey is recorded: Windows' keyboard hook posts the combos Windows would act on first to `mailbox` as key_captured.
 pub fn armKeyCapture(mailbox: Mailbox) void {
     impl.armKeyCapture(mailbox);
 }

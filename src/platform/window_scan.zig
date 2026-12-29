@@ -43,11 +43,12 @@ pub const ProcessWatch = struct {
     }
 };
 
-/// Where a ProcessWatch reports, each with the window it's about.
+/// Where a ProcessWatch reports: each function gets `context` and the window it's about.
 pub const Reports = struct {
-    renamed: *const fn (WindowId) void,
-    minimized: *const fn (WindowId) void,
-    destroyed: *const fn (WindowId) void,
+    context: *anyopaque,
+    renamed: *const fn (*anyopaque, WindowId) void,
+    minimized: *const fn (*anyopaque, WindowId) void,
+    destroyed: *const fn (*anyopaque, WindowId) void,
 };
 
 /// Null stops reporting; main thread only.

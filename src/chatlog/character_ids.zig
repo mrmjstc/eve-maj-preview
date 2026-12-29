@@ -10,6 +10,7 @@ const slog = log.Scoped("chatlog");
 const FILE_NAME = files.CHARACTER_IDS_FILE;
 
 pub const CharacterIds = struct {
+    /// Thread-safe, as both threads allocate from it.
     allocator: std.mem.Allocator,
     /// Set by load and never changed, so both threads read it unlocked.
     io: std.Io,

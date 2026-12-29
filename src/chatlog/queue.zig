@@ -89,7 +89,9 @@ pub fn Queue(comptime T: type) type {
         mutex: std.Io.Mutex = .init,
         /// Guarded by mutex.
         items: std.ArrayList(T) = .empty,
+        /// Thread-safe, as each side frees items outside the lock.
         allocator: std.mem.Allocator,
+        /// Set by init and never changed, so both threads read it unlocked.
         io: std.Io,
         /// Borrowed; set after each push, for a queue only one thread pushes to.
         pushed: ?*bool = null,

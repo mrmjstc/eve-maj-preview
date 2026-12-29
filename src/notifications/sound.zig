@@ -70,6 +70,7 @@ const RepeatGate = struct {
     }
 };
 
+/// Shared with the worker thread; each of Worker's fields says which thread may touch it.
 var g_worker: worker.Worker(Command, Player, "sound", "sound alerts") = .{};
 var g_repeat_gate: RepeatGate = .{};
 

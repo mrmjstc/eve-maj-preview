@@ -72,14 +72,6 @@ pub fn logFailedPosts() void {
     hook_bindings.logFailedPosts();
 }
 
-pub fn setKeyCapturedHandler(handler: ?*const fn (combo: u32) void) void {
-    keyboard_hook.g_on_key_captured = handler;
-}
-
-pub fn onKeyCaptured(combo: u32) void {
-    keyboard_hook.onKeyCaptured(combo);
-}
-
 pub fn armKeyCapture(mailbox: Mailbox) void {
     keyboard_hook.armKeyCapture(mailbox);
 }

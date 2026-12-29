@@ -56,6 +56,7 @@ const Command = union(enum) {
     }
 };
 
+/// Shared with the worker thread; each of Worker's fields says which thread may touch it.
 var g_worker: worker.Worker(Command, Engine, "tts", "text-to-speech") = .{};
 
 /// Must be called once before any TTS function is used; `allocator` must be thread-safe.

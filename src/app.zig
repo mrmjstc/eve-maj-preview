@@ -144,6 +144,7 @@ pub const App = struct {
     /// Each cycle command's position; reset whenever the hotkey manager is recreated, after a Save or profile switch.
     cycle: cycling.CycleState = .{},
     focus: focus_mod.Tracker = .{},
+    pending_click: ?thumbnail_input.PendingClick = null,
     trackers: runtime.Trackers,
     /// Where the tick's timer and the background threads' events go.
     main_mailbox: mailbox_mod.Mailbox,
@@ -701,7 +702,7 @@ pub const App = struct {
                 .list_hide_debounce => focus_mod.onListHideTimer(self),
             },
             .hotkey => |press| if (self.rebuilt.hotkey_manager) |manager| self.runHotkeyOutcome(manager.handleHotkeyPress(press, &self.commands(), self.rebuilt.thumbnail_set)),
-            .key_captured => |combo| hooks.onKeyCaptured(combo),
+            .key_captured => |combo| if (self.dialog) |dialog| dialog.use_captured_key(combo),
             .hotkeys_state_changed => if (self.rebuilt.hotkey_manager) |manager| manager.announceSuspendState(&self.notifier()),
         }
     }
