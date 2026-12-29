@@ -1,7 +1,14 @@
-# Deliberate exceptions to lang_keys.py, one per line: <rule> <the whole text, part of the src/ path, or *>  # reason
+# Deliberate exceptions to lang_keys.py, one per line: <rule> <the whole text, or `path under src/:name` for all a constant, function, enum or field holds>  # reason
 missing-key px  # the unit reads the same in every language
-missing-key https://example.com  # a placeholder URL, not words
 missing-key evestars_...  # the shape of an Eve Stars token
+missing-key config/types.zig:Language  # each language is listed by its own name
+missing-key config/import/eve_apm.zig:BORDER_STYLES  # an import's note quotes EVE-APM's own names
+missing-key platform/virtual_keys.zig:KEY_NAMES  # the names profiles take; key_names.zig's SHOWN_NAMES gives the shown ones
 raw-text EVE-Maj Preview  # the app's name
 raw-text All alerts filtered  # the history preview copies the panel, which isn't translated
-raw-text Excluded  # the Client List preview copies the list, which isn't translated
+raw-text X  # the axis reads the same in every language
+raw-text Y  # the axis reads the same in every language
+raw-text mjstc  # a Discord name
+raw-text dialog/knots/host.zig:shouldReopen  # Windows' message box is the ANSI one, which can't show every language
+raw-text dialog/knots/tabs/about.zig:THANKS  # people's names
+raw-text dialog/knots/bind.zig:FONT_OPTIONS  # fonts' names

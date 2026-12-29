@@ -657,7 +657,7 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `dead_code.py` | Declarations, fields and enum tags nothing references, which Zig's lazy analysis never warns about. |
 | `import_cycles.py` | Import cycles between features, outside the top layer that reaches back up to `App`; and an import from `platform/` or `util/` of anything above them. |
 | `stale_refs.py` | Comments, and this file's backticked code and tick steps, naming identifiers or files that no longer exist. |
-| `lang_keys.py` | Translated strings missing from `src/lang/en.json`, unused keys, and keys a language lacks. |
+| `lang_keys.py` | Translated text missing from `src/lang/en.json`, unused keys, keys a language lacks, and text the settings window and menus draw untranslated. It uses `text_flow.py`, which follows text from `lang.text` back to where it's written: a table, a `switch` arm or a struct field. |
 | `config_docs.py` | Settings missing from [CONFIGURATION.md](CONFIGURATION.md), and rows naming fields that are gone. |
 | `knots_patches.py` | `deps/knots/patches/` out of step with the vendored files, their `EVE-Maj patch` markers or `PATCHES.md`; `tools/update_knots.py export` rewrites the patches. |
 | `duplicates.py` | Copied runs of code; for review, gating only on stale allowlist entries (`--stale`). |
