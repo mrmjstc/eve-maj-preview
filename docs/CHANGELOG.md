@@ -26,6 +26,7 @@
 - Settings window: links go straight to the section they name, not just its tab
 - Settings window: the Placement tab's map is larger and names each thumbnail space, each in its own color
 - Settings window: Save is dimmed until something changes
+- Settings window: the character list wraps a long name to make room for its hotkey
 - Hotkeys show keys and mouse buttons by short, familiar names in the app's language, such as PgUp, Num 4 and Mouse 4
 - Thumbnails: Incoming DPS and Outgoing DPS each have one switch, in place of Enable Combat Overlays plus their own
 - New hotkey groups show on thumbnails as soon as Group Badge is turned on; it stays off by default

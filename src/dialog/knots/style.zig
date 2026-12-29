@@ -1273,8 +1273,6 @@ pub const hotkey_width_aligned: Style = .{ .width = .{ .kind = .fit, .min = 130 
 /// Narrower, to fit beside its label in a detail pane's field group.
 pub const hotkey_width_grouped: Style = .{ .width = .{ .kind = .fit, .min = 100 } };
 pub const hotkey_prompt: Style = .{ .foreground = .{ .color = MUTED } };
-/// A key cap's left and right borders, each.
-pub const KEYCAP_BORDER = 1;
 pub const HOTKEY_REMOVE_SIZE = 14;
 /// How far the remove badge reaches past its combo's top-right corner.
 pub const HOTKEY_REMOVE_OVERHANG = 3;
@@ -1501,7 +1499,7 @@ fn keycapsSized(comptime size: KeycapSize) Keycaps {
     const cap: Style = .{
         .padding = .xy(size.cap_padding_x, size.cap_padding_y),
         .background = .{ .color = SURFACE_ALT },
-        .border_width = .edges(KEYCAP_BORDER, KEYCAP_BORDER, 3, KEYCAP_BORDER),
+        .border_width = .edges(1, 1, 3, 1),
         .border_color = .{ .color = BORDER_STRONG },
         .radius = .md,
     };
