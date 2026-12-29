@@ -69,18 +69,21 @@ fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     _ = try columns.open(context);
     const list = try window.widgets.openCardRoster(context, .str("knots.filter.roster"), true);
 
-    const arena = context.arena();
     for (filters, 0..) |*filter, index| {
         if (isBuiltIn(filter)) continue;
         var row: roster.Row = try .open(&window.widgets, context, ui.Key.str("knots.filter.row").indexed(index), index == window.window_filters.selected.index, null);
         if (row.is_picked) window.window_filters.selected.index = index;
-        const name = if (filter.name.len > 0) filter.name else try lang.format(arena, "New Filter {n}", .{ .n = index + 1 });
         row.is_off = !filter.enabled;
-        try row.close(context, name, 0, .{ .text = if (filter.enabled) "" else lang.text("Disabled") });
+        try row.close(context, try filterName(window, context, profile, index), 0, .{ .text = if (filter.enabled) "" else lang.text("Disabled") });
     }
     if (try list.close(context, .{ .add_label = "Add Window Filter" }) == .add) addFilter(window, profile);
     try filterDetail(window, context, profile, window.window_filters.selected.index);
     try columns.close(context);
+}
+
+fn filterName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) ![]const u8 {
+    const name = try window.bind.liveText(context, profile.item("window_filters", index), "name");
+    return if (name.len > 0) name else try lang.format(context.arena(), "New Filter {n}", .{ .n = index + 1 });
 }
 
 fn addFilter(window: *Window, profile: ProfileRef) void {
