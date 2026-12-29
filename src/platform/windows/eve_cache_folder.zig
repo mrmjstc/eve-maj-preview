@@ -23,7 +23,7 @@ pub fn find(arena: std.mem.Allocator) ![]const []const u8 {
         &size,
     );
     if (result != win32.ERROR_SUCCESS) {
-        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read EVE's folder from 'HKCU\\{s}': error {}", .{ EVE_KEY, result });
+        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read EVE's folder from 'HKCU\\{s}': error {d}", .{ EVE_KEY, result });
         return &.{};
     }
     // `size` is in bytes and counts the terminator.

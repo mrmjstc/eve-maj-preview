@@ -46,7 +46,7 @@ fn writeMinidump(info: *win32.EXCEPTION_POINTERS) void {
 
     const file = win32.CreateFileW(MINIDUMP_FILE_NAME, win32.GENERIC_WRITE, win32.FILE_SHARE_READ, null, win32.CREATE_ALWAYS, win32.FILE_ATTRIBUTE_NORMAL, null);
     if (file == win32.INVALID_HANDLE_VALUE) {
-        log.writeCrashLine("Failed to create the minidump file, GetLastError=0x{x}", .{win32.GetLastError()});
+        log.writeCrashLine("Failed to create the minidump file: error {d}", .{win32.GetLastError()});
         return;
     }
     defer _ = win32.CloseHandle(file);
@@ -57,7 +57,8 @@ fn writeMinidump(info: *win32.EXCEPTION_POINTERS) void {
         .ClientPointers = win32.FALSE,
     };
     if (!win32.toBool(win32.MiniDumpWriteDump(win32.GetCurrentProcess(), win32.GetCurrentProcessId(), file, win32.MiniDumpNormal, &exception_info, null, null))) {
-        log.writeCrashLine("Failed to write the minidump, GetLastError=0x{x}", .{win32.GetLastError()});
+        // MiniDumpWriteDump sets the last error to an HRESULT.
+        log.writeCrashLine("Failed to write the minidump: HRESULT 0x{x}", .{win32.GetLastError()});
     }
 }
 

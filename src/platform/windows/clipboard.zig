@@ -7,14 +7,14 @@ const slog = log.Scoped("clipboard");
 
 pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
     if (!win32.toBool(win32.OpenClipboard(null))) {
-        slog.warn("Failed to open the clipboard: error {}", .{win32.GetLastError()});
+        slog.warn("Failed to open the clipboard: error {d}", .{win32.GetLastError()});
         return null;
     }
     defer _ = win32.CloseClipboard();
 
     const handle = win32.GetClipboardData(win32.CF_UNICODETEXT) orelse return null;
     const locked = win32.GlobalLock(handle) orelse {
-        slog.warn("Failed to lock the clipboard's text: error {}", .{win32.GetLastError()});
+        slog.warn("Failed to lock the clipboard's text: error {d}", .{win32.GetLastError()});
         return null;
     };
     defer _ = win32.GlobalUnlock(handle);

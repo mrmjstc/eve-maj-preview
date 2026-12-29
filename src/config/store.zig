@@ -72,7 +72,8 @@ pub const ProfileStore = struct {
     /// A null name sets every character's; clearing a missing character is a no-op.
     pub fn setWindowPosition(self: *ProfileStore, character_name: ?[]const u8, position: ?config_mod.Position, size: ?config_mod.WindowSize) !void {
         try setWindowPositionInBoth(&self.live, &self.saved, &self.ids, character_name, position, size);
-        self.persist();
+        // persist would only log a failed write, but the dialog says whether this was saved.
+        try self.saveConfig(&self.saved);
     }
 
     /// `group_index` is into `saved`; returns whether `character_name` is now a member, though a temporary group's membership is never saved.

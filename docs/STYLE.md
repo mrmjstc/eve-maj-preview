@@ -133,8 +133,10 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 
 - Start with `Failed to <verb> ...` for failures. Sentence case, no trailing period.
 - An expected "nothing to do" outcome, e.g. a cycle hotkey with no character running, isn't a failure: log it at `info` or `debug`, without the prefix.
+- A `warn` about a fallback the app took, where no call failed, says what it did instead of `Failed to`: `"'{s}' {d} out of range, clamping to {d}"`.
 - In `warn` and `err` messages, quote names and paths with `'{s}'` so empty or space-padded values are visible.
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
+- Print the OS's error codes as std does: decimal for a Win32 error (`GetLastError`, a registry call's result) or an errno, `error {d}`, and lowercase hex after its kind for an `HRESULT` or other status, `HRESULT 0x{x}`.
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
 - Each root (`main_windows.zig`, `main_linux.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.

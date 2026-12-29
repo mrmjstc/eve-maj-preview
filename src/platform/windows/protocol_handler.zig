@@ -39,7 +39,7 @@ fn isRegisteredAs(command: []const u8) bool {
     var size: win32.DWORD = registered_buffer.len;
     const result = win32.RegGetValueA(win32.HKEY_CURRENT_USER, COMMAND_KEY, null, win32.RRF_RT_REG_SZ, null, &registered_buffer, &size);
     if (result != win32.ERROR_SUCCESS) {
-        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read the protocol handler 'HKCU\\{s}': error {}", .{ COMMAND_KEY, result });
+        if (result != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to read the protocol handler 'HKCU\\{s}': error {d}", .{ COMMAND_KEY, result });
         return false;
     }
     // `size` counts the terminator.
@@ -51,7 +51,7 @@ fn removeIfRegisteredAs(command: []const u8) void {
     if (!isRegisteredAs(command)) return;
     const result = win32.RegDeleteTreeA(win32.HKEY_CURRENT_USER, CLASS_KEY);
     if (result != win32.ERROR_SUCCESS) {
-        slog.warn("Failed to remove the protocol handler 'HKCU\\{s}': error {}", .{ CLASS_KEY, result });
+        slog.warn("Failed to remove the protocol handler 'HKCU\\{s}': error {d}", .{ CLASS_KEY, result });
         return;
     }
     slog.info("Removed the protocol handler", .{});
@@ -70,7 +70,7 @@ fn setValue(comptime key_path: [:0]const u8, value_name: ?win32.LPCSTR, value: [
     var key: win32.HKEY = undefined;
     var result = win32.RegCreateKeyExA(win32.HKEY_CURRENT_USER, key_path, 0, null, win32.REG_OPTION_NON_VOLATILE, win32.KEY_WRITE, null, &key, null);
     if (result != win32.ERROR_SUCCESS) {
-        slog.err("Failed to create registry key 'HKCU\\{s}': error {}", .{ key_path, result });
+        slog.err("Failed to create registry key 'HKCU\\{s}': error {d}", .{ key_path, result });
         return false;
     }
     defer _ = win32.RegCloseKey(key);
@@ -78,7 +78,7 @@ fn setValue(comptime key_path: [:0]const u8, value_name: ?win32.LPCSTR, value: [
     // REG_SZ data includes its terminator.
     result = win32.RegSetValueExA(key, value_name, 0, win32.REG_SZ, value.ptr, @intCast(value.len + 1));
     if (result != win32.ERROR_SUCCESS) {
-        slog.err("Failed to set a value under 'HKCU\\{s}': error {}", .{ key_path, result });
+        slog.err("Failed to set a value under 'HKCU\\{s}': error {d}", .{ key_path, result });
         return false;
     }
     return true;

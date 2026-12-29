@@ -317,6 +317,8 @@ fn copyFrom(allocator: std.mem.Allocator, io: std.Io, source_path: []const u8, t
         error.PathAlreadyExists => return error.ProfileAlreadyExists,
         else => return err,
     };
+    // A replaced profile stays, as its backup was kept first.
+    errdefer if (mode == .new_only) cwd.deleteFile(io, target_path) catch |err| slog.warn("Failed to delete the unfinished copy '{s}': {}", .{ target, err });
 
     const color = accent_color orelse return;
     var config = try loadExisting(allocator, io, target);

@@ -623,6 +623,11 @@ def check_errors(s):
         m = re.search(r"slog\.err\(\"([^\"]*)", line)
         if m and not m.group(1).startswith("Failed to"):
             s.add(i, "message", "an err message starts 'Failed to <verb>'", True)
+        if re.search(r"\b(?:slog\.\w+|log\.writeCrashLine)\(\"", line):
+            if re.search(r"\berror \{\}|GetLastError=", line):
+                s.add(i, "message-error-code", "an OS error code prints in decimal: 'error {d}'")
+            if re.search(r"\b(?:HRESULT|status) 0x\{X", line):
+                s.add(i, "message-error-code", "an HRESULT or status prints in lowercase hex: 'HRESULT 0x{x}'")
         m = re.search(r"\bslog\.(debug|info|warn|err)\(\"((?:\\.|[^\"\\])*)\"", line)
         if not m:
             continue

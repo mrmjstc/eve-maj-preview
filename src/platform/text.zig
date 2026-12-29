@@ -45,7 +45,6 @@ pub const CachedFont = struct {
         const is_unchanged = std.mem.eql(u8, self.name, name) and self.size == size and self.weight == weight;
         if (is_unchanged) return;
 
-        self.release();
         if (self.library == null) self.library = freetype_font.Library.init() catch |err| {
             slog.err("Failed to start FreeType for the {s} font: {}", .{ context, err });
             return err;
@@ -55,6 +54,8 @@ pub const CachedFont = struct {
             return err;
         };
 
+        // Released only once nothing can return early, as the old settings would then name a font that's gone.
+        self.release();
         // Cached anyway, so a failing font isn't retried and logged every frame.
         self.handle = self.open(allocator, context, name, @intCast(@max(1, size)), weight) catch |err| blk: {
             slog.err("Failed to create {s} font '{s}': {}", .{ context, name, err });

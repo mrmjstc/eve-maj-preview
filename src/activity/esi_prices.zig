@@ -142,18 +142,18 @@ fn resolveOreTypeIds(allocator: std.mem.Allocator, session: *const http_client.S
     const prefixed = try arena.alloc([]const u8, names.len);
     for (names, prefixed) |name, *type_name| type_name.* = try arena.print("Compressed {s}", .{name});
 
-    const response = session.fetch(arena, ESI_BASE ++ "/universe/ids/?datasource=tranquility", .{
+    const response = try session.fetch(arena, ESI_BASE ++ "/universe/ids/?datasource=tranquility", .{
         .content_type = "application/json",
         .payload = try std.json.Stringify.valueAlloc(arena, prefixed, .{}),
-    }) catch return result;
+    });
 
     const reply = std.json.parseFromSliceLeaky(IdsReply, arena, response, .{ .ignore_unknown_fields = true }) catch |err| {
         slog.warn("Failed to parse ESI universe/ids response: {}", .{err});
-        return result;
+        return err;
     };
     const inventory_types = reply.inventory_types orelse {
         slog.warn("Failed to read ESI type IDs: no inventory_types field: {s}", .{response});
-        return result;
+        return error.MissingInventoryTypes;
     };
 
     for (inventory_types) |item| {

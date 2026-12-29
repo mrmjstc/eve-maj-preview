@@ -17,13 +17,13 @@ pub fn apply(_: std.mem.Allocator, _: std.Io, is_enabled: bool) void {
         const open_result = win32.RegOpenKeyExA(win32.HKEY_CURRENT_USER, STARTUP_RUN_KEY, 0, win32.KEY_WRITE, &key);
         if (open_result == win32.ERROR_FILE_NOT_FOUND) return;
         if (open_result != win32.ERROR_SUCCESS) {
-            slog.err("Failed to open the startup registry key: error {}", .{open_result});
+            slog.err("Failed to open the startup registry key: error {d}", .{open_result});
             return;
         }
         defer _ = win32.RegCloseKey(key);
         const delete_result = win32.RegDeleteValueA(key, STARTUP_RUN_VALUE_NAME);
         if (delete_result != win32.ERROR_SUCCESS and delete_result != win32.ERROR_FILE_NOT_FOUND) {
-            slog.err("Failed to remove the startup registry value: error {}", .{delete_result});
+            slog.err("Failed to remove the startup registry value: error {d}", .{delete_result});
         }
         return;
     }
@@ -41,13 +41,13 @@ pub fn apply(_: std.mem.Allocator, _: std.Io, is_enabled: bool) void {
     var disposition: win32.DWORD = undefined;
     const create_result = win32.RegCreateKeyExA(win32.HKEY_CURRENT_USER, STARTUP_RUN_KEY, 0, null, win32.REG_OPTION_NON_VOLATILE, win32.KEY_WRITE, null, &key, &disposition);
     if (create_result != win32.ERROR_SUCCESS) {
-        slog.err("Failed to open the startup registry key: error {}", .{create_result});
+        slog.err("Failed to open the startup registry key: error {d}", .{create_result});
         return;
     }
     defer _ = win32.RegCloseKey(key);
 
     const set_result = win32.RegSetValueExA(key, STARTUP_RUN_VALUE_NAME, 0, win32.REG_SZ, command.ptr, @intCast(command.len + 1));
     if (set_result != win32.ERROR_SUCCESS) {
-        slog.err("Failed to set the startup registry value: error {}", .{set_result});
+        slog.err("Failed to set the startup registry value: error {d}", .{set_result});
     }
 }

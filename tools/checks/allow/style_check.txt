@@ -68,7 +68,6 @@ bare-catch map/activity_feed.zig const two_hours = fetch(allocator, urls[1], hea
 catch-fallback * http_client.Session.init() catch return  # Session.init logs its own failure
 catch-fallback * session.fetch(  # Session.fetch logs every failure itself
 catch-fallback * session.send(  # Session.send logs every failure itself
-catch-fallback activity/esi_prices.zig }) catch return result;  # the end of a session.fetch call, which logs every failure itself
 catch-fallback platform/x11/clipboard.zig owner.allocator.dupe(  # setText says it doesn't log, and its callers do
 catch-fallback config/files.zig .awake) catch return err;  # the read's own error is returned, for the caller to log
 # §4: a parse miss on a ?T path is the expected "no value", not a failure to log.
@@ -108,7 +107,6 @@ receiver activity/ping.zig pub fn poll(  # updates the echoes it owns
 receiver config/store.zig pub fn previewSection(  # writes self.live through @field, which the check can't see
 receiver activity/lasers.zig fn matchingLaser(  # returns a mutable pointer into self.lasers
 receiver platform/font_files.zig fn reuse(  # raises a listed file's use_count through its node
-receiver clients/auto_colors.zig fn loadEntries(  # fills a store the outer Store owns
 receiver util/background.zig pub fn take(self: *Self) ?*Result {  # empties the shared cell's slot through its pointer
 receiver util/background.zig pub fn takeFailure(  # clears the shared cell's failure through its pointer
 receiver util/background.zig pub fn takeAll(self: *Self) ?*Result {  # empties the shared cell's stack through its pointer

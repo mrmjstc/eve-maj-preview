@@ -28,14 +28,14 @@ pub const VideoMemory = struct {
         const open_status = win32.PdhOpenQueryA(null, 0, &opened_query);
         const query = if (open_status == 0) opened_query else null;
         if (query == null) {
-            slog.warn("Failed to open a PDH query, so VRAM use won't show: 0x{X}", .{@as(u32, @bitCast(open_status))});
+            slog.warn("Failed to open a PDH query, so VRAM use won't show: PDH status 0x{x}", .{@as(u32, @bitCast(open_status))});
             return .{ .query = null };
         }
         var added_counter: ?win32.PDH_HCOUNTER = null;
         const add_status = win32.PdhAddEnglishCounterA(query.?, VRAM_COUNTER_PATH, 0, &added_counter);
         const counter = if (add_status == 0) added_counter else null;
         if (counter == null) {
-            slog.warn("Failed to add PDH counter '{s}', so VRAM use won't show: 0x{X}", .{ VRAM_COUNTER_PATH, @as(u32, @bitCast(add_status)) });
+            slog.warn("Failed to add PDH counter '{s}', so VRAM use won't show: PDH status 0x{x}", .{ VRAM_COUNTER_PATH, @as(u32, @bitCast(add_status)) });
             _ = win32.PdhCloseQuery(query.?);
             return .{ .query = null };
         }

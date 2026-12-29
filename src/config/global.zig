@@ -445,9 +445,8 @@ pub const Global = struct {
 
     /// Copies `version` and `changes`.
     pub fn saveLastSeen(self: *Global, io: std.Io, version: []const u8, changes: []const u32) !void {
-        const owned = try self.allocator.dupe(u8, version);
-        errdefer self.allocator.free(owned);
         try self.last_seen_changes.ensureTotalCapacity(self.allocator, changes.len);
+        const owned = try self.allocator.dupe(u8, version);
         self.allocator.free(self.last_seen_version);
         self.last_seen_version = owned;
         self.last_seen_changes.clearRetainingCapacity();
@@ -577,6 +576,15 @@ test "updateLastUsed keeps the new name when the save fails" {
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "first"));
     try testing.expectError(error.UnreadableSettingsKept, settings.updateLastUsed(testing.io, "second"));
     try testing.expectEqualStrings("second", settings.last_used_profile);
+}
+
+test "saveLastSeen keeps the new version when the save fails" {
+    var settings: Global = try .defaults(testing.allocator, .{ .is_unreadable_file_in_place = true });
+    defer settings.deinit();
+    try testing.expectError(error.UnreadableSettingsKept, settings.saveLastSeen(testing.io, "1.0.0", &.{1}));
+    try testing.expectError(error.UnreadableSettingsKept, settings.saveLastSeen(testing.io, "1.1.0", &.{ 2, 3 }));
+    try testing.expectEqualStrings("1.1.0", settings.last_seen_version);
+    try testing.expectEqualSlices(u32, &.{ 2, 3 }, settings.last_seen_changes.items);
 }
 
 test "only a first run can be ended, and one whose save fails goes on" {

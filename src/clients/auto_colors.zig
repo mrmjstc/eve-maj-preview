@@ -18,7 +18,7 @@ pub const Store = struct {
     system: color_mod.AutoColors = .{},
     character: color_mod.AutoColors = .{},
     is_loaded: bool = false,
-    /// The file couldn't be read or parsed, so saving would replace every colour in it with this run's few.
+    /// The file couldn't be read, parsed or loaded whole, so saving would replace every colour in it with this run's few.
     is_file_unreadable: bool = false,
 
     const File = struct {
@@ -133,17 +133,15 @@ pub const Store = struct {
             return;
         };
 
-        self.loadEntries(&self.system, file.system_colors);
-        self.loadEntries(&self.character, file.character_colors);
+        self.loadEntries(file) catch |err| {
+            slog.warn("Failed to load all the colours in '{s}', so it isn't saved over: {}", .{ AUTO_COLORS_FILE, err });
+            self.is_file_unreadable = true;
+        };
     }
 
-    fn loadEntries(self: *Store, store: *color_mod.AutoColors, entries: []const Entry) void {
-        for (entries) |entry| {
-            store.put(self.allocator, entry.name, entry.color.value) catch |err| {
-                slog.warn("Failed to load auto color '{s}': {}", .{ entry.name, err });
-                return;
-            };
-        }
+    fn loadEntries(self: *Store, file: File) !void {
+        for (file.system_colors) |entry| try self.system.put(self.allocator, entry.name, entry.color.value);
+        for (file.character_colors) |entry| try self.character.put(self.allocator, entry.name, entry.color.value);
     }
 
     /// Each tick: writes only once the last client has left the roster, so a session with EVE open never writes.

@@ -32,7 +32,7 @@ pub const MatchingFiles = struct {
         if (win32.isInvalidHandle(files.handle)) {
             // No match at all is also INVALID_HANDLE_VALUE.
             const error_code = win32.GetLastError();
-            if (error_code != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to list '{s}': error {}", .{ search, error_code });
+            if (error_code != win32.ERROR_FILE_NOT_FOUND) slog.warn("Failed to list '{s}': error {d}", .{ search, error_code });
             return null;
         }
         return files;
@@ -47,7 +47,7 @@ pub const MatchingFiles = struct {
             if (!self.has_pending) {
                 if (!win32.toBool(win32.FindNextFileW(self.handle, &self.find_data))) {
                     const error_code = win32.GetLastError();
-                    if (error_code != win32.ERROR_NO_MORE_FILES) slog.warn("Failed to list a folder's files: error {}", .{error_code});
+                    if (error_code != win32.ERROR_NO_MORE_FILES) slog.warn("Failed to list a folder's files: error {d}", .{error_code});
                     return null;
                 }
             }

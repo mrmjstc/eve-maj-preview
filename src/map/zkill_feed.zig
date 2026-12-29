@@ -207,7 +207,7 @@ fn rateLimitWaitMs(arena: std.mem.Allocator, response: http_client.Response) u64
     const wait_ms = if (response.retry_after_seconds) |seconds|
         @as(u64, seconds) * std.time.ms_per_s
     else if (is_blocked) BLOCKED_WAIT_MS else RATE_LIMIT_WAIT_MS;
-    if (is_blocked) slog.warn("Failed to follow zKillboard's kills: blocked, trying again in {d} min", .{wait_ms / std.time.ms_per_min});
+    slog.warn("Failed to follow zKillboard's kills: {s}, trying again in {d} s", .{ if (is_blocked) "blocked" else "rate limited", wait_ms / std.time.ms_per_s });
     return wait_ms;
 }
 
