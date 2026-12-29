@@ -223,7 +223,8 @@ pub const tab_section: Style = .{
     .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };
-pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = MUTED } };
+/// Its regular weight sets it apart from tab_label; in MUTED it would look switched off.
+pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = HINT_TEXT } };
 pub const tab_section_label_lit: Style = .{ .font_size = .sm, .foreground = .{ .color = TEXT } };
 
 /// The top and bottom padding is on the column, not the pane, so their heights can be compared directly.
