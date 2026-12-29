@@ -4,6 +4,8 @@ const ui = @import("ui");
 const list_look = @import("../../../panels/list_look.zig");
 const palette = @import("../../../palette.zig");
 const panel_header = @import("../../../panels/panel_header.zig");
+const activity = @import("../../../config/activity.zig");
+const stat_text = @import("../../../activity/stat_text.zig");
 const trend_mark = @import("../../../activity/trend_mark.zig");
 const glyphs = @import("../glyphs.zig");
 const style = @import("../style.zig");
@@ -30,6 +32,8 @@ const PART_RADIUS: f32 = 3;
 pub const INSPECTOR_INDEX = 1;
 /// Where row key indices start, past the part keys', so a row's key never equals a part's.
 const ROW_KEY_INDEX = 1000;
+/// Each rate's sample: DPS per second, the rest per minute.
+const SAMPLE_RATES: std.EnumArray(stat_text.Kind, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_volume = 21.4, .mining_isk = 107_000, .bounty_isk = 636_700 });
 /// What a parts list's width holds besides a row's name: the paddings, gaps, dot and switch.
 const PART_NAME_SURROUND: f32 = blk: {
     const list_padding = style.part_list.padding.?;
@@ -356,6 +360,13 @@ pub fn panelGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, side: f3
     const glyph_style = try arena.create(ui.Style);
     glyph_style.* = .{ .width = .fixed(side), .height = .fixed(side) };
     try context.e(Canvas{ .key = key, .commands = try glyphs.commands(arena, glyph, side, color_convert.fromArgb(argb).value), .style = glyph_style });
+}
+
+/// The rate the previews show for `kind`, per `unit`, which is null for DPS.
+pub fn sampleRate(kind: stat_text.Kind, unit: ?activity.RateUnit) f32 {
+    const sample = SAMPLE_RATES.get(kind);
+    const period = unit orelse return sample;
+    return sample * period.seconds() / std.time.s_per_min;
 }
 
 /// The trend's mark, holding steady, as the panels and thumbnails draw it beside text `font_size` pixels tall in the preview.

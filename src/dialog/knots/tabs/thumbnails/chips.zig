@@ -3,6 +3,8 @@ const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
+const activity = @import("../../../../config/activity.zig");
+const stat_text = @import("../../../../activity/stat_text.zig");
 const session = @import("../../session.zig");
 const bind = @import("../../bind.zig");
 const style = @import("../../style.zig");
@@ -27,7 +29,7 @@ const ALERTS_NEED_LOGS = "Without Log Monitoring, only alerts for your own actio
 pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     .character_name = .{
         .label = "Character Name",
-        .sample = "Pilot Alpha",
+        .sample = .{ .text = "Pilot Alpha" },
         .section = .character_name_text,
         .show_field = "shown",
         .unique_field = "uses_unique_colors",
@@ -44,7 +46,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .system_name = .{
         .label = "System Name",
-        .sample = "Jita",
+        .sample = .{ .text = "Jita" },
         .section = .system_name_text,
         .show_field = "shown",
         .unique_field = "uses_unique_colors",
@@ -62,21 +64,21 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .group_badge = .{
         .label = "Group Badge",
-        .sample = "Miners",
+        .sample = .{ .text = "Miners" },
         .section = .quick_group_badge_text,
         .show_field = "shown",
         .rows = &STYLE_ROWS,
     },
     .session_timer = .{
         .label = "Session Timer",
-        .sample = "1:42:07",
+        .sample = .{ .text = "1:42:07" },
         .section = .session_timer_text,
         .show_field = "shown",
         .rows = &STYLE_ROWS,
     },
     .alert = .{
         .label = "Alert",
-        .sample = "Fleet Invite",
+        .sample = .{ .text = "Fleet Invite" },
         .section = .alert_text,
         .switch_section = .notifications,
         .show_field = "enabled",
@@ -85,8 +87,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .incoming_dps = .{
         .label = "Incoming DPS",
-        .sample = "412",
-        .prefix = "IN: ",
+        .sample = .{ .rate = .{ .kind = .incoming_dps } },
         .section = .combat_incoming,
         .tracking_section = .combat,
         .show_field = "shown",
@@ -99,8 +100,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .outgoing_dps = .{
         .label = "Outgoing DPS",
-        .sample = "980",
-        .prefix = "OUT: ",
+        .sample = .{ .rate = .{ .kind = .outgoing_dps } },
         .section = .combat_outgoing,
         .tracking_section = .combat,
         .show_field = "shown",
@@ -113,8 +113,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .mining_rate = .{
         .label = "Mining Rate",
-        .sample = "1,284 m3/hr",
-        .prefix = "M: ",
+        .sample = .{ .rate = .{ .kind = .mining_volume, .unit_field = "m3_rate_unit" } },
         .section = .mining_text,
         .tracking_section = .mining,
         .show_field = "shown",
@@ -133,8 +132,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .bounty_rate = .{
         .label = "Bounty Rate",
-        .sample = "38.2m ISK/hr",
-        .prefix = "ISK: ",
+        .sample = .{ .rate = .{ .kind = .bounty_isk, .unit_field = "isk_rate_unit" } },
         .section = .bounty_text,
         .tracking_section = .bounty,
         .show_field = "shown",
@@ -156,7 +154,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .resource_usage = .{
         .label = "Resource Usage",
-        .sample = "CPU 12% 1.8G",
+        .sample = .{ .text = "CPU 12% 1.8G" },
         .section = .resources_text,
         .tracking_section = .resources,
         .show_field = "shown",
@@ -169,7 +167,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .ping = .{
         .label = "Ping",
-        .sample = "38 ms",
+        .sample = .{ .text = "38 ms" },
         .section = .ping_text,
         .tracking_section = .ping,
         .show_field = "shown",
@@ -223,12 +221,16 @@ pub const Row = union(enum) {
     background,
 };
 
+/// What the stage draws for a chip.
+const Sample = union(enum) {
+    text: []const u8,
+    /// `unit_field`, kept with rows marked `tracks`, picks its period; null for DPS.
+    rate: struct { kind: stat_text.Kind, unit_field: ?[]const u8 = null },
+};
+
 pub const Chip = struct {
     label: []const u8,
-    /// What the stage draws for it.
-    sample: []const u8,
-    /// Put before `sample` while the section's show_prefix is on.
-    prefix: ?[]const u8 = null,
+    sample: Sample,
     section: Section,
     /// Where show_field and the text colour are kept, when not in `section`.
     switch_section: ?Section = null,
@@ -258,7 +260,6 @@ pub const Look = struct {
     background_corner_radius: i32,
     /// The switch that has to be turned on for it to show, in English; null while it's shown.
     off_switch: ?[]const u8,
-    shows_prefix: bool,
     shows_trend: bool,
 };
 
@@ -302,9 +303,26 @@ pub fn look(window: *Window, comptime part: Part) Look {
         .background_color = style_ref.get("bg_color"),
         .background_corner_radius = style_ref.get("bg_corner_radius"),
         .off_switch = off_switch,
-        .shows_prefix = if (chip.prefix != null) ref.get("show_prefix") else false,
         .shows_trend = if (chip.trend_field) |field| ref.get(field) else false,
     };
+}
+
+/// What the stage writes for `part`, made in `arena`; a rate follows its prefix and period settings.
+pub fn sampleText(window: *Window, arena: std.mem.Allocator, comptime part: Part) ![]const u8 {
+    const chip = comptime CHIPS.get(part);
+    const rate = switch (chip.sample) {
+        .text => |text| return text,
+        .rate => |rate| rate,
+    };
+    const unit: ?activity.RateUnit = if (rate.unit_field) |field| refFor(window, chip.tracking_section orelse chip.section).get(field) else null;
+    var text: std.Io.Writer.Allocating = .init(arena);
+    stat_text.write(&text.writer, .{
+        .kind = rate.kind,
+        .value = panel_preview.sampleRate(rate.kind, unit),
+        .has_prefix = refFor(window, chip.section).get("show_prefix"),
+        .unit = unit,
+    });
+    return text.written();
 }
 
 /// What hovering a chip on the stage says, made in `arena`.

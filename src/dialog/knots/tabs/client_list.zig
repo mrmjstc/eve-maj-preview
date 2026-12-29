@@ -5,7 +5,6 @@ const config = @import("../../../config.zig");
 const types = @import("../../../config/types.zig");
 const color_mod = @import("../../../util/color.zig");
 const list_look = @import("../../../panels/list_look.zig");
-const stat_text = @import("../../../activity/stat_text.zig");
 const trend_mark = @import("../../../activity/trend_mark.zig");
 const palette = @import("../../../palette.zig");
 const security = @import("../../../map/security.zig");
@@ -44,8 +43,6 @@ const PART_COUNT = std.enums.values(Part).len;
 /// One line of sample rows, one per column.
 const SAMPLE_LINE: ui.Style = .{ .width = .grow(), .direction = .row };
 
-/// Each rate's sample: mining's per minute, converted to its period when drawn; bounty's per whichever period is set.
-const SAMPLE_VALUES: std.EnumArray(stat_text.Kind, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_volume = 21.4, .mining_isk = 107_000, .bounty_isk = 38_200_000 });
 /// Drawn in Fleet Invite's own colour, or the list's notification colour when it has none.
 const SAMPLE_NOTIFICATION = "Fleet Invite";
 /// As few as show every part; two share each system, so grouping by system adds only two headings.
@@ -605,15 +602,9 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     var stat_labels: std.EnumArray(list_look.Stat, StatLabel) = .initUndefined();
     for (std.enums.values(list_look.Stat)) |stat| {
         const kind = list_look.statKind(list_settings, stat);
-        const sample = SAMPLE_VALUES.get(kind);
         const unit = list_look.rateUnit(list_settings, stat);
-        const value = switch (kind) {
-            .incoming_dps, .outgoing_dps, .bounty_isk => sample,
-            .mining_volume => sample * list_settings.mining_m3_rate_unit.seconds() / std.time.s_per_min,
-            .mining_isk => sample * list_settings.mining_isk_rate_unit.seconds() / std.time.s_per_min,
-        };
         var writer: std.Io.Writer = .fixed(try arena.alloc(u8, list_look.STAT_TEXT_MAX));
-        list_look.writeStat(&writer, .{ .stat = stat, .kind = kind, .value = value, .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
+        list_look.writeStat(&writer, .{ .stat = stat, .kind = kind, .value = panel_preview.sampleRate(kind, unit), .has_prefix = list_look.hasPrefix(list_settings, stat), .unit = unit });
         stat_labels.set(stat, .{
             .text = writer.buffered(),
             .has_trend = stat == .mining_rate and list_settings.show_mining_trend,

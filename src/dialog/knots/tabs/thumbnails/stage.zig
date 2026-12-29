@@ -227,12 +227,11 @@ fn showChip(window: *Window, context: *ui.Frame, comptime part: chips.Part, stag
         .font_size = .{ .px = font_size },
         .foreground = .{ .color = foreground },
     };
-    const content = if (look.shows_prefix) try std.mem.concat(arena, u8, &.{ chip.prefix orelse "", chip.sample }) else chip.sample;
     const line_style = try arena.create(ui.Style);
     line_style.* = .{ .direction = .row, .@"align" = .center, .gap = panel_preview.scaled(scale, trend_mark.TEXT_GAP) };
     const line = Rect{ .key = widgets.partKey(key, .line), .style = line_style };
     _ = try line.open(context);
-    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = content, .style = text_style });
+    try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = try chips.sampleText(window, arena, part), .style = text_style });
     if (look.shows_trend) try panel_preview.trendMark(context, widgets.partKey(key, .trend_mark), font_size, 1);
     try line.close(context);
     // Hover, light and selection draw the accent outline instead.
