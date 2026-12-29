@@ -663,7 +663,7 @@ pub const Widgets = struct {
         self.modes.label_style = previous.label_style;
     }
 
-    /// Widens every master list, from the next frame, to fit `name` unwrapped, with `lead` before it and `badge` after it, each a width or 0 for none.
+    /// Widens every master list, from the next frame, to fit `name` on one line with `lead` before it and `badge` after it, each a width or 0 for none.
     pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: f32) !void {
         const gap = comptime style.roster_row.gap.?;
         const needed = try rosterRowWidth(context, name, lead);
@@ -1642,7 +1642,7 @@ pub fn openRosterRow(context: *ui.Frame, row: Button) !Button.Response {
     return response;
 }
 
-/// The widest badge that leaves `name` unwrapped in the widest master list, below 0 when the name alone overruns it; `lead` as in fitRosterRow.
+/// The widest badge that leaves `name` on one line in the widest master list, below 0 when the name alone overruns it; `lead` as in fitRosterRow.
 pub fn rosterBadgeRoom(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
     return style.ROSTER_MAX_WIDTH - try rosterRowWidth(context, name, lead) - comptime style.roster_row.gap.?;
 }
@@ -1809,7 +1809,7 @@ fn joinedName(context: *ui.Frame, name: []const u8, detail: []const u8) ![]const
     return context.arena().print("{s}, {s}", .{ name, detail });
 }
 
-/// How wide a master list must be to show `name` unwrapped after `lead`, with nothing after it.
+/// How wide a master list must be to show `name` on one line after `lead`, with nothing after it.
 fn rosterRowWidth(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
     const frame_padding = comptime style.roster.padding.?;
     const row_padding = comptime style.roster_row.padding.?;

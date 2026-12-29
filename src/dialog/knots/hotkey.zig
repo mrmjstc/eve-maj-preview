@@ -32,9 +32,9 @@ const RECORDING_PROMPT = "Press keys...";
 /// Each combo, and the "or" before it, gets a key indexed from these, clear of the field's other parts.
 const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
-/// fitKeys keeps keys this narrow even in less room, so a plain key like F1 is never left out.
+/// showKeys draws keys this narrow even in less room, so a plain key like F1 is never left out.
 const MIN_KEYS_WIDTH = 48;
-/// The cap standing for the keys fitKeys leaves out.
+/// The cap standing for the keys showKeys leaves out.
 const LEFT_OUT_CAP = "\u{2026}";
 
 /// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
@@ -52,14 +52,6 @@ const Recording = struct {
 
 /// What a combo's caps or remove button asked for this frame.
 const ComboAction = enum { none, replace, remove };
-
-/// A roster row's hotkey as showKeys draws it, from fitKeys.
-pub const FittedKeys = struct {
-    keys: KeyList,
-    /// The first this many are drawn; a … cap stands for the rest.
-    shown_count: usize,
-    width: f32,
-};
 
 /// A field being typed into, e.g. "Ctrl+1, 1".
 const ManualEdit = struct {
@@ -502,24 +494,18 @@ pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
     try holder.close(context);
 }
 
-/// As many of `keys`' combos, in compact caps, as fit in `room`.
-pub fn fitKeys(context: *ui.Frame, keys: KeyList, room: f32) !FittedKeys {
+/// Read-only compact caps after a roster row's name; returns their width.
+/// `room`: keys past it make way for a … cap whose tooltip names them all.
+pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, room: f32) !f32 {
     var shown = keys.slice();
     const keycaps = &style.keycaps_compact;
+    const combo_gap = keycaps.size.combo_gap;
     var width = try combosWidth(context, shown, keycaps);
     while (shown.len > 0 and width > @max(room, MIN_KEYS_WIDTH)) {
         shown = shown[0 .. shown.len - 1];
         width = try capWidth(context, LEFT_OUT_CAP, keycaps);
-        if (shown.len > 0) width += try combosWidth(context, shown, keycaps) + keycaps.size.combo_gap;
+        if (shown.len > 0) width += try combosWidth(context, shown, keycaps) + combo_gap;
     }
-    return .{ .keys = keys, .shown_count = shown.len, .width = width };
-}
-
-/// Read-only compact caps after a roster row's name; the … cap's tooltip names every key.
-pub fn showKeys(context: *ui.Frame, key: ui.Key, fitted: FittedKeys) !void {
-    const shown = fitted.keys.slice()[0..fitted.shown_count];
-    const keycaps = &style.keycaps_compact;
-    const combo_gap = keycaps.size.combo_gap;
     const holder = Rect{ .key = key, .style = try withGap(context, &style.roster_keys, combo_gap) };
     _ = try holder.open(context);
     for (shown, 0..) |combo, index| {
@@ -529,15 +515,16 @@ pub fn showKeys(context: *ui.Frame, key: ui.Key, fitted: FittedKeys) !void {
         try comboCaps(context, caps.key, combo, keycaps, false);
         try caps.close(context);
     }
-    if (shown.len < fitted.keys.count) {
+    if (shown.len < keys.count) {
         var names: std.Io.Writer.Allocating = .init(context.arena());
-        try writeKeys(&names.writer, fitted.keys);
+        try writeKeys(&names.writer, keys);
         const tip = Tooltip{ .key = key.indexed(1), .content = names.written() };
         _ = try tip.open(context);
         try cap(context, widgets_mod.partKey(tip.key, .keycap), LEFT_OUT_CAP, &keycaps.cap, &keycaps.modifier_text);
         try tip.close(context);
     }
     try holder.close(context);
+    return width;
 }
 
 fn planSettings(session: *session_mod.Session) plan.Settings {
