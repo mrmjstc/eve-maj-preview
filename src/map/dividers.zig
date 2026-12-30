@@ -4,7 +4,7 @@ const packing = @import("packing.zig");
 
 const MAX_REGIONS = packing.MAX_REGIONS;
 
-/// Past the 2,900 or so that the largest four regions make with the most border systems.
+/// Past the 3,500 or so that the largest four regions make with the most border systems, once spread out.
 pub const MAX_SITES = 4096;
 /// A grid square's side in CCP's map units, well under the gap between regions.
 const CELL_SIZE: f32 = 20;

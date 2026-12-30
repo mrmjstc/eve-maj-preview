@@ -78,9 +78,9 @@ fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !voi
     const placed = try window.widgets.openGroup(context, .src(@src()), !ref.get("spread_systems"));
     try window.bind.toggle(context, ref, "compact_maps", "Compact Maps");
     try window.widgets.hintText(context, .src(@src()), "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.");
+    try placed.close(context);
     try window.bind.toggle(context, ref, "show_region_dividers", "Region Dividers");
     try window.widgets.hintText(context, .src(@src()), "Draws a smooth line between regions shown together, as far from their systems as possible.");
-    try placed.close(context);
     try options.close(context);
     try section.close(context);
 }

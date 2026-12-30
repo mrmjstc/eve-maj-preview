@@ -933,7 +933,7 @@ pub const MapPanelWindow = struct {
         const spread_key: ?u64 = if (is_spread) Layout.spreadKey(&self.state.regions, &map_layout.border) else null;
         // Until its spread is worked out the map shows compact, which is also where the systems start from.
         map_layout.is_compact = map_settings.compact_maps or is_spread;
-        map_layout.has_dividers = map_settings.show_region_dividers and !is_spread;
+        map_layout.has_dividers = map_settings.show_region_dividers;
         map_layout.spread = if (spread_key) |key| self.spreads.find(key) else null;
         map_layout.build(self.state.regions, areas.map);
         const wanted_key = if (map_layout.spread == null) spread_key else null;

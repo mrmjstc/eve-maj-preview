@@ -79,6 +79,8 @@ pub const CURVE_SEGMENTS = 16;
 const REGION_LABEL_GAP = 4;
 /// Dividers keep clear of points along each gate, at most this far apart in CCP's map units; well under the gap between regions.
 const DIVIDER_SITE_SPACING: f32 = 50;
+/// A spread map's dividers are traced with its systems about this far apart, as they are on CCP's map, which the tracer's lengths suit.
+const DIVIDER_SYSTEM_SPACING: f32 = 80;
 /// About how long each straight piece of a divider is drawn, in pixels; short enough to look curved.
 const DIVIDER_PIECE_LENGTH: f32 = 8;
 /// Names keep clear of a divider by boxes about this long, in pixels; short enough to follow a slope.
@@ -540,10 +542,21 @@ pub const PortalEnd = struct {
     target: PortalTarget,
 };
 
+/// Turns the units dividers are traced in into the map's.
+const DividerFrame = struct {
+    origin: Vector = @splat(0),
+    unit: Vector = @splat(1),
+
+    fn placeOf(self: DividerFrame, traced: Vector) Vector {
+        return self.origin + traced * self.unit;
+    }
+};
+
 /// The straight pieces the dividers are drawn as, one after another, in sub-pixels.
 pub const DividerPieces = struct {
     /// Borrowed; outlives the pieces.
     layout: *const Layout,
+    frame: DividerFrame,
     pieces_per_span: usize,
     line_index: usize = 0,
     /// Within the line.
@@ -565,21 +578,24 @@ pub const DividerPieces = struct {
             const curve_count = line.spanCount() * self.pieces_per_span;
             const index = self.piece_index;
             self.piece_index += 1;
-            const fit = self.layout.fit;
             if (index < curve_count) {
                 const start = self.progressAt(index);
                 const end = self.progressAt(index + 1);
-                return .{ .from = fit.placeOf(dividers.placeAt(line, start)), .to = fit.placeOf(dividers.placeAt(line, end)), .presence = line.presenceAt((start + end) / 2) };
+                return .{ .from = self.pixelsOf(dividers.placeAt(line, start)), .to = self.pixelsOf(dividers.placeAt(line, end)), .presence = line.presenceAt((start + end) / 2) };
             }
             // After its curve, each end that runs off the map.
             if (index < curve_count + 2) {
                 const run = dividers.runOff(line, index - curve_count) orelse continue;
-                return .{ .from = fit.placeOf(run[0]), .to = fit.placeOf(run[1]), .is_run_off = true, .presence = 0 };
+                return .{ .from = self.pixelsOf(run[0]), .to = self.pixelsOf(run[1]), .is_run_off = true, .presence = 0 };
             }
             self.line_index += 1;
             self.piece_index = 0;
         }
         return null;
+    }
+
+    fn pixelsOf(self: *const DividerPieces, traced: Vector) Vector {
+        return self.layout.fit.placeOf(self.frame.placeOf(traced));
     }
 
     fn progressAt(self: *const DividerPieces, piece_index: usize) f32 {
@@ -648,7 +664,7 @@ pub const Layout = struct {
     region_bounds: [MAX_GROUPS]Bounds = @splat(.{}),
     /// From CCP's map, with each group's offset, to pixels; set by build.
     fit: Fit = undefined,
-    /// Between `regions`, on CCP's map with each group's offset.
+    /// Between `regions`, in dividerFrame's units.
     dividers: Dividers = .{},
     /// Whether `dividers` are those of the systems gathered.
     has_traced_dividers: bool = false,
@@ -1030,13 +1046,15 @@ pub const Layout = struct {
         self.gathered_map = self.system_map;
         self.gathered_border = self.border;
         self.was_compact = self.is_compact;
+        const last_spread = self.gathered_spread;
         self.gathered_spread = null;
         self.fitted_scale = 0;
-        self.has_traced_dividers = false;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
         self.bounds = .{};
         self.region_bounds = @splat(.{});
         if (self.system_map) |*shown| self.gatherSystemMap(shown) else self.gatherRegions();
+        // The same spread in another area stretches its dividers with it.
+        if (self.gathered_spread == null or self.gathered_spread != last_spread) self.has_traced_dividers = false;
         for (0..self.node_count) |index| {
             var links = universe.neighbours(self.nodes[index].system);
             while (links.next()) |neighbour| self.addGate(.fromInt(index), neighbour);
@@ -1357,12 +1375,14 @@ pub const Layout = struct {
         self.has_traced_dividers = true;
         // A system map has nothing to divide, and its larger map units would make finding that out slow.
         if (self.system_map != null) return self.dividers.trace(&.{});
-        self.placeGroupsInSlots();
+        // takeSpread has placed a spread map's groups, by where they were before it moved them.
+        if (self.spread == null) self.placeGroupsInSlots();
         var sites: [dividers_mod.MAX_SITES]dividers_mod.Site = undefined;
         comptime std.debug.assert(MAX_NODES <= dividers_mod.MAX_SITES);
         var count: usize = 0;
         for (self.points[0..self.node_count], self.node_groups[0..self.node_count]) |point, group| {
-            sites[count] = .{ .place = vectorOfPoint(point), .slot = self.group_slots[group] };
+            const place = if (self.spread) |spread| spread.places[count] * self.tracedSize() else vectorOfPoint(point);
+            sites[count] = .{ .place = place, .slot = self.group_slots[group] };
             count += 1;
         }
         for (self.edges[0..self.edge_count]) |edge| {
@@ -1377,6 +1397,17 @@ pub const Layout = struct {
             }
         }
         self.dividers.trace(sites[0..count]);
+    }
+
+    /// The map's own units, or on a spread map ones that stretch with its area, so resizing it needs no new trace.
+    fn dividerFrame(self: *const Layout) DividerFrame {
+        if (self.gathered_spread == null) return .{};
+        return .{ .origin = vectorOfPoint(.{ .x = self.bounds.min_x, .y = self.bounds.min_y }), .unit = self.bounds.size() / self.tracedSize() };
+    }
+
+    /// A spread map's size as its dividers are traced.
+    fn tracedSize(self: *const Layout) Vector {
+        return spreading.mapSize(self.node_count) * @as(Vector, @splat(DIVIDER_SYSTEM_SPACING));
     }
 
     /// Gives each of `regions` its own slot, and each border piece that of the region nearest it.
@@ -1400,9 +1431,11 @@ pub const Layout = struct {
 
     /// `length`: about how long to make each, in pixels.
     fn dividerPiecesOf(self: *const Layout, length: f32) DividerPieces {
-        const span_length = dividers_mod.POINT_SPACING * self.fit.scale * self.view.zoom;
+        const frame = self.dividerFrame();
+        const span_length = dividers_mod.POINT_SPACING * @reduce(.Max, frame.unit) * self.fit.scale * self.view.zoom;
         return .{
             .layout = self,
+            .frame = frame,
             .pieces_per_span = @intFromFloat(@max(1, @ceil(span_length / length))),
             .line_index = if (self.has_dividers) 0 else self.dividers.line_count,
         };
@@ -2015,6 +2048,7 @@ const testing = std.testing;
 const TEST_AREA: Rect = .{ .left = 0, .top = 20, .right = 760, .bottom = 530 };
 /// Spreads a region's systems too far apart to crowd each other's labels.
 const ROOMY_AREA: Rect = .{ .left = 0, .top = 0, .right = 6000, .bottom = 6000 };
+const WIDE_AREA: Rect = .{ .left = 0, .top = 20, .right = 1520, .bottom = 530 };
 /// About a 10 px font's width for an average name.
 const TEST_LABEL_WIDTH = 36;
 const TEST_LINE_HEIGHT = 12;
@@ -2100,6 +2134,23 @@ fn testSpread(layout: *Layout) !*Spread {
     spread.* = .{ .key = Layout.spreadKey(&layout.regions, &layout.border), .system_count = network.system_count, .places = undefined };
     spreader.spread(network, &spread.places);
     return spread;
+}
+
+/// Fails unless `layout` has dividers, each more than `least_clearance` pixels from every system and crossing no gate inside a region.
+fn expectClearDividers(layout: *const Layout, least_clearance: f32) !void {
+    try testing.expect(layout.dividers.line_count > 0);
+    var pieces = layout.dividerPieces();
+    while (pieces.next()) |piece| {
+        for (layout.nodes[0..layout.node_count]) |node| {
+            try testing.expect(geometry.distanceToSegment(vectorOf(node), piece.from, piece.to) > least_clearance);
+        }
+        for (layout.edges[0..layout.edge_count]) |edge| {
+            if (edge.kind == .between_regions) continue;
+            const first = vectorOf(layout.nodes[edge.first_index.toInt()]);
+            const second = vectorOf(layout.nodes[edge.second_index.toInt()]);
+            try testing.expect(!segmentsCross(first, second, piece.from, piece.to));
+        }
+    }
 }
 
 /// How many pairs of gates cross as straight lines, apart from those that share a system.
@@ -2258,8 +2309,7 @@ test "spread regions fill the area with no more gates crossing, and stretch with
     layout.build(regions, TEST_AREA);
     try testing.expect(crossingCount(&layout) <= compact_crossing_count);
 
-    const wide_area: Rect = .{ .left = 0, .top = 20, .right = 1520, .bottom = 530 };
-    for ([_]Rect{ TEST_AREA, wide_area }) |area| {
+    for ([_]Rect{ TEST_AREA, WIDE_AREA }) |area| {
         layout.build(regions, area);
         var shown: Bounds = .{};
         for (layout.nodes[0..layout.node_count], spread.places[0..layout.node_count]) |node, place| {
@@ -2399,21 +2449,30 @@ test "dividers keep clear of the regions either side, crossing none of their own
         for ([_]bool{ true, false }) |is_compact| {
             var layout: Layout = .{ .is_compact = is_compact, .has_dividers = true };
             layout.build(regions, ROOMY_AREA);
-            try testing.expect(layout.dividers.line_count > 0);
-            var pieces = layout.dividerPieces();
-            while (pieces.next()) |piece| {
-                for (layout.nodes[0..layout.node_count]) |node| {
-                    try testing.expect(geometry.distanceToSegment(vectorOf(node), piece.from, piece.to) > 40 * layout.fitted_scale);
-                }
-                for (layout.edges[0..layout.edge_count]) |edge| {
-                    if (edge.kind == .between_regions) continue;
-                    const first = vectorOf(layout.nodes[edge.first_index.toInt()]);
-                    const second = vectorOf(layout.nodes[edge.second_index.toInt()]);
-                    try testing.expect(!segmentsCross(first, second, piece.from, piece.to));
-                }
-            }
+            try expectClearDividers(&layout, 40 * layout.fitted_scale);
         }
     }
+}
+
+test "a spread map's dividers keep clear of its systems and its regions' own gates, and stretch with them" {
+    var regions: Regions = .one(try regionNamed("Cloud Ring"));
+    try testing.expect(regions.add(try regionNamed("Fade")));
+    var layout: Layout = .{ .has_dividers = true, .border = .{ .jumps = 1 } };
+    layout.build(regions, TEST_AREA);
+    const spread = try testSpread(&layout);
+    defer testing.allocator.destroy(spread);
+    layout.spread = spread;
+    layout.build(regions, TEST_AREA);
+    const traced = layout.dividers;
+    for ([_]Rect{ TEST_AREA, WIDE_AREA }) |area| {
+        layout.build(regions, area);
+        try testing.expectEqualSlices(Vector, traced.points[0..traced.point_count], layout.dividers.points[0..layout.dividers.point_count]);
+        try expectClearDividers(&layout, 10);
+    }
+
+    layout.spread = null;
+    layout.build(regions, TEST_AREA);
+    try expectClearDividers(&layout, 10 * layout.fitted_scale);
 }
 
 test "a border piece is on the side of the region it sits beside, and dividers keep clear of it" {

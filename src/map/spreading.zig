@@ -203,8 +203,7 @@ pub const Spreader = struct {
     /// Sets the first `network.system_count` of `places`, as Spread.places; slow, so not for the main thread.
     pub fn spread(self: *Spreader, network: *const Network, places: *[MAX_SYSTEMS]Vector) void {
         self.random_state = .init(SEED);
-        const height = @sqrt(@as(f32, @floatFromInt(network.system_count)) / ASPECT_RATIO);
-        self.size = .{ height * ASPECT_RATIO, height };
+        self.size = mapSize(network.system_count);
         self.divide(network);
         const junction_count = self.sortSlots(network);
         var fewest = std.math.inf(f32);
@@ -896,6 +895,12 @@ pub const Spreader = struct {
         return place;
     }
 };
+
+/// The map's width and height, in about the space between two of its systems.
+pub fn mapSize(system_count: usize) Vector {
+    const height = @sqrt(@as(f32, @floatFromInt(system_count)) / ASPECT_RATIO);
+    return .{ height * ASPECT_RATIO, height };
+}
 
 fn lanes(value: f32) Lanes {
     return @splat(value);
