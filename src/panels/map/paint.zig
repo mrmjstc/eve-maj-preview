@@ -88,6 +88,10 @@ pub const MapFonts = struct {
     label_height: i32,
     title_font: Font,
     title_height: i32,
+
+    pub fn legendFonts(self: *const MapFonts) legend_card.Fonts {
+        return .{ .chrome = self.chrome, .strong_font = self.strong_font };
+    }
 };
 
 /// What a render measures for the next hit test.
@@ -119,8 +123,8 @@ pub const Prepared = struct {
     legends: Legends,
 
     /// What a centred toggle bar keeps clear of; still the region view's legends in New Eden, so the bars don't move.
-    pub fn legendCardWidth(self: *const Prepared, writer: *Writer, text: panel_chrome.Text) i32 {
-        return legend_card.cardWidth(writer, self.legends.slice(), text);
+    pub fn legendCardWidth(self: *const Prepared, writer: *Writer, fonts: legend_card.Fonts) i32 {
+        return legend_card.cardWidth(writer, self.legends.slice(), fonts);
     }
 };
 
@@ -182,7 +186,7 @@ pub const Painter = struct {
         if (self.state.timer_card) |*card| shown_cards.drawTimerCard(bitmap, writer, card, scene);
         if (self.state.route_card) |*card| shown_cards.drawRouteCard(bitmap, writer, card, scene);
         if (self.state.pinned_card) |*card| shown_cards.drawPinnedCard(bitmap, writer, card);
-        if (!self.state.is_picking_region) legend_card.drawLegends(bitmap, writer, prepared.legends.slice(), areas, loaded.chrome, self.state.chrome.bottomBars());
+        if (self.state.legend_card) |*card| legend_card.draw(bitmap, writer, card, prepared.legends.slice(), loaded.legendFonts(), self.state.hover == .legend_header);
         self.drawSearchBox(bitmap, writer, loaded.chrome, measured.search_stops);
         const tooltip_fonts: tooltips.Fonts = .{ .chrome = loaded.chrome, .strong_font = loaded.strong_font };
         const shown_tooltips: tooltips.Tooltips = .{
@@ -203,12 +207,10 @@ pub const Painter = struct {
         }
     }
 
-    /// Where the legends' card will go, so names can keep clear of it, or null without one; leaves `writer` on the name font.
-    pub fn legendCard(self: *const Painter, writer: *Writer, prepared: *const Prepared, text: panel_chrome.Text) ?Rect {
+    /// Where the legends' card goes, or null without one; call once the chrome is measured.
+    pub fn placeLegendCard(self: *const Painter, writer: *Writer, prepared: *const Prepared, fonts: legend_card.Fonts) ?look.LegendCard {
         if (self.state.is_picking_region) return null;
-        const card = legend_card.legendBox(writer, prepared.legends.slice(), self.areas, text, self.state.chrome.bottomBars());
-        writer.select(text.name_font);
-        return card;
+        return legend_card.place(writer, prepared.legends.slice(), self.areas, fonts, self.config.map_panel.legend_collapsed, self.state.chrome.bottomBars());
     }
 
     /// Call once the layout's systems are settled; panning doesn't change them.

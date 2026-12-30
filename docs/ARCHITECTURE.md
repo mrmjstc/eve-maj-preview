@@ -386,7 +386,7 @@ The update check, dialog helpers, ore prices and map feeds all run through `util
 | `scene.zig` | `Scene`: what `MapPanel` hands each render besides the settings, and which of its layers (storms, incursions, sov timers, wormholes, Ansiblex) the settings let through. |
 | `paint.zig` | Draws a frame from `MapState` without changing it, handing back the row and popup boxes the next hit test needs. Draws the map, overview, names and chrome itself, and hands the rest to the files below in a fixed order, as later layers paint over earlier ones. |
 | `cards.zig` | Draws the cards: Intel and zKillboard, Thera and Turnur, sov timers, pinned systems and the planned route. |
-| `legend_card.zig` | Draws and measures the legend card, one section per legend. |
+| `legend_card.zig` | Draws and measures the legend card: a header that collapses it, then one section per legend. |
 | `tooltips.zig` | Draws the tooltips, the Eve Stars notice and the one shown while Spread Out Systems works. |
 | `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
 | `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. |

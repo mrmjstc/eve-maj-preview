@@ -233,15 +233,11 @@ fn scrollCard(card: *const look.ListCard, scroll: *usize, notches: i32, entry_co
     return true;
 }
 
-/// Collapses the cards, which would cover the regions.
 fn openNewEden(window: *MapPanelWindow) void {
     window.state.is_picking_region = true;
     window.state.is_choosing_regions = false;
     window.state.chosen_regions = null;
-    window.state.is_intel_collapsed = true;
-    window.state.is_wormholes_collapsed = true;
-    window.state.is_timers_collapsed = true;
-    window.state.is_pinned_collapsed = true;
+    window.state.opened_in_new_eden = .empty;
     // A hovered system's place means nothing over New Eden.
     window.state.hover = .none;
 }
@@ -254,6 +250,22 @@ fn leaveNewEden(window: *MapPanelWindow, region: ?universe.RegionIndex) void {
     }
     window.state.is_picking_region = false;
     window.state.hover = .none;
+}
+
+fn toggleCollapsed(window: *MapPanelWindow, card: state.Card) void {
+    setCollapsed(window, card, !window.isCollapsed(card));
+}
+
+/// Saves the change, except in New Eden, where it lasts until New Eden closes.
+fn setCollapsed(window: *MapPanelWindow, card: state.Card, is_collapsed: bool) void {
+    if (window.isCollapsed(card) == is_collapsed) return;
+    if (window.state.isInNewEden()) return window.state.opened_in_new_eden.setPresent(card, !is_collapsed);
+    switch (card) {
+        .intel => window.store.update(.{ .map_panel = .{ .intel_collapsed = is_collapsed } }),
+        .wormholes => window.store.update(.{ .map_panel = .{ .wormholes_collapsed = is_collapsed } }),
+        .sov_timers => window.store.update(.{ .map_panel = .{ .sov_timers_collapsed = is_collapsed } }),
+        .pinned => window.store.update(.{ .map_panel = .{ .pinned_collapsed = is_collapsed } }),
+    }
 }
 
 fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
@@ -287,7 +299,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         .span => |span| window.store.update(.{ .map_panel = .{ .traffic_span = span } }),
         .toggle => |toggle| pressToggle(window, toggle),
         .bar => {},
-        .intel_header => window.state.is_intel_collapsed = !window.state.is_intel_collapsed,
+        .intel_header => toggleCollapsed(window, .intel),
         .region => |region| {
             if (input_state.isCtrlDown()) {
                 window.toggleChosenRegion(context.destinations, region);
@@ -296,23 +308,24 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
             window.chooseRegion(region);
         },
         .intel_row => |row| openIntelRow(window, row),
-        .wormhole_header => window.state.is_wormholes_collapsed = !window.state.is_wormholes_collapsed,
+        .wormhole_header => toggleCollapsed(window, .wormholes),
         .wormhole_row => |row| openWormholeRow(window, row),
-        .timer_header => window.state.is_timers_collapsed = !window.state.is_timers_collapsed,
+        .timer_header => toggleCollapsed(window, .sov_timers),
         .timer_row => |row| openTimerRow(window, row),
-        .pinned_header => window.state.is_pinned_collapsed = !window.state.is_pinned_collapsed,
+        .pinned_header => toggleCollapsed(window, .pinned),
         .pinned_row => |row| openPinnedRow(window, row),
+        .legend_header => window.store.update(.{ .map_panel = .{ .legend_collapsed = !window.config.map_panel.legend_collapsed } }),
         .route_header => context.destinations.clearRoute(),
         .route_row => |row| sendRouteRow(window, context.destinations, row),
         .wormhole_tab => |hub| {
             window.state.wormhole_hub = hub;
             window.state.wormhole_scroll = 0;
-            window.state.is_wormholes_collapsed = false;
+            setCollapsed(window, .wormholes, false);
         },
         .kill_row => |row| openKillRow(window, context, row),
         .card_tab => |tab| {
             window.state.card_tab = tab;
-            window.state.is_intel_collapsed = false;
+            setCollapsed(window, .intel, false);
         },
         .node => |node| {
             const system = window.state.layout.nodes[node.toInt()].system;
@@ -615,7 +628,7 @@ fn togglePin(window: *MapPanelWindow, actions: *const Actions, system: SystemInd
         actions.destinations.showFailureText(.print(TOGGLE_FAILED_FORMAT, .{ verb, name }), actions.now_ms);
         return;
     };
-    if (is_pinned) window.state.is_pinned_collapsed = false;
+    if (is_pinned) setCollapsed(window, .pinned, false);
 }
 
 /// Shows the systems up to MAX_BORDER_JUMPS past the regions through `system`, or stops.

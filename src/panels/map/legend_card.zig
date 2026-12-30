@@ -6,44 +6,55 @@ const panel_chrome = @import("../panel_chrome.zig");
 const look = @import("look.zig");
 const text_mod = @import("text.zig");
 
+const Font = panel_chrome.Font;
 const OverlayBitmap = overlay_bitmap.OverlayBitmap;
 const Rect = geometry.Rect;
 const Writer = panel_chrome.Writer;
 
-/// Each legend as a section of one card, in the map's bottom left and above `avoid` where it would cover it.
-pub fn drawLegends(bitmap: *const OverlayBitmap, writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Rect) void {
-    const card = legendBox(writer, legends, areas, text, avoid) orelse return;
+const TITLE = "Legend";
+
+pub const Fonts = struct {
+    chrome: panel_chrome.Text,
+    /// The card's title.
+    strong_font: Font,
+};
+
+/// The title in the header, then each legend as a section under it.
+pub fn draw(bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.LegendCard, legends: []const text_mod.Legend, fonts: Fonts, is_header_hovered: bool) void {
+    const text = fonts.chrome;
+    look.drawLegendCard(bitmap.canvas(), writer.theme, card, is_header_hovered);
+    writer.select(fonts.strong_font);
+    writer.draw(TITLE, card.header.left + look.LEGEND_PADDING_X, look.centredTop(card.header, text.name_height), writer.theme.colors.text);
+    if (card.is_collapsed) return;
     const row_height = text.name_height + look.LEGEND_ROW_GAP;
-    look.drawCard(bitmap.canvas(), writer.theme, card);
-    var y = card.top;
+    var y = card.header.bottom;
     for (legends, 0..) |*legend, index| {
-        if (index > 0) look.drawLegendDivider(bitmap.canvas(), writer.theme, card, y);
-        drawLegendSection(bitmap, writer, legend, text, card, y, row_height);
+        if (index > 0) look.drawLegendDivider(bitmap.canvas(), writer.theme, card.box, y);
+        drawLegendSection(bitmap, writer, legend, text, card.box, y, row_height);
         y += legendHeight(legend, text, row_height);
     }
 }
 
-/// Bottom left, above `avoid` where they'd meet; null without legends, without room, or once `avoid` takes the bottom left itself.
-pub fn legendBox(writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, text: panel_chrome.Text, avoid: Rect) ?Rect {
-    const row_height = text.name_height + look.LEGEND_ROW_GAP;
-    var box_height: i32 = 0;
-    for (legends) |*legend| box_height += legendHeight(legend, text, row_height);
-    const box_width = cardWidth(writer, legends, text);
-    const area = areas.body;
-    const left = area.left + look.CARD_MARGIN;
-    // A narrow window's toggle bar takes the corner, and stacking the legends above it would cover the map.
-    if (avoid.left <= left) return null;
-    var top = area.bottom - look.CARD_MARGIN - box_height;
-    if (left + box_width > avoid.left and top + box_height > avoid.top) top = @min(top, avoid.top - look.CARD_GAP - box_height);
-    if (legends.len == 0 or top < area.top or left + box_width > area.right) return null;
-    return .fromSized(.{ .left = left, .top = top, .width = box_width, .height = box_height });
+/// Null without legends, or without room for the card.
+pub fn place(writer: *Writer, legends: []const text_mod.Legend, areas: look.Areas, fonts: Fonts, is_collapsed: bool, avoid: Rect) ?look.LegendCard {
+    if (legends.len == 0) return null;
+    const text = fonts.chrome;
+    var sections_height: i32 = 0;
+    for (legends) |*legend| sections_height += legendHeight(legend, text, text.name_height + look.LEGEND_ROW_GAP);
+    return .init(areas, .{
+        .width = cardWidth(writer, legends, fonts),
+        .header_height = look.intelHeaderHeight(areas.card_height),
+        .sections_height = sections_height,
+        .is_collapsed = is_collapsed,
+    }, avoid);
 }
 
-/// The widest legend and the card's padding; leaves `writer` holding the name font.
-pub fn cardWidth(writer: *Writer, legends: []const text_mod.Legend, text: panel_chrome.Text) i32 {
-    var content_width: i32 = 0;
-    for (legends) |*legend| content_width = @max(content_width, legendWidth(writer, legend, text));
-    writer.select(text.name_font);
+/// The widest legend, or the header if that's wider, and the card's padding; leaves `writer` holding the name font.
+pub fn cardWidth(writer: *Writer, legends: []const text_mod.Legend, fonts: Fonts) i32 {
+    writer.select(fonts.strong_font);
+    var content_width = writer.width(TITLE) + look.HEADER_GLYPH_ROOM;
+    for (legends) |*legend| content_width = @max(content_width, legendWidth(writer, legend, fonts.chrome));
+    writer.select(fonts.chrome.name_font);
     return content_width + 2 * look.LEGEND_PADDING_X;
 }
 

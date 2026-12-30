@@ -469,6 +469,10 @@ pub const MapPanelWindow = struct {
         return self.state.card_tab;
     }
 
+    pub fn isCollapsed(self: *const MapPanelWindow, card: state_mod.Card) bool {
+        return self.state.isCollapsed(&self.config.map_panel, card);
+    }
+
     /// Whether the size changed, and so the panel needs a redraw.
     pub fn onSize(self: *MapPanelWindow, width: i32, height: i32) bool {
         // Only a render resizes an overlay, and it mustn't start another.
@@ -505,7 +509,7 @@ pub const MapPanelWindow = struct {
             .header_height = header_height,
             .row_height = row_height,
             .row_count = row_count,
-            .is_collapsed = self.state.is_intel_collapsed,
+            .is_collapsed = self.isCollapsed(.intel),
         });
         card.tab = tab;
         if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, text_mod.cardTabName, writer, fonts, card.header, tab, &card.tabs.values);
@@ -533,7 +537,7 @@ pub const MapPanelWindow = struct {
             .header_height = look.intelHeaderHeight(areas.card_height),
             .row_height = row_height,
             .row_count = shown_count,
-            .is_collapsed = self.state.is_wormholes_collapsed,
+            .is_collapsed = self.isCollapsed(.wormholes),
         }, bottom);
         layOutTabs(wormholes.Hub, text_mod.hubName, writer, fonts, card.header, hub, &card.tabs.values);
         return card;
@@ -585,7 +589,7 @@ pub const MapPanelWindow = struct {
         const header_height = look.intelHeaderHeight(areas.card_height);
         const row_height = look.listRowHeight(fonts.chrome.name_height);
         const half_rows: usize = @intCast(@max(1, @divTrunc(@divTrunc(areas.sideBottom() - self.columnTop(areas), 2) - header_height, row_height)));
-        const row_count: i32 = if (self.state.is_timers_collapsed) 0 else @intCast(@min(self.state.timer_entry_count, half_rows));
+        const row_count: i32 = if (self.isCollapsed(.sov_timers)) 0 else @intCast(@min(self.state.timer_entry_count, half_rows));
         return areas.sideBottom() - header_height - row_count * row_height - look.CARD_GAP;
     }
 
@@ -615,7 +619,7 @@ pub const MapPanelWindow = struct {
         self.state.pinned_scroll = @min(self.state.pinned_scroll, probe.maxScroll(self.state.pinned_entry_count));
         var shown = shape;
         shown.row_count = self.state.pinned_entry_count - self.state.pinned_scroll;
-        shown.is_collapsed = self.state.is_pinned_collapsed;
+        shown.is_collapsed = self.isCollapsed(.pinned);
         return .init(areas, shown, bottom);
     }
 
@@ -649,7 +653,7 @@ pub const MapPanelWindow = struct {
             .header_height = look.intelHeaderHeight(areas.card_height),
             .row_height = look.listRowHeight(fonts.chrome.name_height),
             .row_count = self.state.timer_entry_count,
-            .is_collapsed = self.state.is_timers_collapsed,
+            .is_collapsed = self.isCollapsed(.sov_timers),
         }, areas.sideBottom());
     }
 
@@ -1037,9 +1041,8 @@ pub const MapPanelWindow = struct {
     }
 
     /// The cards, bars and controls over the map, once this render has measured them; `buffer` holds what's returned.
-    fn coveredBoxes(self: *const MapPanelWindow, painter: *const paint.Painter, writer: *Writer, prepared: *const paint.Prepared, fonts: ?MapFonts, buffer: *[layout.MAX_COVERED]Rect) []const Rect {
+    fn coveredBoxes(self: *const MapPanelWindow, areas: look.Areas, buffer: *[layout.MAX_COVERED]Rect) []const Rect {
         const chrome = &self.state.chrome;
-        const areas = painter.areas;
         const fixed = [_]Rect{ chrome.title, chrome.reset, chrome.metric_bar, chrome.span_bar, chrome.toggle_bar, areas.search_box, areas.mapControlBox(.always_on_top), areas.zoomStack() };
         // The route card, the Pinned card, the Intel card, the wormhole card, the sov timer card and the legends' card come after these.
         comptime std.debug.assert(fixed.len + 6 <= layout.MAX_COVERED);
@@ -1065,9 +1068,8 @@ pub const MapPanelWindow = struct {
             buffer[count] = card.box;
             count += 1;
         }
-        const loaded = fonts orelse return buffer[0..count];
-        if (painter.legendCard(writer, prepared, loaded.chrome)) |card| {
-            buffer[count] = card;
+        if (self.state.legend_card) |*card| {
+            buffer[count] = card.box;
             count += 1;
         }
         return buffer[0..count];
@@ -1189,15 +1191,16 @@ pub const MapPanelWindow = struct {
             .metric = map_settings.metric,
             .has_span_room = self.hasEveStars() and map_settings.live_stats,
             .shows_spans = self.showsSpans(),
-            .legend_width = prepared.legendCardWidth(&writer, loaded.chrome),
+            .legend_width = prepared.legendCardWidth(&writer, loaded.legendFonts()),
         });
         self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
         self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
         self.state.intel_card = if (fonts) |loaded| self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
         self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
+        self.state.legend_card = if (fonts) |loaded| painter.placeLegendCard(&writer, &prepared, loaded.legendFonts()) else null;
         var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
-        const covered = if (is_map_only) &.{} else self.coveredBoxes(&painter, &writer, &prepared, fonts, &covered_buffer);
+        const covered = if (is_map_only) &.{} else self.coveredBoxes(areas, &covered_buffer);
         if (self.revealPing(areas, covered, now_ms) or self.revealPeek(areas, covered)) {
             self.ensureLayout(areas);
             self.ensurePortals(scene);

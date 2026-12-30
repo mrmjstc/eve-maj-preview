@@ -223,6 +223,16 @@ pub const MapPanel = struct {
     kill_lifetime_min: i32 = 30,
     /// Off only hides the pins, so turning it back on shows those still live.
     show_intel: bool = true,
+    /// The card with the Intel and Kills tabs; folded to its header at first, so the map starts clear.
+    intel_collapsed: bool = true,
+    /// Thera's and Turnur's card; folded at first, as its list is long.
+    wormholes_collapsed: bool = true,
+    /// Folded at first, so the map starts clear.
+    sov_timers_collapsed: bool = true,
+    /// Open at first, as its systems are the user's own picks.
+    pinned_collapsed: bool = false,
+    /// Open at first, as the map's colours mean little without it.
+    legend_collapsed: bool = false,
     route_preference: types.RoutePreference = .shorter,
     /// Plans routes through the Eve Stars account's Ansiblex gates.
     route_ansiblex: bool = false,

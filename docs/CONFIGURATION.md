@@ -494,6 +494,11 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `showKills` | bool | `true` | | Follow zKillboard's live feed while the panel shows: each kill ripples and leaves a fading mark, and the Intel card gains a Kills tab listing those in the regions shown. Kills only NPCs took part in are left out. |
 | `killLifetimeMin` | int | `30` | 1–120 | Minutes a kill stays on the map and in the Kills tab. |
 | `showIntel` | bool | `true` | | Highlight systems named in intel channels, as [intel](#intel) sets. Off only hides the pins. |
+| `intelCollapsed` | bool | `true` | | The card with the Intel and Kills tabs is folded to its header. Set by clicking a card's header, as are the four below. New Eden opens with every card folded, whatever these say; opening one there isn't saved. |
+| `wormholesCollapsed` | bool | `true` | | The Thera and Turnur card is folded to its header. |
+| `sovTimersCollapsed` | bool | `true` | | The sov timer card is folded to its header. |
+| `pinnedCollapsed` | bool | `false` | | The Pinned card is folded to its header. Pinning a system opens it. |
+| `legendCollapsed` | bool | `false` | | The legend is folded to its header. |
 | `routePreference` | enum | `Shorter` | `Shorter`, `Safer`, `LessSecure` | How routes sent through Eve Stars are planned. Keep it the same as the game's autopilot setting. |
 | `routeAnsiblex` | bool | `false` | | Plan routes sent through Eve Stars through the account's Ansiblex gates. Keep the game's Ansiblex setting the same. |
 | `routeEveryWaypoint` | bool | `false` | | Set every system on a route sent through Eve Stars as a waypoint, so the game's autopilot settings can't change the way it flies. Uses more of each character's ESI limit, and takes longer. |

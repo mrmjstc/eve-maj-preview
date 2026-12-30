@@ -22,6 +22,7 @@ const zkill = @import("../../map/zkill.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const overview_mod = @import("../../map/overview.zig");
 const types = @import("../../config/types.zig");
+const panels = @import("../../config/panels.zig");
 
 const ExitIndex = layout_mod.ExitIndex;
 const JumpTree = jump_tree.JumpTree;
@@ -63,6 +64,7 @@ pub const Hover = union(enum) {
     route_row: usize,
     pinned_header,
     pinned_row: usize,
+    legend_header,
     popup_row: usize,
     submenu_row: usize,
     nested_row: usize,
@@ -75,6 +77,9 @@ pub const Hover = union(enum) {
         return std.meta.eql(self, other);
     }
 };
+
+/// The cards in the right column that a click on the header collapses; the route card closes instead.
+pub const Card = enum { intel, wormholes, sov_timers, pinned };
 
 /// A left-button press on empty map, which a drag turns into panning.
 pub const MapPan = struct {
@@ -158,6 +163,8 @@ pub const MapState = struct {
     is_choosing_regions: bool = false,
     /// What New Eden's Ctrl-clicks will show, possibly none; null until the first, and once shown.
     chosen_regions: ?Regions = null,
+    /// The cards opened in New Eden, which starts with them all collapsed; means nothing outside it.
+    opened_in_new_eden: std.EnumSet(Card) = .empty,
     /// Where the last render put the cards sized to their text, for hit testing.
     chrome: look.Chrome = .{},
     overview: overview_mod.Overview = .{},
@@ -194,8 +201,6 @@ pub const MapState = struct {
     wormhole_hub: wormholes.Hub = .thera,
     /// The first entry showing.
     wormhole_scroll: usize = 0,
-    /// Collapsed until opened, as the list is long.
-    is_wormholes_collapsed: bool = true,
     /// Where the last render drew the route card; null while no route is shown.
     route_card: ?look.ListCard = null,
     /// How many routes that card lists; set before each render measures the areas, as any route makes the cards' column show.
@@ -209,8 +214,6 @@ pub const MapState = struct {
     pinned_signature: ?u64 = null,
     /// The first entry showing.
     pinned_scroll: usize = 0,
-    /// Open from the start, as its systems are the user's own picks.
-    is_pinned_collapsed: bool = false,
     /// Where the last render drew the sov timer card; null while no system shown has a timer.
     timer_card: ?look.ListCard = null,
     /// What that card lists, soonest first.
@@ -218,12 +221,10 @@ pub const MapState = struct {
     timer_entry_count: usize = 0,
     /// What `timer_entries` were listed for; null while no timers show.
     timers_signature: ?u64 = null,
-    /// Collapsed until opened, so the map starts clear.
-    is_timers_collapsed: bool = true,
     /// Where the last render drew the Intel card; null while it isn't shown.
     intel_card: ?look.IntelCard = null,
-    /// Collapsed until opened, so the map starts clear.
-    is_intel_collapsed: bool = true,
+    /// Where the last render drew the legends' card; null while it isn't shown.
+    legend_card: ?look.LegendCard = null,
     /// Null while it's closed.
     menu: ?system_menu.Menu = null,
     /// Null while it's closed.
@@ -248,6 +249,25 @@ pub const MapState = struct {
 
     pub fn isHovered(self: *const MapState, comptime kind: Hover.Kind, value: @FieldType(Hover, @tagName(kind))) bool {
         return self.hover == kind and @field(self.hover, @tagName(kind)) == value;
+    }
+
+    /// Whether New Eden shows, or is what a peek covers, so a peek doesn't collapse the card it came from.
+    pub fn isInNewEden(self: *const MapState) bool {
+        if (self.peek) |*peek| {
+            if (peek.covered) |*covered| return covered.is_picking_region;
+        }
+        return self.is_picking_region;
+    }
+
+    /// As the settings say, except in New Eden, where each card starts collapsed so it doesn't cover the regions.
+    pub fn isCollapsed(self: *const MapState, map_settings: *const panels.MapPanel, card: Card) bool {
+        if (self.isInNewEden()) return !self.opened_in_new_eden.contains(card);
+        return switch (card) {
+            .intel => map_settings.intel_collapsed,
+            .wormholes => map_settings.wormholes_collapsed,
+            .sov_timers => map_settings.sov_timers_collapsed,
+            .pinned => map_settings.pinned_collapsed,
+        };
     }
 
     /// What Range View shows; null while it's closed.
@@ -449,6 +469,10 @@ pub const MapState = struct {
             if (card.rowAt(x, y)) |row_index| return .{ .timer_row = row_index };
             if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
+        if (self.legend_card) |*card| {
+            if (card.header.containsPoint(.{ .x = x, .y = y })) return .legend_header;
+            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
+        }
         if (self.pins.pinAt(x, y)) |pin| {
             const system = pin.place.mark.system;
             if (self.is_picking_region) return .{ .region = universe.systemInfo(system).region };
@@ -526,15 +550,12 @@ pub const MapState = struct {
     pub fn hash(self: *const MapState, hasher: *std.hash.Wyhash) void {
         hasher.update(std.mem.asBytes(&self.is_picking_region));
         hasher.update(std.mem.sliceAsBytes(self.ringedRegions().slice()));
-        hasher.update(std.mem.asBytes(&self.is_intel_collapsed));
+        std.hash.autoHash(hasher, self.opened_in_new_eden.bits.mask);
         hasher.update(std.mem.asBytes(&self.card_tab));
         hasher.update(std.mem.asBytes(&self.wormhole_scroll));
         hasher.update(std.mem.asBytes(&self.wormhole_hub));
-        hasher.update(std.mem.asBytes(&self.is_wormholes_collapsed));
-        hasher.update(std.mem.asBytes(&self.is_timers_collapsed));
         hasher.update(std.mem.sliceAsBytes(self.pinned_entries[0..self.pinned_entry_count]));
         hasher.update(std.mem.asBytes(&self.pinned_scroll));
-        hasher.update(std.mem.asBytes(&self.is_pinned_collapsed));
         std.hash.autoHash(hasher, self.hover);
         hasher.update(std.mem.asBytes(&self.is_pin_hovered));
         if (self.focus_system) |system| hasher.update(std.mem.asBytes(&system));
@@ -721,6 +742,42 @@ test "the Pinned card's header and rows take the hover, and a row finds its syst
     state.pinned_scroll = 1;
     try testing.expectEqual(amarr, state.pinnedEntryAt(0));
     try testing.expectEqual(null, state.pinnedEntryAt(1));
+}
+
+test "the legend card's header takes the hover, and the rest of it keeps a click off the map" {
+    var state = forgeState();
+    const bars: geometry.Rect = .{ .left = 400, .top = 540, .right = 600, .bottom = 588 };
+    const card = look.LegendCard.init(TEST_AREAS, .{ .width = 200, .header_height = 26, .sections_height = 90, .is_collapsed = false }, bars).?;
+    state.legend_card = card;
+    try testing.expectEqual(Hover.Kind.legend_header, std.meta.activeTag(state.hitTest(TEST_AREAS, card.header.left, card.header.top)));
+    try testing.expectEqual(Hover.Kind.bar, std.meta.activeTag(state.hitTest(TEST_AREAS, card.box.left, card.box.bottom - 1)));
+}
+
+test "each card is collapsed as saved, except in New Eden, where all are until one is opened there" {
+    var state = forgeState();
+    const map_settings: panels.MapPanel = .{ .intel_collapsed = false, .wormholes_collapsed = true, .sov_timers_collapsed = false, .pinned_collapsed = true };
+    try testing.expect(!state.isCollapsed(&map_settings, .intel));
+    try testing.expect(state.isCollapsed(&map_settings, .wormholes));
+    try testing.expect(!state.isCollapsed(&map_settings, .sov_timers));
+    try testing.expect(state.isCollapsed(&map_settings, .pinned));
+    state.is_picking_region = true;
+    for (std.enums.values(Card)) |card| try testing.expect(state.isCollapsed(&map_settings, card));
+    state.opened_in_new_eden.insert(.wormholes);
+    try testing.expect(!state.isCollapsed(&map_settings, .wormholes));
+    state.is_picking_region = false;
+    try testing.expect(state.isCollapsed(&map_settings, .wormholes));
+}
+
+test "a card opened over New Eden stays open while a row in it peeks at another region" {
+    var state = forgeState();
+    const map_settings: panels.MapPanel = .{ .intel_collapsed = true };
+    state.is_picking_region = true;
+    state.opened_in_new_eden.insert(.intel);
+    peekAt(&state, universe.findSystem("Amarr").?);
+    try testing.expect(!state.is_picking_region);
+    try testing.expect(!state.isCollapsed(&map_settings, .intel));
+    try testing.expect(state.endPeek());
+    try testing.expect(!state.isCollapsed(&map_settings, .intel));
 }
 
 test "picking a region hits its bubble rather than the map behind" {

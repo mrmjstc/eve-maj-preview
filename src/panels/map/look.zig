@@ -318,11 +318,11 @@ pub const Areas = struct {
     }
 };
 
-/// What drawing a card's frame needs, from an Intel or list card.
+/// What drawing a card's frame needs, from any card with a header.
 const CardFrame = struct {
     box: Rect,
     header: Rect,
-    /// Borrows from the card.
+    /// Borrows from the card; empty for the legends' card, whose rows never light.
     rows: []const Rect,
     is_collapsed: bool,
 };
@@ -467,6 +467,46 @@ pub const ListCard = struct {
         const step: i64 = @as(i64, notches) * LIST_SCROLL_STEP;
         const moved = @as(i64, @intCast(scroll)) - step;
         return @intCast(std.math.clamp(moved, 0, @as(i64, @intCast(self.maxScroll(entry_count)))));
+    }
+};
+
+/// What the legends' card is sized to, in pixels.
+pub const LegendShape = struct {
+    /// The same collapsed or open, so collapsing the card doesn't narrow it.
+    width: i32,
+    header_height: i32,
+    /// Every legend's section, under the header.
+    sections_height: i32,
+    /// Shows the header alone.
+    is_collapsed: bool,
+};
+
+/// The legends, in the map's bottom left under one header.
+pub const LegendCard = struct {
+    box: Rect,
+    /// Pressing it collapses the card to just this, or opens it again.
+    header: Rect,
+    is_collapsed: bool,
+
+    /// Above `avoid` where they'd meet; null without room, or once `avoid` takes the bottom left itself.
+    pub fn init(areas: Areas, shape: LegendShape, avoid: Rect) ?LegendCard {
+        const area = areas.body;
+        const left = area.left + CARD_MARGIN;
+        // A narrow window's toggle bar takes the corner, and stacking the legends above it would cover the map.
+        if (avoid.left <= left) return null;
+        const height = shape.header_height + if (shape.is_collapsed) 0 else shape.sections_height;
+        var top = area.bottom - CARD_MARGIN - height;
+        if (left + shape.width > avoid.left and top + height > avoid.top) top = @min(top, avoid.top - CARD_GAP - height);
+        if (top < area.top or left + shape.width > area.right) return null;
+        return .{
+            .box = .fromSized(.{ .left = left, .top = top, .width = shape.width, .height = height }),
+            .header = .fromSized(.{ .left = left, .top = top, .width = shape.width, .height = shape.header_height }),
+            .is_collapsed = shape.is_collapsed,
+        };
+    }
+
+    fn frame(self: *const LegendCard) CardFrame {
+        return .{ .box = self.box, .header = self.header, .rows = &.{}, .is_collapsed = self.is_collapsed };
     }
 };
 
@@ -641,6 +681,12 @@ pub fn drawListCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *con
     drawChevron(canvas, theme, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
 }
 
+/// The card, its header's chevron and the divider under the header; a hovered header lit.
+pub fn drawLegendCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *const LegendCard, is_header_hovered: bool) void {
+    drawCardFrame(canvas, theme, card.frame(), null, is_header_hovered);
+    drawChevron(canvas, theme, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
+}
+
 /// A list card whose header closes it, with a cross where the others have their chevron.
 pub fn drawClosableCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *const ListCard, hovered_row: ?usize, is_header_hovered: bool) void {
     drawCardFrame(canvas, theme, card.frame(), hovered_row, is_header_hovered);
@@ -781,11 +827,6 @@ pub fn drawGrid(canvas: pixel_buffer.Canvas, area: Rect, view: layout.View, dot_
 /// Behind the selected system's marker.
 pub fn drawFocusMark(canvas: pixel_buffer.Canvas, x: i32, y: i32, radius: f32, disc_color: u32) void {
     pixel_buffer.fillCircle(canvas, x, y, radius, disc_color);
-}
-
-/// Every card's background, drawn like the bars so the map's controls match.
-pub fn drawCard(canvas: pixel_buffer.Canvas, theme: *const Theme, box: Rect) void {
-    popup_look.drawBorderedBox(canvas, box, theme.radius, theme.controls.fill, theme.controls.border);
 }
 
 /// A one-pixel line across a card at `y`, between its rows or under a heading.
@@ -1068,9 +1109,9 @@ pub fn regionRangeColor(colors: *const MapColors, systems_in_range: u16) u32 {
     return if (systems_in_range > 0) colors.jump_range_color else colors.out_of_range_color;
 }
 
-/// The card, a hovered row or header lit, and the divider under the header.
+/// The card, a hovered row or header lit, and the divider under the header; drawn like the bars, so the map's controls match.
 fn drawCardFrame(canvas: pixel_buffer.Canvas, theme: *const Theme, card: CardFrame, hovered_row: ?usize, is_header_hovered: bool) void {
-    drawCard(canvas, theme, card.box);
+    popup_look.drawBorderedBox(canvas, card.box, theme.radius, theme.controls.fill, theme.controls.border);
     const inner_left = card.box.left + ROW_INSET;
     const inner_right = card.box.right - ROW_INSET;
     if (is_header_hovered) segmented.fillButton(canvas, theme, rowHighlight(card.header, inner_left, inner_right), theme.segments.hover);
@@ -1305,6 +1346,31 @@ test "a collapsed Intel card is its header alone, and an empty one keeps a row t
     try testing.expectEqual(null, listed.rowAt(listed.header.left, listed.header.top));
 }
 
+test "a collapsed legend card is its header alone, still in the bottom left and as wide as it was open" {
+    const areas: Areas = .init(sized(1000, 700), 22, false);
+    const bars: Rect = .{ .left = 400, .top = 640, .right = 600, .bottom = 688 };
+    var shape: LegendShape = .{ .width = 200, .header_height = 26, .sections_height = 90, .is_collapsed = false };
+    const open = LegendCard.init(areas, shape, bars).?;
+    try testing.expectEqual(26 + 90, open.box.height());
+    try testing.expectEqual(open.box.top, open.header.top);
+    shape.is_collapsed = true;
+    const collapsed = LegendCard.init(areas, shape, bars).?;
+    try testing.expectEqual(collapsed.header, collapsed.box);
+    try testing.expectEqual(open.box.bottom, collapsed.box.bottom);
+    try testing.expectEqual(open.box.left, collapsed.box.left);
+    try testing.expectEqual(open.box.width(), collapsed.box.width());
+}
+
+test "the legend card goes above bars it would meet, and hides where they take its corner or it doesn't fit" {
+    const areas: Areas = .init(sized(1000, 700), 22, false);
+    const shape: LegendShape = .{ .width = 200, .header_height = 26, .sections_height = 90, .is_collapsed = false };
+    const bars: Rect = .{ .left = 100, .top = 640, .right = 600, .bottom = 688 };
+    try testing.expectEqual(bars.top - CARD_GAP, LegendCard.init(areas, shape, bars).?.box.bottom);
+    try testing.expectEqual(null, LegendCard.init(areas, shape, .{ .left = CARD_MARGIN, .top = 640, .right = 600, .bottom = 688 }));
+    const short: Areas = .init(sized(1000, 100), 22, false);
+    try testing.expectEqual(null, LegendCard.init(short, shape, .{ .left = 400, .top = 40, .right = 600, .bottom = 88 }));
+}
+
 test "scrolling a list card stays inside the list" {
     const card: ListCard = .{ .box = NO_BOX, .header = NO_BOX, .is_collapsed = false, .visible_count = 10 };
     try testing.expectEqual(3, card.scrolled(0, -1, 20));
@@ -1323,7 +1389,7 @@ test "the metric bar is centred along the bottom, and each segment finds its met
     const areas: Areas = .init(sized(1000, 700), 22, false);
     const chrome: Chrome = .init(areas, testChromeText(80));
     try testing.expectEqual(areas.body.bottom - CARD_MARGIN, chrome.metric_bar.bottom);
-    try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
+    try testing.expectApproxEqAbs(500, @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
     for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {
         try testing.expect(chrome.metric_bar.contains(box));
         try testing.expectEqual(segment, chrome.segmentAt(box.left, box.top));
@@ -1340,7 +1406,7 @@ test "the span bar hangs off the centred metric bar's right, and showing it move
     const chrome: Chrome = .init(areas, text);
     try testing.expectEqual(chrome.metric_bar.right + CARD_GAP, chrome.span_bar.left);
     try testing.expectEqual(chrome.metric_bar.top, chrome.span_bar.top);
-    try testing.expectApproxEqAbs(@as(f32, 500), @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
+    try testing.expectApproxEqAbs(500, @as(f32, @floatFromInt(chrome.metric_bar.left + chrome.metric_bar.right)) / 2, 1);
     for (SPAN_ORDER, chrome.spans.values) |span, box| try testing.expectEqual(span, chrome.spanAt(box.left, box.top));
     try testing.expect(chrome.hasBarAt(chrome.span_bar.left, chrome.span_bar.top));
 
