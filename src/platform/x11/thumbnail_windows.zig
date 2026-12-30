@@ -1,4 +1,4 @@
-//! X11's thumbnail windows: an override-redirect picture the Composite preview draws into, and an ARGB overlay above it, which the compositor blends.
+//! X11's thumbnail windows: a picture the Composite preview draws into and an ARGB overlay above it, popups the compositor blends or children of the stage, which blends them itself.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
@@ -7,6 +7,8 @@ const argb_window = @import("argb_window.zig");
 const displays = @import("displays.zig");
 const popup_window = @import("popup_window.zig");
 const ceiling = @import("ceiling.zig");
+const thumbnail_stage = @import("thumbnail_stage.zig");
+const topmost = @import("topmost.zig");
 const event_decoder = @import("event_decoder.zig");
 const cursor = @import("../cursor.zig");
 const monitor_id = @import("../monitor_id.zig");
@@ -31,23 +33,93 @@ const slog = log.Scoped("thumbnail_windows");
 
 pub const DRAWS_WHILE_HIDDEN = false;
 
-const Geometry = struct { x: i32, y: i32, width: i32, height: i32 };
+/// One of a pair's two windows: a popup, or a child of the stage where popups would cover the desktop's own menus.
+const Layer = struct {
+    window: xlib.Window,
+    is_staged: bool,
+
+    /// `stage`: the window `window` was made in; null for a popup.
+    fn init(connection: *const Connection, window: xlib.Window, stage: ?xlib.Window, rect: geometry.Rect) !Layer {
+        if (stage != null) try thumbnail_stage.add(connection, window, rect) else ceiling.keepClear(connection, window);
+        return .{ .window = window, .is_staged = stage != null };
+    }
+
+    /// Before the window is destroyed.
+    fn deinit(self: *Layer, connection: *const Connection) void {
+        if (self.is_staged) thumbnail_stage.remove(connection, self.window) else ceiling.forget(connection, self.window);
+    }
+
+    fn isShown(self: Layer) bool {
+        return if (self.is_staged) thumbnail_stage.isShown(self.window) else isMapped(self.window);
+    }
+
+    /// On top of the other thumbnails.
+    fn show(self: Layer, connection: *const Connection) void {
+        if (self.is_staged) thumbnail_stage.show(connection, self.window) else topmost.show(connection, self.window);
+    }
+
+    fn hide(self: Layer, connection: *const Connection) void {
+        if (self.is_staged) return thumbnail_stage.hide(connection, self.window);
+        _ = xlib.XUnmapWindow(connection.display, self.window);
+    }
+
+    fn raise(self: Layer, connection: *const Connection) void {
+        if (self.is_staged) thumbnail_stage.raise(self.window) else topmost.raise(connection, self.window);
+    }
+
+    fn screenRect(self: Layer) ?geometry.Rect {
+        return if (self.is_staged) thumbnail_stage.rectOf(self.window) else popupRect(self.window);
+    }
+
+    fn moveTo(self: Layer, connection: *const Connection, x: i32, y: i32, size: ?Size) void {
+        if (self.is_staged) {
+            const new_size = size orelse (thumbnail_stage.rectOf(self.window) orelse return).size();
+            return thumbnail_stage.moveTo(connection, self.window, .fromSized(.{ .left = x, .top = y, .width = new_size.width, .height = new_size.height }));
+        }
+        if (size) |new_size| {
+            _ = xlib.XMoveResizeWindow(connection.display, self.window, x, y, xlib.dimensionOf(new_size.width), xlib.dimensionOf(new_size.height));
+        } else {
+            _ = xlib.XMoveWindow(connection.display, self.window, x, y);
+        }
+    }
+
+    fn resize(self: Layer, connection: *const Connection, size: Size) void {
+        if (self.is_staged) {
+            const rect = thumbnail_stage.rectOf(self.window) orelse return;
+            return self.moveTo(connection, rect.left, rect.top, size);
+        }
+        _ = xlib.XResizeWindow(connection.display, self.window, xlib.dimensionOf(size.width), xlib.dimensionOf(size.height));
+    }
+
+    fn setOpacity(self: Layer, connection: *const Connection, opacity: u8) void {
+        if (self.is_staged) thumbnail_stage.setOpacity(self.window, opacity) else popup_window.setOpacity(connection, self.window, opacity);
+    }
+
+    fn setClickThrough(self: Layer, connection: *const Connection, is_click_through: bool) void {
+        if (self.is_staged) thumbnail_stage.setClickThrough(self.window, is_click_through) else popup_window.setClickThrough(connection, self.window, is_click_through);
+    }
+};
 
 pub const Pair = struct {
-    picture: xlib.Window,
-    overlay: ArgbWindow,
+    picture: Layer,
+    overlay: Layer,
+    /// The overlay's window, which present draws into.
+    overlay_window: ArgbWindow,
 
     pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
         const connection = try currentConnection();
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
-        const position: geometry.Point = .{ .x = options.x, .y = options.y };
-        const picture = try popup_window.create(connection, position, options.size, title.ptr);
-        errdefer popup_window.destroy(connection, picture);
-        const overlay: ArgbWindow = try .init(connection, position, options.size, title.ptr, .popup);
-        const pair: Pair = .{ .picture = picture, .overlay = overlay };
-        ceiling.keepClear(connection, picture);
-        ceiling.keepClear(connection, overlay.window);
+        const rect: geometry.Rect = .fromSized(.{ .left = options.x, .top = options.y, .width = options.size.width, .height = options.size.height });
+        const stage = thumbnail_stage.parent(allocator, connection);
+        const picture_window = try popup_window.create(connection, stage, rect.topLeft(), options.size, title.ptr);
+        errdefer popup_window.destroy(connection, picture_window);
+        var picture: Layer = try .init(connection, picture_window, stage, rect);
+        errdefer picture.deinit(connection);
+        var overlay_window: ArgbWindow = try .init(connection, rect.topLeft(), options.size, title.ptr, if (stage) |window| .{ .child = window } else .popup);
+        errdefer overlay_window.deinit(connection);
+        const overlay: Layer = try .init(connection, overlay_window.window, stage, rect);
+        const pair: Pair = .{ .picture = picture, .overlay = overlay, .overlay_window = overlay_window };
         if (options.source) |source| {
             const value: c_ulong = source.toInt();
             pair.setOnBoth(connection.atoms.source_window, xlib.XA_WINDOW, value);
@@ -59,36 +131,36 @@ pub const Pair = struct {
 
     pub fn deinit(self: *Pair) void {
         const connection = connection_mod.current() orelse return;
-        ceiling.forget(connection, self.picture);
-        ceiling.forget(connection, self.overlay.window);
         self.overlay.deinit(connection);
-        popup_window.destroy(connection, self.picture);
+        self.overlay_window.deinit(connection);
+        self.picture.deinit(connection);
+        popup_window.destroy(connection, self.picture.window);
     }
 
     pub fn pictureWindow(self: *const Pair) OwnWindow {
-        return handles.ownWindowOf(self.picture);
+        return handles.ownWindowOf(self.picture.window);
     }
 
     pub fn owns(self: *const Pair, window: OwnWindow) bool {
         const x_window = handles.windowOf(window.windowId());
-        return x_window == self.picture or x_window == self.overlay.window;
+        return x_window == self.picture.window or x_window == self.overlay.window;
     }
 
     pub fn exists(self: *const Pair) bool {
         const connection = connection_mod.current() orelse return false;
-        return connection.windowExists(self.picture) and connection.windowExists(self.overlay.window);
+        return connection.windowExists(self.picture.window) and connection.windowExists(self.overlay.window);
     }
 
     pub fn isShown(self: *const Pair) bool {
-        return isMapped(self.picture);
+        return self.picture.isShown();
     }
 
     pub fn show(self: *const Pair, is_shown: bool) void {
         const connection = connection_mod.current() orelse return;
-        if (isMapped(self.picture) == is_shown) return;
+        if (self.picture.isShown() == is_shown) return;
         if (is_shown) {
-            _ = xlib.XMapRaised(connection.display, self.picture);
-            _ = xlib.XMapRaised(connection.display, self.overlay.window);
+            self.picture.show(connection);
+            self.overlay.show(connection);
         } else {
             self.hide();
         }
@@ -96,87 +168,88 @@ pub const Pair = struct {
 
     pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XMoveResizeWindow(connection.display, self.picture, rect.left, rect.top, dimensionOf(rect.width()), dimensionOf(rect.height()));
-        _ = xlib.XMapRaised(connection.display, self.picture);
+        self.picture.moveTo(connection, rect.left, rect.top, rect.size());
+        self.picture.show(connection);
     }
 
     pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XMoveResizeWindow(connection.display, self.overlay.window, rect.left, rect.top, dimensionOf(rect.width()), dimensionOf(rect.height()));
-        _ = xlib.XMapRaised(connection.display, self.overlay.window);
+        self.overlay.moveTo(connection, rect.left, rect.top, rect.size());
+        self.overlay.show(connection);
     }
 
     pub fn isOverlayShown(self: *const Pair) bool {
-        return isMapped(self.overlay.window);
+        return self.overlay.isShown();
     }
 
     pub fn hide(self: *const Pair) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XUnmapWindow(connection.display, self.overlay.window);
-        _ = xlib.XUnmapWindow(connection.display, self.picture);
+        self.overlay.hide(connection);
+        self.picture.hide(connection);
     }
 
-    /// An override-redirect window's geometry is relative to the root, so it's already on screen.
     pub fn screenRect(self: *const Pair) ?geometry.Rect {
-        const picture = geometryOf(self.picture) orelse return null;
-        return .fromSized(.{ .left = picture.x, .top = picture.y, .width = picture.width, .height = picture.height });
+        return self.picture.screenRect();
     }
 
     pub fn clientSize(self: *const Pair) ?Size {
-        const picture = geometryOf(self.picture) orelse return null;
-        return .{ .width = picture.width, .height = picture.height };
+        const rect = self.picture.screenRect() orelse return null;
+        return rect.size();
     }
 
     pub fn moveTo(self: *const Pair, x: i32, y: i32, size: ?Size) void {
         const connection = connection_mod.current() orelse return;
-        moveWindow(connection, self.picture, x, y, size);
-        moveWindow(connection, self.overlay.window, x, y, size);
-        _ = xlib.XRaiseWindow(connection.display, self.overlay.window);
+        self.picture.moveTo(connection, x, y, size);
+        self.overlay.moveTo(connection, x, y, size);
+        self.overlay.raise(connection);
     }
 
     pub fn resize(self: *const Pair, size: Size) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XResizeWindow(connection.display, self.picture, dimensionOf(size.width), dimensionOf(size.height));
+        self.picture.resize(connection, size);
     }
 
-    /// Through the compositor, which reads _NET_WM_WINDOW_OPACITY; full opacity removes it.
     pub fn setOpacity(self: *const Pair, opacity: u8) void {
-        popup_window.setOpacity(connection_mod.current() orelse return, self.picture, opacity);
+        self.picture.setOpacity(connection_mod.current() orelse return, opacity);
     }
 
     pub fn setClickThrough(self: *const Pair, is_click_through: bool) void {
         const connection = connection_mod.current() orelse return;
-        popup_window.setClickThrough(connection, self.picture, is_click_through);
-        popup_window.setClickThrough(connection, self.overlay.window, is_click_through);
+        self.picture.setClickThrough(connection, is_click_through);
+        self.overlay.setClickThrough(connection, is_click_through);
     }
 
     /// The server paints `color` itself, so a blank thumbnail needs no drawing of its own.
     pub fn setBackground(self: *const Pair, color: u32) void {
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XSetWindowBackground(connection.display, self.picture, color & 0x00FF_FFFF);
+        _ = xlib.XSetWindowBackground(connection.display, self.picture.window, color & 0x00FF_FFFF);
     }
 
     pub fn repaint(self: *const Pair, color: u32) void {
         self.setBackground(color);
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XClearArea(connection.display, self.picture, 0, 0, 0, 0, 1);
+        _ = xlib.XClearArea(connection.display, self.picture.window, 0, 0, 0, 0, 1);
+        thumbnail_stage.noteDrawn(self.picture.window);
     }
 
     pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
         const pixels = bitmap.canvas();
-        _ = xlib.XResizeWindow(connection.display, self.overlay.window, @intCast(pixels.width), @intCast(pixels.height));
-        popup_window.setOpacity(connection, self.overlay.window, opacity);
-        // Debug only, as it's per render; the last frame stays up until the next one.
-        self.overlay.present(connection, pixels) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
+        self.overlay.resize(connection, .{ .width = @intCast(pixels.width), .height = @intCast(pixels.height) });
+        self.overlay.setOpacity(connection, opacity);
+        self.drawRows(connection, bitmap, .{ .top = 0, .bottom = pixels.height });
     }
 
     /// Skips the resize and opacity, which the caller has made sure are unchanged.
     pub fn presentRows(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8, rows: dirty_rows.Band) void {
         _ = opacity;
-        const connection = connection_mod.current() orelse return;
+        self.drawRows(connection_mod.current() orelse return, bitmap, rows);
+    }
+
+    fn drawRows(self: *const Pair, connection: *const Connection, bitmap: *const OverlayBitmap, rows: dirty_rows.Band) void {
         // Debug only, as it's per render; the last frame stays up until the next one.
-        self.overlay.presentRows(connection, bitmap.canvas(), rows) catch |err| slog.debug("Failed to present a thumbnail's overlay rows: {}", .{err});
+        self.overlay_window.presentRows(connection, bitmap.canvas(), rows) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
+        thumbnail_stage.noteDrawn(self.overlay.window);
     }
 
     pub fn dpi(self: *const Pair) u32 {
@@ -190,12 +263,12 @@ pub const Pair = struct {
     }
 
     pub fn pictureId(self: *const Pair) usize {
-        return @backingInt(self.picture);
+        return @backingInt(self.picture.window);
     }
 
     fn setOnBoth(self: *const Pair, property: xlib.Atom, property_type: xlib.Atom, value: c_ulong) void {
         const connection = connection_mod.current() orelse return;
-        for ([_]xlib.Window{ self.picture, self.overlay.window }) |window| {
+        for ([_]xlib.Window{ self.picture.window, self.overlay.window }) |window| {
             _ = xlib.XChangeProperty(connection.display, window, property, property_type, 32, xlib.PropModeReplace, std.mem.asBytes(&value), 1);
         }
     }
@@ -217,8 +290,8 @@ pub const Batch = struct {
     pub fn raise(self: *Batch, pair: *const Pair) bool {
         _ = self;
         const connection = connection_mod.current() orelse return false;
-        _ = xlib.XRaiseWindow(connection.display, pair.picture);
-        _ = xlib.XRaiseWindow(connection.display, pair.overlay.window);
+        pair.picture.raise(connection);
+        pair.overlay.raise(connection);
         return true;
     }
 
@@ -277,7 +350,8 @@ fn isMapped(window: xlib.Window) bool {
     return attributes.map_state == xlib.IsViewable;
 }
 
-fn geometryOf(window: xlib.Window) ?Geometry {
+/// On the screen, which an override-redirect window's own geometry is already relative to.
+fn popupRect(window: xlib.Window) ?geometry.Rect {
     const connection = connection_mod.current() orelse return null;
     var root: xlib.Window = undefined;
     var x: c_int = 0;
@@ -287,18 +361,5 @@ fn geometryOf(window: xlib.Window) ?Geometry {
     var border_width: c_uint = 0;
     var depth: c_uint = 0;
     if (xlib.XGetGeometry(connection.display, window.drawable(), &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
-    return .{ .x = x, .y = y, .width = @intCast(width), .height = @intCast(height) };
-}
-
-fn moveWindow(connection: *const Connection, window: xlib.Window, x: i32, y: i32, size: ?Size) void {
-    if (size) |new_size| {
-        _ = xlib.XMoveResizeWindow(connection.display, window, x, y, dimensionOf(new_size.width), dimensionOf(new_size.height));
-    } else {
-        _ = xlib.XMoveWindow(connection.display, window, x, y);
-    }
-}
-
-/// X refuses a zero-sized window.
-fn dimensionOf(length: i32) c_uint {
-    return @intCast(@max(length, 1));
+    return .fromSized(.{ .left = x, .top = y, .width = @intCast(width), .height = @intCast(height) });
 }

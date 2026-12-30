@@ -1,6 +1,8 @@
 //! Windows with per-pixel alpha (a 32-bit ARGB visual) that the compositor blends over what's beneath: X11's layered windows, as a thumbnail's text and border use.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const event_decoder = @import("event_decoder.zig");
+const topmost = @import("topmost.zig");
 const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -10,13 +12,17 @@ const Connection = connection_mod.Connection;
 const Point = geometry.Point;
 const Size = geometry.Size;
 
-const ARGB_DEPTH = 32;
+pub const ARGB_DEPTH = 32;
 
-pub const Kind = enum {
+pub const Kind = union(enum) {
     /// Override-redirect, so the app places and stacks it.
     popup,
     /// The window manager's, to move, stack, focus and size, without its frame; it takes the keyboard too.
     managed,
+    /// The window manager's to stack, but placed and sized by the app.
+    overlay,
+    /// Inside this window, for the app to blend into it.
+    child: xlib.Window,
 };
 
 pub const ArgbWindow = struct {
@@ -37,13 +43,18 @@ pub const ArgbWindow = struct {
             .border_pixel = 0,
             .colormap = colormap,
             .override_redirect = @intFromBool(kind == .popup),
-            .event_mask = xlib.ExposureMask | xlib.ButtonPressMask | xlib.ButtonReleaseMask | xlib.PointerMotionMask | xlib.LeaveWindowMask | switch (kind) {
-                .popup => xlib.NoEventMask,
-                .managed => xlib.KeyPressMask | xlib.FocusChangeMask | xlib.StructureNotifyMask,
+            .event_mask = event_decoder.INPUT_MASK | switch (kind) {
+                .popup, .child => xlib.NoEventMask,
+                .managed => xlib.KeyPressMask | xlib.FocusChangeMask | xlib.StructureNotifyMask | xlib.PropertyChangeMask,
+                .overlay => xlib.PropertyChangeMask,
             },
         };
         const mask = xlib.CWBackPixel | xlib.CWBorderPixel | xlib.CWColormap | xlib.CWOverrideRedirect | xlib.CWEventMask;
-        const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, dimensionOf(size.width), dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);
+        const parent = switch (kind) {
+            .popup, .managed, .overlay => connection.root,
+            .child => |window| window,
+        };
+        const window = xlib.XCreateWindow(connection.display, parent, position.x, position.y, xlib.dimensionOf(size.width), xlib.dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);
         if (window == .none) return error.CreateWindowFailed;
         errdefer _ = xlib.XDestroyWindow(connection.display, window);
         const gc = xlib.XCreateGC(connection.display, window.drawable(), 0, null) orelse return error.CreateGcFailed;
@@ -60,7 +71,7 @@ pub const ArgbWindow = struct {
 
     /// Raises and maps a popup, then waits for the server, since pixels put or keyboard grabs made before it's mapped are lost.
     pub fn mapAndWait(self: *const ArgbWindow, connection: *const Connection) void {
-        _ = xlib.XMapRaised(connection.display, self.window);
+        topmost.show(connection, self.window);
         _ = xlib.XSync(connection.display, 0);
     }
 
@@ -91,7 +102,3 @@ pub const ArgbWindow = struct {
         _ = xlib.XPutImage(connection.display, self.window.drawable(), self.gc, &image, 0, @intCast(rows.top), 0, @intCast(rows.top), @intCast(canvas.width), @intCast(rows.height()));
     }
 };
-
-fn dimensionOf(length: i32) c_uint {
-    return @intCast(@max(length, 1));
-}

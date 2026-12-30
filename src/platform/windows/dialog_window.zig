@@ -120,7 +120,7 @@ pub const DialogWindow = struct {
 
     pub fn focus(self: *const DialogWindow) void {
         const hwnd = self.hwnd orelse return;
-        if (win32.toBool(win32.IsIconic(hwnd))) _ = win32.ShowWindow(hwnd, win32.SW_RESTORE);
+        if (win32.isWindowIconic(hwnd)) _ = win32.ShowWindow(hwnd, win32.SW_RESTORE);
         _ = focus_grant.setForegroundWindow(hwnd);
     }
 
@@ -240,12 +240,7 @@ fn setIcon(hwnd: win32.HWND) void {
         slog.warn("Failed to load the app icon for the configuration window: error {d}", .{win32.GetLastError()});
         return;
     };
-    const icon = win32.LoadIconA(instance, @ptrFromInt(win32.APP_ICON_ID)) orelse {
-        slog.warn("Failed to load the app icon for the configuration window", .{});
-        return;
-    };
-    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.pointerToLparam(icon));
-    _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.pointerToLparam(icon));
+    if (!win32.setAppIcon(hwnd, instance)) slog.warn("Failed to load the app icon for the configuration window: error {d}", .{win32.GetLastError()});
 }
 
 /// Every attribute set here is a DWORD-sized BOOL or COLORREF.

@@ -8,6 +8,9 @@ const Point = geometry.Point;
 const WindowEvent = window_event.WindowEvent;
 const WHEEL_NOTCH = window_event.WHEEL_NOTCH;
 
+/// What each of the app's drawn windows selects: its exposures, and the pointer's presses, moves and leaving.
+pub const INPUT_MASK = xlib.ExposureMask | xlib.ButtonPressMask | xlib.ButtonReleaseMask | xlib.PointerMotionMask | xlib.LeaveWindowMask;
+
 /// Null for an X event panels and thumbnails don't handle; wheel notches arrive as presses of buttons 4 and 5.
 pub fn fromXEvent(event: *const xlib.XEvent) ?WindowEvent {
     return switch (event.type) {

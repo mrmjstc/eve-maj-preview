@@ -84,7 +84,7 @@ pub const SystemMenuWindow = struct {
         const area = monitor.workRect() orelse return error.MissingMonitor;
         // Sized and placed by the first render.
         self.shown = .{
-            .window = try .init(allocator, instance, MENU_WINDOW_CLASS, "EVE System Menu", .fromSized(.{ .left = menu.anchor.x, .top = menu.anchor.y, .width = 1, .height = 1 }), true),
+            .window = try .initMenu(allocator, instance, MENU_WINDOW_CLASS, "EVE System Menu", .fromSized(.{ .left = menu.anchor.x, .top = menu.anchor.y, .width = 1, .height = 1 })),
             .owner = owner,
             .menu = menu,
             .area = area,

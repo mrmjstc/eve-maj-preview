@@ -9,6 +9,7 @@ const argb_window = @import("../platform/x11/argb_window.zig");
 const clock = @import("../platform/clock.zig");
 const panel_window = @import("../platform/panel_window.zig");
 const ceiling = @import("../platform/x11/ceiling.zig");
+const topmost = @import("../platform/x11/topmost.zig");
 const text = @import("../platform/text.zig");
 const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
 const window_event = @import("../platform/window_event.zig");
@@ -171,22 +172,11 @@ pub const Icon = struct {
         const tray = xlib.XGetSelectionOwner(connection.display, self.tray_selection);
         self.docked_tray = tray;
         if (tray == .none) return;
-        var event: xlib.XEvent = .{ .xclient = .{
-            .type = xlib.ClientMessage,
-            .serial = 0,
-            .send_event = 1,
-            .display = connection.display,
-            .window = tray,
-            .message_type = self.opcode_atom,
-            .format = 32,
-            .data = .{ xlib.CurrentTime, SYSTEM_TRAY_REQUEST_DOCK, self.window.window.toLong(), 0, 0 },
-        } };
-        if (xlib.XSendEvent(connection.display, tray, 0, xlib.NoEventMask, &event) == 0) {
-            slog.warn("Failed to dock the tray icon, retrying", .{});
+        connection.sendClientMessage(tray, xlib.NoEventMask, tray, self.opcode_atom, .{ xlib.CurrentTime, SYSTEM_TRAY_REQUEST_DOCK, self.window.window.toLong(), 0, 0 }) catch |err| {
+            slog.warn("Failed to dock the tray icon, retrying: {}", .{err});
             self.docked_tray = .none;
             return;
-        }
-        connection.flush();
+        };
         slog.info("Docked the tray icon in system tray {x}", .{tray});
     }
 
@@ -211,6 +201,7 @@ pub const Icon = struct {
             return;
         };
         const menu = &self.menu.?;
+        topmost.setMenu(handles.windowOf(menu.panel.ownWindow().windowId()));
         menu.panel.attachOwner(menu) catch |err| {
             slog.err("Failed to link the tray menu to its window: {}", .{err});
             return self.closeMenu();
@@ -248,7 +239,7 @@ const Menu = struct {
     fn open(icon: *Icon, app: *App, point: geometry.Point) !Menu {
         try panel_window.PanelClass(Menu, MENU_CLASS, handle).register({});
         const area = monitors.monitorBounds(.nearestTo(point)).bounds;
-        var panel: PanelWindow = try .init(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area, true);
+        var panel: PanelWindow = try .initMenu(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area);
         errdefer panel.deinit();
         // Opens over the settings window too, as Windows' own tray menu does.
         if (connection_mod.current()) |connection| ceiling.forget(connection, handles.windowOf(panel.ownWindow().windowId()));
@@ -269,6 +260,7 @@ const Menu = struct {
     fn deinit(self: *Menu) void {
         self.title_font.deinit(self.icon.allocator);
         self.heading_font.deinit(self.icon.allocator);
+        topmost.setMenu(null);
         self.panel.deinit();
         self.arena.deinit();
     }

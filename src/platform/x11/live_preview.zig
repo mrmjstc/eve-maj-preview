@@ -2,6 +2,7 @@
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const handles = @import("handles.zig");
+const thumbnail_stage = @import("thumbnail_stage.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");
 
@@ -114,6 +115,7 @@ pub const LivePreview = struct {
         const width = clampedDimension(self.size.width);
         const height = clampedDimension(self.size.height);
         xlib.XRenderComposite(connection.display, xlib.PictOpSrc, self.source_picture, .none, self.destination_picture, 0, 0, 0, 0, 0, 0, width, height);
+        thumbnail_stage.noteDrawn(self.destination);
     }
 
     /// Leaves the preview blank while the source is unmapped, until its MapNotify names it again.

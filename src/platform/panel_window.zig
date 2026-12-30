@@ -23,7 +23,7 @@ const impl = switch (builtin.target.os.tag) {
 
 /// A normal window gets the OS's frame and its rounded corners; X11's is undecorated, so a panel draws its own.
 pub const HAS_NATIVE_FRAME: bool = impl.HAS_NATIVE_FRAME;
-/// Whether followAboveOverlays can keep a panel over the thumbnails and other panels; X11's window managers keep those on top.
+/// Whether followAboveOverlays can keep a panel over the thumbnails and other panels; those always stay on top on X11.
 pub const ABOVE_OVERLAYS_IS_SUPPORTED: bool = impl.ABOVE_OVERLAYS_IS_SUPPORTED;
 /// What panels make their windows with: Windows' module handle, nothing on X11.
 pub const Instance = impl.Instance;
@@ -48,6 +48,11 @@ pub const PanelWindow = struct {
     /// A borderless overlay at `rect`, hidden until its first present.
     pub fn init(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         return .{ .impl = try .init(instance, class_name, title, rect, is_topmost), .allocator = allocator, .home = rect.topLeft() };
+    }
+
+    /// Like init, but over everything on the desktop, for a menu that closes on a press elsewhere.
+    pub fn initMenu(allocator: std.mem.Allocator, instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect) !PanelWindow {
+        return .{ .impl = try .initMenu(instance, class_name, title, rect), .allocator = allocator, .home = rect.topLeft() };
     }
 
     /// A normal window on the taskbar that draws its own title bar; `client_rect` is the area the panel draws.

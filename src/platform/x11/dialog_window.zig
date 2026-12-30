@@ -6,6 +6,7 @@ const handles = @import("handles.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
+const kwin_stack = @import("kwin_stack.zig");
 const window_manager = @import("window_manager.zig");
 const desktop_notification = @import("../linux/desktop_notification.zig");
 const vulkan_packages = @import("../linux/vulkan_packages.zig");
@@ -77,15 +78,20 @@ pub const DialogWindow = struct {
         if (displays.windowRect(window)) |rect| {
             self.roundCorners(rect.size());
         } else slog.warn("Failed to read the configuration window's size to round its corners", .{});
+        const connection = connection_mod.current() orelse return;
+        // knots gets the window's events on its own connection, so the app's asks for the ones kwin_stack needs.
+        _ = xlib.XSelectInput(connection.display, window, xlib.PropertyChangeMask);
         const point = position orelse self.placement orelse return;
         self.placement = null;
-        const connection = connection_mod.current() orelse return;
         window_manager.moveTo(connection, window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});
     }
 
     pub fn detach(self: *DialogWindow) void {
         ceiling.set(null);
+        const window = self.window orelse return;
         self.window = null;
+        const connection = connection_mod.current() orelse return;
+        kwin_stack.remove(connection, window);
     }
 
     /// Nothing to style, as the window manager draws no frame; see drawsOwnFrame.
@@ -103,18 +109,7 @@ pub const DialogWindow = struct {
     pub fn requestClose(self: *const DialogWindow) void {
         const window = self.window orelse return;
         const connection = connection_mod.current() orelse return;
-        var event: xlib.XEvent = .{ .xclient = .{
-            .type = xlib.ClientMessage,
-            .serial = 0,
-            .send_event = 1,
-            .display = connection.display,
-            .window = window,
-            .message_type = connection.atoms.wm_protocols,
-            .format = 32,
-            .data = .{ connection.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 },
-        } };
-        if (xlib.XSendEvent(connection.display, window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close the knots configuration window", .{});
-        connection.flush();
+        connection.sendCloseRequest(window) catch |err| slog.warn("Failed to close the knots configuration window: {}", .{err});
     }
 
     pub fn pickerOwner(self: *const DialogWindow) ?WindowId {
@@ -127,6 +122,7 @@ pub const DialogWindow = struct {
         const connection = connection_mod.current() orelse return;
         window_manager.setAbove(connection, window, is_enabled) catch |err| slog.warn("Failed to keep the configuration window on top: {}", .{err});
         ceiling.set(if (is_enabled) window else null);
+        if (is_enabled) kwin_stack.add(connection, window, .settings) else kwin_stack.remove(connection, window);
     }
 
     /// Through the main loop and handleTimer.
@@ -173,7 +169,7 @@ pub const DialogWindow = struct {
         const width = rect.width() + geometry.scalePixels(change, geometry.dpiToScale(displays.dpi()));
         const bounds = if (displays.forRect(rect)) |monitor| monitor.rect else rect;
         const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-        _ = xlib.XMoveResizeWindow(connection.display, window, x, rect.top, @intCast(@max(width, 1)), @intCast(@max(rect.height(), 1)));
+        _ = xlib.XMoveResizeWindow(connection.display, window, x, rect.top, xlib.dimensionOf(width), xlib.dimensionOf(rect.height()));
         connection.flush();
     }
 
@@ -209,8 +205,7 @@ pub const DialogWindow = struct {
         }
         if (x_event.type == xlib.ClientMessage) {
             const connection = connection_mod.current() orelse return false;
-            const message = &x_event.xclient;
-            if (message.message_type != connection.atoms.wm_protocols or message.data[0] != connection.atoms.wm_delete_window.toLong()) return false;
+            if (!connection.isCloseRequest(&x_event.xclient)) return false;
             return route.handle(route.context, .{ .event = .close_requested });
         }
         const input = captureInput(x_event) orelse return false;

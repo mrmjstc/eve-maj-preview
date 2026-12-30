@@ -4,6 +4,7 @@ const cursor = @import("../cursor.zig");
 const window_id = @import("../window_id.zig");
 const connection_mod = @import("connection.zig");
 const handles = @import("handles.zig");
+const thumbnail_stage = @import("thumbnail_stage.zig");
 const xlib = @import("xlib.zig");
 
 const Shape = cursor.Shape;
@@ -17,7 +18,7 @@ const FONT_SHAPES: std.EnumArray(Shape, c_uint) = .init(.{
 });
 
 const Defined = struct {
-    window: WindowId,
+    window: xlib.Window,
     /// Null for the parent's cursor.
     shape: ?Shape,
 };
@@ -29,16 +30,18 @@ var g_defined: ?Defined = null;
 
 pub fn show(window: WindowId, shape: Shape) bool {
     const connection = connection_mod.current() orelse return false;
-    if (std.meta.eql(g_defined, Defined{ .window = window, .shape = shape })) return true;
+    const wanted: Defined = .{ .window = thumbnail_stage.pointedWindow(handles.windowOf(window)), .shape = shape };
+    if (std.meta.eql(g_defined, wanted)) return true;
     if (g_font_cursors.get(shape) == .none) g_font_cursors.set(shape, xlib.XCreateFontCursor(connection.display, FONT_SHAPES.get(shape)));
-    _ = xlib.XDefineCursor(connection.display, handles.windowOf(window), g_font_cursors.get(shape));
-    g_defined = .{ .window = window, .shape = shape };
+    _ = xlib.XDefineCursor(connection.display, wanted.window, g_font_cursors.get(shape));
+    g_defined = wanted;
     return true;
 }
 
 pub fn reset(window: WindowId) void {
     const connection = connection_mod.current() orelse return;
-    if (std.meta.eql(g_defined, Defined{ .window = window, .shape = null })) return;
-    _ = xlib.XUndefineCursor(connection.display, handles.windowOf(window));
-    g_defined = .{ .window = window, .shape = null };
+    const wanted: Defined = .{ .window = thumbnail_stage.pointedWindow(handles.windowOf(window)), .shape = null };
+    if (std.meta.eql(g_defined, wanted)) return;
+    _ = xlib.XUndefineCursor(connection.display, wanted.window);
+    g_defined = wanted;
 }

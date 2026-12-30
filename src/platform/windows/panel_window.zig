@@ -79,6 +79,10 @@ pub const PanelWindow = struct {
         return .{ .hwnd = hwnd, .is_topmost = is_topmost, .placed = rect.topLeft() };
     }
 
+    pub fn initMenu(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect) !PanelWindow {
+        return init(instance, class_name, title, rect, true);
+    }
+
     /// Painted on WM_PAINT through `paint`; `class_name`'s window procedure passes WM_NCCALCSIZE to calcClientArea.
     pub fn initNative(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const width = client_rect.width();
@@ -95,10 +99,7 @@ pub const PanelWindow = struct {
 
         const dark_mode: win32.DWORD = 1;
         _ = win32.DwmSetWindowAttribute(hwnd, win32.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, @sizeOf(win32.DWORD));
-        if (win32.LoadIconA(instance, @ptrFromInt(win32.APP_ICON_ID))) |icon| {
-            _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_BIG, win32.pointerToLparam(icon));
-            _ = win32.SendMessageA(hwnd, win32.WM_SETICON, win32.ICON_SMALL, win32.pointerToLparam(icon));
-        }
+        if (!win32.setAppIcon(hwnd, instance)) slog.warn("Failed to load the app icon for a panel: error {d}", .{win32.GetLastError()});
         return .{
             .hwnd = hwnd,
             .is_topmost = is_topmost,
@@ -343,7 +344,7 @@ pub const PanelWindow = struct {
     pub fn bounds(self: *const PanelWindow) ?geometry.Rect {
         var rect: geometry.Rect = undefined;
         if (!win32.toBool(win32.GetWindowRect(self.hwnd, &rect))) {
-            slog.warn("Failed to read the panel's position", .{});
+            slog.warn("Failed to read the panel's position: error {d}", .{win32.GetLastError()});
             return null;
         }
         return rect;

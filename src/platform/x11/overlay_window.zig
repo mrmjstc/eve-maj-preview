@@ -45,7 +45,7 @@ pub const OverlayWindow = struct {
     /// Moved to `rect`, or made there on first use; null, logged, if it can't be made.
     fn placed(self: *OverlayWindow, connection: *const Connection, rect: geometry.Rect) ?ArgbWindow {
         if (self.window) |window| {
-            _ = xlib.XMoveResizeWindow(connection.display, window.window, rect.left, rect.top, @intCast(@max(rect.width(), 1)), @intCast(@max(rect.height(), 1)));
+            _ = xlib.XMoveResizeWindow(connection.display, window.window, rect.left, rect.top, xlib.dimensionOf(rect.width()), xlib.dimensionOf(rect.height()));
             return window;
         }
         const window = ArgbWindow.init(connection, rect.topLeft(), rect.size(), "EVE-Maj Preview overlay", .popup) catch |err| {

@@ -64,6 +64,9 @@
 - Quitting while an alert sound plays no longer waits for the sound to end
 - A rare hang on saving settings or quitting while no characters are logged in
 - Windows: panels and thumbnails covering the tray menu, and the taskbar and hidden tray icons while you use them
+- Linux: panels and thumbnails covering the tray menu on desktops that leave drawing it to the app
+- Linux: panels and thumbnails covering Plasma's taskbar and menus
+- Linux: the Map and the settings window going behind a fullscreen client on Plasma, and the Map losing Always on Top once hidden
 - Settings window: a panel's settings link doing nothing until the mouse moved, and a hotkey on a Greek keyboard's accent key showing as a box
 - Settings window: shrinking until its settings were cut off or out of reach
 - Settings window: icon buttons, and boxes sharing a row, having no name of their own for screen readers

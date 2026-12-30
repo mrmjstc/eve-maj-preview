@@ -21,6 +21,8 @@ const STATE_REMOVE = 0;
 const STATE_ADD = 1;
 /// The button a resize handed to the window manager follows.
 const RESIZE_BUTTON = 1;
+/// _MOTIF_WM_HINTS' flag saying its decorations field is set, here to none.
+const MOTIF_HINTS_DECORATIONS = 1 << 1;
 
 /// Which edge or corner startResize drags, as _NET_WM_MOVERESIZE numbers them.
 pub const ResizeEdge = enum(c_long) { top_left = 0, top = 1, top_right = 2, right = 3, bottom_right = 4, bottom = 5, bottom_left = 6, left = 7 };
@@ -35,6 +37,8 @@ const Extents = struct { left: i32 = 0, right: i32 = 0, top: i32 = 0, bottom: i3
 var g_restoring: ?xlib.Window = null;
 /// Kept until the root window reports _NET_ACTIVE_WINDOW changed, as several callers ask each tick; main thread only.
 var g_active: ?Active = null;
+/// Kept by popupsCoverDesktop, as the desktop doesn't change while the app runs; main thread only.
+var g_popups_cover_desktop: ?bool = null;
 
 /// Null when no window is active, or the window manager doesn't say.
 pub fn activeWindow(connection: *const Connection) ?xlib.Window {
@@ -42,6 +46,14 @@ pub fn activeWindow(connection: *const Connection) ?xlib.Window {
     const window = readActiveWindow(connection);
     g_active = .{ .window = window };
     return window;
+}
+
+/// Whether override-redirect windows show over the desktop's own panels and menus at all times, as on KWin's Wayland session.
+pub fn popupsCoverDesktop(connection: *const Connection) bool {
+    if (g_popups_cover_desktop) |known| return known;
+    const is_covering = isXwayland(connection) and isKwin(connection);
+    g_popups_cover_desktop = is_covering;
+    return is_covering;
 }
 
 /// The desktop or one of its panels, by EWMH's window type.
@@ -56,6 +68,10 @@ pub fn isDesktopShell(connection: *const Connection, window: xlib.Window) bool {
 
 pub fn isMinimized(connection: *const Connection, window: xlib.Window) bool {
     return hasState(connection, window, connection.atoms.net_wm_state_hidden);
+}
+
+pub fn isFullscreen(connection: *const Connection, window: xlib.Window) bool {
+    return hasState(connection, window, connection.atoms.net_wm_state_fullscreen);
 }
 
 /// True if it's maximized across, down or both.
@@ -86,19 +102,34 @@ pub fn toggleMaximized(connection: *const Connection, window: xlib.Window) !void
 /// Keeps it above other windows, or stops keeping it there.
 pub fn setAbove(connection: *const Connection, window: xlib.Window, is_above: bool) !void {
     var attributes: xlib.XWindowAttributes = undefined;
-    if (xlib.XGetWindowAttributes(connection.display, window, &attributes) == 0) return error.GetAttributesFailed;
+    if (xlib.XGetWindowAttributes(connection.display, window, &attributes) == 0) return error.GetWindowAttributesFailed;
     // The window manager reads an unmapped window's states as it maps it, and ignores requests until then.
     if (attributes.map_state == xlib.IsUnmapped) {
         if (!is_above) {
             _ = xlib.XDeleteProperty(connection.display, window, connection.atoms.net_wm_state);
             return;
         }
-        const states = [_]xlib.Atom{connection.atoms.net_wm_state_above};
-        _ = xlib.XChangeProperty(connection.display, window, connection.atoms.net_wm_state, xlib.XA_ATOM, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&states).ptr, states.len);
-        return;
+        return setInitialStates(connection, window, &.{connection.atoms.net_wm_state_above});
     }
     const action: c_long = if (is_above) STATE_ADD else STATE_REMOVE;
     try sendToWindowManager(connection, window, connection.atoms.net_wm_state, .{ action, connection.atoms.net_wm_state_above.toLong(), 0, SOURCE_PAGER, 0 });
+}
+
+/// Before each time `window` is mapped, as the window manager reads the states then and clears them once it's hidden.
+pub fn setInitialStates(connection: *const Connection, window: xlib.Window, states: []const xlib.Atom) void {
+    _ = xlib.XChangeProperty(connection.display, window, connection.atoms.net_wm_state, xlib.XA_ATOM, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(states).ptr, @intCast(states.len));
+}
+
+/// setInitialStates for a window that shows on every virtual desktop, and that no list of windows offers.
+pub fn setOverlayStates(connection: *const Connection, window: xlib.Window, is_above: bool) void {
+    const atoms = connection.atoms;
+    const states = [_]xlib.Atom{ atoms.net_wm_state_sticky, atoms.net_wm_state_skip_taskbar, atoms.net_wm_state_skip_pager, atoms.kde_net_wm_state_skip_switcher, atoms.net_wm_state_above };
+    setInitialStates(connection, window, if (is_above) &states else states[0 .. states.len - 1]);
+}
+
+/// `window` must be mapped; see setInitialStates.
+pub fn addState(connection: *const Connection, window: xlib.Window, state: xlib.Atom) !void {
+    try sendToWindowManager(connection, window, connection.atoms.net_wm_state, .{ STATE_ADD, state.toLong(), 0, SOURCE_PAGER, 0 });
 }
 
 /// Hands the window manager a resize from `edge`, under the pointer held at `x`, `y` on the screen.
@@ -147,6 +178,34 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
     requestActive(connection, window) catch |err| slog.warn("Failed to focus restored window {x}: {}", .{ window, err });
 }
 
+/// Right behind `sibling`, or behind every window if it's null, as far as the window manager's layers allow.
+pub fn putBehind(connection: *const Connection, window: xlib.Window, sibling: ?xlib.Window) !void {
+    const in_front: xlib.Window = sibling orelse .none;
+    try sendToWindowManager(connection, window, connection.atoms.net_restack_window, .{ SOURCE_PAGER, in_front.toLong(), xlib.Below, 0, 0 });
+}
+
+pub fn removeDecorations(connection: *const Connection, window: xlib.Window) void {
+    const motif_wm_hints = connection.atoms.motif_wm_hints;
+    // Flags, functions, decorations, input mode and status, as Motif's window managers read them; every EWMH one does too.
+    const hints = [5]c_ulong{ MOTIF_HINTS_DECORATIONS, 0, 0, 0, 0 };
+    _ = xlib.XChangeProperty(connection.display, window, motif_wm_hints, motif_wm_hints, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&hints).ptr, hints.len);
+}
+
+/// Has the window manager send a close request, which connection.isCloseRequest knows, rather than end the app's whole connection.
+pub fn takeCloseRequests(connection: *const Connection, window: xlib.Window) !void {
+    const protocols = [_]xlib.Atom{connection.atoms.wm_delete_window};
+    if (xlib.XSetWMProtocols(connection.display, window, &protocols, protocols.len) == 0) return error.SetProtocolsFailed;
+}
+
+/// Before an overlay is first mapped; its owner may ignore the close requests it's sent.
+pub fn prepareOverlay(connection: *const Connection, window: xlib.Window) !void {
+    removeDecorations(connection, window);
+    // So that a click on it leaves the game focused.
+    const hints: xlib.XWMHints = .{ .flags = xlib.InputHint, .input = 0 };
+    _ = xlib.XSetWMHints(connection.display, window, &hints);
+    try takeCloseRequests(connection, window);
+}
+
 /// Asks the window's app to close it, as its close button would; the app may still refuse.
 pub fn requestClose(connection: *const Connection, window: xlib.Window) !void {
     try sendToWindowManager(connection, window, connection.atoms.net_close_window, .{ xlib.CurrentTime, SOURCE_PAGER, 0, 0, 0 });
@@ -169,18 +228,22 @@ fn requestActive(connection: *const Connection, window: xlib.Window) !void {
 }
 
 fn sendToWindowManager(connection: *const Connection, window: xlib.Window, message_type: xlib.Atom, data: [5]c_long) !void {
-    var event: xlib.XEvent = .{ .xclient = .{
-        .type = xlib.ClientMessage,
-        .serial = 0,
-        .send_event = 1,
-        .display = connection.display,
-        .window = window,
-        .message_type = message_type,
-        .format = 32,
-        .data = data,
-    } };
-    if (xlib.XSendEvent(connection.display, connection.root, 0, xlib.SubstructureRedirectMask | xlib.SubstructureNotifyMask, &event) == 0) return error.SendEventFailed;
-    connection.flush();
+    try connection.sendClientMessage(connection.root, xlib.SubstructureRedirectMask | xlib.SubstructureNotifyMask, window, message_type, data);
+}
+
+fn isXwayland(connection: *const Connection) bool {
+    var major_opcode: c_int = 0;
+    var first_event: c_int = 0;
+    var first_error: c_int = 0;
+    return xlib.XQueryExtension(connection.display, "XWAYLAND", &major_opcode, &first_event, &first_error) != 0;
+}
+
+fn isKwin(connection: *const Connection) bool {
+    var check = connection.property(connection.root, connection.atoms.net_supporting_wm_check, xlib.XA_WINDOW) orelse return false;
+    defer check.deinit();
+    var name = connection.property(check.windows()[0], connection.atoms.net_wm_name, connection.atoms.utf8_string) orelse return false;
+    defer name.deinit();
+    return std.mem.eql(u8, name.bytes(), "KWin");
 }
 
 fn readActiveWindow(connection: *const Connection) ?xlib.Window {

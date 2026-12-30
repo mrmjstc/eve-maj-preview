@@ -26,14 +26,26 @@ pub const Atoms = struct {
     /// How far the window manager's frame reaches past a client on each side.
     net_frame_extents: xlib.Atom,
     net_moveresize_window: xlib.Atom,
+    net_restack_window: xlib.Atom,
+    /// Names a window of the window manager's own, which has its name.
+    net_supporting_wm_check: xlib.Atom,
     net_wm_moveresize: xlib.Atom,
     net_wm_name: xlib.Atom,
+    /// Where nothing shows through a window, so the compositor needn't draw what's beneath.
+    net_wm_opaque_region: xlib.Atom,
     net_wm_pid: xlib.Atom,
     net_wm_state: xlib.Atom,
+    net_wm_state_fullscreen: xlib.Atom,
     net_wm_state_hidden: xlib.Atom,
     net_wm_state_maximized_horz: xlib.Atom,
     net_wm_state_maximized_vert: xlib.Atom,
     net_wm_state_above: xlib.Atom,
+    net_wm_state_skip_pager: xlib.Atom,
+    net_wm_state_skip_taskbar: xlib.Atom,
+    /// On every virtual desktop.
+    net_wm_state_sticky: xlib.Atom,
+    /// When the user last used the window; 0 asks for it not to be focused as it's mapped.
+    net_wm_user_time: xlib.Atom,
     /// The compositor's per-window opacity, which the X server itself ignores.
     net_wm_window_opacity: xlib.Atom,
     net_wm_window_type: xlib.Atom,
@@ -48,6 +60,8 @@ pub const Atoms = struct {
     wm_protocols: xlib.Atom,
     wm_delete_window: xlib.Atom,
     motif_wm_hints: xlib.Atom,
+    /// KDE's own: in neither Alt+Tab nor the Overview.
+    kde_net_wm_state_skip_switcher: xlib.Atom,
 
     fn init(display: *xlib.Display) Atoms {
         return .{
@@ -57,14 +71,22 @@ pub const Atoms = struct {
             .net_close_window = xlib.XInternAtom(display, "_NET_CLOSE_WINDOW", 0),
             .net_frame_extents = xlib.XInternAtom(display, "_NET_FRAME_EXTENTS", 0),
             .net_moveresize_window = xlib.XInternAtom(display, "_NET_MOVERESIZE_WINDOW", 0),
+            .net_restack_window = xlib.XInternAtom(display, "_NET_RESTACK_WINDOW", 0),
+            .net_supporting_wm_check = xlib.XInternAtom(display, "_NET_SUPPORTING_WM_CHECK", 0),
             .net_wm_moveresize = xlib.XInternAtom(display, "_NET_WM_MOVERESIZE", 0),
             .net_wm_name = xlib.XInternAtom(display, "_NET_WM_NAME", 0),
+            .net_wm_opaque_region = xlib.XInternAtom(display, "_NET_WM_OPAQUE_REGION", 0),
             .net_wm_pid = xlib.XInternAtom(display, "_NET_WM_PID", 0),
             .net_wm_state = xlib.XInternAtom(display, "_NET_WM_STATE", 0),
+            .net_wm_state_fullscreen = xlib.XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", 0),
             .net_wm_state_hidden = xlib.XInternAtom(display, "_NET_WM_STATE_HIDDEN", 0),
             .net_wm_state_maximized_horz = xlib.XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_HORZ", 0),
             .net_wm_state_maximized_vert = xlib.XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", 0),
             .net_wm_state_above = xlib.XInternAtom(display, "_NET_WM_STATE_ABOVE", 0),
+            .net_wm_state_skip_pager = xlib.XInternAtom(display, "_NET_WM_STATE_SKIP_PAGER", 0),
+            .net_wm_state_skip_taskbar = xlib.XInternAtom(display, "_NET_WM_STATE_SKIP_TASKBAR", 0),
+            .net_wm_state_sticky = xlib.XInternAtom(display, "_NET_WM_STATE_STICKY", 0),
+            .net_wm_user_time = xlib.XInternAtom(display, "_NET_WM_USER_TIME", 0),
             .net_wm_window_opacity = xlib.XInternAtom(display, "_NET_WM_WINDOW_OPACITY", 0),
             .net_wm_window_type = xlib.XInternAtom(display, "_NET_WM_WINDOW_TYPE", 0),
             .net_wm_window_type_desktop = xlib.XInternAtom(display, "_NET_WM_WINDOW_TYPE_DESKTOP", 0),
@@ -76,6 +98,7 @@ pub const Atoms = struct {
             .wm_protocols = xlib.XInternAtom(display, "WM_PROTOCOLS", 0),
             .wm_delete_window = xlib.XInternAtom(display, "WM_DELETE_WINDOW", 0),
             .motif_wm_hints = xlib.XInternAtom(display, "_MOTIF_WM_HINTS", 0),
+            .kde_net_wm_state_skip_switcher = xlib.XInternAtom(display, "_KDE_NET_WM_STATE_SKIP_SWITCHER", 0),
         };
     }
 };
@@ -161,7 +184,7 @@ pub const Connection = struct {
     }
 
     /// Hands every event already read or waiting on the socket to `handle`.
-    pub fn drainEvents(self: *const Connection, handle: *const fn (*const xlib.XEvent) void) void {
+    pub fn drainEvents(self: *const Connection, handle: *const fn (*xlib.XEvent) void) void {
         var event: xlib.XEvent = undefined;
         while (self.hasEvents()) {
             _ = xlib.XNextEvent(self.display, &event);
@@ -191,6 +214,32 @@ pub const Connection = struct {
             self.process_query = null;
             return null;
         };
+    }
+
+    /// Sends `destination` a message about `window`; `event_mask` picks which of its listeners get it, or the window's own app with none.
+    pub fn sendClientMessage(self: *const Connection, destination: xlib.Window, event_mask: c_long, window: xlib.Window, message_type: xlib.Atom, data: [5]c_long) !void {
+        var event: xlib.XEvent = .{ .xclient = .{
+            .type = xlib.ClientMessage,
+            .serial = 0,
+            .send_event = 1,
+            .display = self.display,
+            .window = window,
+            .message_type = message_type,
+            .format = 32,
+            .data = data,
+        } };
+        if (xlib.XSendEvent(self.display, destination, 0, event_mask, &event) == 0) return error.SendEventFailed;
+        self.flush();
+    }
+
+    /// Closes one of the app's own windows as the window manager's close button does.
+    pub fn sendCloseRequest(self: *const Connection, window: xlib.Window) !void {
+        try self.sendClientMessage(window, xlib.NoEventMask, window, self.atoms.wm_protocols, .{ self.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 });
+    }
+
+    /// From the window manager or sendCloseRequest.
+    pub fn isCloseRequest(self: *const Connection, message: *const xlib.XClientMessageEvent) bool {
+        return message.message_type == self.atoms.wm_protocols and message.data[0] == self.atoms.wm_delete_window.toLong();
     }
 
     pub fn setAppClass(self: *const Connection, window: xlib.Window) void {
@@ -223,7 +272,7 @@ pub const Connection = struct {
     }
 };
 
-/// Set by setCurrent, for code the X server's events reach without a connection of its own.
+/// Set by setCurrent, for code the X server's events reach without a connection of its own; main thread only.
 var g_connection: ?*Connection = null;
 /// The first error since syncErrorCode cleared it; main thread only.
 var g_error_code: ?u8 = null;

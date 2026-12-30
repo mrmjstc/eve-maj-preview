@@ -2,6 +2,7 @@
 const window_id = @import("../window_id.zig");
 const connection_mod = @import("connection.zig");
 const displays = @import("displays.zig");
+const kwin_stack = @import("kwin_stack.zig");
 const handles = @import("handles.zig");
 const window_manager = @import("window_manager.zig");
 const window_states = @import("window_states.zig");
@@ -56,14 +57,14 @@ pub fn moveTo(window: WindowId, top_left: geometry.Point, frame_size: ?geometry.
 }
 
 pub fn activate(window: WindowId, _: window_id.ActivateOptions) !void {
-    const connection = connection_mod.current() orelse return error.MissingConnection;
-    try window_manager.activate(connection, handles.windowOf(window));
+    try takeForeground(window);
 }
 
 pub fn restoreAnimation(_: WindowId) void {}
 
 pub fn takeForeground(window: WindowId) !void {
     const connection = connection_mod.current() orelse return error.MissingConnection;
+    kwin_stack.follow(connection, handles.windowOf(window));
     try window_manager.activate(connection, handles.windowOf(window));
 }
 

@@ -56,6 +56,7 @@ pub const XA_ATOM: Atom = @fromBackingInt(4);
 pub const XA_CARDINAL: Atom = @fromBackingInt(6);
 pub const XA_STRING: Atom = @fromBackingInt(31);
 pub const XA_WM_CLASS: Atom = @fromBackingInt(67);
+pub const XA_WM_TRANSIENT_FOR: Atom = @fromBackingInt(68);
 pub const XA_WINDOW: Atom = @fromBackingInt(33);
 
 pub const KeyPress = 2;
@@ -131,7 +132,10 @@ pub const ShapeBounding = 0;
 pub const ShapeInput = 2;
 
 pub const CompositeRedirectAutomatic = 0;
+pub const CompositeRedirectManual = 1;
 pub const PictOpSrc = 1;
+pub const PictOpOver = 3;
+pub const PictStandardARGB32 = 0;
 pub const XDamageReportNonEmpty = 3;
 pub const XDamageNotify = 0;
 /// XRRSelectInput's mask bits.
@@ -349,6 +353,21 @@ pub const XSizeHints = extern struct {
 };
 pub const PPosition: c_long = 1 << 2;
 pub const PMinSize: c_long = 1 << 4;
+pub const PMaxSize: c_long = 1 << 5;
+
+/// Only the fields `flags` names are read, so the rest default to zero.
+pub const XWMHints = extern struct {
+    flags: c_long = 0,
+    input: Bool = 0,
+    initial_state: c_int = 0,
+    icon_pixmap: Pixmap = .none,
+    icon_window: Window = .none,
+    icon_x: c_int = 0,
+    icon_y: c_int = 0,
+    icon_mask: Pixmap = .none,
+    window_group: XID = 0,
+};
+pub const InputHint: c_long = 1 << 0;
 
 pub const XEvent = extern union {
     type: c_int,
@@ -460,6 +479,8 @@ pub const XRenderPictFormat = opaque {};
 /// 16.16 fixed point.
 pub const XFixed = i32;
 pub const XTransform = extern struct { matrix: [3][3]XFixed };
+/// Premultiplied, each channel up to 0xFFFF.
+pub const XRenderColor = extern struct { red: c_ushort = 0, green: c_ushort = 0, blue: c_ushort = 0, alpha: c_ushort = 0 };
 
 /// Freed with the list XRRGetMonitors returned.
 pub const XRRMonitorInfo = extern struct {
@@ -477,6 +498,11 @@ pub const XRRMonitorInfo = extern struct {
 };
 
 pub const XErrorHandler = *const fn (?*Display, *XErrorEvent) callconv(.c) c_int;
+
+/// A window's width or height as Xlib takes it; the server refuses a zero-sized window.
+pub fn dimensionOf(length: i32) c_uint {
+    return @intCast(@max(length, 1));
+}
 
 pub extern "X11" fn XOpenDisplay(name: ?[*:0]const u8) ?*Display;
 pub extern "X11" fn XCloseDisplay(display: *Display) c_int;
@@ -505,7 +531,6 @@ pub extern "X11" fn XDefaultVisual(display: *Display, screen: c_int) *Visual;
 pub extern "X11" fn XDefaultDepth(display: *Display, screen: c_int) c_int;
 pub extern "X11" fn XCreateWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, depth: c_int, class: c_uint, visual: *Visual, value_mask: c_ulong, attributes: *XSetWindowAttributes) Window;
 pub extern "X11" fn XDestroyWindow(display: *Display, window: Window) c_int;
-pub extern "X11" fn XMapRaised(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XStoreName(display: *Display, window: Window, name: [*:0]const u8) c_int;
 pub extern "X11" fn XGetSelectionOwner(display: *Display, selection: Atom) Window;
@@ -515,6 +540,9 @@ pub extern "X11" fn XGrabServer(display: *Display) c_int;
 pub extern "X11" fn XUngrabServer(display: *Display) c_int;
 pub extern "X11" fn XCheckTypedWindowEvent(display: *Display, window: Window, event_type: c_int, event: *XEvent) Bool;
 pub extern "X11" fn XCreateSimpleWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, border: c_ulong, background: c_ulong) Window;
+pub extern "X11" fn XQueryExtension(display: *Display, name: [*:0]const u8, major_opcode: *c_int, first_event: *c_int, first_error: *c_int) Bool;
+pub extern "X11" fn XSetWMHints(display: *Display, window: Window, hints: *const XWMHints) c_int;
+pub extern "X11" fn XSetTransientForHint(display: *Display, window: Window, owner: Window) c_int;
 pub extern "X11" fn XSetWMNormalHints(display: *Display, window: Window, hints: *const XSizeHints) void;
 pub extern "X11" fn XSetWMProtocols(display: *Display, window: Window, protocols: [*]const Atom, count: c_int) Status;
 pub extern "X11" fn XLookupKeysym(event: *XKeyEvent, index: c_int) KeySym;
@@ -526,6 +554,7 @@ pub extern "X11" fn XCreateGC(display: *Display, drawable: Drawable, value_mask:
 pub extern "X11" fn XFreeGC(display: *Display, gc: GC) c_int;
 pub extern "X11" fn XInitImage(image: *XImage) c_int;
 pub extern "X11" fn XPutImage(display: *Display, drawable: Drawable, gc: GC, image: *XImage, source_x: c_int, source_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) c_int;
+pub extern "X11" fn XCreatePixmap(display: *Display, drawable: Drawable, width: c_uint, height: c_uint, depth: c_uint) Pixmap;
 pub extern "X11" fn XFreePixmap(display: *Display, pixmap: Pixmap) c_int;
 pub extern "X11" fn XUnmapWindow(display: *Display, window: Window) c_int;
 pub extern "X11" fn XMoveWindow(display: *Display, window: Window, x: c_int, y: c_int) c_int;
@@ -564,11 +593,15 @@ pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property:
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
 pub extern "Xcomposite" fn XCompositeRedirectWindow(display: *Display, window: Window, update: c_int) void;
+pub extern "Xcomposite" fn XCompositeRedirectSubwindows(display: *Display, window: Window, update: c_int) void;
 pub extern "Xcomposite" fn XCompositeNameWindowPixmap(display: *Display, window: Window) Pixmap;
 
 pub extern "Xrender" fn XRenderFindVisualFormat(display: *Display, visual: *const Visual) ?*XRenderPictFormat;
+pub extern "Xrender" fn XRenderFindStandardFormat(display: *Display, format: c_int) ?*XRenderPictFormat;
 pub extern "Xrender" fn XRenderCreatePicture(display: *Display, drawable: Drawable, format: *const XRenderPictFormat, value_mask: c_ulong, attributes: ?*const anyopaque) Picture;
+pub extern "Xrender" fn XRenderCreateSolidFill(display: *Display, color: *const XRenderColor) Picture;
 pub extern "Xrender" fn XRenderFreePicture(display: *Display, picture: Picture) void;
+pub extern "Xrender" fn XRenderFillRectangle(display: *Display, operation: c_int, destination: Picture, color: *const XRenderColor, x: c_int, y: c_int, width: c_uint, height: c_uint) void;
 pub extern "Xrender" fn XRenderSetPictureTransform(display: *Display, picture: Picture, transform: *XTransform) void;
 pub extern "Xrender" fn XRenderSetPictureFilter(display: *Display, picture: Picture, filter: [*:0]const u8, parameters: ?[*]XFixed, parameter_count: c_int) void;
 pub extern "Xrender" fn XRenderComposite(display: *Display, operation: c_int, source: Picture, mask: Picture, destination: Picture, source_x: c_int, source_y: c_int, mask_x: c_int, mask_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) void;

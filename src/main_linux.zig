@@ -8,6 +8,8 @@ const event_loop = @import("platform/linux/event_loop.zig");
 const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
+const kwin_stack = @import("platform/x11/kwin_stack.zig");
+const thumbnail_stage = @import("platform/x11/thumbnail_stage.zig");
 const displays = @import("platform/x11/displays.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const ceiling = @import("platform/x11/ceiling.zig");
@@ -67,6 +69,7 @@ const MainLoop = struct {
     /// Waits for a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra`, whose `revents` it fills in; then handles what came.
     fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
         ceiling.settle(self.connection);
+        thumbnail_stage.settle(self.connection);
         var watched: [MAX_OWN_FDS + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
         if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
@@ -318,12 +321,14 @@ fn deliver(app: *App, delivery: Delivery) void {
     if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
 }
 
-fn onXEvent(event: *const xlib.XEvent) void {
+fn onXEvent(event: *xlib.XEvent) void {
     if (ceiling.handleEvent(event)) return;
     if (clipboard.handleEvent(event)) return;
     if (single_instance.handleEvent(event, runForwardedCommand)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
+    kwin_stack.handleEvent(event);
+    thumbnail_stage.handleEvent(event);
     displays.handleEvent(event);
     x11.handleEvent(event);
     const app = app_mod.g_app orelse return;

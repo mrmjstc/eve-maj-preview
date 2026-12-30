@@ -1,7 +1,8 @@
-//! Borderless windows the window manager leaves alone (override-redirect), placed and stacked by the app itself, as thumbnails and panels are.
+//! Borderless windows the window manager leaves alone (override-redirect), which the app places and stacks itself or puts inside another of its own.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const event_decoder = @import("event_decoder.zig");
 const geometry = @import("../../util/geometry.zig");
 
 const Connection = connection_mod.Connection;
@@ -9,16 +10,15 @@ const Point = geometry.Point;
 const Size = geometry.Size;
 
 /// Hidden until mapped; black until something draws into it, and reports its exposures and the pointer's presses, moves and leaving.
-pub fn create(connection: *const Connection, position: Point, size: Size, name: [*:0]const u8) !xlib.Window {
+/// `parent`: null for a popup, or one of these to put it inside.
+pub fn create(connection: *const Connection, parent: ?xlib.Window, position: Point, size: Size, name: [*:0]const u8) !xlib.Window {
     const screen = xlib.XDefaultScreen(connection.display);
     var attributes: xlib.XSetWindowAttributes = .{
         .background_pixel = 0,
         .override_redirect = 1,
-        .event_mask = xlib.ExposureMask | xlib.ButtonPressMask | xlib.ButtonReleaseMask | xlib.PointerMotionMask | xlib.LeaveWindowMask,
+        .event_mask = event_decoder.INPUT_MASK,
     };
-    const width: c_uint = @intCast(@max(size.width, 1));
-    const height: c_uint = @intCast(@max(size.height, 1));
-    const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, width, height, 0, xlib.XDefaultDepth(connection.display, screen), xlib.InputOutput, xlib.XDefaultVisual(connection.display, screen), xlib.CWBackPixel | xlib.CWOverrideRedirect | xlib.CWEventMask, &attributes);
+    const window = xlib.XCreateWindow(connection.display, parent orelse connection.root, position.x, position.y, xlib.dimensionOf(size.width), xlib.dimensionOf(size.height), 0, xlib.XDefaultDepth(connection.display, screen), xlib.InputOutput, xlib.XDefaultVisual(connection.display, screen), xlib.CWBackPixel | xlib.CWOverrideRedirect | xlib.CWEventMask, &attributes);
     if (window == .none) return error.CreateWindowFailed;
     _ = xlib.XStoreName(connection.display, window, name);
     return window;

@@ -9,6 +9,8 @@ const popup_window = @import("popup_window.zig");
 const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
+const topmost = @import("topmost.zig");
+const kwin_stack = @import("kwin_stack.zig");
 const window_manager = @import("window_manager.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const mailbox_mod = @import("../mailbox.zig");
@@ -38,8 +40,6 @@ const SETTLE_TIMER_ID: usize = TIMERS_PER_PANEL - 1;
 const SETTLE_DELAY_MS = 300;
 /// How far in from a managed window's edge a press resizes it, as the window manager draws no frame there.
 const RESIZE_BORDER_PX = 6;
-/// _MOTIF_WM_HINTS' flag saying its decorations field is set, here to none.
-const MOTIF_HINTS_DECORATIONS = 1 << 1;
 /// Fits a key press's text.
 const KEY_TEXT_MAX = 16;
 
@@ -79,15 +79,30 @@ pub const PanelWindow = struct {
     /// The last opacity shown, so it's only set again when it changes.
     opacity: u8 = 255,
     is_shown: bool = false,
-    /// Kept under the app's other overlays, as the managed window it stands in for is.
+    /// Kept under the app's other panels.
     is_beneath_overlays: bool = false,
     kind: argb_window.Kind = .popup,
-    /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for a popup.
+    /// The size the settings last asked a managed window for, so a resize by hand isn't undone until they change; null for the other kinds.
     settled: ?geometry.Size = null,
 
+    /// A popup, or the window manager's to stack where a popup would cover the desktop's own menus.
     pub fn init(instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
         const connection = connection_mod.current() orelse return error.MissingConnection;
+        if (!window_manager.popupsCoverDesktop(connection)) return initPopup(connection, class_name, title, rect, is_topmost);
+        var window: ArgbWindow = try .init(connection, rect.topLeft(), rect.size(), title, .overlay);
+        errdefer window.deinit(connection);
+        try window_manager.prepareOverlay(connection, window.window);
+        return .{ .window = window, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft(), .kind = .overlay };
+    }
+
+    pub fn initMenu(instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect) !PanelWindow {
+        _ = instance;
+        const connection = connection_mod.current() orelse return error.MissingConnection;
+        return initPopup(connection, class_name, title, rect, true);
+    }
+
+    fn initPopup(connection: *const Connection, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         const window: ArgbWindow = try .init(connection, rect.topLeft(), rect.size(), title, .popup);
         ceiling.keepClear(connection, window.window);
         return .{ .window = window, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
@@ -101,12 +116,8 @@ pub const PanelWindow = struct {
         const height = client_rect.height();
         var window: ArgbWindow = try .init(connection, client_rect.topLeft(), .{ .width = width, .height = height }, title, .managed);
         errdefer window.deinit(connection);
-        const atoms = connection.atoms;
-        // Flags, functions, decorations, input mode and status, as Motif's window managers read them; every EWMH one does too.
-        const motif_hints = [5]c_ulong{ MOTIF_HINTS_DECORATIONS, 0, 0, 0, 0 };
-        _ = xlib.XChangeProperty(connection.display, window.window, atoms.motif_wm_hints, atoms.motif_wm_hints, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&motif_hints).ptr, motif_hints.len);
-        const protocols = [_]xlib.Atom{atoms.wm_delete_window};
-        if (xlib.XSetWMProtocols(connection.display, window.window, &protocols, protocols.len) == 0) return error.SetProtocolsFailed;
+        window_manager.removeDecorations(connection, window.window);
+        try window_manager.takeCloseRequests(connection, window.window);
         var panel: PanelWindow = .{
             .window = window,
             .class_name = class_name,
@@ -118,7 +129,6 @@ pub const PanelWindow = struct {
             .settled = .{ .width = width, .height = height },
         };
         panel.setMinimumSize(1, 1);
-        if (is_topmost) window_manager.setAbove(connection, window.window, true) catch |err| slog.warn("Failed to keep the panel on top: {}", .{err});
         return panel;
     }
 
@@ -160,7 +170,7 @@ pub const PanelWindow = struct {
         if (self.isMaximized()) return;
         settled.* = .{ .width = width, .height = height };
         const connection = connection_mod.current() orelse return;
-        _ = xlib.XResizeWindow(connection.display, self.window.window, @intCast(@max(width, 1)), @intCast(@max(height, 1)));
+        _ = xlib.XResizeWindow(connection.display, self.window.window, xlib.dimensionOf(width), xlib.dimensionOf(height));
     }
 
     pub fn isShown(self: *const PanelWindow) bool {
@@ -184,17 +194,7 @@ pub const PanelWindow = struct {
 
     pub fn requestClose(self: *const PanelWindow) void {
         const connection = connection_mod.current() orelse return;
-        var event: xlib.XEvent = .{ .xclient = .{
-            .type = xlib.ClientMessage,
-            .serial = 0,
-            .send_event = 1,
-            .display = connection.display,
-            .window = self.window.window,
-            .message_type = connection.atoms.wm_protocols,
-            .format = 32,
-            .data = .{ connection.atoms.wm_delete_window.toLong(), xlib.CurrentTime, 0, 0, 0 },
-        } };
-        if (xlib.XSendEvent(connection.display, self.window.window, 0, xlib.NoEventMask, &event) == 0) slog.warn("Failed to close a panel", .{});
+        connection.sendCloseRequest(self.window.window) catch |err| slog.warn("Failed to close a panel: {}", .{err});
     }
 
     pub fn setTitle(self: *const PanelWindow, title: [:0]const u8) void {
@@ -224,6 +224,7 @@ pub const PanelWindow = struct {
         if (self.bitmap) |*bitmap| bitmap.deinit();
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.window.window);
+        kwin_stack.remove(connection, self.window.window);
         self.window.deinit(connection);
     }
 
@@ -246,26 +247,32 @@ pub const PanelWindow = struct {
     /// Keeps `placed`, so followPosition doesn't see a change of settings.
     pub fn moveTo(self: *const PanelWindow, x: i32, y: i32) void {
         const connection = connection_mod.current() orelse return;
+        if (self.kind == .overlay and self.is_shown) {
+            // XMoveWindow's request would be kept off the taskbar.
+            window_manager.moveTo(connection, self.window.window, x, y) catch |err| slog.warn("Failed to move a panel: {}", .{err});
+            return;
+        }
         _ = xlib.XMoveWindow(connection.display, self.window.window, x, y);
     }
 
-    /// A popup is raised as it turns on, as the window manager doesn't stack it; a managed window is kept above by the window manager.
+    /// A popup is raised as it turns on, as the window manager doesn't stack it; any other window is kept above by the window manager.
     pub fn followTopmost(self: *PanelWindow, is_topmost: bool) void {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
-        switch (self.kind) {
-            .popup => self.raiseTopmost(),
-            .managed => {
-                const connection = connection_mod.current() orelse return;
-                window_manager.setAbove(connection, self.window.window, is_topmost) catch |err| slog.warn("Failed to change whether the panel stays on top: {}", .{err});
-            },
-        }
+        if (self.kind == .popup) return self.raiseTopmost();
+        // A hidden one's states are set as it's shown.
+        if (!self.is_shown) return;
+        const connection = connection_mod.current() orelse return;
+        window_manager.setAbove(connection, self.window.window, is_topmost) catch |err| slog.warn("Failed to change whether the panel stays on top: {}", .{err});
+        if (!is_topmost) return kwin_stack.remove(connection, self.window.window);
+        kwin_stack.add(connection, self.window.window, self.rank());
+        kwin_stack.bringForward(connection, self.window.window);
     }
 
-    /// Ignores `is_above`: window managers keep the thumbnails and other panels above a managed window, so a popup in its place goes under them too.
+    /// Ignores `is_above`: window managers keep popups above a managed window, so the panel goes under them whichever it is.
     pub fn followAboveOverlays(self: *PanelWindow, is_above: bool) void {
         _ = is_above;
-        self.is_beneath_overlays = self.kind == .popup;
+        self.is_beneath_overlays = true;
     }
 
     /// Every panel draws its own frame here.
@@ -280,15 +287,11 @@ pub const PanelWindow = struct {
         self.raise(connection);
     }
 
-    /// To the top, or as high as is_beneath_overlays lets it.
+    /// To the top, or as high as is_beneath_overlays or the window manager lets it.
     fn raise(self: *const PanelWindow, connection: *const Connection) void {
+        if (self.kind != .popup) return kwin_stack.bringForward(connection, self.window.window);
         const lowest = if (self.is_beneath_overlays) ceiling.lowestShown(connection, self.window.window) else null;
-        const sibling = lowest orelse {
-            _ = xlib.XRaiseWindow(connection.display, self.window.window);
-            return;
-        };
-        var changes: xlib.XWindowChanges = .{ .sibling = sibling, .stack_mode = xlib.Below };
-        _ = xlib.XConfigureWindow(connection.display, self.window.window, xlib.CWSibling | xlib.CWStackMode, &changes);
+        if (lowest) |sibling| topmost.putBehind(connection, self.window.window, sibling) else topmost.raise(connection, self.window.window);
     }
 
     pub fn present(self: *PanelWindow, opacity: u8) void {
@@ -307,6 +310,7 @@ pub const PanelWindow = struct {
         if (!self.is_shown) return;
         self.is_shown = false;
         const connection = connection_mod.current() orelse return;
+        kwin_stack.remove(connection, self.window.window);
         _ = xlib.XUnmapWindow(connection.display, self.window.window);
     }
 
@@ -379,15 +383,35 @@ pub const PanelWindow = struct {
         if (self.is_shown) return;
         self.is_shown = true;
         const connection = connection_mod.current() orelse return;
-        if (self.kind == .popup) self.raise(connection);
-        _ = xlib.XMapWindow(connection.display, self.window.window);
+        if (self.kind == .popup) {
+            self.raise(connection);
+            _ = xlib.XMapWindow(connection.display, self.window.window);
+            return;
+        }
+        self.setInitialStates(connection);
+        if (self.is_topmost) kwin_stack.add(connection, self.window.window, self.rank());
+        const place = if (self.kind == .overlay) self.bounds() else null;
+        kwin_stack.map(connection, self.window.window);
+        // The window manager picks an overlay's first place itself.
+        if (place) |rect| self.moveTo(rect.left, rect.top);
+    }
+
+    /// Only the Map is the window manager's to size, so only it is `.managed`.
+    fn rank(self: *const PanelWindow) kwin_stack.Rank {
+        return if (self.kind == .managed) .map else .panel;
+    }
+
+    fn setInitialStates(self: *const PanelWindow, connection: *const Connection) void {
+        const window = self.window.window;
+        if (self.kind == .overlay) return window_manager.setOverlayStates(connection, window, self.is_topmost);
+        window_manager.setInitialStates(connection, window, if (self.is_topmost) &.{connection.atoms.net_wm_state_above} else &.{});
     }
 
     /// A managed window keeps the size its owner tracks from resized events.
     pub fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
-        if (self.kind == .popup and (width != self.width or height != self.height)) {
+        if (self.kind != .managed and (width != self.width or height != self.height)) {
             const connection = connection_mod.current() orelse return error.MissingConnection;
-            _ = xlib.XResizeWindow(connection.display, self.window.window, @intCast(@max(width, 1)), @intCast(@max(height, 1)));
+            _ = xlib.XResizeWindow(connection.display, self.window.window, xlib.dimensionOf(width), xlib.dimensionOf(height));
             self.width = width;
             self.height = height;
         }
@@ -443,8 +467,7 @@ pub fn handleXEvent(event: *const xlib.XEvent) void {
         xlib.KeyPress => return deliverKeyPress(entry, event),
         xlib.ClientMessage => {
             const connection = connection_mod.current() orelse return;
-            const message = &event.xclient;
-            if (message.message_type == connection.atoms.wm_protocols and message.data[0] == connection.atoms.wm_delete_window.toLong()) _ = entry.handler(entry.owner, .close_requested);
+            if (connection.isCloseRequest(&event.xclient)) _ = entry.handler(entry.owner, .close_requested);
             return;
         },
         xlib.ButtonPress => if (panel.kind == .managed and event.xbutton.button == xlib.Button1) {

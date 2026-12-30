@@ -120,12 +120,12 @@ pub const PanelMenu = struct {
         self.button = button;
         const left = button.right - panel_menu_look.WIDTH;
         const top = button.bottom + BUTTON_GAP;
-        self.window = try .init(allocator, instance, MENU_WINDOW_CLASS, "EVE Panel Menu", .fromSized(.{
+        self.window = try .initMenu(allocator, instance, MENU_WINDOW_CLASS, "EVE Panel Menu", .fromSized(.{
             .left = left,
             .top = top,
             .width = panel_menu_look.WIDTH,
             .height = 1,
-        }), true);
+        }));
         try self.window.?.attachOwner(self);
         self.window.?.startTimer(POLL_TIMER_ID, POLL_INTERVAL_MS) catch |err| {
             slog.warn("Failed to watch for presses outside a panel menu, so only its rows and button close it: {}", .{err});

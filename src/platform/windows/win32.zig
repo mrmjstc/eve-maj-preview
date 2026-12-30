@@ -281,14 +281,20 @@ pub const WNDCLASSEXA = extern struct {
     hIconSm: ?HICON,
 };
 
+/// dwmapi.h packs its structs to 1 byte, so fVisible sits right after opacity.
 pub const DWM_THUMBNAIL_PROPERTIES = extern struct {
     dwFlags: DWORD,
     rcDestination: RECT,
     rcSource: RECT,
     opacity: BYTE,
-    fVisible: BOOL,
-    fSourceClientAreaOnly: BOOL,
+    fVisible: BOOL align(1),
+    fSourceClientAreaOnly: BOOL align(1),
 };
+
+comptime {
+    std.debug.assert(@offsetOf(DWM_THUMBNAIL_PROPERTIES, "fVisible") == 37);
+    std.debug.assert(@offsetOf(DWM_THUMBNAIL_PROPERTIES, "fSourceClientAreaOnly") == 41);
+}
 
 pub const WNDENUMPROC = *const fn (HWND, LPARAM) callconv(.c) BOOL;
 
@@ -537,7 +543,6 @@ pub extern "user32" fn SetWindowPos(
     uFlags: UINT,
 ) callconv(.c) BOOL;
 
-/// EndDeferWindowPos applies the batch atomically, so DWM never composites a half-reordered frame.
 pub const HDWP = *opaque {};
 pub extern "user32" fn BeginDeferWindowPos(nNumWindows: c_int) callconv(.c) ?HDWP;
 pub extern "user32" fn DeferWindowPos(
@@ -550,6 +555,7 @@ pub extern "user32" fn DeferWindowPos(
     cy: c_int,
     uFlags: UINT,
 ) callconv(.c) ?HDWP;
+/// Applies the batch atomically, so DWM never composites a half-reordered frame.
 pub extern "user32" fn EndDeferWindowPos(hWinPosInfo: HDWP) callconv(.c) BOOL;
 pub extern "user32" fn SetWinEventHook(
     eventMin: DWORD,
@@ -1971,6 +1977,14 @@ pub fn visibleWindowRect(hwnd: HWND) ?RECT {
     if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &rect, @sizeOf(RECT)) == 0) return rect;
     if (toBool(GetWindowRect(hwnd, &rect))) return rect;
     return null;
+}
+
+/// The app's own, for a normal window's taskbar button and title bar; false if it couldn't be loaded.
+pub fn setAppIcon(hwnd: HWND, instance: HINSTANCE) bool {
+    const icon = LoadIconA(instance, @ptrFromInt(APP_ICON_ID)) orelse return false;
+    _ = SendMessageA(hwnd, WM_SETICON, ICON_BIG, pointerToLparam(icon));
+    _ = SendMessageA(hwnd, WM_SETICON, ICON_SMALL, pointerToLparam(icon));
+    return true;
 }
 
 /// Asks for one WM_MOUSELEAVE when the cursor next leaves `hwnd`; false if it couldn't be armed.
