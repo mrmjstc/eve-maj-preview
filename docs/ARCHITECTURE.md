@@ -50,6 +50,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `data/colors.json` | Generated system and character colours | `clients/auto_colors.zig` |
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
+| `data/maps/{region IDs}.json` | A map Spread Out Systems worked out, its regions' IDs lowest first, then `-{key}` when border systems show too. Holds each system's ID and place. Ignored, and written over, once the map data, the spreading code or the file's version changes; past 100, those saved longest ago are deleted | `map/spreads.zig` |
 | `data/installer_settings.json` | The installer's update choices (Setup on Windows, `install.sh` on Linux), read as `config.Global` only while `global.settings.json` is missing, so the run stays a first run | `config/global.zig` |
 | `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
 | `logs/eve-maj.log`, `.old` | Log, rotated at 20 MB; while `hide_names_in_logs` is on, each line has its names swapped for codes as it's written (`log/redact.zig`) | `log.zig` |
@@ -59,7 +60,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 - At startup, `config/files.zig`'s `migrateLegacyLayout` moves files that older versions kept beside the exe into `data/` and `logs/`. It never replaces a file already there.
 - Every save writes `<file>.<hex>.tmp` and renames it over the file (`platform/atomic_file.zig`), so a crash mid-save never leaves a half-written file.
-- Also at startup, once this is the only instance, `sweepTempFiles` deletes `.tmp` files a killed process left behind in `profiles/`, `data/` and `data/portraits/`.
+- Also at startup, once this is the only instance, `sweepTempFiles` deletes `.tmp` files a killed process left behind in `profiles/`, `data/`, `data/portraits/` and `data/maps/`.
 
 ## Startup and teardown (`main_windows.zig`)
 
@@ -414,7 +415,8 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions packed together, kept apart with Compact Maps off, or spread over the whole map with Spread Out Systems on, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits, portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end) and the lines dividing regions, applies zoom and pan, and places labels. |
 | `packing.zig` | Where several regions sit on a compact map: each keeps CCP's shape, moved as a whole into the others' empty space, for short gates, a map drawn large, and roughly the directions they lie in New Eden. |
 | `spreading.zig` | Spread Out Systems: gives each region a part of the map as large as its systems need, folds its chains and dead ends away to untangle the junctions left, then unfolds them evenly, with gates level or upright where they can be and running about the way they do on EVE's map. Lays the whole map out a few times and keeps the one with the fewest crossings. Too slow for the main thread, and the same every time for the same systems. |
-| `spreads.zig` | Runs `spreading.zig` on a background thread and keeps the last few results; the map shows compact until one arrives. |
+| `spreads.zig` | Runs `spreading.zig` on a background thread, keeps the last few results and saves each to `data/maps/`. A saved one is read on the main thread before the map is drawn, so it shows at once; without one, the map shows compact until the run delivers. |
+| `saved_spreads.zig` | The name and JSON of a saved spread. One is used only when its map data, spreading code and file version are this build's and it lists exactly the systems shown, in their order, so a stale or damaged file is never drawn. |
 | `dividers.zig` | The smooth lines dividing regions shown together. Finds where the nearest region changes, joins that into lines, then settles each between staying smooth and keeping to the middle of its gap. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
 | `markers.zig` | The marks the Map Panel draws: system markers, rings, gates, exits and intel halos. |

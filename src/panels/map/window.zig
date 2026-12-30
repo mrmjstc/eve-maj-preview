@@ -932,7 +932,13 @@ pub const MapPanelWindow = struct {
         map_layout.has_dividers = map_settings.show_region_dividers and !is_spread;
         map_layout.spread = if (spread_key) |key| self.spreads.find(key) else null;
         map_layout.build(self.state.regions, areas.map);
-        if (spread_key) |key| self.spreads.want(self.panel.panelAllocator(), map_layout, key);
+        const wanted_key = if (map_layout.spread == null) spread_key else null;
+        if (wanted_key) |key| {
+            if (self.spreads.want(self.panel.panelAllocator(), self.store.io, map_layout, key)) |saved| {
+                map_layout.spread = saved;
+                map_layout.build(self.state.regions, areas.map);
+            }
+        }
         const is_waiting = is_spread and map_layout.spread == null;
         self.spread_wait_start_ms = if (is_waiting) self.spread_wait_start_ms orelse clock.Ticks.now().ms else null;
         self.state.labels_signature = null;

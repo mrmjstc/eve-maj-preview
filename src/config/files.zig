@@ -20,12 +20,14 @@ pub const AUTO_COLORS_FILE = DATA_DIR ++ "/colors.json";
 pub const CHARACTER_IDS_FILE = DATA_DIR ++ "/character_ids.json";
 /// Downloaded character portraits, one `{id}.jpg` each, kept for good.
 pub const PORTRAITS_DIR = DATA_DIR ++ "/portraits";
+/// The maps Spread Out Systems worked out, one file for each set of regions and border systems shown together.
+pub const MAPS_DIR = DATA_DIR ++ "/maps";
 /// The colour picked from each sovereignty-holding alliance's logo, so a logo is fetched once.
 pub const LOGO_COLORS_FILE = DATA_DIR ++ "/logo_colors.json";
 /// Global settings the installer chose, in GLOBAL_SETTINGS_FILE's format; read only while that file is missing.
 pub const INSTALLER_SETTINGS_FILE = DATA_DIR ++ "/installer_settings.json";
 /// The folders the app's own files are written into; their subfolders aren't swept.
-const TEMP_FILE_DIRS = [_][]const u8{ PROFILES_DIR, DATA_DIR, PORTRAITS_DIR };
+const TEMP_FILE_DIRS = [_][]const u8{ PROFILES_DIR, DATA_DIR, PORTRAITS_DIR, MAPS_DIR };
 /// What the app writes in TEMP_FILE_DIRS, so a temp file for anything else isn't the app's.
 const TEMP_FILE_TARGET_EXTENSIONS = [_][]const u8{ ".json", ".jpg" };
 

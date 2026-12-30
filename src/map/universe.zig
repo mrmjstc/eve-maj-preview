@@ -176,6 +176,11 @@ pub fn constellationName(constellation: ConstellationIndex) []const u8 {
     return nameAt(CONSTELLATION_NAME_OFFSETS + constellation.toInt() * 2);
 }
 
+/// Changes whenever the map data does.
+pub fn fingerprint() u64 {
+    return std.hash.Wyhash.hash(0, DATA);
+}
+
 pub fn regionId(region: RegionIndex) u32 {
     return std.mem.readInt(u32, DATA[REGION_IDS + region.toInt() * 4 ..][0..4], .little);
 }

@@ -63,6 +63,7 @@ dropped-os-code platform/windows/process_usage.zig return error.  # every sample
 dropped-os-code platform/windows/debug_console.zig return error.AllocConsoleFailed;  # runs under the log's mutex, so it can't log
 bare-catch dialog/knots/portraits.zig atomic_file.write(allocator, io, path, body) catch return;  # atomic_file.write logs every failure itself
 bare-catch map/stats_feed.zig atomic_file.write(allocator, io, files.LOGO_COLORS_FILE, json_text) catch return;  # atomic_file.write logs every failure itself
+bare-catch map/spreads.zig atomic_file.write(allocator, io, path, json_text) catch return;  # atomic_file.write logs every failure itself
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
 bare-catch protocol/run.zig var command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
 bare-catch dialog/tools/region_select.zig .regular) catch return;  # CachedFont.ensure logs its own failures

@@ -115,7 +115,7 @@ pub const Tooltips = struct {
     fn peeringOf(self: *const Tooltips, system: SystemIndex) text_mod.Peering {
         const layout = &self.state.layout;
         const node = layout.nodeOf(system) orelse return .unavailable;
-        if (!layout.isBorder(node) or !layout.isJustPast(system)) return .unavailable;
+        if (!layout.isBorder(node) or !layout.regions.isJustPast(system)) return .unavailable;
         const is_peered = std.mem.findScalar(u32, self.config.map_panel.peered_system_ids.items, universe.systemInfo(system).id) != null;
         return if (is_peered) .peered else .available;
     }

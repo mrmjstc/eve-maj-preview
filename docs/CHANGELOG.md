@@ -8,7 +8,7 @@
 - Intel: rest the mouse on a report to peek at its region on the map until you move off it (Peek on Hover, on by default)
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
 - Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default
-- Map: Spread Out Systems, off by default: regions shown together fill the whole map, with more names and fewer crossing gates
+- Map: Spread Out Systems, off by default: regions shown together fill the whole map, with more names and fewer crossing gates; a map opened before shows at once
 - Map: Range View, in a system's right-click menu: every system a ship can jump to from there, in a circle by true distance
 - Map: Jump Tree, in a system's right-click menu: every system up to 10 gate jumps away, in a row for each jump
 - Map: a Reset View button beside the region's name goes back to one region at its normal zoom, from New Eden, Range View, Jump Tree or several regions

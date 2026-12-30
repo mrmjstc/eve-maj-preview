@@ -233,6 +233,24 @@ pub const Regions = struct {
         return self.indexOf(region) != null;
     }
 
+    /// CCP's IDs, lowest first, whatever order they were picked in; borrows `buffer`.
+    pub fn sortedIds(self: *const Regions, buffer: *[MAX_REGIONS]u32) []const u32 {
+        const ids = buffer[0..self.count];
+        for (ids, self.slice()) |*id, region| id.* = universe.regionId(region);
+        std.mem.sort(u32, ids, {}, std.sort.asc(u32));
+        return ids;
+    }
+
+    /// Whether `system` lies outside them with a gate into them, so it can be peered through.
+    pub fn isJustPast(self: *const Regions, system: SystemIndex) bool {
+        if (self.contains(universe.systemInfo(system).region)) return false;
+        var links = universe.neighbours(system);
+        while (links.next()) |neighbour| {
+            if (self.contains(universe.systemInfo(neighbour).region)) return true;
+        }
+        return false;
+    }
+
     /// Whether it went in; a full set, or one already holding it, takes nothing.
     pub fn add(self: *Regions, region: RegionIndex) bool {
         if (self.count == MAX_REGIONS or self.contains(region)) return false;
@@ -1076,15 +1094,30 @@ pub const Layout = struct {
         }
     }
 
-    /// One number for the systems that `regions` show with `border`, whatever order they were picked in.
+    /// One number for the systems that `regions` show with `border`, whatever order either's were picked in; from CCP's IDs, so it can be saved.
     pub fn spreadKey(regions: *const Regions, border: *const Border) u64 {
-        var sorted = regions.*;
-        std.mem.sort(RegionIndex, sorted.items[0..sorted.count], {}, comesFirst);
+        var region_ids: [MAX_REGIONS]u32 = undefined;
+        // Only those that show something here, so peering past another region's border changes nothing.
+        var peered_ids: [MAX_PEERED]u32 = undefined;
+        var peered_count: usize = 0;
+        for (border.peeredSlice()) |system| {
+            if (!regions.isJustPast(system)) continue;
+            peered_ids[peered_count] = universe.systemInfo(system).id;
+            peered_count += 1;
+        }
+        std.mem.sort(u32, peered_ids[0..peered_count], {}, std.sort.asc(u32));
         var hasher: std.hash.Wyhash = .init(0);
-        hasher.update(std.mem.sliceAsBytes(sorted.slice()));
+        hasher.update(std.mem.sliceAsBytes(regions.sortedIds(&region_ids)));
         hasher.update(std.mem.asBytes(&border.jumps));
-        hasher.update(std.mem.sliceAsBytes(border.peeredSlice()));
+        hasher.update(std.mem.sliceAsBytes(peered_ids[0..peered_count]));
         return hasher.final();
+    }
+
+    /// CCP's IDs of the systems shown, in the order describe gives them; borrows `buffer`.
+    pub fn systemIds(self: *const Layout, buffer: *[MAX_NODES]u32) []const u32 {
+        const ids = buffer[0..self.node_count];
+        for (ids, self.nodes[0..self.node_count]) |*id, node| id.* = universe.systemInfo(node.system).id;
+        return ids;
     }
 
     /// Fills `network` with the systems and gates shown, for spreading; only while they sit on CCP's map.
@@ -1199,7 +1232,7 @@ pub const Layout = struct {
         var peered: [MAX_PEERED]SystemIndex = undefined;
         var peered_count: usize = 0;
         for (self.border.peeredSlice()) |system| {
-            if (!self.isJustPast(system)) continue;
+            if (!self.regions.isJustPast(system)) continue;
             peered[peered_count] = system;
             peered_count += 1;
         }
@@ -1209,16 +1242,6 @@ pub const Layout = struct {
         for (distances, through) |*distance, peered_distance| {
             if (peered_distance != universe.UNREACHED) distance.* = @min(distance.*, peered_distance + 1);
         }
-    }
-
-    /// Whether `system` lies outside `regions` with a gate into them, so it can be peered through.
-    pub fn isJustPast(self: *const Layout, system: SystemIndex) bool {
-        if (self.regions.contains(universe.systemInfo(system).region)) return false;
-        var links = universe.neighbours(system);
-        while (links.next()) |neighbour| {
-            if (self.regions.contains(universe.systemInfo(neighbour).region)) return true;
-        }
-        return false;
     }
 
     /// Adds `members`, a piece of border systems, out past the systems whose gates lead in, clear of every node and piece so far.
@@ -1954,10 +1977,6 @@ fn unitOr(vector: Vector, fallback: Vector) Vector {
     return if (length > 0) vector / @as(Vector, @splat(length)) else fallback;
 }
 
-fn comesFirst(_: void, first: RegionIndex, second: RegionIndex) bool {
-    return first.toInt() < second.toInt();
-}
-
 fn gateCount(system: SystemIndex) usize {
     var links = universe.neighbours(system);
     var count: usize = 0;
@@ -2333,6 +2352,28 @@ test "a spread's key is the same whichever region was picked first, and changes 
     try testing.expect(key != Layout.spreadKey(&regions, &.{ .jumps = 1 }));
 }
 
+test "a spread's key changes only with the peered systems just past its regions, whatever order they were peered in" {
+    const regions: Regions = .one(try regionNamed("Delve"));
+    var layout: Layout = .{};
+    layout.build(regions, TEST_AREA);
+    const first = layout.exits[0].destination;
+    const second = for (layout.exits[1..layout.exit_count]) |exit| {
+        if (exit.destination != first) break exit.destination;
+    } else return error.TestExpectedExit;
+
+    const key = Layout.spreadKey(&regions, &.{});
+    var elsewhere: Border = .{};
+    elsewhere.addPeered(universe.findSystem("Jita").?);
+    try testing.expectEqual(key, Layout.spreadKey(&regions, &elsewhere));
+
+    var peered: Border = .{};
+    for ([_]SystemIndex{ first, second }) |system| peered.addPeered(system);
+    var reversed: Border = .{};
+    for ([_]SystemIndex{ second, first }) |system| reversed.addPeered(system);
+    try testing.expect(key != Layout.spreadKey(&regions, &peered));
+    try testing.expectEqual(Layout.spreadKey(&regions, &peered), Layout.spreadKey(&regions, &reversed));
+}
+
 test "a spread map's border systems are spread too, beside the regions" {
     var regions: Regions = .one(try regionNamed("Cloud Ring"));
     try testing.expect(regions.add(try regionNamed("Fade")));
@@ -2573,7 +2614,7 @@ test "a peered system shows what lies up to the most jumps past the region throu
     var layout: Layout = .{};
     layout.build(regions, TEST_AREA);
     const peered = layout.exits[0].destination;
-    try testing.expect(layout.isJustPast(peered));
+    try testing.expect(layout.regions.isJustPast(peered));
     layout.border.addPeered(peered);
     layout.build(regions, TEST_AREA);
     try testing.expect(layout.isBorder(layout.nodeOf(peered).?));

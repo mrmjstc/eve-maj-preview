@@ -111,10 +111,12 @@ test {
     _ = @import("map/packing.zig");
     _ = @import("map/pilots.zig");
     _ = @import("map/range_view.zig");
+    _ = @import("map/saved_spreads.zig");
     _ = @import("map/search.zig");
     _ = @import("map/security.zig");
     _ = @import("map/sov_hubs.zig");
     _ = @import("map/spreading.zig");
+    _ = @import("map/spreads.zig");
     _ = @import("map/stats.zig");
     _ = @import("map/storms.zig");
     _ = @import("map/system_links.zig");

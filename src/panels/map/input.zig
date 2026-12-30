@@ -316,7 +316,7 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         },
         .node => |node| {
             const system = window.state.layout.nodes[node.toInt()].system;
-            if (input_state.isShiftDown() and window.state.layout.isBorder(node) and window.state.layout.isJustPast(system)) {
+            if (input_state.isShiftDown() and window.state.layout.isBorder(node) and window.state.layout.regions.isJustPast(system)) {
                 return togglePeered(window, context.destinations, system);
             }
             window.state.focus_system = if (window.state.focus_system == system) null else system;
