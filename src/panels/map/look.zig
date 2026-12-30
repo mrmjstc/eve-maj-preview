@@ -173,6 +173,16 @@ const RIPPLE_MS: u64 = 600;
 const RIPPLE_START_RADIUS: f32 = 10;
 const RIPPLE_END_RADIUS: f32 = 52;
 const RIPPLE_THICKNESS: f32 = 2;
+/// How long a wait goes on before its spinner shows, so a short one doesn't flash it.
+const SPINNER_DELAY_MS: u64 = 200;
+/// How long each of the spinner's dots leads.
+const SPINNER_STEP_MS: u64 = 100;
+const SPINNER_DOT_COUNT = 8;
+const SPINNER_DOT_RADIUS: f32 = 1.5;
+/// How much alpha each dot loses to the one ahead of it.
+const SPINNER_FADE = 30;
+/// Between a spinner and its text.
+pub const SPINNER_GAP: i32 = 8;
 /// The selected system's ring, and a picked region's in New Eden; heavier than a hover's so they read apart.
 pub const FOCUS_RING_THICKNESS: f32 = 2.5;
 /// Around the selected system's ring.
@@ -946,6 +956,12 @@ pub fn rippleAt(age_ms: u64) ?Ripple {
     };
 }
 
+/// Which dot leads the spinner; null until `waited_ms` reaches SPINNER_DELAY_MS.
+pub fn spinnerStepAt(waited_ms: u64) ?usize {
+    if (waited_ms < SPINNER_DELAY_MS) return null;
+    return @intCast((waited_ms - SPINNER_DELAY_MS) / SPINNER_STEP_MS % SPINNER_DOT_COUNT);
+}
+
 /// The view panned to bring the system at `x`,`y` to the middle of the map left of the cards; null if its marker already shows.
 pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i32, y: i32) ?layout.View {
     const reach: i32 = @intFromFloat(@ceil(markers.NODE_RADIUS * markerScale(view.zoom)));
@@ -959,6 +975,17 @@ pub fn revealedView(view: layout.View, areas: Areas, covered: []const Rect, x: i
 
 pub fn drawRipple(canvas: pixel_buffer.Canvas, x: i32, y: i32, ripple: Ripple, scale: f32, ring_color: u32) void {
     pixel_buffer.drawRing(canvas, x, y, ripple.radius * scale, RIPPLE_THICKNESS, color.withAlpha(ring_color, ripple.alpha));
+}
+
+/// A ring of dots `size` across; `step` is spinnerStepAt's.
+pub fn drawSpinner(canvas: pixel_buffer.Canvas, center: geometry.Point, size: i32, step: usize, dot_color: u32) void {
+    const radius = @as(f32, @floatFromInt(size)) / 2 - SPINNER_DOT_RADIUS;
+    for (0..SPINNER_DOT_COUNT) |index| {
+        const angle = std.math.tau * @as(f32, @floatFromInt(index)) / SPINNER_DOT_COUNT;
+        const x = center.x + @as(i32, @intFromFloat(@round(radius * @sin(angle))));
+        const y = center.y - @as(i32, @intFromFloat(@round(radius * @cos(angle))));
+        pixel_buffer.fillCircle(canvas, x, y, SPINNER_DOT_RADIUS, color.withAlpha(dot_color, spinnerAlpha(index, step)));
+    }
 }
 
 /// Ends in a ring for the far side, which isn't on the map; dashed to a wormhole, so it doesn't read as an exit.
@@ -1113,6 +1140,12 @@ fn drawRowLine(canvas: pixel_buffer.Canvas, area: Rect, y: i32, dot_color: u32) 
 /// Centred on `x`,`y`.
 fn drawGlyphAt(canvas: pixel_buffer.Canvas, glyph: glyphs.Glyph, x: i32, y: i32, glyph_color: u32) void {
     glyphs.draw(canvas, glyph, x - @divTrunc(glyphs.SIZE, 2), y - @divTrunc(glyphs.SIZE, 2), glyph_color);
+}
+
+/// Of the dot at `index` while the one at `step` leads.
+fn spinnerAlpha(index: usize, step: usize) u8 {
+    const steps_behind = (step + SPINNER_DOT_COUNT - index) % SPINNER_DOT_COUNT;
+    return @intCast(255 - SPINNER_FADE * steps_behind);
 }
 
 /// 0 at the canvas's edge, rising to 1 REGION_DIVIDER_EDGE_FADE in from it.
@@ -1427,6 +1460,17 @@ test "a new pin's ripple spreads and fades once, then is gone" {
     try testing.expect(later.radius > start.radius and later.radius < RIPPLE_END_RADIUS);
     try testing.expect(later.alpha < start.alpha);
     try testing.expectEqual(null, rippleAt(RIPPLE_MS));
+}
+
+test "a spinner waits, then turns one dot a step with the rest fading behind it" {
+    try testing.expectEqual(null, spinnerStepAt(SPINNER_DELAY_MS - 1));
+    try testing.expectEqual(0, spinnerStepAt(SPINNER_DELAY_MS));
+    try testing.expectEqual(1, spinnerStepAt(SPINNER_DELAY_MS + SPINNER_STEP_MS));
+    try testing.expectEqual(0, spinnerStepAt(SPINNER_DELAY_MS + SPINNER_DOT_COUNT * SPINNER_STEP_MS));
+    try testing.expectEqual(255, spinnerAlpha(2, 2));
+    try testing.expect(spinnerAlpha(1, 2) > spinnerAlpha(0, 2));
+    try testing.expect(spinnerAlpha(0, 2) > spinnerAlpha(3, 2));
+    try testing.expect(spinnerAlpha(3, 2) > 0);
 }
 
 test "a ping under the side cards pans left of them, and one in the clear stays put" {

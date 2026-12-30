@@ -1,4 +1,4 @@
-//! Draws the Map Panel's tooltips and its Eve Stars notice, each a box of text lines.
+//! Draws the Map Panel's tooltips and notices, each a box of text.
 const std = @import("std");
 const overlay_bitmap = @import("../../platform/overlay_bitmap.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -184,7 +184,7 @@ pub const Tooltips = struct {
     }
 };
 
-/// Centred above `toggle_bar`; `config` hides the characters a notice names while names are hidden.
+/// `config` hides the characters a notice names while names are hidden.
 pub fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, config: *const config_mod.Config, destinations: *const Destinations, areas: look.Areas, toggle_bar: Rect, fonts: Fonts) void {
     var notice = destinations.notice orelse return;
     for (notice.lines[0..notice.line_count]) |*line| {
@@ -194,12 +194,34 @@ pub fn drawNotice(bitmap: *const OverlayBitmap, writer: *Writer, config: *const 
     const tooltip = text_mod.noticeTooltip(&notice);
     if (tooltip.line_count == 0) return;
     const shape = tooltipShape(writer, &tooltip, fonts);
-    const size = shape.size;
+    drawTextBox(bitmap, writer, &tooltip, noticeBox(areas, toggle_bar, shape.size), fonts, shape);
+}
+
+/// Says the map's spread is still being worked out, in a notice's place; `step` is look.spinnerStepAt's.
+pub fn drawSpreading(bitmap: *const OverlayBitmap, writer: *Writer, accent: u32, areas: look.Areas, toggle_bar: Rect, text: panel_chrome.Text, step: usize) void {
+    const padding = popup_look.TOOLTIP_PADDING;
+    const spinner_size = text.name_height;
+    const text_left = padding + spinner_size + look.SPINNER_GAP;
+    writer.select(text.name_font);
+    const box = noticeBox(areas, toggle_bar, .{
+        .x = text_left + writer.width(text_mod.SPREADING_NOTICE) + padding,
+        .y = text.name_height + 2 * padding,
+    });
+    const canvas = bitmap.canvas();
+    popup_look.drawPopupBox(canvas, writer.theme, box);
+    look.drawSpinner(canvas, .{ .x = box.left + padding + @divTrunc(spinner_size, 2), .y = box.center().y }, spinner_size, step, accent);
+    writer.draw(text_mod.SPREADING_NOTICE, box.left + text_left, box.top + padding, writer.theme.colors.text);
+}
+
+/// Centred above `toggle_bar`.
+fn noticeBox(areas: look.Areas, toggle_bar: Rect, size: geometry.Point) Rect {
     const area = areas.body;
-    const middle = toggle_bar.center().x;
-    const left = std.math.clamp(middle - @divTrunc(size.x, 2), area.left, @max(area.left, area.right - size.x));
-    const top = @max(area.top, toggle_bar.top - 2 * look.CARD_GAP - size.y);
-    drawTextBox(bitmap, writer, &tooltip, .fromSized(.{ .left = left, .top = top, .width = size.x, .height = size.y }), fonts, shape);
+    return .fromSized(.{
+        .left = std.math.clamp(toggle_bar.center().x - @divTrunc(size.x, 2), area.left, @max(area.left, area.right - size.x)),
+        .top = @max(area.top, toggle_bar.top - 2 * look.CARD_GAP - size.y),
+        .width = size.x,
+        .height = size.y,
+    });
 }
 
 /// Empty when named on the list, else the area covering it; null when not avoided.

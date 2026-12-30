@@ -64,6 +64,8 @@ const MAX_CLIENT_ROWS = 12;
 const SYSTEMS_FORMAT = "{d} systems";
 /// The widest a sov timer's text under a name gets, for the room names keep for it.
 pub const TIMER_TEXT_SAMPLES = [_][]const u8{ "23h 59m", "99d 23h", "def 100%" };
+/// While Spread Out Systems works out the map.
+pub const SPREADING_NOTICE = "Spreading out systems";
 /// What a legend sums up past the ones it names.
 const OTHERS_TEXT = "Others";
 /// Takes layout.MAX_BORDER_JUMPS; on an exit and on a system just past the regions.

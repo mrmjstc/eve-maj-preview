@@ -192,6 +192,8 @@ pub const MapPanel = struct {
     extra_region_id3: u32 = 0,
     /// Fits regions shown together into each other's empty space; off keeps them well apart.
     compact_maps: bool = true,
+    /// Spreads the systems of regions shown together over the whole map, in place of compact_maps and show_region_dividers.
+    spread_systems: bool = false,
     /// Draws a line between the regions shown together, clear of their systems.
     show_region_dividers: bool = true,
     /// Also shows the systems up to this many jumps past the regions shown, beside the gates leading to them; 0 for none.

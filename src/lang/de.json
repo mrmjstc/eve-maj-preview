@@ -1260,6 +1260,8 @@
   "System Name Font": "Schrift der Systemnamen",
   "The buttons, cards and tooltips take their look from Panel Theme on the Appearance tab.": "Schaltflächen, Karten und Tooltips richten sich nach dem Panel-Design im Aussehen-Tab.",
   "The EVE Theme draws in EVE's own font, so only the size and weight apply.": "Das EVE-Design nutzt EVEs eigene Schrift, daher gelten nur Größe und Schriftstärke.",
+  "Spread Out Systems": "Systeme verteilen",
+  "Spreads the systems of regions shown together evenly over the whole map, with fewer gates crossing and more room for names. Each region keeps to its own part of the map, but systems no longer sit where EVE's map has them.": "Verteilt die Systeme gemeinsam angezeigter Regionen gleichmäßig über die ganze Karte, mit weniger sich kreuzenden Torverbindungen und mehr Platz für Namen. Jede Region behält ihren eigenen Teil der Karte, aber die Systeme liegen nicht mehr dort, wo EVEs Karte sie zeigt.",
   "Compact Maps": "Kompakte Karten",
   "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.": "Fügt gemeinsam angezeigte Regionen in den freien Raum der anderen ein, sodass sie größer und mit kürzeren Linien dazwischen gezeichnet werden. Aus bleiben sie weit auseinander.",
   "Region Dividers": "Regionstrennlinien",

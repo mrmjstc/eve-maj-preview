@@ -73,10 +73,14 @@ fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !voi
     try panel_settings.fontHint(window, context, .map);
     try window.widgets.hintText(context, .src(@src()), "Names that don't fit show when you hover their system.");
     try window.widgets.hintText(context, .src(@src()), "The buttons, cards and tooltips take their look from Panel Theme on the Appearance tab.");
+    try window.bind.toggle(context, ref, "spread_systems", "Spread Out Systems");
+    try window.widgets.hintText(context, .src(@src()), "Spreads the systems of regions shown together evenly over the whole map, with fewer gates crossing and more room for names. Each region keeps to its own part of the map, but systems no longer sit where EVE's map has them.");
+    const placed = try window.widgets.openGroup(context, .src(@src()), !ref.get("spread_systems"));
     try window.bind.toggle(context, ref, "compact_maps", "Compact Maps");
     try window.widgets.hintText(context, .src(@src()), "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.");
     try window.bind.toggle(context, ref, "show_region_dividers", "Region Dividers");
     try window.widgets.hintText(context, .src(@src()), "Draws a smooth line between regions shown together, as far from their systems as possible.");
+    try placed.close(context);
     try options.close(context);
     try section.close(context);
 }

@@ -1260,6 +1260,8 @@
   "System Name Font": "System Name Font",
   "The buttons, cards and tooltips take their look from Panel Theme on the Appearance tab.": "The buttons, cards and tooltips take their look from Panel Theme on the Appearance tab.",
   "The EVE Theme draws in EVE's own font, so only the size and weight apply.": "The EVE Theme draws in EVE's own font, so only the size and weight apply.",
+  "Spread Out Systems": "Spread Out Systems",
+  "Spreads the systems of regions shown together evenly over the whole map, with fewer gates crossing and more room for names. Each region keeps to its own part of the map, but systems no longer sit where EVE's map has them.": "Spreads the systems of regions shown together evenly over the whole map, with fewer gates crossing and more room for names. Each region keeps to its own part of the map, but systems no longer sit where EVE's map has them.",
   "Compact Maps": "Compact Maps",
   "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.": "Fits regions shown together into each other's empty space, so they're drawn larger with shorter lines between them. Off, they stay well apart.",
   "Region Dividers": "Region Dividers",

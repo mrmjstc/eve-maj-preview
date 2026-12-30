@@ -145,6 +145,8 @@ pub const Painter = struct {
     is_map_only: bool,
     /// Null while the menu's closed.
     menu: ?popups.OpenMenu,
+    /// look.spinnerStepAt's, while the map waits for its spread; null otherwise.
+    spinner_step: ?usize,
     /// The window's; draws the names on the map.
     label_sprites: *LabelSprites,
     /// The window's; shapes the region dividers, storms, incursions, sov timer zones, routes and lines' dark edges, kept between frames.
@@ -193,7 +195,12 @@ pub const Painter = struct {
         shown_tooltips.drawTooltip(bitmap, writer, scene, tooltip_fonts, now_ms);
         const shown_popups: popups.Popups = .{ .state = self.state, .config = self.config, .areas = areas, .menu = self.menu };
         if (loaded.menu) |menu_fonts| shown_popups.drawPopup(bitmap, menu_fonts, measured.popup);
-        tooltips.drawNotice(bitmap, writer, self.config, scene.destinations, areas, self.state.chrome.toggle_bar, tooltip_fonts);
+        const toggle_bar = self.state.chrome.toggle_bar;
+        if (scene.destinations.notice != null) {
+            tooltips.drawNotice(bitmap, writer, self.config, scene.destinations, areas, toggle_bar, tooltip_fonts);
+        } else if (self.spinner_step) |step| {
+            tooltips.drawSpreading(bitmap, writer, writer.theme.accentOr(self.config.accent_color), areas, toggle_bar, loaded.chrome, step);
+        }
     }
 
     /// Where the legends' card will go, so names can keep clear of it, or null without one; leaves `writer` on the name font.

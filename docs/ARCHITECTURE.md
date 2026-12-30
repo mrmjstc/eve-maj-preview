@@ -386,7 +386,7 @@ The update check, dialog helpers, ore prices and map feeds all run through `util
 | `paint.zig` | Draws a frame from `MapState` without changing it, handing back the row and popup boxes the next hit test needs. Draws the map, overview, names and chrome itself, and hands the rest to the files below in a fixed order, as later layers paint over earlier ones. |
 | `cards.zig` | Draws the cards: Intel and zKillboard, Thera and Turnur, sov timers, pinned systems and the planned route. |
 | `legend_card.zig` | Draws and measures the legend card, one section per legend. |
-| `tooltips.zig` | Draws the tooltips and the Eve Stars notice. |
+| `tooltips.zig` | Draws the tooltips, the Eve Stars notice and the one shown while Spread Out Systems works. |
 | `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
 | `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. |
 | `menu.zig` | *(pure, tested)* The right-click menu on a region, and the Layers checklist; a system's is `panels/system_menu.zig`. |
@@ -411,8 +411,10 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 |---|---|
 | `universe.zig` | Reads the embedded map, `universe.bin`: every system, gate and region. `tools/build_universe.py` rebuilds it from CCP's static data after a game update changes the map. |
 | `system_names.zig` | Systems' Chinese, Japanese, Korean and other translated names mapped to English, from the embedded `system_names.bin`, which `build_universe.py` also writes. |
-| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions packed together, or kept apart with Compact Maps off, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits, portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end) and the lines dividing regions, applies zoom and pan, and places labels. |
+| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions packed together, kept apart with Compact Maps off, or spread over the whole map with Spread Out Systems on, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits, portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end) and the lines dividing regions, applies zoom and pan, and places labels. |
 | `packing.zig` | Where several regions sit on a compact map: each keeps CCP's shape, moved as a whole into the others' empty space, for short gates, a map drawn large, and roughly the directions they lie in New Eden. |
+| `spreading.zig` | Spread Out Systems: gives each region a part of the map as large as its systems need, folds its chains and dead ends away to untangle the junctions left, then unfolds them evenly, with gates level or upright where they can be and running about the way they do on EVE's map. Lays the whole map out a few times and keeps the one with the fewest crossings. Too slow for the main thread, and the same every time for the same systems. |
+| `spreads.zig` | Runs `spreading.zig` on a background thread and keeps the last few results; the map shows compact until one arrives. |
 | `dividers.zig` | The smooth lines dividing regions shown together. Finds where the nearest region changes, joins that into lines, then settles each between staying smooth and keeping to the middle of its gap. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
 | `markers.zig` | The marks the Map Panel draws: system markers, rings, gates, exits and intel halos. |

@@ -35,7 +35,7 @@ const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("map_panel");
 
 pub const WINDOW_CLASS_NAME = "EVE_MAP_PANEL_CLASS";
-/// Runs while a popup is open, an Eve Stars call is under way or Ctrl-clicked regions wait for Ctrl's release, as the app's tick can be a second apart.
+/// Runs while something needs looking at sooner than the app's tick, which can be a second apart.
 const PUMP_TIMER_ID: usize = 1;
 const PUMP_INTERVAL_MS: u32 = 100;
 /// Re-armed by each frame a moving map skips, so where it stopped is still drawn.
@@ -323,7 +323,6 @@ pub const MapPanel = struct {
     /// Also from the window's own input, since the tick can be a second apart with no clients running.
     fn redraw(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
-        setPumping(window, window.state.isPopupOpen() or window.destinations.isWaiting() or self.traffic.isWaiting() or window.state.is_choosing_regions);
         var scene: Scene = .{
             .stats = self.stats,
             .logo_colors = self.logo_colors,
@@ -344,6 +343,8 @@ pub const MapPanel = struct {
         window.render(scene) catch |err| {
             slog.err("Failed to render Map Panel window: {}", .{err});
         };
+        // After the render, which can start a spread.
+        setPumping(window, window.state.isPopupOpen() or window.destinations.isWaiting() or self.traffic.isWaiting() or window.isAwaitingSpread() or window.state.is_choosing_regions);
         setRippling(window, window.hasRipple(scene, clock.Ticks.now().ms));
     }
 
@@ -461,7 +462,7 @@ fn stopTimers(window: *MapPanelWindow) void {
 }
 
 fn setPumping(window: *MapPanelWindow, is_wanted: bool) void {
-    setTimerRunning(&window.panel, &window.is_pumping, PUMP_TIMER_ID, PUMP_INTERVAL_MS, is_wanted) catch |err| slog.warn("Failed to start the Map Panel's timer, so Eve Stars' replies wait for the tick: {}", .{err});
+    setTimerRunning(&window.panel, &window.is_pumping, PUMP_TIMER_ID, PUMP_INTERVAL_MS, is_wanted) catch |err| slog.warn("Failed to start the Map Panel's timer, so Eve Stars' replies and spread maps wait for the tick: {}", .{err});
 }
 
 fn setRippling(window: *MapPanelWindow, is_wanted: bool) void {

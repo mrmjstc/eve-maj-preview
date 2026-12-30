@@ -37,6 +37,7 @@ const universe = @import("../../map/universe.zig");
 const layout = @import("../../map/layout.zig");
 const campaigns_mod = @import("../../map/campaigns.zig");
 const pilots_feed = @import("../../map/pilots_feed.zig");
+const spreads_mod = @import("../../map/spreads.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const security = @import("../../map/security.zig");
 const scout = @import("../../clients/scout.zig");
@@ -51,6 +52,7 @@ const Campaigns = campaigns_mod.Campaigns;
 const Destinations = destinations_mod.Destinations;
 const FixedText = fixed_text.FixedText;
 const LabelSprites = label_sprites_mod.LabelSprites;
+const Layout = layout.Layout;
 const MapColors = config_mod.MapColors;
 const MapFonts = paint.MapFonts;
 const Writer = panel_chrome.Writer;
@@ -62,6 +64,7 @@ const PilotsFeed = pilots_feed.PilotsFeed;
 const Regions = layout.Regions;
 const RegionIndex = universe.RegionIndex;
 const Scene = scene_mod.Scene;
+const Spreads = spreads_mod.Spreads;
 const SystemIndex = universe.SystemIndex;
 const Theme = theme_mod.Theme;
 const TitleBar = title_bar_mod.TitleBar;
@@ -143,6 +146,10 @@ pub const MapPanelWindow = struct {
     /// Borrowed; outlives the window.
     config: *const config_mod.Config,
     state: MapState,
+    /// The maps Spread Out Systems has worked out.
+    spreads: Spreads = .{},
+    /// When the map began to show compact for want of its spread; null while it isn't.
+    spread_wait_start_ms: ?u64 = null,
     /// The region IDs last read from the settings, so only a change to them moves the map; following a client doesn't touch them.
     settled_region_ids: [layout.MAX_REGIONS]u32,
     /// The window is waiting for the mouse to leave, to clear the hover.
@@ -194,6 +201,7 @@ pub const MapPanelWindow = struct {
 
     pub fn deinit(self: *MapPanelWindow) void {
         self.label_sprites.deinit();
+        self.spreads.deinit(self.panel.panelAllocator());
         if (self.mask) |*mask| mask.deinit();
         self.label_font.deinit(self.panel.panelAllocator());
         self.title_font.deinit(self.panel.panelAllocator());
@@ -684,6 +692,17 @@ pub const MapPanelWindow = struct {
         return false;
     }
 
+    /// While true, the panel should render more often than the tick, so the spread shows as soon as it's ready.
+    pub fn isAwaitingSpread(self: *const MapPanelWindow) bool {
+        return self.spread_wait_start_ms != null and self.spreads.isWaiting();
+    }
+
+    /// Null while there's no wait to show.
+    fn spinnerStep(self: *const MapPanelWindow, now_ms: u64) ?usize {
+        if (self.state.is_picking_region or !self.spreads.isWaiting()) return null;
+        return look.spinnerStepAt(now_ms -| (self.spread_wait_start_ms orelse return null));
+    }
+
     /// Eve Stars sums the picked metric over longer spans than ESI's hour.
     pub fn showsSpans(self: *const MapPanelWindow) bool {
         const map_settings = &self.config.map_panel;
@@ -760,6 +779,7 @@ pub const MapPanelWindow = struct {
         // Only an open menu shows ESI's answers.
         if (self.state.menu != null) hasher.update(std.mem.asBytes(&self.pilots.revision));
         hasher.update(std.mem.asBytes(&scene.traffic.revision));
+        if (self.spinnerStep(now_ms)) |step| hasher.update(std.mem.asBytes(&step));
         if (scene.stats) |stats| {
             hasher.update(std.mem.asBytes(&stats.fetched_ms));
             hasher.update(std.mem.asBytes(&stats.campaigns_revision));
@@ -811,6 +831,8 @@ pub const MapPanelWindow = struct {
         self.hashShownSystems(&hasher);
         self.hashBorder(&hasher);
         hasher.update(std.mem.asBytes(&self.config.map_panel.compact_maps));
+        hasher.update(std.mem.asBytes(&self.config.map_panel.spread_systems));
+        hasher.update(std.mem.asBytes(&self.spreads.revision));
         hasher.update(std.mem.asBytes(&self.config.map_panel.show_region_dividers));
         hasher.update(std.mem.asBytes(&self.state.layout.view));
         self.hashAreaAndFonts(&hasher);
@@ -899,11 +921,20 @@ pub const MapPanelWindow = struct {
         const signature = self.layoutSignature();
         if (self.state.layout_signature == signature) return;
         self.state.layout_signature = signature;
-        self.state.layout.system_map = self.state.systemMap();
-        self.state.layout.border = borderFromSettings(&self.config.map_panel);
-        self.state.layout.is_compact = self.config.map_panel.compact_maps;
-        self.state.layout.has_dividers = self.config.map_panel.show_region_dividers;
-        self.state.layout.build(self.state.regions, areas.map);
+        const map_settings = &self.config.map_panel;
+        const map_layout = &self.state.layout;
+        map_layout.system_map = self.state.systemMap();
+        map_layout.border = borderFromSettings(map_settings);
+        const is_spread = map_settings.spread_systems and self.state.regions.count > 1 and map_layout.system_map == null;
+        const spread_key: ?u64 = if (is_spread) Layout.spreadKey(&self.state.regions, &map_layout.border) else null;
+        // Until its spread is worked out the map shows compact, which is also where the systems start from.
+        map_layout.is_compact = map_settings.compact_maps or is_spread;
+        map_layout.has_dividers = map_settings.show_region_dividers and !is_spread;
+        map_layout.spread = if (spread_key) |key| self.spreads.find(key) else null;
+        map_layout.build(self.state.regions, areas.map);
+        if (spread_key) |key| self.spreads.want(self.panel.panelAllocator(), map_layout, key);
+        const is_waiting = is_spread and map_layout.spread == null;
+        self.spread_wait_start_ms = if (is_waiting) self.spread_wait_start_ms orelse clock.Ticks.now().ms else null;
         self.state.labels_signature = null;
     }
 
@@ -1103,6 +1134,7 @@ pub const MapPanelWindow = struct {
         self.panel.followSquareFrame(if (theme.window_radius == 0) theme.colors.border else null);
         try self.ensureFonts(theme);
 
+        self.spreads.pump(self.panel.panelAllocator());
         self.updateMarks(scene);
         self.followActive();
         self.ensureTimers(scene);
@@ -1139,6 +1171,7 @@ pub const MapPanelWindow = struct {
             .has_eve_stars = self.hasEveStars(),
             .is_map_only = is_map_only,
             .menu = if (self.state.menu) |*menu| .{ .menu = menu, .context = self.menuContext(scene.destinations, menu) } else null,
+            .spinner_step = self.spinnerStep(now_ms),
             .label_sprites = &self.label_sprites,
             .mask = &self.mask,
         };

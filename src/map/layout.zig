@@ -7,6 +7,7 @@ const jump_range = @import("jump_range.zig");
 const jump_tree = @import("jump_tree.zig");
 const packing = @import("packing.zig");
 const range_view = @import("range_view.zig");
+const spreading = @import("spreading.zig");
 const system_map_mod = @import("system_map.zig");
 const universe = @import("universe.zig");
 const wormholes = @import("wormholes.zig");
@@ -15,6 +16,7 @@ const Dividers = dividers_mod.Dividers;
 const JumpTree = jump_tree.JumpTree;
 const MapPoint = universe.MapPoint;
 const Reach = jump_range.Reach;
+const Spread = spreading.Spread;
 const RegionIndex = universe.RegionIndex;
 const SystemIndex = universe.SystemIndex;
 const SystemMap = system_map_mod.SystemMap;
@@ -48,6 +50,7 @@ pub const MAX_EDGES = (MAX_REGION_EDGES + MAX_REGION_EXITS) * MAX_REGIONS + MAX_
 pub const MAX_EXITS = MAX_REGION_EXITS * MAX_REGIONS;
 comptime {
     std.debug.assert(range_view.MAX_SYSTEMS < MAX_NODES);
+    std.debug.assert(MAX_NODES <= spreading.MAX_SYSTEMS and MAX_EDGES <= spreading.MAX_GATES);
     std.debug.assert(jump_tree.MAX_SYSTEMS <= MAX_NODES);
 }
 /// Wormhole and Ansiblex stubs shown at once; past both hubs' forty-odd wormholes and the gates out of a coalition's busiest regions.
@@ -351,7 +354,7 @@ const LabelSpots = struct {
 const RegionLabelSpot = struct {
     side: Side,
     alignment: Alignment,
-    /// Lines further out than the side itself.
+    /// Lines further out than the side itself, or down from the top inside it.
     step: i32 = 0,
 
     const Side = enum { above, below, left, right, inside_top, inside_bottom };
@@ -367,7 +370,7 @@ const RegionLabelSpot = struct {
             .above => around.top - REGION_LABEL_GAP - (self.step + 1) * line_height,
             .below => around.bottom + REGION_LABEL_GAP + self.step * line_height,
             .left, .right => self.aligned(around.top, around.bottom, line_height),
-            .inside_top => around.top + REGION_LABEL_GAP,
+            .inside_top => around.top + REGION_LABEL_GAP + self.step * line_height,
             .inside_bottom => around.bottom - REGION_LABEL_GAP - line_height,
         };
         return .fromSized(.{ .left = left, .top = top, .width = width, .height = line_height });
@@ -575,6 +578,8 @@ pub const Layout = struct {
     border: Border = .{},
     /// Whether the regions fit into each other's empty space, rather than each keeping its box REGION_GAP from the others'.
     is_compact: bool = true,
+    /// Borrowed, and read only by build: where the systems sit in place of CCP's map, for the same spreadKey.
+    spread: ?*const Spread = null,
     /// Whether lines divide the regions; `dividers` is out of date while they don't.
     has_dividers: bool = false,
     /// The region of each of `regions`, then of each piece of border systems joined by their own gates, nearest first; a region can have several pieces.
@@ -611,6 +616,8 @@ pub const Layout = struct {
     gathered_border: Border = .{},
     /// The `is_compact` they were gathered for.
     was_compact: bool = true,
+    /// The key of the `spread` they were gathered with; null for none.
+    gathered_spread: ?u64 = null,
     /// The pixels to one of CCP's map units at full fit, which the gates and bridges were last bent for; 0 before that.
     fitted_scale: f32 = 0,
     /// Each node's point on CCP's map, shifted by its group's offset, or its place on `system_map`, in `nodes` order.
@@ -627,7 +634,7 @@ pub const Layout = struct {
     dividers: Dividers = .{},
     /// Whether `dividers` are those of the systems gathered.
     has_traced_dividers: bool = false,
-    /// Which of `regions` each group shares a side of the dividers with, by its place in `groups`; set with `dividers`.
+    /// Which of `regions` each group shares a side of the dividers, or a part of a spread map, with, by its place in `groups`; set by placeGroupsInSlots.
     group_slots: [MAX_GROUPS]u8 = undefined,
     /// Which way each exit points on CCP's map, as a unit step, by its place in `exits`.
     exit_steps: [MAX_EXITS]Vector = undefined,
@@ -672,8 +679,8 @@ pub const Layout = struct {
             if (self.hasPortal(from, end.target)) continue;
             self.portal_steps[self.portal_count] = switch (end.target) {
                 .hub => self.freestStep(from),
-                // CCP's directions mean nothing among a tree's rows.
-                .system => |system| if (self.shownTree() != null) self.freestStep(from) else stepToward(universe.systemInfo(end.system), universe.systemInfo(system)),
+                // CCP's directions mean nothing among a tree's rows, or once spread.
+                .system => |system| if (self.shownTree() != null or self.gathered_spread != null) self.freestStep(from) else stepToward(universe.systemInfo(end.system), universe.systemInfo(system)),
             };
             self.portals[self.portal_count] = .{ .from_index = from, .target = end.target };
             self.portal_count += 1;
@@ -706,7 +713,7 @@ pub const Layout = struct {
         return false;
     }
 
-    /// The middle of the widest gap between the ways the node at `from`'s gates and portals leave it on the map; up with none.
+    /// The middle of the widest gap between the ways the node at `from`'s gates, exits and portals leave it on the map; up with none.
     fn freestStep(self: *const Layout, from: NodeIndex) Vector {
         var angles: [MAX_LINKS + MAX_PORTALS]f32 = undefined;
         var count: usize = 0;
@@ -717,8 +724,8 @@ pub const Layout = struct {
             if (count == MAX_LINKS) break;
             const other = universe.systemInfo(neighbour);
             var delta: Vector = .{ @floatFromInt(@as(i32, other.x) - info.x), @floatFromInt(@as(i32, other.y) - info.y) };
-            if (self.system_map != null) {
-                // Gates further out than it shows aren't drawn.
+            if (self.system_map != null or self.gathered_spread != null) {
+                // Gates further out than a system map shows aren't drawn, and a spread map's exits are counted below.
                 const shown = self.nodeOf(neighbour) orelse continue;
                 delta = vectorOfPoint(self.points[shown.toInt()]) - vectorOfPoint(self.points[from.toInt()]);
             }
@@ -730,6 +737,13 @@ pub const Layout = struct {
             if (portal.from_index != from) continue;
             angles[count] = std.math.atan2(step[1], step[0]);
             count += 1;
+        }
+        if (self.gathered_spread != null) {
+            for (self.exits[0..self.exit_count], self.exit_steps[0..self.exit_count]) |exit, step| {
+                if (exit.from_index != from) continue;
+                angles[count] = std.math.atan2(step[1], step[0]);
+                count += 1;
+            }
         }
         if (count == 0) return .{ 0, -1 };
         std.mem.sort(f32, angles[0..count], {}, std.sort.asc(f32));
@@ -814,24 +828,36 @@ pub const Layout = struct {
         }
     }
 
-    /// Null when no spot lies inside `label_area`.
+    /// Null when no spot lies inside `label_area`, or none is clear beside a spread map's border piece.
     fn leastCrowdedSpot(self: *const Layout, label_area: Rect, group: usize, width: i32, line_height: i32, taken: []const Rect) ?Rect {
+        const alignments = std.enums.values(RegionLabelSpot.Alignment);
+        const region_area = self.region_areas[group];
+        const is_spread = self.gathered_spread != null;
+        // Past a spread region's sides lie the next ones, so its name can need a line among its own systems.
+        const inner_line_count: usize = if (is_spread) @intCast(@divTrunc(region_area.height(), line_height)) else 0;
         var best: ?Rect = null;
         var best_crowding: usize = std.math.maxInt(usize);
-        for (REGION_LABEL_SPOTS) |spot| {
-            const box = spot.place(self.region_areas[group], width, line_height);
+        for (0..REGION_LABEL_SPOTS.len + inner_line_count * alignments.len) |index| {
+            if (index == REGION_LABEL_SPOTS.len and best_crowding < COVERING_COST) break;
+            const spot: RegionLabelSpot = if (index < REGION_LABEL_SPOTS.len) REGION_LABEL_SPOTS[index] else blk: {
+                const inner_index = index - REGION_LABEL_SPOTS.len;
+                break :blk .{ .side = .inside_top, .alignment = alignments[inner_index % alignments.len], .step = @intCast(inner_index / alignments.len + 1) };
+            };
+            const box = spot.place(region_area, width, line_height);
             if (!label_area.contains(box)) continue;
             var crowding = self.crowdingAt(box, taken, best_crowding);
-            if (crowding < best_crowding and self.has_dividers and !self.isOnOwnSide(box, group)) crowding += COVERING_COST;
+            if (crowding < best_crowding and (self.has_dividers or is_spread) and !self.isOnOwnSide(box, group)) crowding += COVERING_COST;
             if (crowding >= best_crowding) continue;
             best = box;
             best_crowding = crowding;
             if (crowding == 0) break;
         }
+        // A piece past the border has little room once spread, and no name is better than one over a system's.
+        if (is_spread and group >= self.regions.count and best_crowding >= COVERING_COST) return null;
         return best;
     }
 
-    /// Whether `box` lies wholly on `group`'s side of the dividers.
+    /// Whether `box` lies among `group`'s systems, and wholly on its side of the dividers.
     fn isOnOwnSide(self: *const Layout, box: Rect, group: usize) bool {
         const nearest = self.nearestNode(box.center()) orelse return true;
         if (self.group_slots[self.node_groups[nearest.toInt()]] != self.group_slots[group]) return false;
@@ -971,6 +997,10 @@ pub const Layout = struct {
             // Jump Tree fills its area, so another shape spaces it out anew.
             return self.shownTree() == null or std.meta.eql(self.area.size(), area.size());
         }
+        const wanted_spread = if (self.spread) |spread| spread.key else null;
+        if (self.gathered_spread != wanted_spread) return false;
+        // A spread map fills its area too.
+        if (self.gathered_spread != null and !std.meta.eql(self.area.size(), area.size())) return false;
         return self.gathered_map == null and self.was_compact == self.is_compact and self.gathered_border.eql(&self.border) and std.mem.eql(RegionIndex, self.regions.slice(), regions.slice());
     }
 
@@ -982,6 +1012,7 @@ pub const Layout = struct {
         self.gathered_map = self.system_map;
         self.gathered_border = self.border;
         self.was_compact = self.is_compact;
+        self.gathered_spread = null;
         self.fitted_scale = 0;
         self.has_traced_dividers = false;
         self.offsets = @splat(.{ .x = 0, .y = 0 });
@@ -992,6 +1023,7 @@ pub const Layout = struct {
             var links = universe.neighbours(self.nodes[index].system);
             while (links.next()) |neighbour| self.addGate(.fromInt(index), neighbour);
         }
+        if (self.gathered_spread != null) self.aimExits();
         self.sortLabelOrder();
     }
 
@@ -1007,6 +1039,67 @@ pub const Layout = struct {
         }
         self.border_start = self.node_count;
         self.gatherBorder();
+        if (self.spread) |spread| self.takeSpread(spread);
+    }
+
+    /// Moves every node to its place in `spread`, stretched over the whole area.
+    fn takeSpread(self: *Layout, spread: *const Spread) void {
+        std.debug.assert(spread.system_count == self.node_count);
+        // While they're still where describe had them.
+        self.placeGroupsInSlots();
+        self.gathered_spread = spread.key;
+        self.fillArea();
+        self.region_bounds = @splat(.{});
+        const low = vectorOfPoint(.{ .x = self.bounds.min_x, .y = self.bounds.min_y });
+        for (self.points[0..self.node_count], self.node_groups[0..self.node_count], spread.places[0..self.node_count]) |*point, group, place| {
+            const moved = @round(low + place * self.bounds.size());
+            point.* = .{ .x = @intFromFloat(moved[0]), .y = @intFromFloat(moved[1]) };
+            self.region_bounds[group].include(point.*);
+        }
+    }
+
+    /// Lays the map out in the area's own pixels, so the bounds that fit exactly are the area less the margin fitTo keeps.
+    fn fillArea(self: *Layout) void {
+        const room = self.area.size();
+        self.bounds = .{};
+        self.bounds.include(.{ .x = MARGIN * jump_tree.UNITS_PER_PIXEL, .y = MARGIN * jump_tree.UNITS_PER_PIXEL });
+        self.bounds.include(.{ .x = (room.width - MARGIN) * jump_tree.UNITS_PER_PIXEL, .y = (room.height - MARGIN) * jump_tree.UNITS_PER_PIXEL });
+    }
+
+    /// Points each exit away from its system's gates and earlier exits, as CCP's directions mean nothing once spread.
+    fn aimExits(self: *Layout) void {
+        const count = self.exit_count;
+        self.exit_count = 0;
+        for (self.exits[0..count], self.exit_steps[0..count]) |exit, *step| {
+            step.* = self.freestStep(exit.from_index);
+            self.exit_count += 1;
+        }
+    }
+
+    /// One number for the systems that `regions` show with `border`, whatever order they were picked in.
+    pub fn spreadKey(regions: *const Regions, border: *const Border) u64 {
+        var sorted = regions.*;
+        std.mem.sort(RegionIndex, sorted.items[0..sorted.count], {}, comesFirst);
+        var hasher: std.hash.Wyhash = .init(0);
+        hasher.update(std.mem.sliceAsBytes(sorted.slice()));
+        hasher.update(std.mem.asBytes(&border.jumps));
+        hasher.update(std.mem.sliceAsBytes(border.peeredSlice()));
+        return hasher.final();
+    }
+
+    /// Fills `network` with the systems and gates shown, for spreading; only while they sit on CCP's map.
+    pub fn describe(self: *Layout, network: *spreading.Network) void {
+        self.placeGroupsInSlots();
+        network.system_count = self.node_count;
+        network.region_count = self.regions.count;
+        network.gate_count = self.edge_count;
+        const low = vectorOfPoint(.{ .x = self.bounds.min_x, .y = self.bounds.min_y });
+        const size = @max(Vector{ 1, 1 }, self.bounds.size());
+        for (self.points[0..self.node_count], self.node_groups[0..self.node_count], network.starts[0..self.node_count], network.homes[0..self.node_count]) |point, group, *start, *home| {
+            start.* = (vectorOfPoint(point) - low) / size;
+            home.* = self.group_slots[group];
+        }
+        for (self.edges[0..self.edge_count], network.gates[0..self.edge_count]) |edge, *gate| gate.* = .{ @intCast(edge.first_index.toInt()), @intCast(edge.second_index.toInt()) };
     }
 
     fn gatherSystemMap(self: *Layout, shown: *const SystemMap) void {
@@ -1032,10 +1125,7 @@ pub const Layout = struct {
         const room = self.area.size();
         var buffer: [jump_tree.MAX_SYSTEMS]MapPoint = undefined;
         for (tree.slice(), jump_tree.place(tree, room, &buffer)) |system, point| self.addNodeAt(system, point, 0);
-        // It's laid out in the area's own pixels, so the bounds that fit exactly are the area less the margin fitTo keeps.
-        self.bounds = .{};
-        self.bounds.include(.{ .x = MARGIN * jump_tree.UNITS_PER_PIXEL, .y = MARGIN * jump_tree.UNITS_PER_PIXEL });
-        self.bounds.include(.{ .x = (room.width - MARGIN) * jump_tree.UNITS_PER_PIXEL, .y = (room.height - MARGIN) * jump_tree.UNITS_PER_PIXEL });
+        self.fillArea();
     }
 
     /// Null while Jump Tree is closed.
@@ -1266,7 +1356,7 @@ pub const Layout = struct {
         self.dividers.trace(sites[0..count]);
     }
 
-    /// Puts each of `regions` on its own side of the dividers, and each border piece on the side of the region nearest it.
+    /// Gives each of `regions` its own slot, and each border piece that of the region nearest it.
     fn placeGroupsInSlots(self: *Layout) void {
         for (self.group_slots[0..self.regions.count], 0..) |*slot, region_slot| slot.* = @intCast(region_slot);
         var nearest: [MAX_GROUPS]i64 = @splat(std.math.maxInt(i64));
@@ -1864,6 +1954,10 @@ fn unitOr(vector: Vector, fallback: Vector) Vector {
     return if (length > 0) vector / @as(Vector, @splat(length)) else fallback;
 }
 
+fn comesFirst(_: void, first: RegionIndex, second: RegionIndex) bool {
+    return first.toInt() < second.toInt();
+}
+
 fn gateCount(system: SystemIndex) usize {
     var links = universe.neighbours(system);
     var count: usize = 0;
@@ -1974,6 +2068,35 @@ fn distanceToNearest(layout: *const Layout, edge: Edge) f32 {
         }
     }
     return nearest;
+}
+
+/// Spreads what `layout` was just built for; the caller frees it.
+fn testSpread(layout: *Layout) !*Spread {
+    const network = try testing.allocator.create(spreading.Network);
+    defer testing.allocator.destroy(network);
+    layout.describe(network);
+    const spreader = try testing.allocator.create(spreading.Spreader);
+    defer testing.allocator.destroy(spreader);
+    const spread = try testing.allocator.create(Spread);
+    spread.* = .{ .key = Layout.spreadKey(&layout.regions, &layout.border), .system_count = network.system_count, .places = undefined };
+    spreader.spread(network, &spread.places);
+    return spread;
+}
+
+/// How many pairs of gates cross as straight lines, apart from those that share a system.
+fn crossingCount(layout: *const Layout) usize {
+    const edges = layout.edges[0..layout.edge_count];
+    var count: usize = 0;
+    for (edges, 0..) |edge, index| {
+        for (edges[0..index]) |other| {
+            if (edge.first_index == other.first_index or edge.first_index == other.second_index or edge.second_index == other.first_index or edge.second_index == other.second_index) continue;
+            const ends = [_]NodeIndex{ edge.first_index, edge.second_index, other.first_index, other.second_index };
+            var places: [ends.len]Vector = undefined;
+            for (&places, ends) |*place, end| place.* = vectorOfPoint(layout.points[end.toInt()]);
+            count += @intFromBool(segmentsCross(places[0], places[1], places[2], places[3]));
+        }
+    }
+    return count;
 }
 
 test "every region's systems and gates fit their arrays, and stay inside the area" {
@@ -2101,6 +2224,126 @@ test "changing whether regions are compact gathers again, and compact ones are d
     layout.is_compact = false;
     layout.build(regions, TEST_AREA);
     try testing.expectEqual(spaced_scale, layout.fitted_scale);
+}
+
+test "spread regions fill the area with no more gates crossing, and stretch with it" {
+    var regions: Regions = .one(try regionNamed("Cloud Ring"));
+    try testing.expect(regions.add(try regionNamed("Fade")));
+    var layout: Layout = .{};
+    layout.build(regions, TEST_AREA);
+    const compact_crossing_count = crossingCount(&layout);
+    const compact_first = layout.points[0];
+    const spread = try testSpread(&layout);
+    defer testing.allocator.destroy(spread);
+    layout.spread = spread;
+    layout.build(regions, TEST_AREA);
+    try testing.expect(crossingCount(&layout) <= compact_crossing_count);
+
+    const wide_area: Rect = .{ .left = 0, .top = 20, .right = 1520, .bottom = 530 };
+    for ([_]Rect{ TEST_AREA, wide_area }) |area| {
+        layout.build(regions, area);
+        var shown: Bounds = .{};
+        for (layout.nodes[0..layout.node_count], spread.places[0..layout.node_count]) |node, place| {
+            shown.include(.{ .x = node.x, .y = node.y });
+            const room: Vector = .{ @floatFromInt(area.width() - 2 * MARGIN), @floatFromInt(area.height() - 2 * MARGIN) };
+            const corner: Vector = .{ @floatFromInt(area.left + MARGIN), @floatFromInt(area.top + MARGIN) };
+            try testing.expect(lengthOf(vectorOf(node) - corner - place * room) < 2);
+        }
+        try testing.expect(@as(f32, @floatFromInt(shown.width())) > 0.8 * @as(f32, @floatFromInt(area.width())));
+        try testing.expect(@as(f32, @floatFromInt(shown.height())) > 0.8 * @as(f32, @floatFromInt(area.height())));
+    }
+
+    layout.spread = null;
+    layout.build(regions, TEST_AREA);
+    try testing.expectEqual(compact_first, layout.points[0]);
+}
+
+test "a spread map's exits point clear of their system's gates and of each other" {
+    var regions: Regions = .one(try regionNamed("Cloud Ring"));
+    try testing.expect(regions.add(try regionNamed("Fade")));
+    var layout: Layout = .{};
+    layout.build(regions, TEST_AREA);
+    const spread = try testSpread(&layout);
+    defer testing.allocator.destroy(spread);
+    layout.spread = spread;
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.exit_count > 0);
+    for (layout.exits[0..layout.exit_count], layout.exit_steps[0..layout.exit_count], 0..) |exit, step, index| {
+        const from = vectorOfPoint(layout.points[exit.from_index.toInt()]);
+        for (layout.edges[0..layout.edge_count]) |edge| {
+            if (edge.first_index != exit.from_index and edge.second_index != exit.from_index) continue;
+            const other = if (edge.first_index == exit.from_index) edge.second_index else edge.first_index;
+            const way = unitOr(vectorOfPoint(layout.points[other.toInt()]) - from, .{ 0, 0 });
+            try testing.expect(@reduce(.Add, way * step) < 0.95);
+        }
+        for (layout.exits[0..index], layout.exit_steps[0..index]) |other, other_step| {
+            if (other.from_index == exit.from_index) try testing.expect(@reduce(.Add, other_step * step) < 0.95);
+        }
+    }
+}
+
+test "a spread map names each region among its own systems" {
+    var regions: Regions = .one(try regionNamed("Cloud Ring"));
+    try testing.expect(regions.add(try regionNamed("Fade")));
+    var layout: Layout = .{};
+    layout.build(regions, TEST_AREA);
+    const spread = try testSpread(&layout);
+    defer testing.allocator.destroy(spread);
+    layout.spread = spread;
+    layout.build(regions, TEST_AREA);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeRegionLabels(TEST_AREA, &.{}, &@as([MAX_GROUPS]i32, @splat(90)), 20);
+    for (layout.region_labels[0..layout.group_count], layout.groupRegions()) |label, region| {
+        const nearest = layout.nearestNode(label.?.center()).?;
+        try testing.expectEqual(region, universe.systemInfo(layout.nodes[nearest.toInt()].system).region);
+    }
+}
+
+test "a spread map leaves out a border piece's name rather than cover a system's" {
+    var regions: Regions = .one(try regionNamed("Cloud Ring"));
+    try testing.expect(regions.add(try regionNamed("Fade")));
+    var layout: Layout = .{ .border = .{ .jumps = 2 } };
+    layout.build(regions, TEST_AREA);
+    const spread = try testSpread(&layout);
+    defer testing.allocator.destroy(spread);
+    layout.spread = spread;
+    layout.build(regions, TEST_AREA);
+    layout.placeLabels(TEST_AREA, &.{}, .{ .nodes = &TEST_NODE_WIDTHS, .exits = &TEST_EXIT_WIDTHS }, TEST_LINE_HEIGHT, NODE_CLEARANCE);
+    layout.placeRegionLabels(TEST_AREA, &.{}, &@as([MAX_GROUPS]i32, @splat(90)), 20);
+    var shown_count: usize = 0;
+    for (layout.region_labels[regions.count..layout.group_count]) |region_label| {
+        const label = region_label orelse continue;
+        shown_count += 1;
+        for (layout.nodes[0..layout.node_count]) |node| {
+            if (node.label) |name| try testing.expect(!label.overlaps(name));
+        }
+    }
+    try testing.expect(shown_count > 0);
+}
+
+test "a spread's key is the same whichever region was picked first, and changes with the border" {
+    const first = try regionNamed("Cloud Ring");
+    const second = try regionNamed("Fade");
+    var regions: Regions = .one(first);
+    try testing.expect(regions.add(second));
+    var reversed: Regions = .one(second);
+    try testing.expect(reversed.add(first));
+    const key = Layout.spreadKey(&regions, &.{});
+    try testing.expectEqual(key, Layout.spreadKey(&reversed, &.{}));
+    try testing.expect(key != Layout.spreadKey(&regions, &.{ .jumps = 1 }));
+}
+
+test "a spread map's border systems are spread too, beside the regions" {
+    var regions: Regions = .one(try regionNamed("Cloud Ring"));
+    try testing.expect(regions.add(try regionNamed("Fade")));
+    var layout: Layout = .{ .border = .{ .jumps = 1 } };
+    layout.build(regions, TEST_AREA);
+    try testing.expect(layout.border_start < layout.node_count);
+    const spread = try testSpread(&layout);
+    defer testing.allocator.destroy(spread);
+    layout.spread = spread;
+    layout.build(regions, TEST_AREA);
+    for (layout.nodes[0..layout.node_count]) |node| try testing.expect(TEST_AREA.containsPoint(.{ .x = node.x, .y = node.y }));
 }
 
 test "dividers keep clear of the regions either side, crossing none of their own gates, whether or not they're compact" {

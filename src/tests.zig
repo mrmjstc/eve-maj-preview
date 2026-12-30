@@ -114,6 +114,7 @@ test {
     _ = @import("map/search.zig");
     _ = @import("map/security.zig");
     _ = @import("map/sov_hubs.zig");
+    _ = @import("map/spreading.zig");
     _ = @import("map/stats.zig");
     _ = @import("map/storms.zig");
     _ = @import("map/system_links.zig");

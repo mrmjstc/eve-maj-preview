@@ -25,6 +25,11 @@ repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equa
 repeated-number panels/glyphs.zig const KEY_RADIUS: f32 = 0.8;  # a key's corners, equal to a line's width by coincidence
 repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
 repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
+repeated-number map/spreading.zig const BESIDE_COST: f32 = 0.12;  # a cost, equal to a share of the map's height by coincidence
+repeated-number map/spreading.zig self.parts.weights[part] += 0.3 *  # how fast the parts' sizes even out, equal to a drift's reach by coincidence
+repeated-number map/spreading.zig self.settle(FINAL_SETTLE_ROUNDS, 1.5, 0.05);  # the smallest step, equal to untangling's share by coincidence
+repeated-number map/spreading.zig return scaled(left, 0.6 * best);  # a bow's share of the widest, equal to a cost by coincidence
+repeated-number map/spreading.zig (0.3 + 0.7 * random.float(f32))  # a random share, equal to a bow's shrinking by coincidence
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
 # §2 log scopes: files in one feature share its scope.
 log-scope main_windows.zig Scoped("main")  # shared with main_linux.zig
