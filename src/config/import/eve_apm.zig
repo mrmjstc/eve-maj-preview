@@ -205,12 +205,10 @@ fn appendCodepoint(arena: std.mem.Allocator, out: *std.ArrayList(u8), codepoint:
 fn escapeAt(text: []const u8, index: usize) ?Escape {
     const rest = text[index..];
     if (rest.len < 2 or rest[0] != '\\') return null;
-    const base: u8 = if (rest[1] == 'x') 16 else 8;
-    const digits_start: usize = if (rest[1] == 'x') 2 else 1;
-    var digits_end = digits_start;
-    while (digits_end < rest.len and std.ascii.isHex(rest[digits_end])) : (digits_end += 1) {
-        _ = std.fmt.charToDigit(rest[digits_end], base) catch break;
-    }
+    const is_hex = rest[1] == 'x';
+    const base: u8 = if (is_hex) 16 else 8;
+    const digits_start: usize = if (is_hex) 2 else 1;
+    const digits_end = std.mem.findNonePos(u8, rest, digits_start, if (is_hex) "0123456789abcdefABCDEF" else "01234567") orelse rest.len;
     if (std.fmt.parseInt(u16, rest[digits_start..digits_end], base)) |character| return .{ .character = character, .length = digits_end } else |_| {}
     const character: u16 = switch (rest[1]) {
         'a' => 0x07,
@@ -251,7 +249,8 @@ fn qtColor(raw: ?[]const u8) ?u32 {
     var i: usize = 0;
     while (i < fields.len) {
         const escape: Escape = escapeAt(fields, i) orelse .{ .character = fields[i], .length = 1 };
-        bytes.appendBounded(std.math.cast(u8, escape.character) orelse return null) catch return null;
+        if (bytes.items.len == COLOR_VARIANT_SIZE) return null;
+        bytes.appendAssumeCapacity(std.math.cast(u8, escape.character) orelse return null);
         i += escape.length;
     }
     if (bytes.items.len != COLOR_VARIANT_SIZE or !std.mem.startsWith(u8, bytes.items, COLOR_VARIANT_START)) return null;
@@ -750,12 +749,21 @@ test "unescape undoes QSettings' backslash escapes and leaves an unknown one alo
     try testing.expectEqualStrings("C:\\EVE\\", try unescape(arena, "C:\\EVE\\"));
 }
 
+test "an escape's number ends at the first character that isn't one of its digits" {
+    try testing.expectEqual(Escape{ .character = 0o101, .length = 4 }, escapeAt("\\1018", 0).?);
+    try testing.expectEqual(Escape{ .character = 0xE9, .length = 4 }, escapeAt("\\xe9g", 0).?);
+    try testing.expectEqual(Escape{ .character = 0xE9, .length = 4 }, escapeAt("\\xE9", 0).?);
+    try testing.expect(escapeAt("\\x", 0) == null);
+    try testing.expect(escapeAt("\\8", 0) == null);
+}
+
 test "qtColor reads a name and the binary form of a saved QColor" {
     try testing.expectEqual(0xFF654321, qtColor("#654321").?);
     try testing.expectEqual(0xFF654321, qtColor("@Variant(\\0\\0\\0\\x43\\x1\\xff\\xff\\x65\\x65\\x43\\x43!!\\0\\0)").?);
     try testing.expectEqual(0xFF00FF22, qtColor("\"@Variant(\\0\\0\\0\\x43\\x1\\xff\\xff\\0\\0\\xff\\xff\\\"\\\"\\0\\0)\"").?);
     try testing.expect(qtColor("@Variant(\\0\\0\\0\\x43\\x2\\xff\\xff\\0\\0\\0\\0\\0\\0\\0\\0)") == null);
     try testing.expect(qtColor("@Variant(\\0\\0)") == null);
+    try testing.expect(qtColor("@Variant(\\0\\0\\0\\x43\\x1\\xff\\xff\\x65\\x65\\x43\\x43!!\\0\\0\\0)") == null);
     try testing.expect(qtColor("@Invalid()") == null);
 }
 
