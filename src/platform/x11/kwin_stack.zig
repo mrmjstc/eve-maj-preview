@@ -1,4 +1,4 @@
-//! Where KWin stacks the app's own topmost windows on its Wayland session: in the app's order, over a fullscreen client, but under the taskbar.
+//! Where KWin stacks the app's own topmost windows: in the app's order, over a fullscreen client, but under the taskbar.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
@@ -26,6 +26,8 @@ const Stacked = struct {
 var g_buffer: [MAX_STACKED]Stacked = undefined;
 /// The app's windows that are shown and stay on top, bottom to top; main thread only.
 var g_stacked: std.ArrayList(Stacked) = .initBuffer(&g_buffer);
+/// A window removed while it was in use, which follow unties once another is; null for none, main thread only.
+var g_leaving: ?Stacked = null;
 /// The last window in use that isn't the app's own; main thread only.
 var g_active: ?xlib.Window = null;
 /// g_active while it's fullscreen; main thread only.
@@ -33,7 +35,7 @@ var g_fullscreen: ?xlib.Window = null;
 /// The wrong order restoreOrder last asked to change, so it asks once even where KWin keeps it; main thread only.
 var g_corrected: [MAX_STACKED]?xlib.Window = @splat(null);
 
-/// Before `window` is mapped, or while it's shown; does nothing away from KWin's Wayland session.
+/// Before `window` is mapped, or while it's shown; does nothing without KWin.
 pub fn add(connection: *const Connection, window: xlib.Window, rank: Rank) void {
     if (!window_manager.popupsCoverDesktop(connection) or stackedOf(window) != null) return;
     if (g_stacked.items.len == MAX_STACKED) {
@@ -43,19 +45,27 @@ pub fn add(connection: *const Connection, window: xlib.Window, rank: Rank) void 
     // restore's request not to be focused would otherwise put the window behind the one in use.
     _ = xlib.XDeleteProperty(connection.display, window, connection.atoms.net_wm_user_time);
     if (window_manager.activeWindow(connection)) |active| follow(connection, active);
-    settle(connection, insert(.{ .window = window, .rank = rank }));
+    settle(connection, insert(take(window) orelse .{ .window = window, .rank = rank }));
 }
 
+/// For a window that stays shown; unmap removes one that goes.
 pub fn remove(connection: *const Connection, window: xlib.Window) void {
-    const index = indexOf(window) orelse return;
-    tie(connection, &g_stacked.items[index], null);
-    _ = g_stacked.orderedRemove(index);
+    var stacked = take(window) orelse return;
+    if (isHeld(connection, &stacked)) g_leaving = stacked else tie(connection, &stacked, null);
 }
 
 /// Also puts `window` in its place, if it was added.
 pub fn map(connection: *const Connection, window: xlib.Window) void {
     _ = xlib.XMapWindow(connection.display, window);
     if (stackedOf(window) != null) arrange(connection);
+}
+
+/// Also removes `window`, if it was added.
+pub fn unmap(connection: *const Connection, window: xlib.Window) void {
+    // Before it's untied, so that it's still tied as it loses focus; see isHeld.
+    _ = xlib.XUnmapWindow(connection.display, window);
+    var stacked = take(window) orelse return;
+    tie(connection, &stacked, null);
 }
 
 /// Over the app's others of its rank; a window that wasn't added goes over every window it can.
@@ -71,11 +81,13 @@ pub fn bringForward(connection: *const Connection, window: xlib.Window) void {
 /// `active` is the window in use, or about to be, so that it never covers the app's windows as it comes forward.
 pub fn follow(connection: *const Connection, active: xlib.Window) void {
     if (!window_manager.popupsCoverDesktop(connection)) return;
-    // The others stay with the client while the map or the settings window is used over it.
-    if (connection.isOwnWindow(active)) return;
     const had_fullscreen = g_fullscreen != null;
-    g_active = active;
-    g_fullscreen = if (window_manager.isFullscreen(connection, active)) active else null;
+    // The others stay with the client while the map or the settings window is used over it.
+    if (!connection.isOwnWindow(active)) {
+        g_active = active;
+        g_fullscreen = if (window_manager.isFullscreen(connection, active)) active else null;
+    }
+    if (g_leaving) |leaving| remove(connection, leaving.window);
     for (g_stacked.items) |*stacked| settle(connection, stacked);
     // The taskbar shows again.
     if (had_fullscreen and g_fullscreen == null) arrange(connection);
@@ -103,6 +115,7 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
 
 /// Ties it to the fullscreen window, or to none while the user has it minimized, as the taskbar doesn't list dialogs.
 fn settle(connection: *const Connection, stacked: *Stacked) void {
+    if (isHeld(connection, stacked)) return;
     if (!window_manager.isMinimized(connection, stacked.window)) return tie(connection, stacked, g_fullscreen);
     const owner = stacked.owner orelse return;
     // The window manager minimizes a window's dialogs with it.
@@ -112,9 +125,16 @@ fn settle(connection: *const Connection, stacked: *Stacked) void {
     restore(connection, stacked.window);
 }
 
+/// Whether it must stay tied to its owner for now: KWin only lowers a fullscreen window as focus leaves it, or a window tied to it.
+fn isHeld(connection: *const Connection, stacked: *const Stacked) bool {
+    return stacked.owner != null and window_manager.activeWindow(connection) == stacked.window;
+}
+
 fn tie(connection: *const Connection, stacked: *Stacked, owner: ?xlib.Window) void {
     if (stacked.owner == owner) return;
     stacked.owner = owner;
+    // KWin may accept an order it refused while the window was tied to another.
+    g_corrected = @splat(null);
     if (owner) |window| {
         _ = xlib.XSetTransientForHint(connection.display, stacked.window, window);
     } else {
@@ -187,6 +207,15 @@ fn arrange(connection: *const Connection) void {
         }
         above = stacked.window;
     }
+}
+
+/// Out of g_stacked or g_leaving; null if it's in neither.
+fn take(window: xlib.Window) ?Stacked {
+    if (indexOf(window)) |index| return g_stacked.orderedRemove(index);
+    const leaving = g_leaving orelse return null;
+    if (leaving.window != window) return null;
+    g_leaving = null;
+    return leaving;
 }
 
 /// At the top of its rank; g_stacked must have room.

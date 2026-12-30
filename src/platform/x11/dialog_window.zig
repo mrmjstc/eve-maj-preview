@@ -91,7 +91,8 @@ pub const DialogWindow = struct {
         const window = self.window orelse return;
         self.window = null;
         const connection = connection_mod.current() orelse return;
-        kwin_stack.remove(connection, window);
+        // knots destroys the window next, so it can leave the screen already.
+        kwin_stack.unmap(connection, window);
     }
 
     /// Nothing to style, as the window manager draws no frame; see drawsOwnFrame.

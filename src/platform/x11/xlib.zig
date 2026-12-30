@@ -540,7 +540,6 @@ pub extern "X11" fn XGrabServer(display: *Display) c_int;
 pub extern "X11" fn XUngrabServer(display: *Display) c_int;
 pub extern "X11" fn XCheckTypedWindowEvent(display: *Display, window: Window, event_type: c_int, event: *XEvent) Bool;
 pub extern "X11" fn XCreateSimpleWindow(display: *Display, parent: Window, x: c_int, y: c_int, width: c_uint, height: c_uint, border_width: c_uint, border: c_ulong, background: c_ulong) Window;
-pub extern "X11" fn XQueryExtension(display: *Display, name: [*:0]const u8, major_opcode: *c_int, first_event: *c_int, first_error: *c_int) Bool;
 pub extern "X11" fn XSetWMHints(display: *Display, window: Window, hints: *const XWMHints) c_int;
 pub extern "X11" fn XSetTransientForHint(display: *Display, window: Window, owner: Window) c_int;
 pub extern "X11" fn XSetWMNormalHints(display: *Display, window: Window, hints: *const XSizeHints) void;
@@ -610,6 +609,7 @@ pub extern "Xdamage" fn XDamageQueryExtension(display: *Display, event_base: *c_
 pub extern "Xdamage" fn XDamageCreate(display: *Display, drawable: Drawable, level: c_int) Damage;
 pub extern "Xdamage" fn XDamageDestroy(display: *Display, damage: Damage) void;
 pub extern "Xdamage" fn XDamageSubtract(display: *Display, damage: Damage, repair: XserverRegion, parts: XserverRegion) void;
+pub extern "Xdamage" fn XDamageAdd(display: *Display, drawable: Drawable, region: XserverRegion) void;
 
 pub extern "Xfixes" fn XFixesCreateRegion(display: *Display, rectangles: ?[*]XRectangle, rectangle_count: c_int) XserverRegion;
 pub extern "Xfixes" fn XFixesDestroyRegion(display: *Display, region: XserverRegion) void;

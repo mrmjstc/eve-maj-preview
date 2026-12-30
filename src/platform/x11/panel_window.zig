@@ -224,7 +224,7 @@ pub const PanelWindow = struct {
         if (self.bitmap) |*bitmap| bitmap.deinit();
         const connection = connection_mod.current() orelse return;
         ceiling.forget(connection, self.window.window);
-        kwin_stack.remove(connection, self.window.window);
+        kwin_stack.unmap(connection, self.window.window);
         self.window.deinit(connection);
     }
 
@@ -310,8 +310,7 @@ pub const PanelWindow = struct {
         if (!self.is_shown) return;
         self.is_shown = false;
         const connection = connection_mod.current() orelse return;
-        kwin_stack.remove(connection, self.window.window);
-        _ = xlib.XUnmapWindow(connection.display, self.window.window);
+        kwin_stack.unmap(connection, self.window.window);
     }
 
     /// For a managed window, without the window manager's frame.
@@ -396,9 +395,8 @@ pub const PanelWindow = struct {
         if (place) |rect| self.moveTo(rect.left, rect.top);
     }
 
-    /// Only the Map is the window manager's to size, so only it is `.managed`.
     fn rank(self: *const PanelWindow) kwin_stack.Rank {
-        return if (self.kind == .managed) .map else .panel;
+        return if (self.is_beneath_overlays) .map else .panel;
     }
 
     fn setInitialStates(self: *const PanelWindow, connection: *const Connection) void {

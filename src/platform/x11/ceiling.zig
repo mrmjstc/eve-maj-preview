@@ -3,16 +3,24 @@ const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const cut_out = @import("cut_out.zig");
 const displays = @import("displays.zig");
+const clock = @import("../clock.zig");
 const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Connection = connection_mod.Connection;
 const slog = log.Scoped("ceiling");
 
+/// Long enough to show every window whole first, as GNOME keeps its last cut of a window that loses its shape.
+const RELEASE_DELAY_MS = 500;
+/// The shape of a wholly covered window: outside it, as GNOME takes a shape without a rectangle for no shape at all.
+const NOWHERE: geometry.Rect = .{ .left = -1, .top = -1, .right = 0, .bottom = 0 };
+
 /// The settings window while it's open and Always on Top; main thread only.
 var g_window: ?xlib.Window = null;
-/// Set when a window on the root moved, resized, showed or hid, so settle cuts the windows again once per turn; main thread only.
+/// Set when the ceiling or a window on the root changed, so settle cuts the windows again once per turn; main thread only.
 var g_is_unsettled: bool = false;
+/// When settle last showed the windows whole, until release drops their shapes; null otherwise, main thread only.
+var g_whole_since: ?clock.Ticks = null;
 /// Marks the app's windows kept clear of the ceiling, 0 until the first keepClear; main thread only.
 var g_context: xlib.XContext = 0;
 
@@ -39,14 +47,14 @@ pub fn lowestShown(connection: *const Connection, except: xlib.Window) ?xlib.Win
     return null;
 }
 
-/// Null once the window closes or Always on Top is turned off; while set, the root reports every window that moves.
+/// Null once the window closes or Always on Top is turned off.
 pub fn set(window: ?xlib.Window) void {
     const connection = connection_mod.current() orelse return;
     g_window = window;
     // Also when it's cleared, so the next settle takes the cuts away.
     g_is_unsettled = true;
-    const mask = connection_mod.ROOT_EVENT_MASK | if (window != null) xlib.SubstructureNotifyMask else xlib.NoEventMask;
-    _ = xlib.XSelectInput(connection.display, connection.root, mask);
+    // The root reports every window that moves, until release turns that off.
+    _ = xlib.XSelectInput(connection.display, connection.root, connection_mod.ROOT_EVENT_MASK | xlib.SubstructureNotifyMask);
 }
 
 /// Whether `event` was the root's report of a child changing, which only this module asks for.
@@ -61,16 +69,39 @@ pub fn handleEvent(event: *const xlib.XEvent) bool {
     return true;
 }
 
-/// Cuts the ceiling's rectangle out of each of the app's windows, or takes the cuts away without one; the main loop calls it before each wait.
+/// Cuts the ceiling's rectangle out of each window kept clear of it, or shows them whole without one; the main loop calls it before each wait.
 pub fn settle(connection: *const Connection) void {
-    if (!g_is_unsettled) return;
+    if (!g_is_unsettled) return release(connection);
     g_is_unsettled = false;
-    // Being lower in X's stack isn't enough, as KWin on Wayland draws override-redirect windows above every managed one.
+    // Being lower in X's stack isn't enough, as KWin and GNOME draw override-redirect windows above every managed one.
     const cover = coverRect(connection);
+    g_whole_since = if (cover == null) clock.Ticks.now() else null;
+    const listed = rootChildren(connection) orelse return;
+    defer _ = xlib.XFree(listed.ptr);
+    var corner = [_]xlib.XRectangle{.{ .x = 0, .y = 0, .width = 1, .height = 1 }};
+    const drawn = xlib.XFixesCreateRegion(connection.display, &corner, corner.len);
+    defer xlib.XFixesDestroyRegion(connection.display, drawn);
+    for (listed) |window| {
+        if (!isKeptClear(connection, window)) continue;
+        cutOut(connection, window, cover);
+        // GNOME keeps showing a window's old shape until the window is drawn in, so it's told that it was.
+        xlib.XDamageAdd(connection.display, window.drawable(), drawn);
+    }
+}
+
+/// Drops the shapes settle showed the windows whole with, as they would cut a window off once it grows.
+fn release(connection: *const Connection) void {
+    const whole_since = g_whole_since orelse return;
+    if (clock.Ticks.now().elapsedSince(whole_since) < RELEASE_DELAY_MS) return;
+    // One of them may just have changed size, and its new size must show whole first.
+    _ = xlib.XSync(connection.display, 0);
+    if (connection.hasEvents()) return;
+    g_whole_since = null;
+    if (g_window == null) _ = xlib.XSelectInput(connection.display, connection.root, connection_mod.ROOT_EVENT_MASK);
     const listed = rootChildren(connection) orelse return;
     defer _ = xlib.XFree(listed.ptr);
     for (listed) |window| {
-        if (isKeptClear(connection, window)) cutOut(connection, window, cover);
+        if (isKeptClear(connection, window)) xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeBounding, 0, 0, .none);
     }
 }
 
@@ -102,12 +133,12 @@ fn isViewable(connection: *const Connection, window: xlib.Window) bool {
 
 /// Shapes `window` to what `cover` leaves showing, or to its whole self without a cover over it.
 fn cutOut(connection: *const Connection, window: xlib.Window, cover: ?geometry.Rect) void {
+    const rect = displays.windowRect(window) orelse return;
     var strips_buffer: [4]geometry.Rect = undefined;
-    const strips = if (cover) |rect| uncoveredStrips(window, rect, &strips_buffer) else null;
-    const shown = strips orelse {
-        xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeBounding, 0, 0, .none);
-        return;
-    };
+    const strips = if (cover) |covered| cut_out.uncovered(rect, covered, &strips_buffer) else null;
+    const whole = [_]geometry.Rect{rect.relativeTo(rect.topLeft())};
+    var shown: []const geometry.Rect = strips orelse &whole;
+    if (shown.len == 0) shown = &.{NOWHERE};
     var rectangles: [4]xlib.XRectangle = undefined;
     for (shown, rectangles[0..shown.len]) |strip, *rectangle| {
         rectangle.* = .{ .x = @intCast(strip.left), .y = @intCast(strip.top), .width = @intCast(strip.width()), .height = @intCast(strip.height()) };
@@ -115,12 +146,6 @@ fn cutOut(connection: *const Connection, window: xlib.Window, cover: ?geometry.R
     const region = xlib.XFixesCreateRegion(connection.display, &rectangles, @intCast(shown.len));
     defer xlib.XFixesDestroyRegion(connection.display, region);
     xlib.XFixesSetWindowShapeRegion(connection.display, window, xlib.ShapeBounding, 0, 0, region);
-}
-
-/// Null when `cover` misses the window, or its place can't be read.
-fn uncoveredStrips(window: xlib.Window, cover: geometry.Rect, buffer: *[4]geometry.Rect) ?[]geometry.Rect {
-    const rect = displays.windowRect(window) orelse return null;
-    return cut_out.uncovered(rect, cover, buffer);
 }
 
 fn isKeptClear(connection: *const Connection, window: xlib.Window) bool {

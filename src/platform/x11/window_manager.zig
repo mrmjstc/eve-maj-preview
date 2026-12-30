@@ -48,10 +48,10 @@ pub fn activeWindow(connection: *const Connection) ?xlib.Window {
     return window;
 }
 
-/// Whether override-redirect windows show over the desktop's own panels and menus at all times, as on KWin's Wayland session.
+/// Whether override-redirect windows show over the desktop's own panels and menus, as on KWin, which keeps them above every window it manages.
 pub fn popupsCoverDesktop(connection: *const Connection) bool {
     if (g_popups_cover_desktop) |known| return known;
-    const is_covering = isXwayland(connection) and isKwin(connection);
+    const is_covering = isKwin(connection);
     g_popups_cover_desktop = is_covering;
     return is_covering;
 }
@@ -229,13 +229,6 @@ fn requestActive(connection: *const Connection, window: xlib.Window) !void {
 
 fn sendToWindowManager(connection: *const Connection, window: xlib.Window, message_type: xlib.Atom, data: [5]c_long) !void {
     try connection.sendClientMessage(connection.root, xlib.SubstructureRedirectMask | xlib.SubstructureNotifyMask, window, message_type, data);
-}
-
-fn isXwayland(connection: *const Connection) bool {
-    var major_opcode: c_int = 0;
-    var first_event: c_int = 0;
-    var first_error: c_int = 0;
-    return xlib.XQueryExtension(connection.display, "XWAYLAND", &major_opcode, &first_event, &first_error) != 0;
 }
 
 fn isKwin(connection: *const Connection) bool {

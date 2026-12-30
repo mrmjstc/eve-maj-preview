@@ -54,7 +54,7 @@ const Scratch = struct {
     }
 };
 
-/// Covers one monitor and never changes size, as KWin can stop showing new frames of a window that grows onto another monitor.
+/// Covers one monitor and never changes size, as KWin on Wayland can stop showing new frames of a window that grows onto another monitor.
 const Screen = struct {
     window: ArgbWindow,
     picture: xlib.Picture,
@@ -86,7 +86,7 @@ const Screen = struct {
     }
 
     fn deinit(self: *Screen, connection: *const Connection) void {
-        kwin_stack.remove(connection, self.window.window);
+        kwin_stack.unmap(connection, self.window.window);
         xlib.XRenderFreePicture(connection.display, self.picture);
         self.window.deinit(connection);
     }
@@ -368,7 +368,7 @@ const Stage = struct {
     }
 };
 
-/// Null while there are no thumbnails, and away from KWin's Wayland session; main thread only.
+/// Null while there are no thumbnails, and without KWin; main thread only.
 var g_stage: ?Stage = null;
 
 /// What a thumbnail creates its windows in before it adds them; null where they're popups instead.

@@ -67,6 +67,7 @@
 - Linux: panels and thumbnails covering the tray menu on desktops that leave drawing it to the app
 - Linux: panels and thumbnails covering Plasma's taskbar and menus
 - Linux: the Map and the settings window going behind a fullscreen client on Plasma, and the Map losing Always on Top once hidden
+- Linux: panels and thumbnails covering the settings window on GNOME, or staying cut off after it closes
 - Settings window: a panel's settings link doing nothing until the mouse moved, and a hotkey on a Greek keyboard's accent key showing as a box
 - Settings window: shrinking until its settings were cut off or out of reach
 - Settings window: icon buttons, and boxes sharing a row, having no name of their own for screen readers
