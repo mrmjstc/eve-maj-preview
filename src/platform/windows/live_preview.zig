@@ -1,5 +1,6 @@
 //! Windows' live preview: a DWM thumbnail, which DWM keeps drawn by itself.
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");
@@ -15,10 +16,11 @@ pub const LivePreview = struct {
 
     pub fn init(destination: OwnWindow, source: WindowId, size: Size) !LivePreview {
         var id: win32.HTHUMBNAIL = undefined;
-        if (win32.DwmRegisterThumbnail(handles.hwndOf(destination.windowId()), handles.hwndOf(source), &id) != 0) return error.DwmRegisterThumbnailFailed;
+        // Debug only, as a lost preview is tried again on every forced scan.
+        try os_error.check(.debug, win32.DwmRegisterThumbnail(handles.hwndOf(destination.windowId()), handles.hwndOf(source), &id), error.DwmRegisterThumbnailFailed);
         errdefer _ = win32.DwmUnregisterThumbnail(id);
         const properties = thumbnailProperties(size, win32.DWM_TNP_VISIBLE | win32.DWM_TNP_RECTDESTINATION | win32.DWM_TNP_SOURCECLIENTAREAONLY);
-        if (win32.DwmUpdateThumbnailProperties(id, &properties) != 0) return error.DwmUpdateThumbnailPropertiesFailed;
+        try os_error.check(.debug, win32.DwmUpdateThumbnailProperties(id, &properties), error.DwmUpdateThumbnailPropertiesFailed);
         return .{ .id = id };
     }
 

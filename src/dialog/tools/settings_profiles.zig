@@ -41,7 +41,10 @@ pub fn scan(arena: std.mem.Allocator, io: std.Io, environ_map: *const std.proces
 fn scanFolder(arena: std.mem.Allocator, io: std.Io, folder: *const local_app_data.Folder, found: *std.ArrayList(Found)) !void {
     const eve_root = try std.Io.Dir.path.join(arena, &[_][]const u8{ folder.path, "CCP", "EVE" });
     var eve_dir = std.Io.Dir.cwd().openDir(io, eve_root, .{ .iterate = true }) catch |err| {
-        slog.info("No EVE settings directory found at '{s}': {}", .{ eve_root, err });
+        switch (err) {
+            error.FileNotFound => slog.info("No EVE settings directory found at '{s}'", .{eve_root}),
+            else => slog.warn("Failed to open the EVE settings directory '{s}': {}", .{ eve_root, err }),
+        }
         return;
     };
     defer eve_dir.close(io);

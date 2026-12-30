@@ -3,6 +3,7 @@ const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const focus_grant = @import("focus_grant.zig");
+const os_error = @import("os_error.zig");
 const topmost = @import("topmost.zig");
 const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
@@ -36,7 +37,7 @@ pub fn clientSize(window: WindowId) ?geometry.Size {
 }
 
 pub fn requestClose(window: WindowId) !void {
-    if (!win32.toBool(win32.PostMessageA(handles.hwndOf(window), win32.WM_CLOSE, 0, 0))) return error.CloseRequestFailed;
+    if (!win32.toBool(win32.PostMessageA(handles.hwndOf(window), win32.WM_CLOSE, 0, 0))) return os_error.last(.warn, error.CloseRequestFailed);
 }
 
 pub fn minimize(window: WindowId, transition: Transition) !void {
@@ -56,7 +57,7 @@ pub fn moveTo(window: WindowId, top_left: geometry.Point, frame_size: ?geometry.
     const size: geometry.Size = frame_size orelse .{ .width = 0, .height = 0 };
     const sizing: win32.UINT = if (frame_size == null) win32.SWP_NOSIZE else 0;
     const flags = sizing | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_ASYNCWINDOWPOS;
-    if (!win32.toBool(win32.SetWindowPos(handles.hwndOf(window), win32.HWND_NOTOPMOST, top_left.x, top_left.y, size.width, size.height, flags))) return error.MoveFailed;
+    if (!win32.toBool(win32.SetWindowPos(handles.hwndOf(window), win32.HWND_NOTOPMOST, top_left.x, top_left.y, size.width, size.height, flags))) return os_error.last(.warn, error.MoveFailed);
 }
 
 pub fn activate(window: WindowId, options: window_id.ActivateOptions) !void {
@@ -116,7 +117,7 @@ pub fn trackPointerLeave(own: window_id.OwnWindow) bool {
 fn placementOf(hwnd: win32.HWND) !win32.WINDOWPLACEMENT {
     var placement: win32.WINDOWPLACEMENT = undefined;
     placement.length = @sizeOf(win32.WINDOWPLACEMENT);
-    if (!win32.toBool(win32.GetWindowPlacement(hwnd, &placement))) return error.PlacementFailed;
+    if (!win32.toBool(win32.GetWindowPlacement(hwnd, &placement))) return os_error.last(.err, error.PlacementFailed);
     return placement;
 }
 

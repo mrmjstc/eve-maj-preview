@@ -1,6 +1,7 @@
 //! DIB-backed layered windows: the bitmap drawn into, and presenting it.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const dirty_rows = @import("../../util/dirty_rows.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
@@ -36,7 +37,7 @@ pub const OverlayBitmap = struct {
         bitmap_info.bmiHeader.biCompression = win32.BI_RGB;
 
         var pixels: ?*anyopaque = null;
-        const bitmap = win32.CreateDIBSection(memory_hdc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return error.CreateBitmapFailed;
+        const bitmap = win32.CreateDIBSection(memory_hdc, &bitmap_info, win32.DIB_RGB_COLORS, &pixels, null, 0) orelse return os_error.last(.err, error.CreateBitmapFailed);
         errdefer _ = win32.DeleteObject(win32.gdiObject(bitmap));
 
         const pixel_data: [*]u32 = @ptrCast(@alignCast(pixels orelse return error.CreateBitmapFailed));
@@ -78,7 +79,7 @@ pub fn presentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u
 
 /// As presentLayered, but reports a failure, since a window stays invisible until its first present.
 pub fn tryPresentLayered(hwnd: win32.HWND, bitmap: *const OverlayBitmap, opacity: u8) !void {
-    if (!updateLayered(hwnd, bitmap, opacity, null)) return error.UpdateLayeredWindowFailed;
+    if (!updateLayered(hwnd, bitmap, opacity, null)) return os_error.last(.warn, error.UpdateLayeredWindowFailed);
 }
 
 /// As presentLayered, but has Windows copy and recomposite only the rows in `rows`; the rest must already show.
@@ -111,7 +112,7 @@ pub fn registerWindowClass(
     };
 
     if (win32.RegisterClassExA(&window_class) == 0) {
-        return error.RegisterClassFailed;
+        return os_error.last(.err, error.RegisterClassFailed);
     }
 }
 

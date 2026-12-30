@@ -1,6 +1,7 @@
 //! Decodes encoded images, e.g. a JPEG portrait, into RGBA pixels with the Windows Imaging Component.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const image = @import("../image.zig");
 
 const Decoded = image.Decoded;
@@ -26,48 +27,47 @@ const Object = anyopaque;
 
 /// COM is initialised on the calling thread for the call, multithreaded.
 pub fn decodeRgba(allocator: std.mem.Allocator, encoded: []const u8) !Decoded {
-    const init_hr = win32.CoInitializeEx(null, win32.COINIT_MULTITHREADED);
-    if (init_hr < 0) return error.ComInitFailed;
+    try os_error.check(.warn, win32.CoInitializeEx(null, win32.COINIT_MULTITHREADED), error.ComInitFailed);
     defer win32.CoUninitialize();
 
     var factory_pointer: ?*Object = null;
-    if (win32.CoCreateInstance(&CLSID_WIC_IMAGING_FACTORY, null, win32.CLSCTX_INPROC_SERVER, &IID_IWIC_IMAGING_FACTORY, &factory_pointer) < 0) return error.CreateFactoryFailed;
+    try os_error.check(.warn, win32.CoCreateInstance(&CLSID_WIC_IMAGING_FACTORY, null, win32.CLSCTX_INPROC_SERVER, &IID_IWIC_IMAGING_FACTORY, &factory_pointer), error.CreateFactoryFailed);
     const factory = factory_pointer orelse return error.CreateFactoryFailed;
     defer release(factory);
 
     var stream_pointer: ?*Object = null;
-    if (method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_STREAM)(factory, &stream_pointer) < 0) return error.CreateStreamFailed;
+    try os_error.check(.warn, method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_STREAM)(factory, &stream_pointer), error.CreateStreamFailed);
     const stream = stream_pointer orelse return error.CreateStreamFailed;
     defer release(stream);
     // WIC only reads the buffer, though its signature isn't const.
-    if (method(fn (*Object, [*]u8, u32) callconv(.c) HRESULT, stream, STREAM_INITIALIZE_FROM_MEMORY)(stream, @constCast(encoded.ptr), @intCast(encoded.len)) < 0) return error.CreateStreamFailed;
+    try os_error.check(.warn, method(fn (*Object, [*]u8, u32) callconv(.c) HRESULT, stream, STREAM_INITIALIZE_FROM_MEMORY)(stream, @constCast(encoded.ptr), @intCast(encoded.len)), error.CreateStreamFailed);
 
     var decoder_pointer: ?*Object = null;
-    if (method(fn (*Object, *Object, ?*const win32.GUID, u32, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_DECODER_FROM_STREAM)(factory, stream, null, 0, &decoder_pointer) < 0) return error.DecodeFailed;
+    try os_error.check(.warn, method(fn (*Object, *Object, ?*const win32.GUID, u32, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_DECODER_FROM_STREAM)(factory, stream, null, 0, &decoder_pointer), error.DecodeFailed);
     const decoder = decoder_pointer orelse return error.DecodeFailed;
     defer release(decoder);
 
     var frame_pointer: ?*Object = null;
-    if (method(fn (*Object, u32, *?*Object) callconv(.c) HRESULT, decoder, DECODER_GET_FRAME)(decoder, 0, &frame_pointer) < 0) return error.DecodeFailed;
+    try os_error.check(.warn, method(fn (*Object, u32, *?*Object) callconv(.c) HRESULT, decoder, DECODER_GET_FRAME)(decoder, 0, &frame_pointer), error.DecodeFailed);
     const frame = frame_pointer orelse return error.DecodeFailed;
     defer release(frame);
 
     var converter_pointer: ?*Object = null;
-    if (method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_FORMAT_CONVERTER)(factory, &converter_pointer) < 0) return error.ConvertFailed;
+    try os_error.check(.warn, method(fn (*Object, *?*Object) callconv(.c) HRESULT, factory, FACTORY_CREATE_FORMAT_CONVERTER)(factory, &converter_pointer), error.ConvertFailed);
     const converter = converter_pointer orelse return error.ConvertFailed;
     defer release(converter);
     const initialize = method(fn (*Object, *Object, *const win32.GUID, u32, ?*Object, f64, u32) callconv(.c) HRESULT, converter, CONVERTER_INITIALIZE);
-    if (initialize(converter, frame, &GUID_WIC_PIXEL_FORMAT_32BPP_RGBA, 0, null, 0, 0) < 0) return error.ConvertFailed;
+    try os_error.check(.warn, initialize(converter, frame, &GUID_WIC_PIXEL_FORMAT_32BPP_RGBA, 0, null, 0, 0), error.ConvertFailed);
 
     var width: u32 = 0;
     var height: u32 = 0;
-    if (method(fn (*Object, *u32, *u32) callconv(.c) HRESULT, converter, SOURCE_GET_SIZE)(converter, &width, &height) < 0) return error.DecodeFailed;
+    try os_error.check(.warn, method(fn (*Object, *u32, *u32) callconv(.c) HRESULT, converter, SOURCE_GET_SIZE)(converter, &width, &height), error.DecodeFailed);
     if (width == 0 or height == 0 or width > MAX_SIDE or height > MAX_SIDE) return error.InvalidImageSize;
 
     const pixels = try allocator.alloc(u8, width * height * 4);
     errdefer allocator.free(pixels);
     const copy_pixels = method(fn (*Object, ?*const anyopaque, u32, u32, [*]u8) callconv(.c) HRESULT, converter, SOURCE_COPY_PIXELS);
-    if (copy_pixels(converter, null, width * 4, @intCast(pixels.len), pixels.ptr) < 0) return error.CopyPixelsFailed;
+    try os_error.check(.warn, copy_pixels(converter, null, width * 4, @intCast(pixels.len), pixels.ptr), error.CopyPixelsFailed);
     return .{ .pixels = pixels, .width = width, .height = height };
 }
 

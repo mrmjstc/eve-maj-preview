@@ -1,5 +1,6 @@
 //! Windows' side of finding client windows: walking the top-level windows, what each one is, and WinEvent hooks for renames, minimizes and closes.
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const handles = @import("handles.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
@@ -65,7 +66,7 @@ pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, Window
     const walk: Walk = .{ .context = context, .visit = visit };
     if (walkTopLevel(&walk)) return;
     slog.debug("Window walk cut short, scanning with EnumWindows instead", .{});
-    if (!win32.toBool(win32.EnumWindows(enumWindowsCallback, win32.pointerToLparam(&walk)))) return error.EnumWindowsFailed;
+    if (!win32.toBool(win32.EnumWindows(enumWindowsCallback, win32.pointerToLparam(&walk)))) return os_error.last(.debug, error.EnumWindowsFailed);
 }
 
 pub fn isShown(window: WindowId) bool {

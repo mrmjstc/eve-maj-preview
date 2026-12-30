@@ -770,6 +770,7 @@ Each facade below picks `windows/` or, on Linux, `x11/` (the display) or `linux/
 | `platform/tcp_connections.zig` | The server a process is connected to on a port: `GetExtendedTcpTable` on Windows; on Linux `/proc/net/tcp`'s established connections matched to the socket inodes in `/proc/<pid>/fd`. Wine opens a socket in wineserver and hands the client its own fd once it first sends or receives, so a connected client's socket is in its fd table. |
 | `platform/icmp_echo.zig` | Unprivileged ICMP echoes, one in flight per host: `IcmpSendEcho2` with an event on Windows; on Linux a non-blocking ping socket connected to each host, which `net.ipv4.ping_group_range` must allow the user's groups to open. |
 | `platform/windows/crash.zig` | Vectored and unhandled exception handlers, panic handler, minidump. |
+| `platform/windows/os_error.zig` | Logs the OS's code for a failed Windows call as its Zig error is returned, since the error can't carry it. |
 
 ### HTTPS (`platform/http_client.zig`)
 

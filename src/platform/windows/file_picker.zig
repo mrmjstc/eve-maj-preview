@@ -1,6 +1,7 @@
 //! Windows' folder and file pickers: the shell's IFileOpenDialog.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const handles = @import("handles.zig");
 const file_picker = @import("../file_picker.zig");
 
@@ -47,14 +48,13 @@ pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]cons
 
 /// The caller pairs it with CoUninitialize.
 fn initDialogCom() !void {
-    const hr = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
-    if (hr < 0) return error.ComInitFailed;
+    try os_error.check(.err, win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE), error.ComInitFailed);
 }
 
 /// Caller releases it.
 fn createFileOpenDialog() !*win32.IFileOpenDialog {
     var dialog_pointer: ?*anyopaque = null;
-    if (win32.CoCreateInstance(&win32.CLSID_FileOpenDialog, null, win32.CLSCTX_INPROC_SERVER, &win32.IID_IFileOpenDialog, &dialog_pointer) < 0) return error.CreateDialogFailed;
+    try os_error.check(.err, win32.CoCreateInstance(&win32.CLSID_FileOpenDialog, null, win32.CLSCTX_INPROC_SERVER, &win32.IID_IFileOpenDialog, &dialog_pointer), error.CreateDialogFailed);
     const created = dialog_pointer orelse return error.CreateDialogFailed;
     return @ptrCast(@alignCast(created));
 }
@@ -63,7 +63,7 @@ fn createFileOpenDialog() !*win32.IFileOpenDialog {
 fn showAndGetPath(allocator: std.mem.Allocator, dialog: *win32.IFileOpenDialog, owner: ?win32.HWND) !?[]const u8 {
     const hr = dialog.show(owner);
     if (hr == win32.HRESULT_CANCELLED) return null;
-    if (hr < 0) return error.PickerFailed;
+    try os_error.check(.err, hr, error.PickerFailed);
     const result_item = dialog.chosenItem() orelse return error.PickerFailed;
     defer result_item.release();
 

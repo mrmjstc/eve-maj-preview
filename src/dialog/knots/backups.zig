@@ -27,6 +27,8 @@ pub const State = struct {
     arena: ?std.heap.ArenaAllocator = null,
     /// Newest first; borrows from arena.
     backups: []const []const u8 = &.{},
+    /// The last scan failed, so an empty `backups` doesn't mean there are none.
+    is_failed: bool = false,
     /// profiles.revision at the last scan, so a profile deleted since then shows up; null rescans.
     scanned_revision: ?u32 = null,
 
@@ -48,7 +50,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Copies kept when a profile is deleted, reset, imported over or fails to load."), .style = &style.modal_text });
     const scroll = try window.widgets.openModalScroll(context, MODAL_KEY, .str("knots.backups.scroll"), ACTIONS_KEY);
     if (window.backups.backups.len == 0) {
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("No backups yet."), .style = &style.empty_list_text });
+        const message = if (window.backups.is_failed) "Failed to list backups" else "No backups yet.";
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(message), .style = &style.empty_list_text });
     }
     const arena = context.arena();
     for (window.backups.backups, 0..) |backup, index| {
@@ -120,9 +123,11 @@ fn scan(window: *Window) void {
     window.backups.scanned_revision = profiles.revision(window);
     if (window.backups.arena) |*arena| arena.deinit();
     window.backups.arena = .init(window.allocator);
+    window.backups.is_failed = false;
     window.backups.backups = config.listProfileBackups(window.backups.arena.?.allocator(), window.session.appContext().io) catch |err| {
         slog.err("Failed to list profile backups: {}", .{err});
         window.backups.backups = &.{};
+        window.backups.is_failed = true;
         return;
     };
 }

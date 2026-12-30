@@ -137,11 +137,12 @@ pub fn setIo(io: std.Io) void {
 /// Mirrors the log to debug_console from now on, showing it.
 pub fn openDebugConsole() void {
     if (g_is_console_shown) return;
-    const is_quick_edit_on = showConsole() catch |err| {
+    const shown = showConsole() catch |err| {
         slog.warn("Failed to open the debug console, so the debug log is only in the log file: {}", .{err});
         return;
     };
-    if (is_quick_edit_on) slog.warn("Failed to disable console QuickEdit; clicking the debug console can pause the app", .{});
+    if (shown.is_quick_edit_on) slog.warn("Failed to disable console QuickEdit; clicking the debug console can pause the app", .{});
+    if (shown.close_watch_error) |code| slog.warn("Failed to watch for the debug console closing, so closing it can lose the last log lines: error {d}", .{code});
 }
 
 /// Stops mirroring to the console and hides it; openDebugConsole shows it again.
@@ -247,13 +248,12 @@ fn hide(text: []const u8, hidden: redact.Hidden) void {
     if (is_full) slog.warn("Failed to hide a name in the log: the list of hidden names is full", .{});
 }
 
-/// Whether QuickEdit stayed on, which the caller reports once the lock is let go.
-fn showConsole() !bool {
+fn showConsole() !debug_console.Shown {
     try g_log_mutex.lock(g_io);
     defer g_log_mutex.unlock(g_io);
-    const is_quick_edit_on = try debug_console.show(flush);
+    const shown = try debug_console.show(flush);
     g_is_console_shown = true;
-    return is_quick_edit_on;
+    return shown;
 }
 
 /// Opened lazily, so a session that never logs never touches disk; caller holds g_log_mutex.

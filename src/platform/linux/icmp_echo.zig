@@ -58,7 +58,7 @@ pub const Echo = struct {
         if (sent < 0) {
             // Debug: an unreachable network would repeat this every sample.
             const octets = address.octets();
-            slog.debug("Failed to ping {d}.{d}.{d}.{d}: {}", .{ octets[0], octets[1], octets[2], octets[3], std.c.errno(sent) });
+            slog.debug("Failed to ping {d}.{d}.{d}.{d}: error {d}", .{ octets[0], octets[1], octets[2], octets[3], std.c.errno(sent) });
             return false;
         }
         self.sent_us = clock.microsecondsNow();

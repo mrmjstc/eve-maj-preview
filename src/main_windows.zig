@@ -11,6 +11,7 @@ const focus_grant = @import("platform/windows/focus_grant.zig");
 const crash = @import("platform/windows/crash.zig");
 const single_instance = @import("platform/windows/single_instance.zig");
 const messages = @import("platform/windows/messages.zig");
+const os_error = @import("platform/windows/os_error.zig");
 const waking_messages = @import("platform/windows/waking_messages.zig");
 const arguments = @import("arguments.zig");
 const app_mod = @import("app.zig");
@@ -91,7 +92,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     const instance_mutex = try claimSingleInstance(init.io, &parsed) orelse return;
     defer _ = win32.CloseHandle(instance_mutex);
-    swap.sweepLeftovers(init.io);
+    swap.sweepLeftovers(init.io, parsed.is_after_update);
 
     if (parsed.invalid) |invalid| {
         switch (invalid) {
@@ -105,7 +106,7 @@ fn mainImpl(init: std.process.Init) !void {
     // Elsewhere, the folders it would sweep might not be the app's.
     if (is_in_executable_dir) config.sweepTempFiles(init.io);
 
-    const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+    const instance = win32.GetModuleHandleA(null) orelse return os_error.last(.err, error.GetModuleHandleFailed);
 
     // Started before the App, whose deinit unregisters the hotkey hooks through the hook thread.
     hooks.setAllocator(allocator);
@@ -161,7 +162,7 @@ fn mainImpl(init: std.process.Init) !void {
 fn claimSingleInstance(io: std.Io, parsed: *const arguments.Arguments) !?win32.HANDLE {
     const mutex_name = std.unicode.utf8ToUtf16LeStringLiteral("Global\\EVE-Maj-Preview-SingleInstance");
     const instance_mutex = win32.CreateMutexW(null, win32.TRUE, mutex_name) orelse {
-        slog.err("Failed to create instance mutex", .{});
+        slog.err("Failed to create the instance mutex: error {d}", .{win32.GetLastError()});
         return error.CreateMutexFailed;
     };
     // Read straight after CreateMutexW, which sets it.
@@ -204,9 +205,9 @@ fn waitForInstanceWindow(io: std.Io) ?win32.HWND {
 
 /// The hidden window whose WM_TIMER drives the app; never shown, so its class's cursor never shows either.
 fn createTimerWindow() !win32.HWND {
-    const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+    const instance = win32.GetModuleHandleA(null) orelse return os_error.last(.err, error.GetModuleHandleFailed);
     try gdi_overlay.registerWindowClass(instance, timerWindowProc, single_instance.MAIN_WINDOW_CLASS, null);
-    const hwnd = win32.CreateWindowExA(0, single_instance.MAIN_WINDOW_CLASS, "EVE Timer Window", 0, 0, 0, 0, 0, null, null, instance, null) orelse return error.CreateWindowFailed;
+    const hwnd = win32.CreateWindowExA(0, single_instance.MAIN_WINDOW_CLASS, "EVE Timer Window", 0, 0, 0, 0, 0, null, null, instance, null) orelse return os_error.last(.err, error.CreateWindowFailed);
     // An elevated instance otherwise never receives commands from an unelevated second launch or browser link.
     if (!win32.toBool(win32.ChangeWindowMessageFilterEx(hwnd, win32.WM_COPYDATA, win32.MSGFLT_ALLOW, null))) {
         slog.warn("Failed to let commands through to an elevated instance, so protocol links and second launches may not reach it: error {d}", .{win32.GetLastError()});

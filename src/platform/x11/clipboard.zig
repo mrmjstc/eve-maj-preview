@@ -105,7 +105,10 @@ pub fn readText(allocator: std.mem.Allocator) ?[]u8 {
         slog.warn("Failed to paste: the clipboard's text is too large to be sent at once", .{});
         return null;
     }
-    if (actual_format != 8) return null;
+    if (actual_format != 8) {
+        slog.warn("Failed to paste: the clipboard's text came in {d}-bit units instead of bytes", .{actual_format});
+        return null;
+    }
     return allocator.dupe(u8, bytes[0..item_count]) catch |err| {
         slog.err("Failed to copy the pasted text: {}", .{err});
         return null;

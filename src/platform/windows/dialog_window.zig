@@ -4,6 +4,7 @@ const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const dialog_window = @import("../dialog_window.zig");
 const focus_grant = @import("focus_grant.zig");
+const os_error = @import("os_error.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
 const panel_window = @import("panel_window.zig");
 const screen_capture = @import("screen_capture.zig");
@@ -110,7 +111,7 @@ pub const DialogWindow = struct {
 
     pub fn startTimer(self: *const DialogWindow, id: usize, interval_ms: u32) !void {
         const hwnd = self.hwnd orelse return error.MissingWindow;
-        if (win32.SetTimer(hwnd, id, interval_ms, null) == 0) return error.SetTimerFailed;
+        if (win32.SetTimer(hwnd, id, interval_ms, null) == 0) return os_error.last(.warn, error.SetTimerFailed);
     }
 
     pub fn stopTimer(self: *const DialogWindow, id: usize) void {

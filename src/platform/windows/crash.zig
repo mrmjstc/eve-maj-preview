@@ -3,6 +3,8 @@ const std = @import("std");
 const win32 = @import("win32.zig");
 const log = @import("../../log.zig");
 
+const slog = log.Scoped("crash");
+
 /// Overwritten on every crash, so a crash loop can't fill the disk; the crash line written just before creates its folder.
 const MINIDUMP_FILE_NAME = std.unicode.utf8ToUtf16LeStringLiteral(log.MINIDUMP_FILE_NAME);
 /// Room for a MAX_PATH module path and a 64-bit offset.
@@ -11,9 +13,10 @@ const LOCATION_LENGTH = 400;
 /// MiniDumpWriteDump isn't thread-safe; cleared after each attempt so a later crash can still dump.
 var g_is_writing_dump: std.atomic.Value(bool) = .init(false);
 
-/// Call first thing in main, before anything can fault.
+/// Call first thing in main, before anything can fault but after log.setIo.
 pub fn install() void {
-    _ = win32.AddVectoredExceptionHandler(1, firstChanceExceptionHandler);
+    // Only a warning, which is held until the log level is set: an error would open the log before main picks its folder.
+    if (win32.AddVectoredExceptionHandler(1, firstChanceExceptionHandler) == null) slog.warn("Failed to install the crash handler, so the log won't say where a crash was", .{});
     _ = win32.SetUnhandledExceptionFilter(unhandledExceptionFilter);
 }
 

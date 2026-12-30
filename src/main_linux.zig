@@ -128,7 +128,7 @@ fn mainImpl(init: std.process.Init) !void {
         .running => |window| return forwardToRunningInstance(&connection, window, parsed.forwardedUrl()),
     }
     defer single_instance.release(&connection);
-    swap.sweepLeftovers(init.io);
+    swap.sweepLeftovers(init.io, parsed.is_after_update);
     if (parsed.protocol_url) |protocol_url| {
         slog.err("Failed to forward '{s}': no running instance", .{protocol_url});
         return error.MissingInstance;

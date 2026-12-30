@@ -5,6 +5,7 @@ const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const os_error = @import("os_error.zig");
 const screen_capture = @import("screen_capture.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const topmost = @import("topmost.zig");
@@ -72,7 +73,7 @@ pub const PanelWindow = struct {
             null,
             instance,
             null,
-        ) orelse return error.CreateWindowFailed;
+        ) orelse return os_error.last(.err, error.CreateWindowFailed);
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
         screen_capture.follow(hwnd);
@@ -88,11 +89,11 @@ pub const PanelWindow = struct {
         const width = client_rect.width();
         const height = client_rect.height();
         const outer = outerSize(width, height, win32.dpiForPoint(client_rect.topLeft()));
-        const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.width, outer.height, null, null, instance, null) orelse return error.CreateWindowFailed;
+        const hwnd = win32.CreateWindowExA(withTopmost(NATIVE_EX_STYLE, is_topmost), class_name, title, NATIVE_STYLE, client_rect.left, client_rect.top, outer.width, outer.height, null, null, instance, null) orelse return os_error.last(.err, error.CreateWindowFailed);
         errdefer _ = win32.DestroyWindow(hwnd);
         try markAsPanel(hwnd);
         // A layered window doesn't show until this is called.
-        if (!win32.toBool(win32.SetLayeredWindowAttributes(hwnd, 0, 255, win32.LWA_ALPHA))) return error.SetOpacityFailed;
+        if (!win32.toBool(win32.SetLayeredWindowAttributes(hwnd, 0, 255, win32.LWA_ALPHA))) return os_error.last(.err, error.SetOpacityFailed);
         screen_capture.follow(hwnd);
         // Windows measures a new window's frame its own way, and asks calcClientArea only once the frame changes.
         _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_FRAMECHANGED | win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
@@ -256,7 +257,7 @@ pub const PanelWindow = struct {
 
     /// The window procedure finds `owner` through ownerOf.
     pub fn attachOwner(self: *const PanelWindow, owner: *anyopaque) !void {
-        if (!win32.toBool(win32.SetPropA(self.hwnd, OWNER_PROP, owner))) return error.SetPropFailed;
+        if (!win32.toBool(win32.SetPropA(self.hwnd, OWNER_PROP, owner))) return os_error.last(.err, error.SetPropFailed);
     }
 
     pub fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
@@ -382,7 +383,7 @@ pub const PanelWindow = struct {
     }
 
     pub fn startTimer(self: *const PanelWindow, id: usize, interval_ms: u32) !void {
-        if (win32.SetTimer(self.hwnd, id, interval_ms, null) == 0) return error.SetTimerFailed;
+        if (win32.SetTimer(self.hwnd, id, interval_ms, null) == 0) return os_error.last(.warn, error.SetTimerFailed);
     }
 
     pub fn stopTimer(self: *const PanelWindow, id: usize) void {
@@ -500,5 +501,5 @@ fn resizeBorder(hwnd: win32.HWND) i32 {
 }
 
 fn markAsPanel(hwnd: win32.HWND) !void {
-    if (!win32.toBool(win32.SetPropA(hwnd, PANEL_PROP, hwnd))) return error.SetPropFailed;
+    if (!win32.toBool(win32.SetPropA(hwnd, PANEL_PROP, hwnd))) return os_error.last(.err, error.SetPropFailed);
 }

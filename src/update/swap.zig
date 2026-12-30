@@ -1,6 +1,7 @@
 //! Putting a downloaded release archive in place of the running one, and clearing what an update leaves behind.
 const std = @import("std");
 const builtin = @import("builtin");
+const clock = @import("../platform/clock.zig");
 const os_release = @import("os_release.zig");
 const log = @import("../log.zig");
 
@@ -15,6 +16,9 @@ const OLD_EXECUTABLE_SUFFIX = ".old";
 const RELEASE_EXECUTABLE_NAME = "eve-maj-preview" ++ builtin.target.exeFileExt();
 const UNPACKED_DIR = "unpacked";
 const ARCHIVE_BUFFER_BYTES = 16 * 1024;
+/// How long the replaced exe may take to close; Windows won't delete it before.
+const OLD_EXECUTABLE_WAIT_MS = 2000;
+const OLD_EXECUTABLE_RETRY_MS = 50;
 
 /// An empty STAGING_DIR in `executable_dir`, which the caller closes.
 pub fn openStaging(io: std.Io, executable_dir: Dir) !Dir {
@@ -37,7 +41,8 @@ pub fn apply(io: std.Io, arena: std.mem.Allocator, executable_dir: Dir, staging:
 }
 
 /// At startup, once this is the only instance: deletes what the last update left beside the exe.
-pub fn sweepLeftovers(io: std.Io) void {
+/// `is_after_update`: the copy this one replaced may still be closing, so deleting it is tried for a while.
+pub fn sweepLeftovers(io: std.Io, is_after_update: bool) void {
     var executable_path_buffer: [Dir.max_path_bytes]u8 = undefined;
     const executable_path = selfExecutablePath(io, &executable_path_buffer) catch |err| {
         slog.warn("Failed to find the exe to clear an update's leftovers: {}", .{err});
@@ -58,7 +63,7 @@ pub fn sweepLeftovers(io: std.Io) void {
         slog.warn("Failed to name the old exe to clear an update's leftovers: {}", .{err});
         return;
     };
-    if (executable_dir.deleteFile(io, old_name)) {
+    if (deleteOldExecutable(io, executable_dir, old_name, if (is_after_update) OLD_EXECUTABLE_WAIT_MS else 0)) {
         slog.info("Deleted '{s}', which the last update replaced", .{old_name});
     } else |err| switch (err) {
         error.FileNotFound => {},
@@ -72,6 +77,19 @@ pub fn sweepLeftovers(io: std.Io) void {
 /// The running exe's path, in `buffer`.
 pub fn selfExecutablePath(io: std.Io, buffer: []u8) ![]const u8 {
     return buffer[0..try std.process.executablePath(io, buffer)];
+}
+
+/// Tries again for `wait_ms` while Windows refuses, as it does until the program has closed.
+fn deleteOldExecutable(io: std.Io, executable_dir: Dir, old_name: []const u8, wait_ms: u64) !void {
+    const started: clock.Ticks = .now();
+    while (true) {
+        executable_dir.deleteFile(io, old_name) catch |err| {
+            if (err != error.AccessDenied or clock.Ticks.now().elapsedSince(started) >= wait_ms) return err;
+            try std.Io.sleep(io, .fromMilliseconds(OLD_EXECUTABLE_RETRY_MS), .awake);
+            continue;
+        };
+        return;
+    }
 }
 
 /// The caller closes the result.

@@ -137,6 +137,7 @@ Always log before giving up on a failure. Whether "giving up" means `return err`
 - In `warn` and `err` messages, quote names and paths with `'{s}'` so empty or space-padded values are visible.
 - Put the error last: `slog.err("Failed to load profile '{s}': {}", .{ name, err });`
 - Print the OS's error codes as std does: decimal for a Win32 error (`GetLastError`, a registry call's result) or an errno, `error {d}`, and lowercase hex after its kind for an `HRESULT` or other status, `HRESULT 0x{x}`.
+- A returned error can't carry the OS's code, so a failed Windows call returns its error through `platform/windows/os_error.zig`, which logs the code at the level the caller logs the error: `orelse return os_error.last(.err, error.CreateWindowFailed)`. The few GDI calls that set no code (`GetDC`, `CreateCompatibleDC`) return theirs plain.
 - Choose the level by what the user loses: `err` for lost data or a broken feature, `warn` for a degraded fallback, `info` for state changes worth seeing in a bug report, `debug` for everything else.
 - Use `slog` only. `std.debug.print` belongs inside `log.zig`.
 - Each root (`main_windows.zig`, `main_linux.zig`) sets `std_options.logFn = log.stdLogFn`, so std's and dependencies' `std.log` lines reach the log file.

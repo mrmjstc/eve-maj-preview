@@ -105,10 +105,7 @@ fn checkForUpdates(allocator: std.mem.Allocator, includes_dev_builds: bool) !*Ch
 fn newestRelease(arena: std.mem.Allocator, includes_dev_builds: bool) !?Found {
     const current_version = build_options.version;
     slog.info("Checking for updates (current: {s}{s})", .{ current_version, if (includes_dev_builds) ", dev builds included" else "" });
-    const current = release.parseTagVersion(current_version) catch |err| {
-        slog.warn("Failed to parse current version '{s}': {}", .{ current_version, err });
-        return err;
-    };
+    const current = try release.parseTagVersion(current_version);
 
     var session: http_client.Session = try .init();
     defer session.deinit();
@@ -117,10 +114,7 @@ fn newestRelease(arena: std.mem.Allocator, includes_dev_builds: bool) !?Found {
     });
     slog.debug("GitHub API response ({d} bytes): {s}", .{ body.len, http_client.loggedBody(body) });
 
-    const found = release.pickNewest(arena, body, current, includes_dev_builds) catch |err| {
-        slog.warn("Failed to read GitHub's release list: {}", .{err});
-        return err;
-    } orelse {
+    const found = try release.pickNewest(arena, body, current, includes_dev_builds) orelse {
         slog.info("Already on latest version: {s}", .{current_version});
         return null;
     };

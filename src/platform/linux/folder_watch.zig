@@ -37,14 +37,14 @@ pub const FolderWatch = struct {
         defer allocator.free(terminated_dir);
         const fd = std.c.inotify_init1(IN.NONBLOCK | IN.CLOEXEC);
         if (fd < 0) {
-            slog.debug("Failed to start inotify to watch '{s}': {}", .{ dir, std.c.errno(fd) });
+            slog.debug("Failed to start inotify to watch '{s}': error {d}", .{ dir, std.c.errno(fd) });
             return null;
         }
         const folder_watch = std.c.inotify_add_watch(fd, terminated_dir.ptr, FOLDER_EVENTS);
         if (folder_watch < 0) {
             // A missing folder is retried every loop until it exists, so it isn't worth a line each time.
             const err = std.c.errno(folder_watch);
-            if (err != .NOENT) slog.debug("Failed to watch '{s}': {}", .{ dir, err });
+            if (err != .NOENT) slog.debug("Failed to watch '{s}': error {d}", .{ dir, err });
             _ = std.c.close(fd);
             return null;
         }
@@ -77,7 +77,7 @@ pub const FolderWatch = struct {
             const read_count = std.c.read(self.fd, &buffer, buffer.len);
             if (read_count < 0) {
                 const err = std.c.errno(read_count);
-                if (err != .AGAIN) slog.debug("Failed to read a folder's changes: {}", .{err});
+                if (err != .AGAIN) slog.debug("Failed to read a folder's changes: error {d}", .{err});
                 return;
             }
             if (read_count == 0) return;
@@ -112,5 +112,5 @@ fn watchParent(allocator: std.mem.Allocator, fd: std.c.fd_t, dir: []const u8) vo
     };
     defer allocator.free(terminated_parent);
     const watch = std.c.inotify_add_watch(fd, terminated_parent.ptr, PARENT_EVENTS);
-    if (watch < 0) slog.warn("Failed to watch '{s}' for its log folder going away: {}", .{ parent, std.c.errno(watch) });
+    if (watch < 0) slog.warn("Failed to watch '{s}' for its log folder going away: error {d}", .{ parent, std.c.errno(watch) });
 }

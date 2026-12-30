@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const handles = @import("handles.zig");
 const event_decoder = @import("event_decoder.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const os_error = @import("os_error.zig");
 const screen_capture = @import("screen_capture.zig");
 const monitor_id = @import("../monitor_id.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
@@ -38,13 +39,13 @@ pub const Pair = struct {
     overlay: win32.HWND,
 
     pub fn init(allocator: std.mem.Allocator, options: CreateOptions) !Pair {
-        const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+        const instance = win32.GetModuleHandleA(null) orelse return os_error.last(.err, error.GetModuleHandleFailed);
         const title = try allocator.dupeSentinel(u8, options.title orelse "", 0);
         defer allocator.free(title);
 
         const picture = try createLayered(instance, WINDOW_CLASS_NAME, title, options);
         errdefer _ = win32.DestroyWindow(picture);
-        if (!win32.toBool(win32.SetLayeredWindowAttributes(picture, 0, options.opacity, win32.LWA_ALPHA))) return error.SetLayeredWindowAttributesFailed;
+        if (!win32.toBool(win32.SetLayeredWindowAttributes(picture, 0, options.opacity, win32.LWA_ALPHA))) return os_error.last(.err, error.SetLayeredWindowAttributesFailed);
         screen_capture.follow(picture);
         // Its own error name, since the error is the log's only clue to which window failed.
         const overlay = createLayered(instance, TEXT_WINDOW_CLASS_NAME, title, options) catch return error.CreateTextWindowFailed;
@@ -52,8 +53,8 @@ pub const Pair = struct {
         screen_capture.follow(overlay);
 
         if (options.source) |source| {
-            if (!win32.toBool(win32.SetPropA(picture, SOURCE_HWND_PROP, handles.hwndOf(source)))) return error.SetPropFailed;
-            if (!win32.toBool(win32.SetPropA(overlay, SOURCE_HWND_PROP, handles.hwndOf(source)))) return error.SetPropFailed;
+            if (!win32.toBool(win32.SetPropA(picture, SOURCE_HWND_PROP, handles.hwndOf(source)))) return os_error.last(.err, error.SetPropFailed);
+            if (!win32.toBool(win32.SetPropA(overlay, SOURCE_HWND_PROP, handles.hwndOf(source)))) return os_error.last(.err, error.SetPropFailed);
         }
         return .{ .picture = picture, .overlay = overlay };
     }
@@ -254,7 +255,7 @@ pub fn registerClasses(handler: Handler) !void {
         g_destroy_hook = win32.setWinEventHookForProcess(win32.EVENT_OBJECT_DESTROY, destroyProc, win32.GetCurrentProcessId());
         if (g_destroy_hook == null) slog.err("Failed to set up destroy event hook", .{});
     }
-    const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+    const instance = win32.GetModuleHandleA(null) orelse return os_error.last(.err, error.GetModuleHandleFailed);
     if (!g_has_registered_thumbnail_class) {
         // Black, not white COLOR_WINDOW: shows through whenever DWM has no live thumbnail frame to composite.
         const thumbnail_background_brush = win32.CreateSolidBrush(0x00000000) orelse return error.CreateBrushFailed;
@@ -324,7 +325,7 @@ fn fillBackground(hwnd: win32.HWND, hdc: win32.HDC) bool {
     const brush = win32.GetStockObject(win32.DC_BRUSH);
     if (!win32.toBool(win32.GetClientRect(hwnd, &rect)) or brush == null) {
         // Debug only, as it's per paint; the class's black brush is left to paint it.
-        slog.debug("Failed to fill a thumbnail's background", .{});
+        slog.debug("Failed to fill a thumbnail's background: error {d}", .{win32.GetLastError()});
         return false;
     }
     _ = win32.SetDCBrushColor(hdc, gdi_overlay.toColorRef(color));
@@ -348,5 +349,5 @@ fn createLayered(instance: win32.HINSTANCE, class_name: [*:0]const u8, title: [:
         null,
         instance,
         null,
-    ) orelse error.CreateWindowFailed;
+    ) orelse os_error.last(.err, error.CreateWindowFailed);
 }

@@ -1,6 +1,7 @@
 //! Windows' spoken alerts: SAPI's SpVoice, driven through its IDispatch interface.
 const std = @import("std");
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const log = @import("../../log.zig");
 
 const HRESULT = win32.HRESULT;
@@ -77,83 +78,79 @@ const IDispatch = extern struct {
 
     fn dispatchId(self: *IDispatch, name: [*:0]const u16) !i32 {
         var names = [_][*:0]const u16{name};
-        var dispids = [_]i32{0};
-        const hr = self.vtable.GetIDsOfNames(self, &IID_NULL, &names, 1, LCID_EN_US, &dispids);
-        if (hr < 0) return error.GetIDsOfNamesFailed;
-        return dispids[0];
+        var dispatch_ids = [_]i32{0};
+        const hr = self.vtable.GetIDsOfNames(self, &IID_NULL, &names, 1, LCID_EN_US, &dispatch_ids);
+        try os_error.check(.warn, hr, error.GetIDsOfNamesFailed);
+        return dispatch_ids[0];
     }
 
-    fn invokeMethod(self: *IDispatch, dispid: i32, args: []VARIANT) !void {
-        var params: DISPPARAMS = .{
-            .rgvarg = args.ptr,
+    fn invokeMethod(self: *IDispatch, dispatch_id: i32, arguments: []VARIANT) !void {
+        var parameters: DISPPARAMS = .{
+            .rgvarg = arguments.ptr,
             .rgdispidNamedArgs = null,
-            .cArgs = @intCast(args.len),
+            .cArgs = @intCast(arguments.len),
             .cNamedArgs = 0,
         };
         // SpVoice rejects DISPATCH_METHOD on its own.
-        const hr = self.vtable.Invoke(self, dispid, &IID_NULL, LCID_EN_US, DISPATCH_METHOD | DISPATCH_PROPERTYGET, &params, null, null, null);
-        if (hr < 0) return error.InvokeFailed;
+        const hr = self.vtable.Invoke(self, dispatch_id, &IID_NULL, LCID_EN_US, DISPATCH_METHOD | DISPATCH_PROPERTYGET, &parameters, null, null, null);
+        try os_error.check(.warn, hr, error.InvokeFailed);
     }
 
-    fn invokePropertyPut(self: *IDispatch, dispid: i32, value: i32) !void {
-        var args = [_]VARIANT{.fromI32(value)};
-        var named_args = [_]i32{DISPID_PROPERTYPUT};
-        var params: DISPPARAMS = .{
-            .rgvarg = &args,
-            .rgdispidNamedArgs = &named_args,
+    fn invokePropertyPut(self: *IDispatch, dispatch_id: i32, value: i32) !void {
+        var arguments = [_]VARIANT{.fromI32(value)};
+        var named_arguments = [_]i32{DISPID_PROPERTYPUT};
+        var parameters: DISPPARAMS = .{
+            .rgvarg = &arguments,
+            .rgdispidNamedArgs = &named_arguments,
             .cArgs = 1,
             .cNamedArgs = 1,
         };
-        const hr = self.vtable.Invoke(self, dispid, &IID_NULL, LCID_EN_US, DISPATCH_PROPERTYPUT, &params, null, null, null);
-        if (hr < 0) return error.InvokeFailed;
+        const hr = self.vtable.Invoke(self, dispatch_id, &IID_NULL, LCID_EN_US, DISPATCH_PROPERTYPUT, &parameters, null, null, null);
+        try os_error.check(.warn, hr, error.InvokeFailed);
     }
 };
 
 /// Worker thread only, every method: COM objects belong to the STA thread that created them.
 pub const Voice = struct {
     dispatch: *IDispatch,
-    speak_dispid: i32,
-    rate_dispid: i32,
-    volume_dispid: i32,
+    speak_dispatch_id: i32,
+    rate_dispatch_id: i32,
+    volume_dispatch_id: i32,
 
     pub fn init() !Voice {
-        const init_hr = win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE);
-        if (init_hr < 0) return error.ComInitFailed;
+        try os_error.check(.err, win32.CoInitializeEx(null, win32.COINIT_APARTMENTTHREADED | win32.COINIT_DISABLE_OLE1DDE), error.ComInitFailed);
         errdefer win32.CoUninitialize();
 
         var clsid: win32.GUID = undefined;
         const progid = std.unicode.utf8ToUtf16LeStringLiteral("SAPI.SpVoice");
-        if (win32.CLSIDFromProgID(progid, &clsid) < 0) {
-            return error.ResolveSapiFailed;
-        }
+        try os_error.check(.err, win32.CLSIDFromProgID(progid, &clsid), error.ResolveSapiFailed);
 
         var dispatch_pointer: ?*anyopaque = null;
-        const create_hr = win32.CoCreateInstance(&clsid, null, win32.CLSCTX_INPROC_SERVER, &IID_IDISPATCH, &dispatch_pointer);
-        if (create_hr < 0) return error.CreateSpVoiceFailed;
+        try os_error.check(.err, win32.CoCreateInstance(&clsid, null, win32.CLSCTX_INPROC_SERVER, &IID_IDISPATCH, &dispatch_pointer), error.CreateSpVoiceFailed);
 
         const dispatch: *IDispatch = @ptrCast(@alignCast(dispatch_pointer orelse return error.CreateSpVoiceFailed));
         errdefer dispatch.release();
 
-        const speak_dispid = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Speak"));
-        const rate_dispid = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Rate"));
-        const volume_dispid = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Volume"));
+        const speak_dispatch_id = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Speak"));
+        const rate_dispatch_id = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Rate"));
+        const volume_dispatch_id = try dispatch.dispatchId(std.unicode.utf8ToUtf16LeStringLiteral("Volume"));
 
         return .{
             .dispatch = dispatch,
-            .speak_dispid = speak_dispid,
-            .rate_dispid = rate_dispid,
-            .volume_dispid = volume_dispid,
+            .speak_dispatch_id = speak_dispatch_id,
+            .rate_dispatch_id = rate_dispatch_id,
+            .volume_dispatch_id = volume_dispatch_id,
         };
     }
 
     pub fn setVolume(self: *Voice, volume_percent: u8) void {
-        self.dispatch.invokePropertyPut(self.volume_dispid, @intCast(volume_percent)) catch |err| {
+        self.dispatch.invokePropertyPut(self.volume_dispatch_id, @intCast(volume_percent)) catch |err| {
             slog.warn("Failed to set TTS volume: {}", .{err});
         };
     }
 
     pub fn setRate(self: *Voice, rate: i8) void {
-        self.dispatch.invokePropertyPut(self.rate_dispid, @intCast(rate)) catch |err| {
+        self.dispatch.invokePropertyPut(self.rate_dispatch_id, @intCast(rate)) catch |err| {
             slog.warn("Failed to set TTS rate: {}", .{err});
         };
     }
@@ -173,8 +170,8 @@ pub const Voice = struct {
         };
         defer SysFreeString(bstr);
 
-        var args = [_]VARIANT{.fromBstr(bstr)};
-        self.dispatch.invokeMethod(self.speak_dispid, &args) catch |err| {
+        var arguments = [_]VARIANT{.fromBstr(bstr)};
+        self.dispatch.invokeMethod(self.speak_dispatch_id, &arguments) catch |err| {
             slog.warn("Failed to speak TTS alert: {}", .{err});
         };
     }

@@ -3,6 +3,7 @@ const std = @import("std");
 const win32 = @import("win32.zig");
 const mailbox = @import("../mailbox.zig");
 const messages = @import("messages.zig");
+const os_error = @import("os_error.zig");
 
 const Delivery = mailbox.Delivery;
 
@@ -11,11 +12,11 @@ pub const Mailbox = struct {
     target: win32.HWND,
 
     pub fn post(self: Mailbox, kind: u32, payload: usize) !void {
-        if (!win32.toBool(win32.PostMessageA(self.target, messages.WM_MAILBOX, kind, @bitCast(payload)))) return error.PostFailed;
+        if (!win32.toBool(win32.PostMessageA(self.target, messages.WM_MAILBOX, kind, @bitCast(payload)))) return os_error.last(.warn, error.PostFailed);
     }
 
     pub fn startTimer(self: Mailbox, id: usize, interval_ms: u32) !void {
-        if (win32.SetTimer(self.target, id, interval_ms, null) == 0) return error.SetTimerFailed;
+        if (win32.SetTimer(self.target, id, interval_ms, null) == 0) return os_error.last(.warn, error.SetTimerFailed);
     }
 
     pub fn stopTimer(self: Mailbox, id: usize) void {

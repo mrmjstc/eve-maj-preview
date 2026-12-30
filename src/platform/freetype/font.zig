@@ -90,7 +90,7 @@ const Glyphs = struct {
     by_codepoint: std.AutoHashMapUnmanaged(u21, Glyph) = .empty,
     /// Every glyph's coverage, back to back; owned.
     coverage: std.ArrayList(u8) = .empty,
-    /// Only the first failure is logged, as every draw retries it.
+    /// Only the first failure is logged, as a font that fails one glyph often fails many, and on every draw.
     has_logged_failure: bool = false,
 };
 
@@ -163,10 +163,15 @@ pub const Font = struct {
     fn cachedGlyph(self: *const Font, codepoint: u21) ?Glyph {
         if (self.glyphs.by_codepoint.get(codepoint)) |cached| return cached;
         return self.renderGlyph(codepoint) catch |err| {
-            if (!self.glyphs.has_logged_failure) slog.warn("Failed to keep a glyph of font '{s}', so its text has gaps: {}", .{ self.face.family_name orelse "", err });
-            self.glyphs.has_logged_failure = true;
+            self.logGap(codepoint, err);
             return null;
         };
+    }
+
+    fn logGap(self: *const Font, codepoint: u21, err: anyerror) void {
+        if (self.glyphs.has_logged_failure) return;
+        self.glyphs.has_logged_failure = true;
+        slog.warn("Failed to draw U+{X:0>4} in font '{s}', leaving a gap for it and any other that fails: {}", .{ codepoint, self.face.family_name orelse "", err });
     }
 
     /// A glyph the face can't load or render is kept empty, so it isn't tried again.
@@ -174,20 +179,26 @@ pub const Font = struct {
         const glyphs = self.glyphs;
         try glyphs.by_codepoint.ensureUnusedCapacity(glyphs.allocator, 1);
         var glyph: Glyph = .{ .advance = 0, .left = 0, .top = 0, .width = 0, .start = glyphs.coverage.items.len, .length = 0 };
-        if (self.load(codepoint)) {
-            const slot = self.face.glyph;
-            glyph.advance = self.rendering.advance(slot.advance.x);
-            if (freetype.FT_Render_Glyph(slot, self.rendering.renderMode()) == 0) {
-                try keepBitmap(glyphs, &slot.bitmap, &glyph);
-                if (self.rendering == .eve) {
-                    for (glyphs.coverage.items[glyph.start..]) |*pixel| pixel.* = EVE_COVERAGE[pixel.*];
-                }
-                glyph.left = slot.bitmap_left;
-                glyph.top = slot.bitmap_top;
-            }
-        }
+        self.drawInto(codepoint, &glyph) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.LoadGlyphFailed, error.RenderGlyphFailed => self.logGap(codepoint, err),
+        };
         glyphs.by_codepoint.putAssumeCapacity(codepoint, glyph);
         return glyph;
+    }
+
+    /// Fills `glyph` in; one that only fails to render still gets its advance.
+    fn drawInto(self: *const Font, codepoint: u21, glyph: *Glyph) !void {
+        if (!self.load(codepoint)) return error.LoadGlyphFailed;
+        const slot = self.face.glyph;
+        glyph.advance = self.rendering.advance(slot.advance.x);
+        if (freetype.FT_Render_Glyph(slot, self.rendering.renderMode()) != 0) return error.RenderGlyphFailed;
+        try keepBitmap(self.glyphs, &slot.bitmap, glyph);
+        if (self.rendering == .eve) {
+            for (self.glyphs.coverage.items[glyph.start..]) |*pixel| pixel.* = EVE_COVERAGE[pixel.*];
+        }
+        glyph.left = slot.bitmap_left;
+        glyph.top = slot.bitmap_top;
     }
 
     /// Falls back to the replacement character, and is false if even that's missing.

@@ -38,7 +38,7 @@ pub const OverlayWindow = struct {
             return hwnd;
         }
         const instance = win32.GetModuleHandleA(null) orelse {
-            slog.err("Failed to create an overlay window: no module handle", .{});
+            slog.err("Failed to get the module handle for an overlay window: error {d}", .{win32.GetLastError()});
             return null;
         };
         Class.register(instance) catch |err| {
@@ -59,7 +59,7 @@ pub const OverlayWindow = struct {
             instance,
             null,
         ) orelse {
-            slog.err("Failed to create an overlay window", .{});
+            slog.err("Failed to create an overlay window: error {d}", .{win32.GetLastError()});
             return null;
         };
         screen_capture.follow(hwnd);

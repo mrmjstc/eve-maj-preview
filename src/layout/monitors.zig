@@ -51,15 +51,10 @@ pub fn resolveMonitorPlacement(display: *const config.Display) ?Placement {
 
 /// `nearest`'s bounds, or the primary monitor's, with a null monitor, when there's none or its lookup fails.
 pub fn monitorBounds(nearest: ?MonitorId) Bounds {
-    var bounds = primaryRect();
-    var monitor: ?MonitorId = null;
-    if (nearest) |candidate| {
-        if (candidate.rect()) |rect| {
-            bounds = rect;
-            monitor = candidate;
-        }
+    if (nearest) |monitor| {
+        if (monitor.rect()) |bounds| return .{ .bounds = bounds, .monitor = monitor };
     }
-    return .{ .bounds = bounds, .monitor = monitor };
+    return .{ .bounds = primaryRect(), .monitor = null };
 }
 
 /// The whole desktop, every monitor included, in screen coordinates.
@@ -68,8 +63,11 @@ pub fn desktopRect() geometry.Rect {
 }
 
 fn primaryRect() geometry.Rect {
-    const primary = MonitorId.primary() orelse return desktopRect();
-    return primary.rect() orelse desktopRect();
+    if (MonitorId.primary()) |primary| {
+        if (primary.rect()) |bounds| return bounds;
+    }
+    slog.warn("Failed to read the primary monitor's bounds, using the whole desktop's", .{});
+    return desktopRect();
 }
 
 /// By 0-based index in MonitorId.list's order; null if it's out of range or can't be read.

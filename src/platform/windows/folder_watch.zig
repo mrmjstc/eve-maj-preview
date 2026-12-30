@@ -18,7 +18,7 @@ pub const FolderWatch = struct {
         // Only files being created or renamed, not written to.
         const handle = win32.FindFirstChangeNotificationW(terminated_dir.ptr, win32.FALSE, win32.FILE_NOTIFY_CHANGE_FILE_NAME);
         if (handle == win32.INVALID_HANDLE_VALUE) {
-            slog.debug("Failed to watch '{s}'", .{dir});
+            slog.debug("Failed to watch '{s}': error {d}", .{ dir, win32.GetLastError() });
             return null;
         }
         return .{ .handle = handle };

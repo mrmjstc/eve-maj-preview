@@ -58,12 +58,12 @@ pub fn move(thumbnail_set: *ThumbnailSet, window: OwnWindow) void {
     if (grab.grabbed != window) return;
 
     const grabbed = thumbnail_set.thumbnailByWindow(window) orelse {
-        slog.warn("The dragged thumbnail went away during the drag, canceling it", .{});
+        slog.info("The dragged thumbnail went away, canceling the drag", .{});
         stop(thumbnail_set);
         return;
     };
     if (!grabbed.windows.exists()) {
-        slog.warn("A dragged thumbnail's window went away, canceling the drag", .{});
+        slog.info("The dragged thumbnail's window went away, canceling the drag", .{});
         stop(thumbnail_set);
         return;
     }

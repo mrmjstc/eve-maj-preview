@@ -30,7 +30,7 @@ pub fn install(hwnd: win32.HWND) void {
         const modifiers: win32.UINT = @intCast(i);
         const id = FOCUS_GRANT_ID_BASE + @as(c_int, @intCast(i));
         if (!win32.toBool(win32.RegisterHotKey(hwnd, id, modifiers, FOCUS_GRANT_VK))) {
-            slog.err("Failed to register foreground-grant conduit hotkey {} (modifiers=0x{X})", .{ id, modifiers });
+            slog.err("Failed to register foreground-grant conduit hotkey {} (modifiers=0x{X}): error {d}", .{ id, modifiers, win32.GetLastError() });
         }
     }
 }

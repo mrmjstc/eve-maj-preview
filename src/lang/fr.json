@@ -1157,6 +1157,7 @@
   "Failed to start region selection: {err}": "Échec du lancement de la sélection de région : {err}",
   "Selection too small: drag a larger area.": "Sélection trop petite : tracez une zone plus grande.",
   "Space region set": "Région de l'espace définie",
+  "That thumbnail space no longer exists": "Cet espace de miniatures n'existe plus",
   "What's New in v{version}": "Nouveautés de la v{version}",
   "Update Available!": "Mise à jour disponible !",
   "A new version is available:": "Une nouvelle version est disponible :",

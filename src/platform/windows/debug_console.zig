@@ -1,21 +1,24 @@
 //! A console allocated for the app, whose GUI subsystem has none.
 const win32 = @import("win32.zig");
+const debug_console = @import("../debug_console.zig");
+
+const Shown = debug_console.Shown;
 
 /// Hidden rather than freed, since a reallocated console would get a handle std's cached one doesn't match; under the log's mutex.
 var g_has_console = false;
 /// Set as the console is made; read by consoleCtrlHandler on the thread Windows runs it on.
 var g_on_close: ?*const fn () void = null;
 
-pub fn show(on_close: *const fn () void) !bool {
+pub fn show(on_close: *const fn () void) !Shown {
     if (g_has_console) {
         if (win32.GetConsoleWindow()) |hwnd| _ = win32.ShowWindow(hwnd, win32.SW_SHOW);
-        return false;
+        return .{};
     }
     if (!win32.toBool(win32.AllocConsole())) return error.AllocConsoleFailed;
     g_has_console = true;
     g_on_close = on_close;
-    _ = win32.SetConsoleCtrlHandler(consoleCtrlHandler, win32.TRUE);
-    return !disableQuickEdit();
+    const close_watch_error: ?u32 = if (win32.toBool(win32.SetConsoleCtrlHandler(consoleCtrlHandler, win32.TRUE))) null else win32.GetLastError();
+    return .{ .is_quick_edit_on = !disableQuickEdit(), .close_watch_error = close_watch_error };
 }
 
 pub fn hide() void {

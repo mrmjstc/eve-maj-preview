@@ -47,12 +47,12 @@ pub const WindowId = enum(usize) {
         return impl.isMaximized(self);
     }
 
-    /// Where the whole window sits on screen, frame included; null if it can't be read.
+    /// Where the whole window sits on screen, frame included; null, for the caller to log, if it can't be read.
     pub fn frameRect(self: WindowId) ?geometry.Rect {
         return impl.frameRect(self);
     }
 
-    /// Inside the frame, in pixels; null if it can't be read.
+    /// Inside the frame, in pixels; null, for the caller to log, if it can't be read.
     pub fn clientSize(self: WindowId) ?geometry.Size {
         return impl.clientSize(self);
     }

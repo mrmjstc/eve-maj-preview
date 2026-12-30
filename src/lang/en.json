@@ -1157,6 +1157,7 @@
   "Failed to start region selection: {err}": "Failed to start region selection: {err}",
   "Selection too small: drag a larger area.": "Selection too small: drag a larger area.",
   "Space region set": "Space region set",
+  "That thumbnail space no longer exists": "That thumbnail space no longer exists",
   "What's New in v{version}": "What's New in v{version}",
   "Update Available!": "Update Available!",
   "A new version is available:": "A new version is available:",

@@ -51,9 +51,9 @@ pub const Icon = struct {
             tray.owns_icon = true;
             break :blk @ptrCast(icon);
         } else blk: {
-            slog.warn("Failed to load the app icon for the tray, using the default", .{});
+            slog.warn("Failed to load the app icon for the tray, using the default: error {d}", .{win32.GetLastError()});
             break :blk win32.LoadIconA(null, win32.IDI_APPLICATION) orelse {
-                slog.err("Failed to load application icon", .{});
+                slog.err("Failed to load the default icon for the tray: error {d}", .{win32.GetLastError()});
                 return error.LoadIconFailed;
             };
         };
@@ -117,7 +117,7 @@ pub const Icon = struct {
             data.hBalloonIcon = @ptrCast(icon);
             data.dwInfoFlags = win32.NIIF_USER | win32.NIIF_LARGE_ICON;
         } else {
-            slog.warn("Failed to load the app icon for a notification, showing it without one", .{});
+            slog.warn("Failed to load the app icon for a notification, showing it without one: error {d}", .{win32.GetLastError()});
         }
         if (!win32.toBool(win32.Shell_NotifyIconW(win32.NIM_MODIFY, &data))) slog.warn("Failed to show the notification '{s}'", .{title});
     }
@@ -160,7 +160,7 @@ pub const Icon = struct {
     fn showContextMenu(self: *Icon, app: *App) void {
         var cursor_position: geometry.Point = undefined;
         if (!win32.toBool(win32.GetCursorPos(&cursor_position))) {
-            slog.err("Failed to get cursor position", .{});
+            slog.err("Failed to get the cursor position for the tray menu: error {d}", .{win32.GetLastError()});
             return;
         }
         var arena: std.heap.ArenaAllocator = .init(self.allocator);
@@ -181,7 +181,7 @@ pub const Icon = struct {
 /// Null, logged, if the menu couldn't be made; the caller destroys it, submenus and all.
 fn buildMenu(entries: []const Entry) ?win32.HMENU {
     const menu = win32.CreatePopupMenu() orelse {
-        slog.err("Failed to create popup menu", .{});
+        slog.err("Failed to create the tray menu: error {d}", .{win32.GetLastError()});
         return null;
     };
     for (entries) |entry| {

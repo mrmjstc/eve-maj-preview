@@ -1,6 +1,7 @@
 //! Windows' release: the installer, found through Inno Setup's record, or the portable zip.
 const std = @import("std");
 const win32 = @import("../platform/windows/win32.zig");
+const os_error = @import("../platform/windows/os_error.zig");
 const release = @import("release.zig");
 const log = @import("../log.zig");
 
@@ -35,5 +36,5 @@ pub fn extract(_: std.Io, unpacked: Dir, reader: *std.Io.File.Reader) !void {
 }
 
 pub fn moveFile(_: std.Io, from: [:0]const u8, to: [:0]const u8) !void {
-    if (!win32.toBool(win32.MoveFileExA(from, to, 0))) return error.MoveFileFailed;
+    if (!win32.toBool(win32.MoveFileExA(from, to, 0))) return os_error.last(.err, error.MoveFileFailed);
 }

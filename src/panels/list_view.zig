@@ -67,7 +67,8 @@ const Class = header_panel.HeaderPanel(ListWindow, LIST_WINDOW_CLASS);
 /// thumbnail_input's, passed in by App, so rows click like thumbnails without panels/ importing input code.
 pub const RowInput = struct {
     press: *const fn (target: WindowId, source: WindowId) void,
-    release: *const fn (target: WindowId) void,
+    /// `source`: the client under the pointer.
+    release: *const fn (target: WindowId, source: ?WindowId) void,
     /// False when the window's own cursor should show.
     apply_hover_cursor: *const fn (window: WindowId) bool,
 };
@@ -229,12 +230,12 @@ pub const ListWindow = struct {
     /// From the last render; null over the header or an empty cell.
     fn rowSourceAt(self: *const ListWindow, x: i32, y: i32) ?WindowId {
         const list_settings = &self.config.list_view;
-        if (list_settings.collapsed) return null;
+        if (x < 0 or list_settings.collapsed) return null;
         const line = for (self.lines.items) |candidate| {
             if (y >= candidate.top and y < candidate.bottom) break candidate;
         } else return null;
         if (line.is_heading) return null;
-        const column: usize = @intCast(@max(0, @divTrunc(x, list_settings.column_width)));
+        const column: usize = @intCast(@divTrunc(x, list_settings.column_width));
         if (column >= line.row_count) return null;
         const index = line.first_row_index + column;
         if (index >= self.row_sources.items.len) return null;
@@ -338,7 +339,7 @@ pub const ListWindow = struct {
                 const source = self.rowSourceAt(point.x, point.y) orelse return true;
                 self.row_input.press(self.panel.windowId(), source);
             },
-            .left_release => self.row_input.release(self.panel.windowId()),
+            .left_release => |point| self.row_input.release(self.panel.windowId(), self.rowSourceAt(point.x, point.y)),
             .set_cursor => return self.row_input.apply_hover_cursor(self.panel.windowId()),
             .capture_lost, .timer, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
         }

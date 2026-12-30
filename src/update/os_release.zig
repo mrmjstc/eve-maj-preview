@@ -22,7 +22,7 @@ pub fn extract(io: std.Io, unpacked: std.Io.Dir, reader: *std.Io.File.Reader) !v
     try impl.extract(io, unpacked, reader);
 }
 
-/// Works on the running exe, which can be moved but not overwritten; doesn't log.
+/// Works on the running exe, which can be moved but not overwritten.
 pub fn moveFile(io: std.Io, from: [:0]const u8, to: [:0]const u8) !void {
     try impl.moveFile(io, from, to);
 }

@@ -13,6 +13,7 @@ const log = @import("../log.zig");
 
 const OwnWindow = window_id.OwnWindow;
 const Point = geometry.Point;
+const Rect = geometry.Rect;
 const WindowEvent = window_event.WindowEvent;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("thumbnail_input");
@@ -49,14 +50,14 @@ pub fn press(target: WindowId, source: WindowId) void {
     }
 }
 
-/// A left release on `target`, completing a press made there while clicks trigger on mouse-up.
-pub fn release(target: WindowId) void {
+/// A left release on `target`, over `source`'s client if any, completing a press made there while clicks trigger on mouse-up.
+pub fn release(target: WindowId, source: ?WindowId) void {
     const running = app.g_app orelse return;
     const click = running.pending_click orelse return;
     running.pending_click = null;
 
     const thumbnail_set = running.rebuilt.thumbnail_set orelse return;
-    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or click.target != target) return;
+    if (thumbnail_set.config.interaction.click_trigger != .mouse_up or click.target != target or source != click.source) return;
     dispatchClick(running, click.source, click.modifier);
 }
 
@@ -71,6 +72,16 @@ pub fn applyHoverCursor(window: WindowId) bool {
         .help => .help,
     };
     return cursor.show(window, shape);
+}
+
+/// X11 sends a release to the window that was pressed, wherever the pointer has gone since.
+fn isInside(window: WindowId, point: Point) bool {
+    const size = window.clientSize() orelse {
+        slog.debug("Failed to read the size of a clicked window, ignoring the click", .{});
+        return false;
+    };
+    const area: Rect = .fromSized(.{ .left = 0, .top = 0, .width = size.width, .height = size.height });
+    return area.containsPoint(point);
 }
 
 fn removeDestroyed(own: OwnWindow) void {
@@ -177,7 +188,7 @@ fn handlePointerMove(own: OwnWindow) void {
 fn handle(own: OwnWindow, event: WindowEvent) bool {
     switch (event) {
         .left_press => handleLeftPress(own),
-        .left_release => release(own.windowId()),
+        .left_release => |point| release(own.windowId(), if (isInside(own.windowId(), point)) thumbnail_windows.sourceOf(own) else null),
         .right_press => |point| if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.start(thumbnail_set, own, point),
         // Losing the capture mid-drag, e.g. to UAC or Win+L, ends the drag where it got to; releasing the capture sends this too, which `end` ignores.
         .right_release, .capture_lost => if (app.currentThumbnailSet()) |thumbnail_set| thumbnail_drag.end(thumbnail_set, own),

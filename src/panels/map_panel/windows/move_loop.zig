@@ -27,13 +27,13 @@ pub const PanelDrag = struct {
         const press = self.press_cursor;
         self.press_cursor = null;
         if (!win32.toBool(win32.GetWindowRect(hwnd, &self.anchor_rect))) {
-            slog.debug("Failed to read where a panel drag started, so it may jump", .{});
+            slog.debug("Failed to read where a panel drag started, so it may jump: error {d}", .{win32.GetLastError()});
         }
         const held_press = if (win32.isKeyDown(vk.VK_LBUTTON)) press else null;
         if (held_press) |point| {
             self.anchor_cursor = point;
         } else if (!win32.toBool(win32.GetCursorPos(&self.anchor_cursor))) {
-            slog.debug("Failed to read the cursor where a panel drag started, so it may jump", .{});
+            slog.debug("Failed to read the cursor where a panel drag started, so it may jump: error {d}", .{win32.GetLastError()});
         }
         const visible = win32.visibleWindowRect(hwnd) orelse self.anchor_rect;
         self.frame_inset = .{
@@ -51,7 +51,7 @@ pub const PanelDrag = struct {
 
         var cursor: Point = undefined;
         if (!win32.toBool(win32.GetCursorPos(&cursor))) {
-            slog.debug("Failed to get the cursor position while dragging a panel", .{});
+            slog.debug("Failed to get the cursor position while dragging a panel: error {d}", .{win32.GetLastError()});
             return;
         }
         const inset = self.frame_inset;

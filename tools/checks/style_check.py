@@ -65,6 +65,14 @@ THREAD_STARTERS = {"util/background.zig", "util/detached.zig", "util/threads.zig
 # Config.is_simple_mode's setter and its methods, and the tray, whose menu is laid out for Simple Mode rather than one feature.
 SIMPLE_MODE_READERS = {"config.zig", "config/store.zig", "tray/menu.zig"}
 THREAD_SPAWN = re.compile(r"\b(?:detached|threads|std\.Thread)\.spawn\(")
+# §4: a failed Windows call's error returned as it is, right after the call, its last line or its HRESULT's test; win32.zig never logs.
+DROPPED_OS_CODE = re.compile(r"(?:win32\.[A-Z]\w+\(.*|^\s*|< 0)\) (?:orelse )?return error\.\w+Failed\b|< 0\) return error\.")
+OS_ERROR_EXEMPT = {"platform/windows/win32.zig"}
+# §4: GDI calls that set no error code.
+CODELESS_CALLS = re.compile(r"win32\.(?:GetDC|CreateCompatibleDC|SelectObject|CreateSolidBrush|GetFontData)\(")
+# §4: an errno, or a local holding one, which std names when it's logged with {}.
+ERRNO_CALL = re.compile(r"\bstd\.c\.errno\(")
+ERRNO_LOCAL = re.compile(r"\bconst (\w+) = std\.c\.errno\(")
 # §4: the roots, which route std.log into the log file.
 ROOT_FILES = {"main_windows.zig", "main_linux.zig"}
 MAX_TAG_LIST_LENGTH = 120
@@ -235,7 +243,8 @@ def top_level_kind(line, import_names):
         if re.match(r"^[\w.]+;$", value):
             return "import_type" if name.isupper() else "alias"
         return "import_type" if name[0].isupper() and not name.isupper() else "constant"
-    if re.match(r"^(packed\s+|extern\s+)?(struct|enum|union|opaque)\b", value) or (name[0].isupper() and not name.isupper()):
+    # `*opaque {}` is a handle type, however it's capitalized (HWAVEOUT).
+    if re.match(r"^(packed\s+|extern\s+|\*)?(struct|enum|union|opaque)\b", value) or (name[0].isupper() and not name.isupper()):
         return "type"
     return "constant"
 
@@ -609,6 +618,12 @@ def check_errors(s):
             s.add(i, "catch-fallback", "a fallback after a failure is logged: catch |err| blk: { ... break :blk fallback; }", True)
         if re.search(r"_\s*=\s*win32\.(CreateWindowEx\w*|SetTimer|SetWindowsHookEx\w*|RegisterHotKey|CreateEvent\w*|CreateMutex\w*|CreateFile\w*|SetWinEventHook|setWinEventHook\w*)\(", code):
             s.add(i, "unchecked-create", "check and log a first-time resource creation")
+        if s.path not in OS_ERROR_EXEMPT and "win32" in s.imports and DROPPED_OS_CODE.search(code) and not CODELESS_CALLS.search(code):
+            s.add(i, "dropped-os-code", "a returned error can't carry the OS's code: return it through os_error.last, withCode or check")
+        if "slog." in code and re.search(r'\{\}", \.\{', s.lines[i]):
+            errno_names = [found[1] for earlier in codes[max(0, i - 3):i] if (found := ERRNO_LOCAL.search(earlier))]
+            if ERRNO_CALL.search(code) or any(re.search(rf"\b{name} \}}\)|\{{{name}\}}", code) for name in errno_names):
+                s.add(i, "errno-name", "print an errno as its number: error {d}")
         # A session Ref's append logs a failure and returns null, so the list may still be empty after it.
         if re.search(r"\b\w+\.append(?:String)?\(\"\"", code):
             for j in range(i + 1, min(i + 4, len(codes))):

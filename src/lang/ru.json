@@ -1157,6 +1157,7 @@
   "Failed to start region selection: {err}": "Не удалось запустить выбор области: {err}",
   "Selection too small: drag a larger area.": "Выделение слишком маленькое: выделите область побольше.",
   "Space region set": "Область пространства установлена",
+  "That thumbnail space no longer exists": "Этого пространства миниатюр больше нет",
   "What's New in v{version}": "Что нового в v{version}",
   "Update Available!": "Доступно обновление!",
   "A new version is available:": "Доступна новая версия:",

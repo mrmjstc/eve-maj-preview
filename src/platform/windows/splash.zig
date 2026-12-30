@@ -1,6 +1,7 @@
 //! Windows' splash: a layered popup, centred on the primary screen's work area; main thread only.
 const win32 = @import("win32.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const os_error = @import("os_error.zig");
 const geometry = @import("../../util/geometry.zig");
 const pixel_buffer = @import("../../util/pixel_buffer.zig");
 
@@ -29,10 +30,10 @@ pub fn close() void {
 }
 
 fn createWindow(image: Canvas) !win32.HWND {
-    const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+    const instance = win32.GetModuleHandleA(null) orelse return os_error.last(.warn, error.GetModuleHandleFailed);
     try Class.register(instance);
     var work_area: geometry.Rect = undefined;
-    if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETWORKAREA, 0, &work_area, 0))) return error.GetWorkAreaFailed;
+    if (!win32.toBool(win32.SystemParametersInfoA(win32.SPI_GETWORKAREA, 0, &work_area, 0))) return os_error.last(.warn, error.GetWorkAreaFailed);
     const width: i32 = @intCast(image.width);
     const height: i32 = @intCast(image.height);
     const x = work_area.left + @divTrunc(work_area.width() - width, 2);
@@ -51,7 +52,7 @@ fn createWindow(image: Canvas) !win32.HWND {
         null,
         instance,
         null,
-    ) orelse return error.CreateWindowFailed;
+    ) orelse return os_error.last(.warn, error.CreateWindowFailed);
     errdefer _ = win32.DestroyWindow(hwnd);
 
     try presentImage(hwnd, image);

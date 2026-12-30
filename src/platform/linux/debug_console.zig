@@ -1,9 +1,12 @@
 //! A terminal window showing the debug log, unless the app was started from a terminal, whose stderr shows it already.
 const debug_terminal = @import("debug_terminal.zig");
+const debug_console = @import("../debug_console.zig");
 
-pub fn show(_: *const fn () void) !bool {
+const Shown = debug_console.Shown;
+
+pub fn show(_: *const fn () void) !Shown {
     if (!debug_terminal.hasOwnTerminal()) try debug_terminal.open();
-    return false;
+    return .{};
 }
 
 pub fn hide() void {

@@ -2,6 +2,7 @@
 const std = @import("std");
 const clock = @import("../clock.zig");
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 
 const GUID = win32.GUID;
 const HANDLE = win32.HANDLE;
@@ -245,7 +246,7 @@ const DecodedPcm = struct {
 /// Keeps Media Foundation started while it's in use, as the sound worker's thread holds it.
 pub const SoundPlayer = struct {
     pub fn init() !SoundPlayer {
-        if (MFStartup(MF_VERSION, MFSTARTUP_LITE) < 0) return error.MFStartupFailed;
+        try os_error.check(.err, MFStartup(MF_VERSION, MFSTARTUP_LITE), error.MFStartupFailed);
         return .{};
     }
 
@@ -270,27 +271,23 @@ fn packVolume(volume_percent: u8) u32 {
 
 fn decodeToPcm(allocator: std.mem.Allocator, terminated_path: [*:0]const WCHAR, should_stop: *const std.atomic.Value(bool)) !DecodedPcm {
     var reader_pointer: ?*IMFSourceReader = null;
-    if (MFCreateSourceReaderFromURL(terminated_path, null, &reader_pointer) < 0) return error.CreateSourceReaderFailed;
+    try os_error.check(.warn, MFCreateSourceReaderFromURL(terminated_path, null, &reader_pointer), error.CreateSourceReaderFailed);
     const reader = reader_pointer orelse return error.CreateSourceReaderFailed;
     defer reader.release();
 
     var pcm_type_pointer: ?*IMFMediaType = null;
-    if (MFCreateMediaType(&pcm_type_pointer) < 0) return error.CreateMediaTypeFailed;
+    try os_error.check(.warn, MFCreateMediaType(&pcm_type_pointer), error.CreateMediaTypeFailed);
     const pcm_type = pcm_type_pointer orelse return error.CreateMediaTypeFailed;
     defer pcm_type.release();
 
-    if (pcm_type.vtable.SetGUID(pcm_type, &MF_MT_MAJOR_TYPE, &MFMediaType_Audio) < 0) return error.SetMediaTypeFailed;
-    if (pcm_type.vtable.SetGUID(pcm_type, &MF_MT_SUBTYPE, &MFAudioFormat_PCM) < 0) return error.SetMediaTypeFailed;
+    try os_error.check(.warn, pcm_type.vtable.SetGUID(pcm_type, &MF_MT_MAJOR_TYPE, &MFMediaType_Audio), error.SetMediaTypeFailed);
+    try os_error.check(.warn, pcm_type.vtable.SetGUID(pcm_type, &MF_MT_SUBTYPE, &MFAudioFormat_PCM), error.SetMediaTypeFailed);
 
     // Asking for PCM makes Media Foundation insert its MP3 decoder.
-    if (reader.vtable.SetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, null, pcm_type) < 0) {
-        return error.SetCurrentMediaTypeFailed;
-    }
+    try os_error.check(.warn, reader.vtable.SetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, null, pcm_type), error.SetCurrentMediaTypeFailed);
 
     var actual_type_pointer: ?*IMFMediaType = null;
-    if (reader.vtable.GetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, &actual_type_pointer) < 0) {
-        return error.GetCurrentMediaTypeFailed;
-    }
+    try os_error.check(.warn, reader.vtable.GetCurrentMediaType(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, &actual_type_pointer), error.GetCurrentMediaTypeFailed);
     const actual_type = actual_type_pointer orelse return error.GetCurrentMediaTypeFailed;
     defer actual_type.release();
 
@@ -310,19 +307,19 @@ fn decodeToPcm(allocator: std.mem.Allocator, terminated_path: [*:0]const WCHAR, 
         var sample_flags: u32 = 0;
         var sample_pointer: ?*IMFSample = null;
         const read_result = reader.vtable.ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, null, &sample_flags, null, &sample_pointer);
-        if (read_result < 0) return error.ReadSampleFailed;
+        try os_error.check(.warn, read_result, error.ReadSampleFailed);
         if (sample_flags & MF_SOURCE_READERF_ENDOFSTREAM != 0) break;
         const sample = sample_pointer orelse continue;
         defer sample.release();
 
         var buffer_pointer: ?*IMFMediaBuffer = null;
-        if (sample.vtable.ConvertToContiguousBuffer(sample, &buffer_pointer) < 0) return error.ConvertBufferFailed;
+        try os_error.check(.warn, sample.vtable.ConvertToContiguousBuffer(sample, &buffer_pointer), error.ConvertBufferFailed);
         const buffer = buffer_pointer orelse return error.ConvertBufferFailed;
         defer buffer.release();
 
         var data_pointer: ?[*]u8 = null;
         var current_length: u32 = 0;
-        if (buffer.vtable.Lock(buffer, &data_pointer, null, &current_length) < 0) return error.LockBufferFailed;
+        try os_error.check(.warn, buffer.vtable.Lock(buffer, &data_pointer, null, &current_length), error.LockBufferFailed);
         defer _ = buffer.vtable.Unlock(buffer);
         const data = data_pointer orelse return error.LockBufferFailed;
         try pcm_data.appendSlice(allocator, data[0..current_length]);
@@ -352,11 +349,12 @@ fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: 
         .wBitsPerSample = pcm.bits_per_sample,
     };
 
-    const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return error.CreateEventFailed;
+    const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return os_error.last(.warn, error.CreateEventFailed);
     defer _ = win32.CloseHandle(event);
 
     var hwo_pointer: ?HWAVEOUT = null;
-    if (waveOutOpen(&hwo_pointer, WAVE_MAPPER, &format, @intFromPtr(event), 0, CALLBACK_EVENT) != 0) return error.WaveOutOpenFailed;
+    const open_result = waveOutOpen(&hwo_pointer, WAVE_MAPPER, &format, @intFromPtr(event), 0, CALLBACK_EVENT);
+    if (open_result != 0) return os_error.withCode(.warn, open_result, error.WaveOutOpenFailed);
     const hwo = hwo_pointer orelse return error.WaveOutOpenFailed;
     defer _ = waveOutClose(hwo);
 
@@ -365,10 +363,12 @@ fn playBlocking(allocator: std.mem.Allocator, path: []const u8, volume_percent: 
     _ = waveOutSetVolume(hwo, packVolume(volume_percent));
 
     var header: WAVEHDR = .{ .lpData = pcm.data.ptr, .dwBufferLength = @intCast(pcm.data.len) };
-    if (waveOutPrepareHeader(hwo, &header, @sizeOf(WAVEHDR)) != 0) return error.WaveOutPrepareFailed;
+    const prepare_result = waveOutPrepareHeader(hwo, &header, @sizeOf(WAVEHDR));
+    if (prepare_result != 0) return os_error.withCode(.warn, prepare_result, error.WaveOutPrepareFailed);
     defer _ = waveOutUnprepareHeader(hwo, &header, @sizeOf(WAVEHDR));
 
-    if (waveOutWrite(hwo, &header, @sizeOf(WAVEHDR)) != 0) return error.WaveOutWriteFailed;
+    const write_result = waveOutWrite(hwo, &header, @sizeOf(WAVEHDR));
+    if (write_result != 0) return os_error.withCode(.warn, write_result, error.WaveOutWriteFailed);
     // Returns the header to the app, so the deferred unprepare and close succeed.
     errdefer _ = waveOutReset(hwo);
 
@@ -383,7 +383,7 @@ fn waitUntilPlayed(played_event: HANDLE, timeout_ms: u64, should_stop: *const st
         switch (win32.WaitForSingleObject(played_event, STOP_POLL_MS)) {
             win32.WAIT_OBJECT_0 => return,
             win32.WAIT_TIMEOUT => if (should_stop.load(.acquire)) return error.Canceled,
-            else => return error.WaitFailed,
+            else => return os_error.last(.warn, error.WaitFailed),
         }
     }
     return error.PlaybackTimedOut;

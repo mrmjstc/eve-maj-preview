@@ -2,8 +2,10 @@
 const std = @import("std");
 const proc = @import("proc.zig");
 const tcp_connections = @import("../tcp_connections.zig");
+const log = @import("../../log.zig");
 
 const Ipv4Address = tcp_connections.Ipv4Address;
+const slog = log.Scoped("tcp_connections");
 
 /// /proc/net/tcp's `st` for an established connection.
 const STATE_ESTABLISHED = 0x01;
@@ -55,7 +57,11 @@ pub const Table = struct {
 
         var dir_path_buffer: [64]u8 = undefined;
         const dir_path = std.mem.printSentinel(&dir_path_buffer, "/proc/{d}/fd", .{process_id}, 0) catch unreachable;
-        const dir = std.c.opendir(dir_path.ptr) orelse return null;
+        const dir = std.c.opendir(dir_path.ptr) orelse {
+            // Debug only, as each ping sample asks again.
+            slog.debug("Failed to list '{s}' to find a client's game server: error {d}", .{ dir_path, std.c.errno(-1) });
+            return null;
+        };
         defer _ = std.c.closedir(dir);
         while (std.c.readdir(dir)) |entry| {
             const name = std.mem.sliceTo(&entry.name, 0);

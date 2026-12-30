@@ -1,5 +1,6 @@
 //! Windows' side of ICMP echoes: IcmpSendEcho2, which signals an event once the reply, or the timeout, has been written.
 const win32 = @import("win32.zig");
+const os_error = @import("os_error.zig");
 const icmp_echo = @import("../icmp_echo.zig");
 const tcp_connections = @import("../tcp_connections.zig");
 const log = @import("../../log.zig");
@@ -16,7 +17,7 @@ pub const Channel = struct {
 
     pub fn open() !Channel {
         const handle = win32.IcmpCreateFile();
-        if (win32.isInvalidHandle(handle)) return error.IcmpCreateFileFailed;
+        if (win32.isInvalidHandle(handle)) return os_error.last(.warn, error.IcmpCreateFileFailed);
         return .{ .handle = handle };
     }
 
@@ -34,7 +35,7 @@ pub const Echo = struct {
 
     pub fn init(channel: *const Channel, address: Ipv4Address) !Echo {
         _ = address;
-        const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return error.CreateEventFailed;
+        const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return os_error.last(.warn, error.CreateEventFailed);
         return .{ .icmp = channel.handle, .event = event };
     }
 
@@ -53,7 +54,7 @@ pub const Echo = struct {
         if (result == 0 and last_error == win32.ERROR_IO_PENDING) return true;
         // Debug: an unreachable network would repeat this every sample.
         const octets = address.octets();
-        slog.debug("Failed to ping {d}.{d}.{d}.{d}: {}", .{ octets[0], octets[1], octets[2], octets[3], last_error });
+        slog.debug("Failed to ping {d}.{d}.{d}.{d}: error {d}", .{ octets[0], octets[1], octets[2], octets[3], last_error });
         return false;
     }
 

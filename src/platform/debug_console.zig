@@ -7,9 +7,17 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
-/// Made the first time; true if QuickEdit stayed on, so a click in it can pause the next thread that logs.
+/// What didn't work as the console was made, which the caller logs once it lets go of the log's mutex.
+pub const Shown = struct {
+    /// A click in the console can pause the next thread that logs.
+    is_quick_edit_on: bool = false,
+    /// The OS's error code if `on_close` won't run.
+    close_watch_error: ?u32 = null,
+};
+
+/// Made the first time, then only shown again.
 /// `on_close`: runs as the user closes Windows' console, which ends the process before any defer.
-pub fn show(on_close: *const fn () void) !bool {
+pub fn show(on_close: *const fn () void) !Shown {
     return impl.show(on_close);
 }
 

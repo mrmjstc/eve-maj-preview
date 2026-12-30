@@ -64,7 +64,7 @@ pub fn findLocalAppData(arena: std.mem.Allocator, environment: Environment) ![]c
             // Steam's folder is reached through its older link too.
             var resolved_buffer: [std.c.PATH_MAX]u8 = undefined;
             const resolved = std.c.realpath(path.ptr, &resolved_buffer) orelse {
-                slog.warn("Failed to resolve '{s}', leaving out its EVE settings: {}", .{ path, std.c.errno(-1) });
+                slog.warn("Failed to resolve '{s}', leaving out its EVE settings: error {d}", .{ path, std.c.errno(-1) });
                 continue;
             };
             const entry = try prefix_names.getOrPut(arena, try arena.dupe(u8, std.mem.span(resolved)));

@@ -100,8 +100,11 @@ pub const Region = struct {
             },
             .success => {},
         }
-        setRect(session, space_id, selected.left, selected.top, selected.width(), selected.height());
-        if (find(session, space_id)) |space| space.set("enabled", true);
+        const space = find(session, space_id) orelse {
+            status.show(.info, "That thumbnail space no longer exists", .{});
+            return true;
+        };
+        space.setFields(.{ .x = selected.left, .y = selected.top, .width = selected.width(), .height = selected.height(), .enabled = true });
         status.show(.success, "Space region set", .{});
         return true;
     }
@@ -124,7 +127,8 @@ pub fn rect(session: *Session, space_id: u32) ?geometry.Rect {
 }
 
 pub fn clear(session: *Session, space_id: u32) void {
-    setRect(session, space_id, null, null, null, null);
+    const space = find(session, space_id) orelse return;
+    space.setFields(.{ .x = null, .y = null, .width = null, .height = null });
 }
 
 fn find(session: *Session, space_id: u32) ?session_mod.Ref(config.ThumbnailSpace) {
@@ -133,9 +137,4 @@ fn find(session: *Session, space_id: u32) ?session_mod.Ref(config.ThumbnailSpace
         if (space.id == space_id) return profile.item("thumbnail_spaces", i);
     }
     return null;
-}
-
-fn setRect(session: *Session, space_id: u32, x: ?i32, y: ?i32, width: ?i32, height: ?i32) void {
-    const space = find(session, space_id) orelse return;
-    space.setFields(.{ .x = x, .y = y, .width = width, .height = height });
 }

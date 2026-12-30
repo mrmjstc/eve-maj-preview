@@ -4,6 +4,7 @@ const win32 = @import("win32.zig");
 const event_decoder = @import("event_decoder.zig");
 const focus_grant = @import("focus_grant.zig");
 const gdi_overlay = @import("gdi_overlay.zig");
+const os_error = @import("os_error.zig");
 const screen_capture = @import("screen_capture.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const region_window = @import("../region_window.zig");
@@ -39,7 +40,7 @@ pub const RegionWindow = struct {
     is_class_registered: bool = false,
 
     pub fn open(self: *RegionWindow, rect: geometry.Rect, handler: Handler) !void {
-        const instance = win32.GetModuleHandleA(null) orelse return error.GetModuleHandleFailed;
+        const instance = win32.GetModuleHandleA(null) orelse return os_error.last(.err, error.GetModuleHandleFailed);
         try self.registerClass(instance);
         self.handler = handler;
         const width = rect.width();
@@ -61,12 +62,12 @@ pub const RegionWindow = struct {
             null,
             instance,
             null,
-        ) orelse return error.CreateWindowFailed;
+        ) orelse return os_error.last(.err, error.CreateWindowFailed);
         errdefer _ = win32.DestroyWindow(created);
         screen_capture.follow(created);
         // A previous 0 and a failure look alike but for the last error.
         win32.SetLastError(0);
-        if (win32.SetWindowLongPtrA(created, win32.GWLP_USERDATA, @bitCast(@intFromPtr(self))) == 0 and win32.GetLastError() != 0) return error.SetWindowLongPtrFailed;
+        if (win32.SetWindowLongPtrA(created, win32.GWLP_USERDATA, @bitCast(@intFromPtr(self))) == 0 and win32.GetLastError() != 0) return os_error.last(.err, error.SetWindowLongPtrFailed);
         // Kept only once it can find this RegionWindow, so a window that would ignore input isn't reused.
         self.hwnd = created;
     }
@@ -109,7 +110,7 @@ pub const RegionWindow = struct {
         if (self.is_class_registered) return;
         for (std.enums.values(Cursor)) |cursor| {
             self.cursors.set(cursor, win32.LoadCursorA(null, CURSOR_IDS.get(cursor)) orelse blk: {
-                slog.warn("Failed to load the '{s}' cursor for the region overlay", .{@tagName(cursor)});
+                slog.warn("Failed to load the '{s}' cursor for the region overlay: error {d}", .{ @tagName(cursor), win32.GetLastError() });
                 break :blk null;
             });
         }
