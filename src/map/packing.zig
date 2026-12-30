@@ -76,11 +76,11 @@ const Shape = struct {
 
     fn init(region: RegionIndex) Shape {
         var shape: Shape = .{};
-        for (0..universe.SYSTEM_COUNT) |index| {
+        for (0..universe.SYSTEM_INDEX_COUNT) |index| {
             const info = universe.systemInfo(.fromInt(index));
             if (info.region == region) shape.extent.includeCell(cellOf(info));
         }
-        for (0..universe.SYSTEM_COUNT) |index| {
+        for (0..universe.SYSTEM_INDEX_COUNT) |index| {
             const info = universe.systemInfo(.fromInt(index));
             if (info.region != region) continue;
             // Also takes the square of a system with no gates inside its region.
@@ -159,7 +159,7 @@ const Packer = struct {
     fn init(regions: []const RegionIndex) Packer {
         var packer: Packer = .{ .region_count = regions.len };
         for (regions, packer.shapes[0..regions.len]) |region, *shape| shape.* = .init(region);
-        for (0..universe.SYSTEM_COUNT) |index| {
+        for (0..universe.SYSTEM_INDEX_COUNT) |index| {
             const info = universe.systemInfo(.fromInt(index));
             const first_slot = std.mem.findScalar(RegionIndex, regions, info.region) orelse continue;
             var links = universe.neighbours(.fromInt(index));

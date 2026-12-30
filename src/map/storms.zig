@@ -34,7 +34,7 @@ pub const Storm = struct {
     /// By SystemIndex, all it covers, the core included.
     covered: SystemSet = .empty,
 
-    fn init(center: SystemIndex, kind: Kind, hours_in_system: u32) Storm {
+    pub fn init(center: SystemIndex, kind: Kind, hours_in_system: u32) Storm {
         var storm: Storm = .{ .center = center, .kind = kind, .hours_in_system = hours_in_system };
         var distances: universe.Distances = undefined;
         universe.measureDistances(center, PERIPHERY_JUMPS, &distances);

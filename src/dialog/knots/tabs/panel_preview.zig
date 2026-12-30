@@ -77,8 +77,8 @@ pub const Bench = struct {
         return if (self.available_width > 0 and panel_width > self.available_width) self.available_width / panel_width else 1;
     }
 
-    /// The stage's tools, then a row the caller centres its preview in and ends with closeStage.
-    pub fn openStage(self: *Bench, context: *ui.Frame, scale: f32, shows_off: *bool) !void {
+    /// The stage's tools, then a row the caller centres its preview in and ends with closeStage; without `shows_off` there's no Show Off.
+    pub fn openStage(self: *Bench, context: *ui.Frame, scale: f32, shows_off: ?*bool) !void {
         const stage = Rect{ .key = self.key.indexed(2), .style = &style.bench_stage };
         _ = try stage.open(context);
         try stageTools(context, self.key.indexed(3), scale, shows_off);
@@ -458,13 +458,18 @@ fn dividerRun(context: *ui.Frame, key: ui.Key, width: Sizing, argb: u32) !void {
 }
 
 /// "Preview" and the scale on the left, Show Off at the right.
-fn stageTools(context: *ui.Frame, key: ui.Key, scale: f32, shows_off: *bool) !void {
-    const arena = context.arena();
+fn stageTools(context: *ui.Frame, key: ui.Key, scale: f32, shows_off: ?*bool) !void {
     const row = Rect{ .key = key, .style = &style.bench_tools };
     _ = try row.open(context);
     const percent: u32 = @intFromFloat(@round(scale * 100));
-    const caption = try arena.print("{s} \u{00B7} {d}%", .{ lang.text("Preview"), percent });
+    const caption = try context.arena().print("{s} \u{00B7} {d}%", .{ lang.text("Preview"), percent });
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = caption, .style = &style.bench_tools_text });
+    if (shows_off) |is_on| try showOffButton(context, key, is_on);
+    try row.close(context);
+}
+
+/// `key` is stageTools' own.
+fn showOffButton(context: *ui.Frame, key: ui.Key, shows_off: *bool) !void {
     const button = Button{ .key = key.indexed(2), .style = if (shows_off.*) &style.bench_eye_on else &style.bench_eye };
     const response = try button.openResponse(context);
     const label = lang.text("Show Off");
@@ -472,12 +477,11 @@ fn stageTools(context: *ui.Frame, key: ui.Key, scale: f32, shows_off: *bool) !vo
     const glyph_key = key.indexed(3);
     try context.e(Canvas{
         .key = glyph_key,
-        .commands = try glyphs.commands(arena, .eye, glyphs.TAB_SIZE, (if (shows_off.*) style.TEXT else style.MUTED).value),
+        .commands = try glyphs.commands(context.arena(), .eye, glyphs.TAB_SIZE, (if (shows_off.*) style.TEXT else style.MUTED).value),
         .style = &style.bench_eye_glyph,
     });
     try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = label });
     try button.close(context);
-    try row.close(context);
     if (!response.clicked) return;
     shows_off.* = !shows_off.*;
     context.requestRedraw();

@@ -29,8 +29,8 @@ const Work = struct {
     spread: *Spread,
     /// CCP's, in the order of `network`.
     system_ids: [layout_mod.MAX_NODES]u32,
-    /// Where to save it.
-    path: FixedText,
+    /// Where to save it; null to not.
+    path: ?FixedText,
 };
 
 /// A file in files.MAPS_DIR.
@@ -46,6 +46,8 @@ const SavedFile = struct {
 
 /// Main thread only.
 pub const Spreads = struct {
+    /// Off for a map that isn't the player's, whose spreads are only kept in memory.
+    uses_files: bool = true,
     job: SpreadJob = .{},
     /// Owned.
     kept: [KEPT_COUNT]?*Spread = @splat(null),
@@ -95,21 +97,21 @@ pub const Spreads = struct {
     /// The saved spread of what `layout` was just built for, borrowed as find's; without one, starts working it out for pump to keep.
     /// `key`: Layout.spreadKey of what it shows, for which find has none.
     pub fn want(self: *Spreads, allocator: std.mem.Allocator, io: std.Io, layout: *Layout, key: u64) ?*const Spread {
-        // The regions are in the name already, so only border systems need the key.
-        const border_key = if (layout.node_count > layout.border_start) key else null;
-        const path: FixedText = .print(files.MAPS_DIR ++ "/{s}", .{saved_spreads.fileName(&layout.regions, border_key).slice()});
-        if (self.sought_key != key) {
-            self.sought_key = key;
-            if (readSaved(allocator, io, path.slice(), layout, key)) |spread| {
-                self.keep(allocator, spread);
-                return spread;
+        const saved_path: ?FixedText = if (self.uses_files) savedPath(layout, key) else null;
+        if (saved_path) |*path| {
+            if (self.sought_key != key) {
+                self.sought_key = key;
+                if (readSaved(allocator, io, path.slice(), layout, key)) |spread| {
+                    self.keep(allocator, spread);
+                    return spread;
+                }
             }
         }
         if (self.job.isBusy()) {
             self.is_refused = true;
             return null;
         }
-        self.start(allocator, io, path, layout, key) catch |err| slog.warn("Failed to start spreading the map's systems: {}", .{err});
+        self.start(allocator, io, saved_path, layout, key) catch |err| slog.warn("Failed to start spreading the map's systems: {}", .{err});
         return null;
     }
 
@@ -121,7 +123,7 @@ pub const Spreads = struct {
         self.next_index = (self.next_index + 1) % KEPT_COUNT;
     }
 
-    fn start(self: *Spreads, allocator: std.mem.Allocator, io: std.Io, path: FixedText, layout: *Layout, key: u64) !void {
+    fn start(self: *Spreads, allocator: std.mem.Allocator, io: std.Io, path: ?FixedText, layout: *Layout, key: u64) !void {
         const spread = try allocator.create(Spread);
         errdefer allocator.destroy(spread);
         const work = try allocator.create(Work);
@@ -137,6 +139,13 @@ pub const Spreads = struct {
 
 fn destroySpread(allocator: std.mem.Allocator, spread: *Spread) void {
     allocator.destroy(spread);
+}
+
+/// `key`: Layout.spreadKey of what `layout` shows.
+fn savedPath(layout: *const Layout, key: u64) FixedText {
+    // The regions are in the name already, so only border systems need the key.
+    const border_key = if (layout.node_count > layout.border_start) key else null;
+    return .print(files.MAPS_DIR ++ "/{s}", .{saved_spreads.fileName(&layout.regions, border_key).slice()});
 }
 
 /// Null without a file, or with one that's out of date or can't be read; the caller owns the result.
@@ -172,16 +181,17 @@ fn spreadSystems(run: SpreadJob.Run, io: std.Io, work: *Work) void {
     defer allocator.destroy(work);
     const spread = work.spread;
     work.spreader.spread(&work.network, &spread.places);
+    const path = work.path orelse return run.deliver(spread);
     // Before it's delivered, as the map can free it from then on.
     const saved = saved_spreads.toJson(allocator, work.system_ids[0..spread.system_count], spread.places[0..spread.system_count]);
     run.deliver(spread);
 
     const json_text = saved catch |err| {
-        slog.warn("Failed to save '{s}': {}", .{ work.path.slice(), err });
+        slog.warn("Failed to save '{s}': {}", .{ path.slice(), err });
         return;
     };
     defer allocator.free(json_text);
-    save(allocator, io, work.path.slice(), json_text);
+    save(allocator, io, path.slice(), json_text);
 }
 
 /// Logs its own failures; a map that isn't saved is only worked out again the next time.

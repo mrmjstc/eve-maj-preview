@@ -5,6 +5,7 @@ const geometry = @import("../../util/geometry.zig");
 const config_mod = @import("../../config.zig");
 const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
+const fonts_mod = @import("fonts.zig");
 const label_sprites_mod = @import("label_sprites.zig");
 const legend_card = @import("legend_card.zig");
 const scene_mod = @import("scene.zig");
@@ -55,6 +56,7 @@ const LabelSprites = label_sprites_mod.LabelSprites;
 const FixedText = fixed_text.FixedText;
 const Incursions = incursions_mod.Incursions;
 const MapColors = config_mod.MapColors;
+const MapFonts = fonts_mod.MapFonts;
 const MapMetric = types.MapMetric;
 const MapPaint = coloring.MapPaint;
 const MapState = state_mod.MapState;
@@ -73,26 +75,6 @@ const MAX_LEGENDS = 4;
 /// Between a marker and the ring its client's pin gives it, which stands in for its dark rim.
 const PIN_RIM: f32 = 1.5;
 const HALO_OFFSETS = [_][2]i32{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } };
-
-/// The theme's fonts for the cards and controls, and the map's own for the names on it.
-pub const MapFonts = struct {
-    chrome: panel_chrome.Text,
-    /// A picked segment's label and the cards' headings.
-    strong_font: Font,
-    /// Null while no menu or suggestions show.
-    menu: ?popup_menu.Fonts,
-    /// The title card's heading.
-    heading_font: Font,
-    heading_height: i32,
-    label_font: Font,
-    label_height: i32,
-    title_font: Font,
-    title_height: i32,
-
-    pub fn legendFonts(self: *const MapFonts) legend_card.Fonts {
-        return .{ .chrome = self.chrome, .strong_font = self.strong_font };
-    }
-};
 
 /// What a render measures for the next hit test.
 pub const Measured = struct {
@@ -151,17 +133,15 @@ pub const Painter = struct {
     menu: ?popups.OpenMenu,
     /// look.spinnerStepAt's, while the map waits for its spread; null otherwise.
     spinner_step: ?usize,
-    /// The window's; draws the names on the map.
+    /// The caller's; draws the names on the map.
     label_sprites: *LabelSprites,
-    /// The window's; shapes the region dividers, storms, incursions, sov timer zones, routes and lines' dark edges, kept between frames.
+    /// The caller's; shapes the region dividers, storms, incursions, sov timer zones, routes and lines' dark edges, kept between frames.
     mask: *?pixel_buffer.Mask,
 
-    /// With `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
-    pub fn draw(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, prepared: *const Prepared, fonts: ?MapFonts, intel_entries: []const history.Entry, now_ms: u64, measured: Measured) void {
+    /// The map under the cards and controls, with `bitmap` begun and `writer` drawing into it; `allocator` makes `mask` when it's missing or the wrong size.
+    pub fn drawBody(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, prepared: *const Prepared, fonts: ?MapFonts, now_ms: u64) void {
         const canvas = bitmap.canvas();
-        const areas = self.areas;
-
-        if (!self.is_map_only) look.drawGrid(canvas, areas.body, if (self.state.is_picking_region) .{} else self.state.layout.view, self.colors.grid_dot_color);
+        if (!self.is_map_only) look.drawGrid(canvas, self.areas.body, if (self.state.is_picking_region) .{} else self.state.layout.view, self.colors.grid_dot_color);
         if (self.state.is_picking_region) {
             self.drawOverview(allocator, canvas, scene);
         } else {
@@ -178,7 +158,14 @@ pub const Painter = struct {
             self.drawLabels(bitmap, writer, scene, loaded.label_font, now_ms);
             self.drawPins(canvas, writer, loaded);
         }
+    }
+
+    /// The whole panel but its title bar, as drawBody.
+    pub fn draw(self: *const Painter, allocator: std.mem.Allocator, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, prepared: *const Prepared, fonts: ?MapFonts, intel_entries: []const history.Entry, now_ms: u64, measured: Measured) void {
+        self.drawBody(allocator, bitmap, writer, scene, prepared, fonts, now_ms);
         if (self.is_map_only) return;
+        const loaded = fonts orelse return;
+        const areas = self.areas;
         self.drawChrome(bitmap, writer, loaded);
         const shown_cards: cards.Cards = .{ .state = self.state, .config = self.config, .chrome = loaded.chrome, .strong_font = loaded.strong_font };
         if (self.state.intel_card) |*card| shown_cards.drawIntelCard(bitmap, writer, card, intel_entries, scene);
@@ -954,7 +941,7 @@ pub const Painter = struct {
         }
     }
 
-    /// From the window's sprites, else through the writer once they've logged why they can't.
+    /// From `label_sprites`, else through the writer once they've logged why they can't.
     fn drawName(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, text: []const u8, x: i32, y: i32, color: u32) void {
         self.label_sprites.draw(bitmap.canvas(), text, x, y, color, self.colors.background_color) catch {
             drawHaloText(writer, text, x, y, color, self.colors.background_color);

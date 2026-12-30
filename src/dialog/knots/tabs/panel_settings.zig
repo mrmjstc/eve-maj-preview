@@ -55,7 +55,7 @@ pub fn visibilityRows(window: *Window, context: *ui.Frame, ref: anytype, comptim
     }
     if (comptime @hasField(SettingsOf(@TypeOf(ref)), "map_only")) {
         const group = try window.widgets.openGroup(context, .src(@src()), ref.get("click_through"));
-        try window.bind.toggle(context, ref, "map_only", "Map Only");
+        try window.bind.toggle(context, ref, "map_only", "Hide Background and Buttons");
         try window.widgets.hintText(context, .src(@src()), "Draws just the systems, gates, names, intel and your characters over the window beneath, without the background, buttons and lists. Pausing Click Through brings them back.");
         try group.close(context);
     }

@@ -683,6 +683,14 @@ pub fn boxKey(ref: anytype, comptime field: []const u8) ui.Key {
     return fieldKey(ref, field).indexed(BOX_INDEX);
 }
 
+/// Whether the picker of an rgb or optionalColor row for `field` is open.
+pub fn isPickerOpen(context: *ui.Frame, ref: anytype, comptime field: []const u8) bool {
+    const is_optional = @typeInfo(FieldOf(@TypeOf(ref), field)) == .optional;
+    const key = if (is_optional) widgets_mod.optionalPickerKey(fieldKey(ref, field)) else boxKey(ref, field);
+    const picker = context.ui().state.get(.color_picker, key.hash()) orelse return false;
+    return picker.open;
+}
+
 pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
     if (!@hasDecl(T, "ranges") or !@hasField(@TypeOf(T.ranges), field)) return null;
     const bounds = @field(T.ranges, field);

@@ -75,14 +75,20 @@ pub const Snapshot = struct {
     /// When it was fetched, in ms since boot.
     fetched_ms: u64 = 0,
 
+    /// For New Eden's systems.
     pub fn init(allocator: std.mem.Allocator) !Snapshot {
-        const systems = try allocator.alloc(SystemStats, universe.SYSTEM_COUNT);
+        return .initFor(allocator, universe.SYSTEM_COUNT);
+    }
+
+    /// `system_count`: universe.SYSTEM_INDEX_COUNT makes room for the made-up systems too.
+    pub fn initFor(allocator: std.mem.Allocator, system_count: usize) !Snapshot {
+        const systems = try allocator.alloc(SystemStats, system_count);
         errdefer allocator.free(systems);
         @memset(systems, .{});
-        const warfare = try allocator.alloc(faction_warfare.System, universe.SYSTEM_COUNT);
+        const warfare = try allocator.alloc(faction_warfare.System, system_count);
         errdefer allocator.free(warfare);
         @memset(warfare, .{});
-        const hubs = try allocator.alloc(?sov_hubs.Hub, universe.SYSTEM_COUNT);
+        const hubs = try allocator.alloc(?sov_hubs.Hub, system_count);
         @memset(hubs, null);
         return .{ .allocator = allocator, .systems = systems, .warfare = warfare, .hubs = hubs };
     }

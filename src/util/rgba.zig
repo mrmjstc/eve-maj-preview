@@ -56,6 +56,56 @@ pub fn toPremultipliedBgra(pixels: []u8) void {
     }
 }
 
+/// Premultiplied 0xAARRGGBB as pixel_buffer draws, into straight RGBA four bytes a pixel.
+pub fn fromPremultipliedArgb(pixels: []const u32, out: []u8) void {
+    std.debug.assert(out.len == pixels.len * 4);
+    for (pixels, 0..) |argb, i| {
+        const alpha: u8 = @truncate(argb >> 24);
+        for ([_]u5{ 16, 8, 0 }, out[i * 4 ..][0..3]) |shift, *channel| channel.* = unpremultiply(@truncate(argb >> shift), alpha);
+        out[i * 4 + 3] = alpha;
+    }
+}
+
+/// Fills `out` with `source`, both opaque RGBA, scaled smoothly to cover it and cropped around the middle.
+pub fn cover(source: []const u8, source_width: u32, out: []u8, out_width: u32) void {
+    const source_size = [2]f32{ @floatFromInt(source_width), @floatFromInt(source.len / 4 / source_width) };
+    const out_size = [2]f32{ @floatFromInt(out_width), @floatFromInt(out.len / 4 / out_width) };
+    const scale = @max(out_size[0] / source_size[0], out_size[1] / source_size[1]);
+    for (0..out.len / 4) |i| {
+        var near: [2]usize = undefined;
+        var far: [2]usize = undefined;
+        var weight: [2]f32 = undefined;
+        for ([2]usize{ i % out_width, i / out_width }, 0..) |position, axis| {
+            const center = (@as(f32, @floatFromInt(position)) + 0.5 - out_size[axis] / 2) / scale + source_size[axis] / 2 - 0.5;
+            const place = std.math.clamp(center, 0, source_size[axis] - 1);
+            near[axis] = @intFromFloat(place);
+            far[axis] = @min(near[axis] + 1, @as(usize, @intFromFloat(source_size[axis])) - 1);
+            weight[axis] = place - @floor(place);
+        }
+        for (out[i * 4 ..][0..4], 0..) |*channel, offset| {
+            var rows: [2]f32 = undefined;
+            for ([2]usize{ near[1], far[1] }, &rows) |y, *row| {
+                const left: f32 = @floatFromInt(source[(y * source_width + near[0]) * 4 + offset]);
+                const right: f32 = @floatFromInt(source[(y * source_width + far[0]) * 4 + offset]);
+                row.* = std.math.lerp(left, right, weight[0]);
+            }
+            channel.* = @intFromFloat(@round(std.math.lerp(rows[0], rows[1], weight[1])));
+        }
+    }
+}
+
+/// Premultiplied 0xAARRGGBB at `opacity` over opaque RGBA `out`, as the desktop blends a see-through window.
+pub fn blendPremultipliedArgb(pixels: []const u32, opacity: u8, out: []u8) void {
+    std.debug.assert(out.len == pixels.len * 4);
+    for (pixels, 0..) |argb, i| {
+        const alpha = (argb >> 24) * opacity;
+        for ([_]u5{ 16, 8, 0 }, out[i * 4 ..][0..3]) |shift, *channel| {
+            const over = (argb >> shift & 0xFF) * opacity;
+            channel.* = @intCast(@min(255, over / 255 + @as(u32, channel.*) * (255 * 255 - alpha) / (255 * 255)));
+        }
+    }
+}
+
 /// Straight RGBA `width` wide, sides even, at half size as straight 0xAARRGGBB; colours weigh by alpha, so clear pixels don't darken edges.
 pub fn halvedArgb(pixels: []const u8, width: u32, out: []u32) void {
     const height = pixels.len / 4 / width;
@@ -83,6 +133,12 @@ pub fn halvedArgb(pixels: []const u8, width: u32, out: []u32) void {
 
 fn premultiply(channel: u8, alpha: u8) u8 {
     return @intCast((@as(u16, channel) * alpha + 127) / 255);
+}
+
+/// Clamped, as rounding can leave a channel just above its alpha.
+fn unpremultiply(channel: u8, alpha: u8) u8 {
+    if (alpha == 0) return 0;
+    return @intCast(@min(255, (@as(u32, channel) * 255 + alpha / 2) / alpha));
 }
 
 fn solidPixels(comptime size: u32) [size * size * 4]u8 {
@@ -148,6 +204,32 @@ test "toPremultipliedBgra scales colours by a partial alpha" {
     var pixels = [_]u8{ 200, 100, 0, 128 };
     toPremultipliedBgra(&pixels);
     try testing.expectEqualSlices(u8, &.{ 0, 50, 100, 128 }, &pixels);
+}
+
+test "fromPremultipliedArgb gives back an opaque and a half clear pixel's own colours" {
+    var out: [12]u8 = undefined;
+    fromPremultipliedArgb(&.{ 0xFF0A141E, 0x80643200, 0 }, &out);
+    try testing.expectEqualSlices(u8, &.{ 10, 20, 30, 255, 199, 100, 0, 128, 0, 0, 0, 0 }, &out);
+}
+
+test "cover crops what sticks out, and blends between pixels where it enlarges" {
+    // Three grey pixels in a row, over a square.
+    const source = [_]u8{ 0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255 };
+    var same: [4]u8 = undefined;
+    cover(&source, 3, &same, 1);
+    try testing.expectEqualSlices(u8, &.{ 100, 100, 100, 255 }, &same);
+    var twice: [16]u8 = undefined;
+    cover(&source, 3, &twice, 2);
+    try testing.expectEqualSlices(u8, &.{ 75, 75, 75, 255, 125, 125, 125, 255, 75, 75, 75, 255, 125, 125, 125, 255 }, &twice);
+}
+
+test "blendPremultipliedArgb covers by the pixel's alpha and the opacity together" {
+    var out = [_]u8{ 100, 100, 100, 255, 100, 100, 100, 255, 100, 100, 100, 255 };
+    blendPremultipliedArgb(&.{ 0xFFC80000, 0, 0x80800000 }, 255, &out);
+    try testing.expectEqualSlices(u8, &.{ 200, 0, 0, 255, 100, 100, 100, 255, 177, 49, 49, 255 }, &out);
+    var faded = [_]u8{ 100, 100, 100, 255 };
+    blendPremultipliedArgb(&.{0xFFC80000}, 51, &faded);
+    try testing.expectEqualSlices(u8, &.{ 120, 80, 80, 255 }, &faded);
 }
 
 test "halvedArgb averages a block's alpha and keeps the colour of its opaque pixels" {

@@ -19,7 +19,7 @@ const PackedImage = struct {
     /// Owned; freed in deinit.
     pixels: ?[]u8 = null,
 
-    /// Null if it can't be unpacked, which the window survives without.
+    /// Null if it can't be unpacked; the window does without it.
     fn image(self: *PackedImage, allocator: std.mem.Allocator, key: ui.Key, image_style: *const ui.Style) ?Image {
         const pixels = self.unpack(allocator) orelse return null;
         return .{
@@ -66,7 +66,7 @@ const PackedImage = struct {
 
 pub const Bundled = enum {
     logo,
-    /// The thumbnail preview's backdrop, from assets/layout_preview.jpg.
+    /// The game behind the thumbnail and map previews, from assets/layout_preview.jpg.
     layout_preview,
     app_mark,
     /// Stands in for a character's portrait until it loads, from assets/default_portrait.jpg.
@@ -102,9 +102,14 @@ pub const Images = struct {
         for (&self.packed_images.values) |*packed_image| packed_image.deinit(self.allocator);
     }
 
-    /// Null if it can't be unpacked, which the window survives without.
+    /// Null if it can't be unpacked; the window does without it.
     pub fn image(self: *Images, which: Bundled, key: ui.Key, image_style: *const ui.Style) ?Image {
         return self.packed_images.getPtr(which).image(self.allocator, key, image_style);
+    }
+
+    /// Straight RGBA, `size` pixels, for a caller that draws on a copy; null if it can't be unpacked.
+    pub fn pixels(self: *Images, which: Bundled) ?[]const u8 {
+        return self.packed_images.getPtr(which).unpack(self.allocator);
     }
 
     /// In pixels.

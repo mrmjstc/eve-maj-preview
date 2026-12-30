@@ -1,5 +1,6 @@
 //! The stargate map of New Eden, built from CCP's static data by tools/build_universe.py; no I/O.
 const std = @import("std");
+const sample_systems = @import("sample_systems.zig");
 
 /// Layout in the script's docstring; embedded, so it needs no parsing or allocation.
 const DATA = @embedFile("universe.bin");
@@ -17,8 +18,11 @@ const REGION_IDS = CONSTELLATION_NAME_OFFSETS + (CONSTELLATION_COUNT + 1) * 2;
 const SYSTEMS = REGION_IDS + REGION_COUNT * 4;
 const NAMES = SYSTEMS + SYSTEM_COUNT * SYSTEM_RECORD_SIZE;
 
+/// New Eden's, whose systems come first by index; the made-up ones come after.
 pub const SYSTEM_COUNT: usize = readNumber(4);
-/// Regions with gates, as wormhole space has none.
+/// The made-up systems included, for arrays by SystemIndex.
+pub const SYSTEM_INDEX_COUNT = SYSTEM_COUNT + sample_systems.SYSTEM_COUNT;
+/// New Eden's regions with gates, as wormhole space has none; the made-up ones come after.
 pub const REGION_COUNT: usize = readNumber(8);
 pub const MAX_REGION_SYSTEMS: usize = readNumber(12);
 /// In Distances: further than the search went, or not linked by gates at all (Pochven, unreachable pockets).
@@ -26,11 +30,11 @@ pub const UNREACHED: u8 = 0xFF;
 /// Where high security starts, in the same tenths as SystemInfo.
 pub const HIGH_SECURITY_TENTHS = 5;
 
-/// Into the sorted names; wormhole systems have no gates, so they aren't here.
+/// Into the sorted names, then sample_systems.System; wormhole systems have no gates, so they aren't here.
 pub const SystemIndex = enum(u16) {
     _,
 
-    /// `index` must be below SYSTEM_COUNT.
+    /// `index` must be below SYSTEM_INDEX_COUNT.
     pub fn fromInt(index: usize) SystemIndex {
         return @fromBackingInt(@intCast(index));
     }
@@ -40,11 +44,11 @@ pub const SystemIndex = enum(u16) {
     }
 };
 
-/// Into the regions, sorted by name.
+/// Into the regions, sorted by name, then sample_systems.Region.
 pub const RegionIndex = enum(u8) {
     _,
 
-    /// `index` must be below REGION_COUNT.
+    /// `index` must be below REGION_COUNT and sample_systems.REGION_COUNT together.
     pub fn fromInt(index: usize) RegionIndex {
         return @fromBackingInt(@intCast(index));
     }
@@ -54,11 +58,10 @@ pub const RegionIndex = enum(u8) {
     }
 };
 
-/// Into the constellations' names.
+/// Into the constellations' names, then sample_systems.Constellation.
 pub const ConstellationIndex = enum(u16) {
     _,
 
-    /// `index` must be below CONSTELLATION_COUNT.
     pub fn fromInt(index: usize) ConstellationIndex {
         return @fromBackingInt(@intCast(index));
     }
@@ -69,12 +72,12 @@ pub const ConstellationIndex = enum(u16) {
 };
 
 /// Jumps from one system to each other, by SystemIndex.
-pub const Distances = [SYSTEM_COUNT]u8;
+pub const Distances = [SYSTEM_INDEX_COUNT]u8;
 /// By SystemIndex.
-pub const SystemSet = std.bit_set.Static(SYSTEM_COUNT);
+pub const SystemSet = std.bit_set.Static(SYSTEM_INDEX_COUNT);
 
 pub const SystemInfo = struct {
-    /// CCP's, as ESI names systems.
+    /// CCP's, as ESI names systems; a made-up system's own, which findSystemById doesn't find.
     id: u32,
     /// On CCP's flattened map, where regions keep their places in New Eden; grows rightwards.
     x: i16,
@@ -96,12 +99,14 @@ pub const Position = struct { x: f32, y: f32, z: f32 };
 
 /// A system's gate neighbours.
 pub const Neighbours = struct {
+    /// Into New Eden's links, then sample_systems.LINKS.
     next_link: usize,
     end: usize,
 
     pub fn next(self: *Neighbours) ?SystemIndex {
         if (self.next_link == self.end) return null;
         defer self.next_link += 1;
+        if (self.next_link >= LINK_COUNT) return .fromInt(SYSTEM_COUNT + sample_systems.LINKS[self.next_link - LINK_COUNT]);
         return .fromInt(readNumber(LINKS + self.next_link * 2));
     }
 };
@@ -110,7 +115,15 @@ comptime {
     std.debug.assert(std.mem.eql(u8, DATA[0..4], "EVEU"));
 }
 
-/// Ignores case.
+pub fn sampleSystem(system: sample_systems.System) SystemIndex {
+    return .fromInt(SYSTEM_COUNT + @backingInt(system));
+}
+
+pub fn sampleRegion(region: sample_systems.Region) RegionIndex {
+    return .fromInt(REGION_COUNT + @backingInt(region));
+}
+
+/// Among New Eden's; ignores case.
 pub fn findSystem(name: []const u8) ?SystemIndex {
     var low: usize = 0;
     var high: usize = SYSTEM_COUNT;
@@ -163,16 +176,19 @@ pub fn findRegionById(id: u32) ?RegionIndex {
 
 /// Borrows from the embedded map, so it lasts as long as the app.
 pub fn systemName(system: SystemIndex) []const u8 {
+    if (madeUpSystem(system)) |made_up| return sample_systems.record(made_up).name;
     return nameAt(NAME_OFFSETS + system.toInt() * 2);
 }
 
 /// Borrows from the embedded map, so it lasts as long as the app.
 pub fn regionName(region: RegionIndex) []const u8 {
+    if (madeUpRegion(region)) |made_up| return sample_systems.regionName(made_up);
     return nameAt(REGION_NAME_OFFSETS + region.toInt() * 2);
 }
 
 /// Borrows from the embedded map, so it lasts as long as the app.
 pub fn constellationName(constellation: ConstellationIndex) []const u8 {
+    if (constellation.toInt() >= CONSTELLATION_COUNT) return sample_systems.constellationName(std.enums.values(sample_systems.Constellation)[constellation.toInt() - CONSTELLATION_COUNT]);
     return nameAt(CONSTELLATION_NAME_OFFSETS + constellation.toInt() * 2);
 }
 
@@ -181,11 +197,14 @@ pub fn fingerprint() u64 {
     return std.hash.Wyhash.hash(0, DATA);
 }
 
+/// CCP's; a made-up region's is below any of those.
 pub fn regionId(region: RegionIndex) u32 {
+    if (madeUpRegion(region)) |made_up| return @as(u32, @backingInt(made_up)) + 1;
     return std.mem.readInt(u32, DATA[REGION_IDS + region.toInt() * 4 ..][0..4], .little);
 }
 
 pub fn systemInfo(system: SystemIndex) SystemInfo {
+    if (madeUpSystem(system)) |made_up| return madeUpInfo(made_up);
     const record = DATA[SYSTEMS + system.toInt() * SYSTEM_RECORD_SIZE ..][0..SYSTEM_RECORD_SIZE];
     return .{
         .id = std.mem.readInt(u32, record[0..4], .little),
@@ -199,7 +218,9 @@ pub fn systemInfo(system: SystemIndex) SystemInfo {
     };
 }
 
+/// New Eden's systems only, as the made-up ones have none.
 pub fn systemPosition(system: SystemIndex) Position {
+    std.debug.assert(system.toInt() < SYSTEM_COUNT);
     const record = DATA[SYSTEMS + system.toInt() * SYSTEM_RECORD_SIZE ..][0..SYSTEM_RECORD_SIZE];
     return .{
         .x = @bitCast(std.mem.readInt(u32, record[14..18], .little)),
@@ -209,6 +230,10 @@ pub fn systemPosition(system: SystemIndex) Position {
 }
 
 pub fn neighbours(system: SystemIndex) Neighbours {
+    if (system.toInt() >= SYSTEM_COUNT) {
+        const offsets = sample_systems.LINK_OFFSETS[system.toInt() - SYSTEM_COUNT ..][0..2];
+        return .{ .next_link = LINK_COUNT + offsets[0], .end = LINK_COUNT + offsets[1] };
+    }
     return .{
         .next_link = readNumber(LINK_OFFSETS + system.toInt() * 2),
         .end = readNumber(LINK_OFFSETS + (system.toInt() + 1) * 2),
@@ -223,7 +248,7 @@ pub fn measureDistances(start: SystemIndex, max_jumps: u8, distances: *Distances
 /// To the nearest of `starts`, never passing through `blocked`, which stays UNREACHED; `max_jumps` must be below UNREACHED.
 pub fn measureDistancesFrom(starts: []const SystemIndex, max_jumps: u8, blocked: *const SystemSet, distances: *Distances) void {
     @memset(distances, UNREACHED);
-    var queue: [SYSTEM_COUNT]SystemIndex = undefined;
+    var queue: [SYSTEM_INDEX_COUNT]SystemIndex = undefined;
     var tail: usize = 0;
     for (starts) |start| {
         if (distances[start.toInt()] == 0 or blocked.isSet(start.toInt())) continue;
@@ -244,6 +269,32 @@ pub fn measureDistancesFrom(starts: []const SystemIndex, max_jumps: u8, blocked:
             tail += 1;
         }
     }
+}
+
+/// Null for one of New Eden's.
+fn madeUpSystem(system: SystemIndex) ?sample_systems.System {
+    if (system.toInt() < SYSTEM_COUNT) return null;
+    return std.enums.values(sample_systems.System)[system.toInt() - SYSTEM_COUNT];
+}
+
+/// Null for one of New Eden's.
+fn madeUpRegion(region: RegionIndex) ?sample_systems.Region {
+    if (region.toInt() < REGION_COUNT) return null;
+    return std.enums.values(sample_systems.Region)[region.toInt() - REGION_COUNT];
+}
+
+fn madeUpInfo(system: sample_systems.System) SystemInfo {
+    const record = sample_systems.record(system);
+    return .{
+        .id = @as(u32, @backingInt(system)) + 1,
+        .x = record.x,
+        .y = record.y,
+        .constellation = .fromInt(CONSTELLATION_COUNT + @backingInt(record.constellation)),
+        .region = sampleRegion(sample_systems.regionOf(record.constellation)),
+        .security_tenths = record.security_tenths,
+        .station_count = 0,
+        .planet_count = 0,
+    };
 }
 
 /// `offset_position` holds a name's start offset, and the next number its end.
@@ -362,4 +413,39 @@ test "measureDistancesFrom never starts from or enters a blocked system" {
     try testing.expectEqual(0, distances[jita.toInt()]);
     try testing.expectEqual(UNREACHED, distances[perimeter.toInt()]);
     try testing.expectEqual(1, distances[findSystem("Maurasi").?.toInt()]);
+}
+
+test "no made-up system or region can be found by name or ID, nor reached from New Eden" {
+    var starts: [SYSTEM_COUNT]SystemIndex = undefined;
+    for (&starts, 0..) |*start, index| start.* = .fromInt(index);
+    var distances: Distances = undefined;
+    measureDistancesFrom(&starts, UNREACHED - 1, &.empty, &distances);
+    for (std.enums.values(sample_systems.System)) |made_up| {
+        const system = sampleSystem(made_up);
+        try testing.expect(findSystem(systemName(system)) == null);
+        try testing.expect(findSystemById(systemInfo(system).id) == null);
+        try testing.expectEqual(UNREACHED, distances[system.toInt()]);
+    }
+    for (std.enums.values(sample_systems.Region)) |made_up| {
+        const region = sampleRegion(made_up);
+        try testing.expect(findRegionById(regionId(region)) == null);
+        for (0..REGION_COUNT) |index| try testing.expect(!std.ascii.eqlIgnoreCase(regionName(region), regionName(.fromInt(index))));
+    }
+}
+
+test "the made-up systems' gates run both ways and join them all" {
+    var distances: Distances = undefined;
+    measureDistances(sampleSystem(.o7_pvq), UNREACHED - 1, &distances);
+    for (std.enums.values(sample_systems.System)) |made_up| {
+        const system = sampleSystem(made_up);
+        try testing.expect(distances[system.toInt()] != UNREACHED);
+        var links = neighbours(system);
+        while (links.next()) |neighbour| {
+            var back = neighbours(neighbour);
+            const leads_back = while (back.next()) |other| {
+                if (other == system) break true;
+            } else false;
+            try testing.expect(leads_back);
+        }
+    }
 }

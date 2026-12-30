@@ -3,9 +3,11 @@ const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const map_palettes = @import("../../../config/map_palettes.zig");
+const highlight = @import("../../../panels/map/highlight.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
+const map_preview = @import("map_preview.zig");
 const panel_settings = @import("panel_settings.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
@@ -53,6 +55,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try activity(window, context, ref);
     try sovereignty(window, context, ref);
     try layers(window, context, ref);
+    map_preview.settle(window, context);
 }
 
 fn palettePicker(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
@@ -115,6 +118,7 @@ fn base(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
     try color(window, context, ref, "selected_name_color", "Selected System Name", "The system you clicked.");
     try color(window, context, ref, "region_name_color", "Region Names", "The large names behind a region's systems.");
     try window.bind.optionalColor(context, map_ref, "active_client_color", "Active Client", window.session.profile().target.accent_color);
+    map_preview.lightColorRow(window, context, map_ref, "active_client_color", .active_client_color);
     try window.widgets.hintText(context, .src(@src()), "Marks the client you're in.");
     try color(window, context, ref, "client_color", "Clients Without a Color", "Clients whose character has no color of its own.");
     try section.close(context);
@@ -122,8 +126,8 @@ fn base(window: *Window, context: *ui.Frame, map_ref: MapRef) !void {
 
 fn selection(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     const section: ColorSection = try .open(window, context, "Selection", "The system or region you clicked, and the one under the mouse.");
-    try color(window, context, ref, "selection_ring_color", "Selected System", "The ring around the selected system or region, and the one under the mouse.");
-    try color(window, context, ref, "selected_system_color", "Selected System Disc", "The disc behind the system you clicked.");
+    try color(window, context, ref, "selection_ring_color", "Selection Ring", "The ring around the selected system or region, and the one under the mouse.");
+    try color(window, context, ref, "selected_system_color", "Selection Disc", "The disc behind the system you clicked.");
     try color(window, context, ref, "highlighted_gate_color", "Highlighted Gates", "Gates of the selected system and the one under the mouse.");
     try color(window, context, ref, "ping_color", "Locate Ripple", "Points out a system you pick from the search or a list.");
     try section.close(context);
@@ -136,23 +140,23 @@ fn gates(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     try color(window, context, ref, "region_gate_color", "Between Regions", "Gates leading out of a region, and the names beside them.");
     try color(window, context, ref, "region_divider_color", "Region Dividers", "The lines Region Dividers draws between regions shown together.");
     try color(window, context, ref, "ansiblex_color", "Ansiblex Gates", "The arcs between your Eve Stars account's gates.");
-    try color(window, context, ref, "wormhole_color", "Thera and Turnur", "The dashed lines marking a wormhole to either, and the ring around Turnur.");
+    try color(window, context, ref, "wormhole_color", "Thera & Turnur", "The dashed lines marking a wormhole to either, and the ring around Turnur.");
     try section.close(context);
 }
 
 fn security(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     const section: ColorSection = try .open(window, context, "Security", "System markers while the map shows Security, and security levels in its tooltips and cards.");
-    try window.bind.rgb(context, ref, "security10_color", "Security 1.0");
-    try window.bind.rgb(context, ref, "security09_color", "Security 0.9");
-    try window.bind.rgb(context, ref, "security08_color", "Security 0.8");
-    try window.bind.rgb(context, ref, "security07_color", "Security 0.7");
-    try window.bind.rgb(context, ref, "security06_color", "Security 0.6");
-    try window.bind.rgb(context, ref, "security05_color", "Security 0.5");
-    try window.bind.rgb(context, ref, "security04_color", "Security 0.4");
-    try window.bind.rgb(context, ref, "security03_color", "Security 0.3");
-    try window.bind.rgb(context, ref, "security02_color", "Security 0.2");
-    try window.bind.rgb(context, ref, "security01_color", "Security 0.1");
-    try window.bind.rgb(context, ref, "security00_color", "Security 0.0");
+    try colorRow(window, context, ref, "security10_color", "Security 1.0");
+    try colorRow(window, context, ref, "security09_color", "Security 0.9");
+    try colorRow(window, context, ref, "security08_color", "Security 0.8");
+    try colorRow(window, context, ref, "security07_color", "Security 0.7");
+    try colorRow(window, context, ref, "security06_color", "Security 0.6");
+    try colorRow(window, context, ref, "security05_color", "Security 0.5");
+    try colorRow(window, context, ref, "security04_color", "Security 0.4");
+    try colorRow(window, context, ref, "security03_color", "Security 0.3");
+    try colorRow(window, context, ref, "security02_color", "Security 0.2");
+    try colorRow(window, context, ref, "security01_color", "Security 0.1");
+    try colorRow(window, context, ref, "security00_color", "Security 0.0");
     try color(window, context, ref, "deepest_null_color", "Security -1.0", "Levels between 0.0 and -1.0 blend from one color to the other.");
     try section.close(context);
 }
@@ -175,6 +179,7 @@ fn sovereignty(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
         try window.bind.rgbBox(context, ref, field);
     }
     try row.close(context);
+    inline for (ALLIANCE_FIELDS) |field| map_preview.lightColorRow(window, context, ref, field, .alliance_colors);
     try window.widgets.hintText(context, .src(@src()), "Alliances normally take their logo's color. The rest take these in order, the largest on the map first.");
     try color(window, context, ref, "other_holder_color", "Other Holders", "Alliances left over once those ten colors are used.");
     try color(window, context, ref, "low_adm_color", "Low ADM", "The weakest sov hubs, at ADM 1.0. Levels in between blend the two colors.");
@@ -201,6 +206,11 @@ fn layers(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
 }
 
 fn color(window: *Window, context: *ui.Frame, ref: ColorsRef, comptime field: []const u8, label: []const u8, hint: []const u8) !void {
-    try window.bind.rgb(context, ref, field, label);
+    try colorRow(window, context, ref, field, label);
     try window.widgets.hintText(context, .str("knots.map_color.hint:" ++ field), hint);
+}
+
+fn colorRow(window: *Window, context: *ui.Frame, ref: ColorsRef, comptime field: []const u8, label: []const u8) !void {
+    try window.bind.rgb(context, ref, field, label);
+    map_preview.lightColorRow(window, context, ref, field, .{ .color = @field(highlight.Color, field) });
 }

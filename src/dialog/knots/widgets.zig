@@ -162,6 +162,7 @@ pub const Row = struct {
     pub fn close(self: Row, context: *ui.Frame) !void {
         const open = &self.widgets.open;
         open.row_depth -|= 1;
+        open.was_row_lit = open.is_row_lit;
         open.is_row_lit = false;
         open.is_row_click_pending = false;
         open.binding_row = null;
@@ -437,6 +438,8 @@ const Open = struct {
     row_depth: usize = 0,
     /// Whether the settings row being drawn is lit; see isRowLit.
     is_row_lit: bool = false,
+    /// The last settings row closed was lit; see wasRowLit.
+    was_row_lit: bool = false,
     /// The settings row being drawn had its label clicked, and no control in it has taken the click yet; see takeRowClick.
     is_row_click_pending: bool = false,
     /// The open binding row, for controlsRoom; null outside one.
@@ -771,6 +774,11 @@ pub const Widgets = struct {
         return self.open.is_row_lit;
     }
 
+    /// isRowLit for the row just closed, for a preview of what it sets.
+    pub fn wasRowLit(self: *const Widgets) bool {
+        return self.open.was_row_lit;
+    }
+
     /// Names the controls drawn next as nameControl does in a row, e.g. a switch beside a heading; returns the previous name, for putting back.
     pub fn useControlName(self: *Widgets, name: ?[]const u8) ?[]const u8 {
         const previous = self.open.row_label;
@@ -959,11 +967,12 @@ pub const Widgets = struct {
 
     /// Just optionalColor's picker, for a row with more in it.
     pub fn optionalColorBox(self: *const Widgets, context: *ui.Frame, key: ui.Key, current: ?u32, fallback: u32) !?ColorChange {
+        const picker_key = optionalPickerKey(key);
         var change: ?ColorChange = null;
         var value = color_convert.fromArgb(current orelse fallback);
         var is_reset = false;
         if ((try context.interact(ColorPicker{
-            .key = key.indexed(3),
+            .key = picker_key,
             .value = &value,
             .style = if (self.modes.is_aligned) &style.color_picker_swatch else &style.color_picker,
             .parts = colorParts(self.modes.is_aligned),
@@ -973,7 +982,7 @@ pub const Widgets = struct {
             .reset = &is_reset,
             .reset_label = lang.text("Reset"),
         })).changed) change = .{ .set = color_convert.toArgb(value) };
-        try self.nameColor(context, key.indexed(3), current orelse fallback);
+        try self.nameColor(context, picker_key, current orelse fallback);
         if (is_reset) change = .cleared;
         return change;
     }
@@ -1504,6 +1513,11 @@ pub fn sectionKey(comptime name: []const u8) ui.Key {
 /// Inside the component keyed `key`, apart from what knots keys that component's own parts with.
 pub fn partKey(key: ui.Key, part: Part) ui.Key {
     return key.indexed(PART_NAMESPACE).indexed(@backingInt(part));
+}
+
+/// optionalColorBox's picker in `key`'s row.
+pub fn optionalPickerKey(key: ui.Key) ui.Key {
+    return key.indexed(3);
 }
 
 /// Opened with `title` as its heading, the rest of the dialog dimmed and blurred behind it; the caller fills and closes it.

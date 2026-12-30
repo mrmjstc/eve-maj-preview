@@ -29,7 +29,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
     try onTheMap(window, context, is_map_shown);
     try intelPanel(window, context, ref);
-    try ownWindow(window, context, ref, has_own_window);
+    try layout(window, context, ref);
 }
 
 fn hasIntelRule(profile: *const config.Config) bool {
@@ -47,7 +47,7 @@ fn onTheMap(window: *Window, context: *ui.Frame, is_map_shown: bool) !void {
     try window.widgets.hintText(context, .src(@src()), "Highlights systems named in intel channels. Needs log monitoring and an intel rule.");
     const marks = try window.widgets.openGroup(context, .src(@src()), map.get("show_intel"));
     const intel = window.session.profile().child("intel");
-    try window.bind.number(context, intel, "shrink_sec", "Intel Shrink Time", .{ .unit = "s" });
+    try window.bind.number(context, intel, "shrink_sec", "Keep Intel For", .{ .unit = "s" });
     try window.widgets.hintText(context, .src(@src()), "New intel shows as a large circle, which shrinks over this time and then leaves the map.");
     try window.bind.toggle(context, intel, "show_clear", "Mark Cleared Systems");
     try window.widgets.hintText(context, .src(@src()), "Gives a system's intel circle the Cleared Systems color when someone calls it clear or clr.");
@@ -61,8 +61,6 @@ fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
     try window.bind.toggle(context, ref, "show", "Enable Intel Panel");
     try window.widgets.hintText(context, .src(@src()), "Lists reports at any distance.");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("show"));
-    try window.bind.toggle(context, ref, "attached", "Inside Map");
-    try window.widgets.hintText(context, .src(@src()), "Shows as a card over the map, below its search, with as many reports as fit. Off gives it a window of its own.");
     try window.bind.toggle(context, ref, "color_system_names", "Color System Names");
     try window.widgets.hintText(context, .src(@src()), "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.");
     try window.bind.toggle(context, ref, "look_up_pilots", "Look Up Pilots");
@@ -80,9 +78,12 @@ fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
     try section.close(context);
 }
 
-fn ownWindow(window: *Window, context: *ui.Frame, ref: IntelRef, has_own_window: bool) !void {
-    const section = try window.widgets.openSection(context, "Own Window", "The Intel Panel's size, font and visibility while Inside Map is off.", &style.section);
-    const options = try window.widgets.openGroup(context, .src(@src()), has_own_window);
+fn layout(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
+    const section = try window.widgets.openNamedSection(context, "Layout:intel", "Layout", "Layout", "Whether the Intel Panel shows inside the map, or in a window with its own size, font and visibility.", &style.section);
+    const options = try window.widgets.openGroup(context, .src(@src()), ref.get("show"));
+    try window.bind.toggle(context, ref, "attached", "Inside Map");
+    try window.widgets.hintText(context, .src(@src()), "Shows as a card over the map, below its search, with as many reports as fit. Off gives it a window of its own.");
+    const own_window = try window.widgets.openGroup(context, .src(@src()), !ref.get("attached"));
     const size = try window.widgets.openBinding(context, .src(@src()), "Size");
     try window.bind.sizeBoxes(context, ref, "width", "height");
     try size.close(context);
@@ -91,6 +92,7 @@ fn ownWindow(window: *Window, context: *ui.Frame, ref: IntelRef, has_own_window:
     try font.close(context);
     try panel_settings.fontHint(window, context, .intel);
     try panel_settings.visibilityRows(window, context, ref, .intel);
+    try own_window.close(context);
     try options.close(context);
     try section.close(context);
 }

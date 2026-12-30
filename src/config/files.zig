@@ -20,7 +20,7 @@ pub const AUTO_COLORS_FILE = DATA_DIR ++ "/colors.json";
 pub const CHARACTER_IDS_FILE = DATA_DIR ++ "/character_ids.json";
 /// Downloaded character portraits, one `{id}.jpg` each, kept for good.
 pub const PORTRAITS_DIR = DATA_DIR ++ "/portraits";
-/// The maps Spread Out Systems worked out, one file for each set of regions and border systems shown together.
+/// The maps the Spread Out layout worked out, one file for each set of regions and border systems shown together.
 pub const MAPS_DIR = DATA_DIR ++ "/maps";
 /// The colour picked from each sovereignty-holding alliance's logo, so a logo is fetched once.
 pub const LOGO_COLORS_FILE = DATA_DIR ++ "/logo_colors.json";

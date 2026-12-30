@@ -7,14 +7,15 @@
 - Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, open it on a site or copy it, and with Look Up Pilots (off by default) open its pilots on zKillboard
 - Intel: rest the mouse on a report to peek at its region on the map until you move off it (Peek on Hover, on by default)
 - Map Colors: change every color the Map is drawn in, or pick a palette: two colorblind ones, High Contrast, Muted or Grayscale
-- Map: regions shown together fit into each other's empty space (Compact Maps) with smooth lines between them (Region Dividers), both on by default
-- Map: Spread Out Systems, off by default: regions shown together fill the whole map, with more names and fewer crossing gates; a map opened before shows at once
+- Map Options and Map Colors: a preview of the map that lights up what the setting under the mouse changes
+- Map: regions shown together fit into each other's empty space, with smooth lines between them (Region Dividers); Region Layout can keep them apart instead
+- Map: Region Layout's Spread Out: regions shown together fill the whole map, with more names and fewer crossing gates; a map opened before shows at once
 - Map: Range View, in a system's right-click menu: every system a ship can jump to from there, in a circle by true distance
 - Map: Jump Tree, in a system's right-click menu: every system up to 10 gate jumps away, in a row for each jump
 - Map: a Reset View button beside the region's name goes back to one region at its normal zoom, from New Eden, Range View, Jump Tree or several regions
 - Map: click the legend's header to collapse it, like the other cards; each stays open or collapsed after a restart
 - Map: click Sov again to color systems by ADM; a system's tooltip gives its ADM and when its sov hub is vulnerable
-- Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Map Only to draw just the map over the game
+- Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Hide Background and Buttons to draw just the map over the game
 - Block Taskbar Peek, on by default: thumbnails no longer disappear behind a client while the mouse is over its taskbar preview
 - Windows: Open Map, Open Intel Panel, Open Alert History and Open Configuration in the taskbar button's right-click menu
 - Mining: a green ▲ after the rate while it climbs, a green = while it's steady and a red ▼ while a laser is idle
@@ -26,8 +27,9 @@
 
 ### Changed
 - Map: a white pin marks each character's system, with a count when there's more than one; hover it for their names, which replaces Show Character Names
-- Map: the selected system's ring is white, whoever is there; change it under Selected System in Map Colors
+- Map: the selected system's ring is white, whoever is there; change it under Selection Ring in Map Colors
 - Settings window: Map & Intel is now three tabs under a Map heading: Map Options, Intel and Map Colors
+- Settings window: the map's layers are in one section, named as in its Layers menu; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: links go straight to the section they name, not just its tab
 - Settings window: the Placement tab's map is larger and names each thumbnail space, each in its own color

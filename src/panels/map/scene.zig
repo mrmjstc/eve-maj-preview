@@ -10,6 +10,7 @@ const incursions = @import("../../map/incursions.zig");
 const campaigns = @import("../../map/campaigns.zig");
 const wormholes = @import("../../map/wormholes.zig");
 const evestars = @import("../../map/evestars.zig");
+const layout = @import("../../map/layout.zig");
 const zkill = @import("../../map/zkill.zig");
 const intel_pins = @import("../../map/intel_pins.zig");
 const roster = @import("../../clients/roster.zig");
@@ -80,5 +81,28 @@ pub const Scene = struct {
         if (!config.map_panel.show_ansiblex or !has_eve_stars) return null;
         const bridges = &self.destinations.bridges;
         return if (bridges.count > 0) bridges else null;
+    }
+
+    /// The far ends of the wormholes and Ansiblex gates leading off `map_layout`, which is built; `buffer` holds what's returned.
+    pub fn portalEnds(self: *const Scene, config: *const Config, has_eve_stars: bool, map_layout: *const layout.Layout, buffer: *[layout.MAX_PORTALS]layout.PortalEnd) []const layout.PortalEnd {
+        var count: usize = 0;
+        if (self.shownWormholes(config)) |connections| {
+            for (connections.slice()) |connection| {
+                if (count == buffer.len) break;
+                if (map_layout.nodeOf(connection.system) == null) continue;
+                buffer[count] = .{ .system = connection.system, .target = .{ .hub = connection.hub } };
+                count += 1;
+            }
+        }
+        if (self.shownBridges(config, has_eve_stars)) |bridges| {
+            for (bridges.slice()) |bridge| {
+                if (count == buffer.len) break;
+                // One with both ends shown is drawn across the map instead.
+                if (map_layout.nodeOf(bridge.from) == null or map_layout.nodeOf(bridge.to) != null) continue;
+                buffer[count] = .{ .system = bridge.from, .target = .{ .system = bridge.to } };
+                count += 1;
+            }
+        }
+        return buffer[0..count];
     }
 };

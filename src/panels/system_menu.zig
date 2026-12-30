@@ -75,7 +75,7 @@ const ShownRows = struct {
 /// A menu row's submenu.
 pub const Branch = enum { pilots, destination, spread, sites, jump_range, range_view, jump_tree };
 
-/// The list beside a destination submenu row: the characters beside "Individual", or the zones beside "Avoid Zones".
+/// The list beside a destination submenu row: the characters beside "Individual", or the zones beside "Avoid Ansiblex Zones".
 pub const Nested = enum { characters, zones };
 
 /// One of the menu's lists: its own rows, a row's submenu, or the list beside one of the submenu's rows.
@@ -241,7 +241,7 @@ pub const Menu = struct {
         }
     }
 
-    /// Opens the characters for "Individual" and the zones for "Avoid Zones", while Ansiblex gates are on; any other row closes them.
+    /// Opens the characters for "Individual" and the zones for "Avoid Ansiblex Zones", while Ansiblex gates are on; any other row closes them.
     pub fn followSubmenuRow(self: *Menu, context: Context, row_index: usize) void {
         const branch = self.branch orelse return;
         if (branch != .destination) return;
@@ -722,7 +722,7 @@ fn preferenceRow(preference: RoutePreference) PopupRow {
 
 /// The zones avoided as the value; muted, with no list to open, while Ansiblex gates are off.
 fn zonesRow(avoids_zone: [ZONE_DISTANCES.len]bool, uses_ansiblex: bool) PopupRow {
-    var row: PopupRow = .{ .text = .print("Avoid Zones", .{}), .has_submenu = uses_ansiblex };
+    var row: PopupRow = .{ .text = .print("Avoid Ansiblex Zones", .{}), .has_submenu = uses_ansiblex };
     if (!uses_ansiblex) row.color = .muted;
     var buffer: [fixed_text.MAX_LENGTH]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
@@ -989,7 +989,7 @@ test "an open submenu's row stays lit, and an open Individual stays lit among it
     try testing.expectEqual(individualRow(&targets), menu.litSubmenuRow(&targets, .destination, null));
 }
 
-test "Avoid Zones opens its zones only while Ansiblex gates are on, and each toggles its own" {
+test "Avoid Ansiblex Zones opens its zones only while Ansiblex gates are on, and each toggles its own" {
     const targets: Targets = .{};
     var menu = testMenu();
     menu.branch = .destination;
@@ -1011,7 +1011,7 @@ test "Avoid Zones opens its zones only while Ansiblex gates are on, and each tog
     try testing.expectEqual(null, menu.nested);
 }
 
-test "the Avoid Zones row lists the zones avoided, and is muted with Ansiblex gates off" {
+test "the Avoid Ansiblex Zones row lists the zones avoided, and is muted with Ansiblex gates off" {
     try testing.expectEqualStrings("1, 5", zonesRow(.{ true, false, false, false, true }, true).value.slice());
     try testing.expectEqualStrings("None", zonesRow(@splat(false), true).value.slice());
     const off = zonesRow(@splat(false), false);

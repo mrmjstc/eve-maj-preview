@@ -683,7 +683,7 @@ pub const Layout = struct {
     /// Those in `regions` before the border systems, each most connected first, for placeLabels; `system_map`'s origin goes before all.
     label_order: [MAX_NODES]NodeIndex = undefined,
     /// Each system's place in `nodes`, or NO_NODE; a lookup, as the panel asks for it per client and mark each frame.
-    node_index: [universe.SYSTEM_COUNT]u16 = @splat(NO_NODE),
+    node_index: [universe.SYSTEM_INDEX_COUNT]u16 = @splat(NO_NODE),
 
     /// `regions` holds at least one; labels stay unplaced until placeLabels.
     pub fn build(self: *Layout, regions: Regions, area: Rect) void {
@@ -1068,7 +1068,7 @@ pub const Layout = struct {
         @memcpy(self.groups[0..regions.len], regions);
         self.group_count = regions.len;
         self.offsets[0..MAX_REGIONS].* = if (self.is_compact) packing.regionOffsets(regions) else spacedOffsets(regions);
-        for (0..universe.SYSTEM_COUNT) |index| {
+        for (0..universe.SYSTEM_INDEX_COUNT) |index| {
             const system: SystemIndex = .fromInt(index);
             const slot = self.regions.indexOf(universe.systemInfo(system).region) orelse continue;
             self.addNode(system, slot);
@@ -1839,7 +1839,7 @@ fn chipBox(label: Rect) Rect {
 /// How far to move each region, by place in `regions`, so they sit REGION_GAP apart in the directions they lie in New Eden.
 fn spacedOffsets(regions: []const RegionIndex) [MAX_REGIONS]MapPoint {
     var bounds: [MAX_REGIONS]Bounds = @splat(.{});
-    for (0..universe.SYSTEM_COUNT) |index| {
+    for (0..universe.SYSTEM_INDEX_COUNT) |index| {
         const info = universe.systemInfo(.fromInt(index));
         const slot = std.mem.findScalar(RegionIndex, regions, info.region) orelse continue;
         bounds[slot].include(.{ .x = info.x, .y = info.y });

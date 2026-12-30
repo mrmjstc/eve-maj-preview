@@ -33,6 +33,7 @@ const notification_history = @import("tabs/notification_history.zig");
 const map_panel = @import("tabs/map_panel.zig");
 const intel = @import("tabs/intel.zig");
 const map_colors = @import("tabs/map_colors.zig");
+const map_preview = @import("tabs/map_preview.zig");
 const client_list = @import("tabs/client_list.zig");
 const placement = @import("tabs/placement.zig");
 const window_mod = @import("window.zig");
@@ -141,7 +142,11 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
     _ = try main.open(context);
     // Outside the scroll pane, so the previews stay in sight while their settings scroll by; Simple Mode has no previews.
-    if (window.kept.form.tab == .appearance and !offered.is_simple and !window.search.needsIndex()) try display.showPinnedPreviews(window, context);
+    if (!offered.is_simple and !window.search.needsIndex()) {
+        const tab = window.kept.form.tab;
+        if (tab == .appearance) try display.showPinnedPreviews(window, context);
+        if (tab == .map_panel or tab == .map_colors) try map_preview.showPinned(window, context);
+    }
     var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;
     if (window.kept.form.tab.fills()) {

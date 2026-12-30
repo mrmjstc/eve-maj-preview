@@ -26,6 +26,7 @@ const display_mod = @import("tabs/display.zig");
 const event_alerts_mod = @import("tabs/event_alerts.zig");
 const hotkeys_mod = @import("tabs/hotkeys.zig");
 const hotkey_groups_mod = @import("tabs/hotkey_groups.zig");
+const map_preview_mod = @import("tabs/map_preview.zig");
 const mining_mod = @import("tabs/mining.zig");
 const notification_history_mod = @import("tabs/notification_history.zig");
 const performance_mod = @import("tabs/performance.zig");
@@ -79,6 +80,7 @@ pub const Window = struct {
     client_windows: client_windows_mod.State = .{},
     hotkeys: hotkeys_mod.State = .{},
     hotkey_groups: hotkey_groups_mod.State = .{},
+    map_preview: map_preview_mod.State = .{},
     mining: mining_mod.State = .{},
     notification_history: notification_history_mod.State = .{},
     performance: performance_mod.State = .{},
@@ -104,6 +106,7 @@ pub const Window = struct {
 
     pub fn deinit(self: *Window) void {
         self.window_filters.deinit();
+        self.map_preview.deinit(self.allocator);
         self.hotkey_groups.deinit(self.allocator);
         self.hotkeys.deinit();
         self.performance.deinit();

@@ -50,7 +50,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `data/colors.json` | Generated system and character colours | `clients/auto_colors.zig` |
 | `data/character_ids.json` | Character name → EVE ID | `chatlog/character_ids.zig` |
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
-| `data/maps/{region IDs}.json` | A map Spread Out Systems worked out, its regions' IDs lowest first, then `-{key}` when border systems show too. Holds each system's ID and place. Ignored, and written over, once the map data, the spreading code or the file's version changes; past 100, those saved longest ago are deleted | `map/spreads.zig` |
+| `data/maps/{region IDs}.json` | A map the Spread Out layout worked out, its regions' IDs lowest first, then `-{key}` when border systems show too. Holds each system's ID and place. Ignored, and written over, once the map data, the spreading code or the file's version changes; past 100, those saved longest ago are deleted | `map/spreads.zig` |
 | `data/installer_settings.json` | The installer's update choices (Setup on Windows, `install.sh` on Linux), read as `config.Global` only while `global.settings.json` is missing, so the run stays a first run | `config/global.zig` |
 | `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
 | `logs/eve-maj.log`, `.old` | Log, rotated at 20 MB; while `hide_names_in_logs` is on, each line has its names swapped for codes as it's written (`log/redact.zig`) | `log.zig` |
@@ -385,9 +385,14 @@ The update check, dialog helpers, ore prices and map feeds all run through `util
 | `state.zig` | *(pure, tested)* `MapState`: what the map shows and what's under the cursor, hit testing included. |
 | `scene.zig` | `Scene`: what `MapPanel` hands each render besides the settings, and which of its layers (storms, incursions, sov timers, wormholes, Ansiblex) the settings let through. |
 | `paint.zig` | Draws a frame from `MapState` without changing it, handing back the row and popup boxes the next hit test needs. Draws the map, overview, names and chrome itself, and hands the rest to the files below in a fixed order, as later layers paint over earlier ones. |
+| `fonts.zig` | `CachedFonts`: the fonts the map's names, cards and controls are drawn in, loaded again when the theme or the name font changes. |
+| `labels.zig` | Measures the system names and places them, with room for the sov timers under them. |
+| `preview.zig` | `Preview`: the dialog's map preview, drawn into a bitmap by the same layout and `Painter` as the window, so the two can't drift apart. |
+| `sample.zig` | *(pure, tested)* What's going on in the preview's made-up regions (a storm, an incursion, a sov timer, Ansiblex gates, kills, intel, pilots), staged so whatever a setting changes is on the map. |
+| `highlight.zig` | *(pure, tested)* What one setting changes on the preview, found by drawing it again with that setting's colours swapped, and dimming the rest. |
 | `cards.zig` | Draws the cards: Intel and zKillboard, Thera and Turnur, sov timers, pinned systems and the planned route. |
 | `legend_card.zig` | Draws and measures the legend card: a header that collapses it, then one section per legend. |
-| `tooltips.zig` | Draws the tooltips, the Eve Stars notice and the one shown while Spread Out Systems works. |
+| `tooltips.zig` | Draws the tooltips, the Eve Stars notice and the one shown while the Spread Out layout is worked out. |
 | `popups.zig` | Draws the popup: a system's or region's menu, the Layers checklist, or the search's results. |
 | `label_sprites.zig` | `LabelSprites`: each system name and its halo drawn once through the platform pen, kept as coverage and blended into every frame after, which is far cheaper than five text calls a name. |
 | `menu.zig` | *(pure, tested)* The right-click menu on a region, and the Layers checklist; a system's is `panels/system_menu.zig`. |
@@ -411,11 +416,12 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | File(s) | Role |
 |---|---|
 | `universe.zig` | Reads the embedded map, `universe.bin`: every system, gate and region. `tools/build_universe.py` rebuilds it from CCP's static data after a game update changes the map. |
+| `sample_systems.zig` | The preview's three made-up regions. `universe.zig` gives them indices past New Eden's, so they lay out and draw like real ones, and nothing that searches or lists New Eden finds them. |
 | `system_names.zig` | Systems' Chinese, Japanese, Korean and other translated names mapped to English, from the embedded `system_names.bin`, which `build_universe.py` also writes. |
-| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions packed together, kept apart with Compact Maps off, or spread over the whole map with Spread Out Systems on, and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits, portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end) and the lines dividing regions, applies zoom and pan, and places labels. |
+| `layout.zig` | Where everything is drawn. Systems sit at their positions on CCP's flattened map, with up to four regions packed together, kept apart, or spread over the whole map (the dialog's Region Layout, saved as `compact_maps` and `spread_systems`), and optionally the systems a few jumps past them, or past gates the user peers through, each connected piece set just outside the gates leading in; gates and Ansiblex arcs curve around any system they don't join. Also places exits, portals (short stubs leading to Thera, Turnur or an Ansiblex gate's far end) and the lines dividing regions, applies zoom and pan, and places labels. |
 | `packing.zig` | Where several regions sit on a compact map: each keeps CCP's shape, moved as a whole into the others' empty space, for short gates, a map drawn large, and roughly the directions they lie in New Eden. |
-| `spreading.zig` | Spread Out Systems: gives each region a part of the map as large as its systems need, folds its chains and dead ends away to untangle the junctions left, then unfolds them evenly, with gates level or upright where they can be and running about the way they do on EVE's map. Lays the whole map out a few times and keeps the one with the fewest crossings. Too slow for the main thread, and the same every time for the same systems. |
-| `spreads.zig` | Runs `spreading.zig` on a background thread, keeps the last few results and saves each to `data/maps/`. A saved one is read on the main thread before the map is drawn, so it shows at once; without one, the map shows compact until the run delivers. |
+| `spreading.zig` | The Spread Out layout: gives each region a part of the map as large as its systems need, folds its chains and dead ends away to untangle the junctions left, then unfolds them evenly, with gates level or upright where they can be and running about the way they do on EVE's map. Lays the whole map out a few times and keeps the one with the fewest crossings. Too slow for the main thread, and the same every time for the same systems. |
+| `spreads.zig` | Runs `spreading.zig` on a background thread, keeps the last few results and saves each to `data/maps/`. A saved one is read on the main thread before the map is drawn, so it shows at once; without one, the map shows compact until the run delivers. The dialog's preview turns the files off (`uses_files`). |
 | `saved_spreads.zig` | The name and JSON of a saved spread. One is used only when its map data, spreading code and file version are this build's and it lists exactly the systems shown, in their order, so a stale or damaged file is never drawn. |
 | `dividers.zig` | The smooth lines dividing regions shown together. Finds where the nearest region changes, joins that into lines, then settles each between staying smooth and keeping to the middle of its gap. A spread map's are traced once, and stretch with it as the panel is resized. |
 | `overview.zig` | New Eden as bubbles, for picking a region. |
@@ -642,6 +648,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - `knots/find_box.zig`: the search box Ctrl+F floats over the open tab, and its steps from match to match. `search.zig` (tested) is the index behind it, built by drawing every tab once out of sight, and hides the sections and tabs that don't match. What a list draws only for its selected item is captured by hand, such as `chips.captureSettings`.
 - `knots/roster.zig`: a list tab's rows, each clicked to select what the details beside it show. `selection.zig` (pure, tested): which item that is, kept as the list shrinks or reorders.
 - `tabs/panel_preview.zig`: the panel previews' stage, frame, header and clickable parts.
+- `tabs/map_preview.zig`: the map preview pinned above Map Options and Map Colors, on that stage. Each row says what it changes (`lightRow`, `lightColorRow`), and the preview lights it while the row is under the mouse or its colour picker is open. It draws `panels/map/preview.zig`'s bitmap, and again only when a map setting, the theme, its size or the lit row changes.
 - Window chrome and prompts in `knots/`:
   - `header.zig`: the window's own title bar, since knots draws it frameless. It holds the brand it's dragged by, and minimize, maximize and close.
   - `profile_menu.zig`: the profile button, the menu it opens upward, and the prompts the menu opens.
