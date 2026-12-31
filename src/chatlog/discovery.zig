@@ -2,6 +2,7 @@
 const std = @import("std");
 const folder_watch = @import("../platform/folder_watch.zig");
 const matching_files = @import("../platform/matching_files.zig");
+const alert_rules = @import("alert_rules.zig");
 const lines = @import("lines.zig");
 const utf16 = @import("utf16.zig");
 const log_choice = @import("log_choice.zig");
@@ -9,6 +10,10 @@ const character_ids_mod = @import("character_ids.zig");
 const log = @import("../log.zig");
 
 const ChannelLog = log_choice.ChannelLog;
+const LogKind = log_choice.LogKind;
+const NewLogs = log_choice.NewLogs;
+const Session = log_choice.Session;
+const RuleSet = alert_rules.RuleSet;
 const CharacterIds = character_ids_mod.CharacterIds;
 const FolderWatch = folder_watch.FolderWatch;
 const MatchingFiles = matching_files.MatchingFiles;
@@ -17,13 +22,24 @@ const slog = log.Scoped("chatlog");
 /// Files checked by header when a character's ID isn't cached; a live character's log is always among the newest.
 const MAX_HEADER_CHECKS = 64;
 
-/// Folders where files were created since they were last rescanned.
+/// The files created in each folder since it was last rescanned, or null for none; free with deinit.
 pub const Changes = struct {
-    chatlog_changed: bool = false,
-    gamelog_changed: bool = false,
+    chatlogs: ?NewLogs = null,
+    gamelogs: ?NewLogs = null,
 
-    pub fn hasAny(self: Changes) bool {
-        return self.chatlog_changed or self.gamelog_changed;
+    pub fn deinit(self: *Changes, allocator: std.mem.Allocator) void {
+        if (self.chatlogs) |*chatlogs| chatlogs.deinit(allocator);
+        if (self.gamelogs) |*gamelogs| gamelogs.deinit(allocator);
+        self.* = .{};
+    }
+
+    pub fn hasAny(self: *const Changes) bool {
+        return self.chatlogs != null or self.gamelogs != null;
+    }
+
+    /// For logs that may be new to the app without being new files, so every character's chatlogs are looked up.
+    pub fn expectAnyChatlog(self: *Changes) void {
+        if (self.chatlogs) |*chatlogs| chatlogs.is_complete = false else self.chatlogs = .{};
     }
 };
 
@@ -75,29 +91,44 @@ pub const LogFinder = struct {
     /// Without waiting; a folder whose watch only just started counts as changed, for logs made while it wasn't watched.
     pub fn changes(self: *LogFinder) Changes {
         return .{
-            .chatlog_changed = self.folderChanged(&self.chatlog_watcher, &self.is_chatlog_watch_new, self.chatlog_dir),
-            .gamelog_changed = self.folderChanged(&self.gamelog_watcher, &self.is_gamelog_watch_new, self.gamelog_dir),
+            .chatlogs = self.newLogs(&self.chatlog_watcher, &self.is_chatlog_watch_new, self.chatlog_dir),
+            .gamelogs = self.newLogs(&self.gamelog_watcher, &self.is_gamelog_watch_new, self.gamelog_dir),
         };
     }
 
-    fn folderChanged(self: *const LogFinder, watcher: *?FolderWatch, is_new: *bool, dir: []const u8) bool {
-        if (watcher.*) |*watch| return watch.hasChanged();
-        watcher.* = FolderWatch.open(self.allocator, dir) orelse return false;
+    fn newLogs(self: *const LogFinder, watcher: *?FolderWatch, is_new: *bool, dir: []const u8) ?NewLogs {
+        if (watcher.*) |*watch| {
+            if (!watch.hasChanged()) return null;
+            var new_logs: NewLogs = .{};
+            new_logs.is_complete = watch.addCreated(self.allocator, &new_logs.names) catch |err| blk: {
+                slog.warn("Failed to read which logs are new in '{s}', looking for every character's: {}", .{ dir, err });
+                break :blk false;
+            };
+            return new_logs;
+        }
+        watcher.* = FolderWatch.open(self.allocator, dir) orelse return null;
         is_new.* = true;
         slog.info("Watching '{s}' for new logs", .{dir});
-        return true;
+        return .{};
+    }
+
+    /// Whether `new_logs` may hold one of this character's.
+    pub fn mayHaveNew(self: *const LogFinder, new_logs: *const NewLogs, character_name: []const u8, kind: LogKind) bool {
+        const id = self.cachedId(self.allocator, character_name);
+        defer if (id) |owned| self.allocator.free(owned);
+        return new_logs.mayHaveOneOf(id, kind);
     }
 
     /// Resumes watching the folders in `done`, once their changes have been rescanned.
-    pub fn rearm(self: *LogFinder, done: Changes) void {
-        if (done.chatlog_changed) rewatch(&self.chatlog_watcher, &self.is_chatlog_watch_new, self.chatlog_dir);
-        if (done.gamelog_changed) rewatch(&self.gamelog_watcher, &self.is_gamelog_watch_new, self.gamelog_dir);
+    pub fn rearm(self: *LogFinder, done: *const Changes) void {
+        if (done.chatlogs != null) rewatch(&self.chatlog_watcher, &self.is_chatlog_watch_new, self.chatlog_dir);
+        if (done.gamelogs != null) rewatch(&self.gamelog_watcher, &self.is_gamelog_watch_new, self.gamelog_dir);
     }
 
     /// Owned by the caller.
     pub fn find(self: *const LogFinder, character_name: []const u8, is_chatlog: bool) ?[]u8 {
         const dir = if (is_chatlog) self.chatlog_dir else self.gamelog_dir;
-        if (self.cachedId(character_name)) |id| {
+        if (self.cachedId(self.allocator, character_name)) |id| {
             defer self.allocator.free(id);
             if (self.findById(dir, is_chatlog, id)) |path| return path;
             // Stale: the cached ID matched nothing.
@@ -105,14 +136,21 @@ pub const LogFinder = struct {
         return self.findByHeader(dir, is_chatlog, character_name);
     }
 
-    /// Every channel but Local, from this session on, so a channel left long ago isn't followed; in `arena`.
-    pub fn findChannels(self: *const LogFinder, arena: std.mem.Allocator, character_name: []const u8, session_start_seconds: i64) []const ChannelLog {
-        const id = self.cachedId(character_name) orelse return &.{};
-        defer self.allocator.free(id);
+    /// The session `local_log_name` began, with the ID in `arena`; null while the character's ID is unknown.
+    pub fn sessionOf(self: *const LogFinder, arena: std.mem.Allocator, character_name: []const u8, local_log_name: []const u8) ?Session {
+        const started_at = lines.logFileTimestamp(local_log_name, true);
+        if (started_at == 0) return null;
+        const id = self.cachedId(arena, character_name) orelse return null;
+        return .{ .character_name = character_name, .id = id, .started_at = started_at };
+    }
 
+    /// The newest log of each channel `rules` follow, from each session on, so one left long ago isn't followed; in `arena`, borrowing `sessions`.
+    pub fn findChannels(self: *const LogFinder, arena: std.mem.Allocator, sessions: []const Session, rules: *const RuleSet) []const ChannelLog {
+        if (sessions.len == 0) return &.{};
+        const now_seconds = std.math.lossyCast(u64, std.Io.Timestamp.now(self.io, .real).toSeconds());
         var pattern_buffer: [64]u8 = undefined;
-        const pattern = std.mem.print(&pattern_buffer, "*_{s}.txt", .{id}) catch |err| {
-            slog.warn("Failed to build channel log search for character ID '{s}': {}", .{ id, err });
+        const pattern = log_choice.channelLogPattern(&pattern_buffer, sessions, lines.logDate(now_seconds)) catch |err| {
+            slog.warn("Failed to build the channel log search: {}", .{err});
             return &.{};
         };
 
@@ -120,23 +158,17 @@ pub const LogFinder = struct {
         defer files.close();
         var logs: std.ArrayList(ChannelLog) = .empty;
         while (files.next()) |name| {
-            const file = lines.channelFile(name) orelse continue;
-            if (std.mem.eql(u8, file.channel, lines.LOCAL_CHANNEL)) continue;
-            const file_id = lines.characterIdFromFileName(name) orelse continue;
-            if (!std.mem.eql(u8, file_id, id)) continue;
-            const started_at_seconds = lines.logTimestampToUnixSeconds(file.timestamp) orelse continue;
-            if (started_at_seconds < session_start_seconds) continue;
-            log_choice.keepNewest(arena, &logs, self.chatlog_dir, file.channel, file.timestamp, name) catch |err| {
-                slog.warn("Failed to remember the log of channel '{s}': {}", .{ file.channel, err });
+            log_choice.offerChannelLog(arena, &logs, sessions, rules, self.chatlog_dir, name) catch |err| {
+                slog.warn("Failed to remember the channel log '{s}': {}", .{ name, err });
             };
         }
         return logs.items;
     }
 
-    /// Caller frees.
-    fn cachedId(self: *const LogFinder, character_name: []const u8) ?[]const u8 {
+    /// Allocated with `allocator`.
+    fn cachedId(self: *const LogFinder, allocator: std.mem.Allocator, character_name: []const u8) ?[]const u8 {
         const ids = self.character_ids orelse return null;
-        return ids.get(self.allocator, character_name) catch |err| {
+        return ids.get(allocator, character_name) catch |err| {
             slog.warn("Failed to look up cached character ID for '{s}': {}", .{ character_name, err });
             return null;
         };
@@ -234,7 +266,7 @@ pub const LogFinder = struct {
     }
 };
 
-/// Drops a watch that can't be rearmed, e.g. its folder was deleted, so folderChanged starts a new one once the folder exists again.
+/// Drops a watch that can't be rearmed, e.g. its folder was deleted, so newLogs starts a new one once the folder exists again.
 fn rewatch(watcher: *?FolderWatch, is_new: *bool, dir: []const u8) void {
     if (is_new.*) {
         is_new.* = false;

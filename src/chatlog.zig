@@ -8,6 +8,7 @@ const character_ids_mod = @import("chatlog/character_ids.zig");
 const lines = @import("chatlog/lines.zig");
 const tail = @import("chatlog/tail.zig");
 const discovery = @import("chatlog/discovery.zig");
+const log_choice = @import("chatlog/log_choice.zig");
 const queue = @import("chatlog/queue.zig");
 const interpret = @import("chatlog/interpret.zig");
 const threads = @import("util/threads.zig");
@@ -104,7 +105,7 @@ pub const Monitor = struct {
     monitored_paths: std.StringHashMapUnmanaged(void),
     /// Worker only: every added character, including ones with no logs yet, so folder changes keep looking for them.
     wanted: std.StringHashMapUnmanaged(void),
-    /// Worker only: which folders changed, for a rescan in progress.
+    /// Worker only: which logs are new, for a rescan in progress.
     rescan_changes: discovery.Changes = .{},
     /// Worker only: the characters a rescan in progress still has to check.
     rescan_names: std.ArrayList([]u8) = .empty,
@@ -174,6 +175,7 @@ pub const Monitor = struct {
         freeKeys(self.allocator, &self.monitored_paths);
         self.clearRescanNames();
         self.rescan_names.deinit(self.allocator);
+        self.rescan_changes.deinit(self.allocator);
         self.finder.deinit();
         for (self.log_files.items) |*file| file.deinit(self.allocator, self.io);
         self.log_files.deinit(self.allocator);
@@ -346,17 +348,24 @@ pub const Monitor = struct {
 
     fn processCommands(self: *Monitor) !void {
         var commands: std.ArrayList(queue.Command) = .empty;
-        defer commands.deinit(self.allocator);
+        defer freeAll(queue.Command, self.allocator, &commands);
         try self.commands.drain(&commands);
 
-        for (commands.items) |*command| {
-            defer command.deinit(self.allocator);
-            switch (command.*) {
-                .add_character => |name| self.follow(name),
-                .remove_character => |name| self.unfollow(name),
-                .resolve_character_id => |name| self.resolveId(name),
-            }
-        }
+        for (commands.items) |command| switch (command) {
+            .add_character => |name| self.follow(name),
+            .remove_character => |name| self.unfollow(name),
+            .resolve_character_id => |name| self.resolveId(name),
+        };
+
+        // Shown before the channels are looked for, which can take longer than all of the above.
+        self.postFindings();
+        var added: std.ArrayList([]const u8) = .empty;
+        defer added.deinit(self.allocator);
+        for (commands.items) |command| switch (command) {
+            .add_character => |name| try added.append(self.allocator, name),
+            .remove_character, .resolve_character_id => {},
+        };
+        self.followChannels(added.items);
     }
 
     fn follow(self: *Monitor, character_name: []const u8) void {
@@ -364,7 +373,6 @@ pub const Monitor = struct {
         self.want(character_name);
         self.followNewestLog(character_name, true);
         self.followNewestLog(character_name, false);
-        self.followChannels(character_name);
     }
 
     fn want(self: *Monitor, character_name: []const u8) void {
@@ -387,29 +395,42 @@ pub const Monitor = struct {
         };
     }
 
-    /// Needs the character's Local log, which dates its session.
-    fn followChannels(self: *Monitor, character_name: []const u8) void {
+    /// For the characters whose Local log is followed, which dates their session: EVE opens a character's channel logs as it opens Local.
+    fn followChannels(self: *Monitor, character_names: []const []const u8) void {
         const rules = self.interpreter.alertRules() orelse return;
         if (rules.rules.len == 0) return;
-        const session_start_seconds = self.sessionStart(character_name) orelse return;
 
-        var arena: std.heap.ArenaAllocator = .init(self.allocator);
-        defer arena.deinit();
-        for (self.finder.findChannels(arena.allocator(), character_name, session_start_seconds)) |channel_log| {
-            if (!rules.followsChannel(channel_log.channel)) continue;
+        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        var sessions: std.ArrayList(log_choice.Session) = .empty;
+        for (character_names) |name| {
+            const local_path = self.followedLogPath(name, true) orelse continue;
+            const session = self.finder.sessionOf(arena, name, std.Io.Dir.path.basename(local_path)) orelse continue;
+            sessions.append(arena, session) catch |err| {
+                slog.err("Failed to look for the channels of '{s}': {}", .{ name, err });
+            };
+        }
+        for (self.finder.findChannels(arena, sessions.items, rules)) |channel_log| {
+            const character_name = channel_log.session.character_name;
             self.addLogFile(channel_log.path, character_name, channel_log.channel, true) catch |err| {
                 slog.err("Failed to follow channel '{s}' for '{s}': {}", .{ channel_log.channel, character_name, err });
             };
         }
     }
 
-    /// UTC Unix seconds; EVE opens a character's channel logs as it opens Local.
-    fn sessionStart(self: *const Monitor, character_name: []const u8) ?i64 {
+    /// The character's Local log, or its gamelog; borrows from the followed log.
+    fn followedLogPath(self: *const Monitor, character_name: []const u8, is_chatlog: bool) ?[]const u8 {
         for (self.log_files.items) |*file| {
-            if (!file.is_chatlog or file.isChannelLog() or !std.mem.eql(u8, file.character_name, character_name)) continue;
-            return lines.logTimestampToUnixSeconds(lines.logFileTimestamp(std.Io.Dir.path.basename(file.path), true));
+            if (file.is_chatlog == is_chatlog and !file.isChannelLog() and std.mem.eql(u8, file.character_name, character_name)) return file.path;
         }
         return null;
+    }
+
+    /// Whether `new_logs` may hold a character's newer Local log or gamelog; any may be the first of one with none, whose cached ID could be out of date.
+    fn mayHaveNewer(self: *const Monitor, new_logs: *const log_choice.NewLogs, character_name: []const u8, is_chatlog: bool) bool {
+        if (self.followedLogPath(character_name, is_chatlog) == null) return true;
+        return self.finder.mayHaveNew(new_logs, character_name, if (is_chatlog) .local else .gamelog);
     }
 
     /// After the rules change, as nothing else lets go of a channel that's still written to.
@@ -523,7 +544,7 @@ pub const Monitor = struct {
                 self.has_stale_channels = false;
                 self.dropUnfollowedChannels();
                 // The logs of a newly named channel already exist, so the folder won't signal them.
-                changes.chatlog_changed = true;
+                changes.expectAnyChatlog();
             }
             if (!changes.hasAny()) return;
             self.rescan_changes = changes;
@@ -537,7 +558,7 @@ pub const Monitor = struct {
                 errdefer self.allocator.free(copy);
                 try self.rescan_names.append(self.allocator, copy);
             }
-            slog.debug("New log file scan started (chatlog={}, gamelog={})", .{ changes.chatlog_changed, changes.gamelog_changed });
+            slog.debug("New log file scan started (chatlog={}, gamelog={})", .{ changes.chatlogs != null, changes.gamelogs != null });
         }
 
         const names = self.rescan_names.items;
@@ -549,18 +570,32 @@ pub const Monitor = struct {
             const name = names[self.rescan_index];
             if (!self.wanted.contains(name)) continue;
             // addLogFile skips a file already followed.
-            if (self.rescan_changes.chatlog_changed) {
-                self.followNewestLog(name, true);
-                self.followChannels(name);
+            if (self.rescan_changes.chatlogs) |*new_logs| {
+                if (self.mayHaveNewer(new_logs, name, true)) self.followNewestLog(name, true);
             }
-            if (self.rescan_changes.gamelog_changed) self.followNewestLog(name, false);
+            if (self.rescan_changes.gamelogs) |*new_logs| {
+                if (self.mayHaveNewer(new_logs, name, false)) self.followNewestLog(name, false);
+            }
         }
+        if (self.rescan_changes.chatlogs) |*new_logs| try self.followNewChannels(new_logs);
 
-        self.finder.rearm(self.rescan_changes);
-        self.rescan_changes = .{};
+        self.finder.rearm(&self.rescan_changes);
+        self.rescan_changes.deinit(self.allocator);
         self.rescan_index = 0;
         self.clearRescanNames();
         slog.debug("Log file scan completed", .{});
+    }
+
+    /// For the characters in the rescan with a new Local log, which starts a session, or a new log of a followed channel.
+    fn followNewChannels(self: *Monitor, new_logs: *const log_choice.NewLogs) !void {
+        const rules = self.interpreter.alertRules() orelse return;
+        var names: std.ArrayList([]const u8) = .empty;
+        defer names.deinit(self.allocator);
+        for (self.rescan_names.items) |name| {
+            if (!self.wanted.contains(name)) continue;
+            if (self.finder.mayHaveNew(new_logs, name, .local) or self.finder.mayHaveNew(new_logs, name, .{ .channel = rules })) try names.append(self.allocator, name);
+        }
+        self.followChannels(names.items);
     }
 
     /// EVE starts a new gamelog at each login, named for when it did.

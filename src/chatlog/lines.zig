@@ -243,6 +243,19 @@ pub fn logTimestampToUnixSeconds(timestamp: u64) ?i64 {
     return time_mod.unixSeconds(.{ .year = year, .month = month, .day = day, .hour = hour, .minute = minute, .second = second });
 }
 
+/// YYYYMMDD, as in a log's name.
+pub fn logDate(unix_seconds: u64) u64 {
+    const seconds: std.time.epoch.EpochSeconds = .{ .secs = unix_seconds };
+    const year_day = seconds.getEpochDay().calculateYearDay();
+    const month_day = year_day.calculateMonthDay();
+    return @as(u64, year_day.year) * 10000 + @as(u64, month_day.month.numeric()) * 100 + month_day.day_index + 1;
+}
+
+/// logFileTimestamp's date, as logDate has it.
+pub fn dateOfTimestamp(timestamp: u64) u64 {
+    return timestamp / DATE_SHIFT;
+}
+
 /// The 8-13 digit character ID the name ends in, with or without ".txt"; null if there isn't one.
 pub fn characterIdFromFileName(file_name: []const u8) ?[]const u8 {
     const name = withoutTxt(file_name);
@@ -545,6 +558,13 @@ test "logFileTimestamp rejects names EVE didn't write" {
     try testing.expectEqual(0, logFileTimestamp("20261002_173212_912054032 (1).txt", false));
     try testing.expectEqual(0, logFileTimestamp("Local_20261002_173212_912054032 - Copy.txt", true));
     try testing.expectEqual(0, logFileTimestamp("20261002_173212_912054032.txt.bak", false));
+}
+
+test "logDate and dateOfTimestamp give the date a log's name has" {
+    try testing.expectEqual(19700101, logDate(0));
+    try testing.expectEqual(20000229, logDate(951825600));
+    try testing.expectEqual(20241231, logDate(1735689599));
+    try testing.expectEqual(20260906, dateOfTimestamp(20260906230739));
 }
 
 test "logTimestampToUnixSeconds reads EVE's UTC log timestamps" {

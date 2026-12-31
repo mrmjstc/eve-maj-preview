@@ -391,8 +391,15 @@ pub extern "kernel32" fn CreateFileW(
     hTemplateFile: ?HANDLE,
 ) callconv(.c) HANDLE;
 pub const GENERIC_WRITE: DWORD = 0x40000000;
+pub const FILE_LIST_DIRECTORY: DWORD = 0x0001;
 pub const FILE_SHARE_READ: DWORD = 0x00000001;
+pub const FILE_SHARE_WRITE: DWORD = 0x00000002;
+pub const FILE_SHARE_DELETE: DWORD = 0x00000004;
 pub const CREATE_ALWAYS: DWORD = 2;
+pub const OPEN_EXISTING: DWORD = 3;
+/// Needed to open a folder.
+pub const FILE_FLAG_BACKUP_SEMANTICS: DWORD = 0x02000000;
+pub const FILE_FLAG_OVERLAPPED: DWORD = 0x40000000;
 pub const FILE_ATTRIBUTE_NORMAL: DWORD = 0x80;
 
 /// dbghelp.h packs its structs to 4 bytes, so ExceptionPointers sits at offset 4, not its natural 8.
@@ -649,14 +656,39 @@ pub extern "user32" fn SetWindowsHookExA(idHook: c_int, lpfn: HOOKPROC, hmod: ?H
 pub extern "user32" fn UnhookWindowsHookEx(hhk: HHOOK) callconv(.c) BOOL;
 pub extern "user32" fn CallNextHookEx(hhk: ?HHOOK, nCode: c_int, wParam: WPARAM, lParam: LPARAM) callconv(.c) LRESULT;
 
+pub const OVERLAPPED = extern struct {
+    Internal: usize = 0,
+    InternalHigh: usize = 0,
+    /// Windows' two 32-bit halves of it as one.
+    Offset: u64 = 0,
+    hEvent: HANDLE,
+};
+
+/// Followed by the rest of the name, then by the next change `NextEntryOffset` bytes on, or by nothing when that's 0.
+pub const FILE_NOTIFY_INFORMATION = extern struct {
+    NextEntryOffset: DWORD,
+    Action: DWORD,
+    /// In bytes.
+    FileNameLength: DWORD,
+    FileName: [1]u16,
+};
+pub const FILE_ACTION_ADDED: DWORD = 1;
+pub const FILE_ACTION_RENAMED_NEW_NAME: DWORD = 5;
+
 pub const FILE_NOTIFY_CHANGE_FILE_NAME = 0x00000001;
-pub extern "kernel32" fn FindFirstChangeNotificationW(
-    lpPathName: [*:0]const u16,
+pub extern "kernel32" fn ReadDirectoryChangesW(
+    hDirectory: HANDLE,
+    lpBuffer: *anyopaque,
+    nBufferLength: DWORD,
     bWatchSubtree: BOOL,
     dwNotifyFilter: DWORD,
-) callconv(.c) HANDLE;
-pub extern "kernel32" fn FindNextChangeNotification(hChangeHandle: HANDLE) callconv(.c) BOOL;
-pub extern "kernel32" fn FindCloseChangeNotification(hChangeHandle: HANDLE) callconv(.c) BOOL;
+    lpBytesReturned: ?*DWORD,
+    lpOverlapped: *OVERLAPPED,
+    lpCompletionRoutine: ?*const anyopaque,
+) callconv(.c) BOOL;
+pub extern "kernel32" fn GetOverlappedResult(hFile: HANDLE, lpOverlapped: *OVERLAPPED, lpNumberOfBytesTransferred: *DWORD, bWait: BOOL) callconv(.c) BOOL;
+pub extern "kernel32" fn CancelIoEx(hFile: HANDLE, lpOverlapped: ?*OVERLAPPED) callconv(.c) BOOL;
+pub const ERROR_OPERATION_ABORTED = 995;
 
 pub const INFINITE = 0xFFFFFFFF;
 pub const WAIT_OBJECT_0 = 0x00000000;

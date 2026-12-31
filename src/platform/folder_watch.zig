@@ -1,4 +1,4 @@
-//! Noticing files created in or renamed into a folder, without waiting: a change notification on Windows, inotify on Linux.
+//! Noticing files created in or renamed into a folder, and which, without waiting: ReadDirectoryChangesW on Windows, inotify on Linux.
 const std = @import("std");
 const builtin = @import("builtin");
 
@@ -23,6 +23,11 @@ pub const FolderWatch = struct {
     /// True from a change until `rearm`.
     pub fn hasChanged(self: *FolderWatch) bool {
         return self.impl.hasChanged();
+    }
+
+    /// Adds the names of the files created since the last `rearm`, allocated with `allocator`; false when some may be missing.
+    pub fn addCreated(self: *const FolderWatch, allocator: std.mem.Allocator, names: *std.ArrayList([]const u8)) !bool {
+        return self.impl.addCreated(allocator, names);
     }
 
     /// False once the watch is lost, e.g. its folder was deleted; the caller then `close`s it and opens another.

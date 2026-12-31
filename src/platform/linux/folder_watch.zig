@@ -6,8 +6,9 @@ const IN = std.os.linux.IN;
 const InotifyEvent = std.os.linux.inotify_event;
 const slog = log.Scoped("folder_watch");
 
+const CREATED_EVENTS = IN.CREATE | IN.MOVED_TO;
 /// Files created in the folder or moved into it, and the folder itself going away.
-const FOLDER_EVENTS = IN.CREATE | IN.MOVED_TO | IN.DELETE_SELF | IN.MOVE_SELF | IN.ONLYDIR;
+const FOLDER_EVENTS = CREATED_EVENTS | IN.DELETE_SELF | IN.MOVE_SELF | IN.ONLYDIR;
 /// After any of these on the folder's own watch, it reports nothing more.
 const LOST_EVENTS = IN.DELETE_SELF | IN.MOVE_SELF | IN.UNMOUNT | IN.IGNORED;
 /// The folder being deleted or moved away, seen from its parent: the folder's own watch stays silent while a file in it is open, as a followed log is.
@@ -16,6 +17,8 @@ const PARENT_EVENTS = IN.DELETE | IN.MOVED_FROM | IN.ONLYDIR;
 const MAX_NAME_LENGTH = 255;
 /// Holds dozens of events; a fuller queue is read over several reads.
 const READ_BUFFER_SIZE = 4096;
+/// Room for over a hundred log names.
+const CREATED_BUFFER_SIZE = 8192;
 
 pub const FolderWatch = struct {
     fd: std.c.fd_t,
@@ -25,6 +28,11 @@ pub const FolderWatch = struct {
     name_length: usize = 0,
     /// Set by a check that read an event, until rearm.
     has_change: bool = false,
+    /// The names of the files created since rearm, each ended by a 0.
+    created_buffer: [CREATED_BUFFER_SIZE]u8 = undefined,
+    created_length: usize = 0,
+    /// Set when created_buffer or the kernel's own queue was too full to hold a name, until rearm.
+    is_missing_names: bool = false,
     /// The folder was deleted, moved or unmounted.
     is_lost: bool = false,
 
@@ -65,9 +73,31 @@ pub const FolderWatch = struct {
         return self.has_change;
     }
 
+    pub fn addCreated(self: *const FolderWatch, allocator: std.mem.Allocator, names: *std.ArrayList([]const u8)) !bool {
+        var created = std.mem.tokenizeScalar(u8, self.created_buffer[0..self.created_length], 0);
+        while (created.next()) |name| {
+            const copy = try allocator.dupe(u8, name);
+            errdefer allocator.free(copy);
+            try names.append(allocator, copy);
+        }
+        return !self.is_missing_names and !self.is_lost;
+    }
+
     pub fn rearm(self: *FolderWatch) bool {
         self.has_change = false;
+        self.created_length = 0;
+        self.is_missing_names = false;
         return !self.is_lost;
+    }
+
+    fn keepName(self: *FolderWatch, name: []const u8) void {
+        if (self.created_length + name.len + 1 > self.created_buffer.len) {
+            self.is_missing_names = true;
+            return;
+        }
+        @memcpy(self.created_buffer[self.created_length..][0..name.len], name);
+        self.created_buffer[self.created_length + name.len] = 0;
+        self.created_length += name.len + 1;
     }
 
     /// Until the queue is empty; a lost folder counts as a change too, so the caller rearms and notices.
@@ -86,9 +116,15 @@ pub const FolderWatch = struct {
             while (offset + @sizeOf(InotifyEvent) <= end) {
                 const event: *const InotifyEvent = @ptrCast(@alignCast(&buffer[offset]));
                 offset += @sizeOf(InotifyEvent) + event.len;
-                if (event.wd == self.folder_watch) {
+                if (event.mask & IN.Q_OVERFLOW != 0) {
+                    self.has_change = true;
+                    self.is_missing_names = true;
+                } else if (event.wd == self.folder_watch) {
                     self.has_change = true;
                     if (event.mask & LOST_EVENTS != 0) self.is_lost = true;
+                    if (event.mask & CREATED_EVENTS != 0) {
+                        if (event.getName()) |name| self.keepName(name);
+                    }
                 } else if (self.isOwnName(event.getName())) {
                     self.has_change = true;
                     self.is_lost = true;

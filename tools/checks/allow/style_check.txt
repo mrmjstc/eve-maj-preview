@@ -134,8 +134,6 @@ receiver platform/windows/live_preview.zig pub fn resize(self: *LivePreview  # s
 receiver platform/x11/thumbnail_windows.zig pub fn place(  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn show(self: *Batch  # matches the Windows batch, which advances its HDWP
 receiver platform/x11/thumbnail_windows.zig pub fn raise(  # matches the Windows batch, which advances its HDWP
-receiver platform/windows/folder_watch.zig pub fn hasChanged(  # matches the Linux watch, which reads its events
-receiver platform/windows/folder_watch.zig pub fn rearm(  # matches the Linux watch, which clears its change
 # §6 anytype: bind.zig's header documents its `ref`, always a session.Ref.
 anytype-doc dialog/knots/bind.zig ref: anytype  # documented once in the file header
 # §6: unreachable behind a precondition its doc comment states, never a value from the OS, a file or a user.
