@@ -1242,6 +1242,8 @@
   "Inside Map": "Inside Map",
   "Color System Names": "Color System Names",
   "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.": "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.",
+  "Group by Jumps": "Group by Jumps",
+  "Lists reports under a heading for each distance from your nearest character, nearest first.": "Lists reports under a heading for each distance from your nearest character, nearest first.",
   "Look Up Pilots": "Look Up Pilots",
   "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.": "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.",
   "Peek on Hover": "Peek on Hover",

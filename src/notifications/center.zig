@@ -19,6 +19,7 @@ pub const Center = struct {
     alert_effects: alert_effects_mod.AlertEffects = .{},
 
     pub fn deinit(self: *Center, allocator: std.mem.Allocator) void {
+        self.history.deinit(allocator);
         self.notified_queue.deinit(allocator);
     }
 

@@ -59,7 +59,7 @@ pub const Tooltips = struct {
         if (self.state.is_pin_hovered) return self.clientsTooltip();
         const colors = &self.config.map_panel.colors;
         const system: SystemIndex = switch (self.state.hover) {
-            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .legend_header, .popup_row, .submenu_row, .nested_row, .search_box => return null,
+            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .intel_scrollbar, .intel_body, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .legend_header, .popup_row, .submenu_row, .nested_row, .search_box => return null,
             .reset => return text_mod.resetTooltip(self.state.homeRegion(self.config.map_panel.follow_active)),
             .map_control => |control| return text_mod.mapControlTooltip(control, self.config.map_panel.always_on_top),
             .region => |region| {
@@ -179,7 +179,7 @@ pub const Tooltips = struct {
                 // Up by the gap the grid leaves, so the tooltip sits level with the control.
                 break :blk .{ .x = box.left, .y = box.top - popup_look.TOOLTIP_PADDING };
             },
-            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .legend_header, .popup_row, .submenu_row, .nested_row, .search_box => .{ .x = 0, .y = 0 },
+            .none, .title, .toggle, .bar, .metric, .span, .intel_header, .card_tab, .intel_row, .kill_row, .intel_scrollbar, .intel_body, .wormhole_header, .wormhole_tab, .wormhole_row, .timer_header, .timer_row, .route_header, .route_row, .pinned_header, .pinned_row, .legend_header, .popup_row, .submenu_row, .nested_row, .search_box => .{ .x = 0, .y = 0 },
         };
     }
 };

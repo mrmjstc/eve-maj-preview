@@ -248,7 +248,8 @@ pub fn keyName(vk_code: u32) ?[]const u8 {
     return nameOf(vk_code, KEY_NAMES);
 }
 
-/// What an isLayoutKey key types on this thread's keyboard layout; null for other keys and what the dialog's font can't draw. `buffer` backs the name.
+/// What an isLayoutKey key types on this thread's keyboard layout; null for other keys and what the dialog's font can't draw.
+/// `buffer`: holds what's returned.
 pub fn typedCharacterName(vk_code: u32, buffer: *[DISPLAY_CHARACTER_SIZE]u8) ?[]const u8 {
     if (!isLayoutKey(vk_code)) return null;
     const character = keyboard_layout.typedCharacter(vk_code) orelse return null;

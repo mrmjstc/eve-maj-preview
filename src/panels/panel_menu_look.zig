@@ -38,7 +38,7 @@ const MAX_OPACITY: u8 = ranges.OPACITY[1];
 pub const ORDER_OPTIONS = std.enums.values(ListViewOrder);
 pub const ORDER_COUNT = ORDER_OPTIONS.len;
 
-pub const Toggle = enum { keep_on_top, group_by_system, lock_position };
+pub const Toggle = enum { keep_on_top, group_by_system, group_by_jumps, lock_position };
 pub const Command = enum { settings, hide };
 pub const Row = union(enum) { toggle: Toggle, rule, order, opacity, command: Command };
 
@@ -47,6 +47,8 @@ pub const Contents = struct {
     is_on_top: bool,
     /// Null for a panel without the setting.
     groups_by_system: ?bool = null,
+    /// Null for a panel without the setting.
+    groups_by_jumps: ?bool = null,
     is_locked: bool,
     /// Null for a panel without the setting.
     order: ?ListViewOrder = null,
@@ -62,6 +64,7 @@ pub const Contents = struct {
         return switch (toggle) {
             .keep_on_top => self.is_on_top,
             .group_by_system => self.groups_by_system orelse false,
+            .group_by_jumps => self.groups_by_jumps orelse false,
             .lock_position => self.is_locked,
         };
     }
@@ -125,6 +128,10 @@ pub fn rows(contents: *const Contents, out: *[MAX_ROWS]Row) []const Row {
     count += 1;
     if (contents.groups_by_system != null) {
         out[count] = .{ .toggle = .group_by_system };
+        count += 1;
+    }
+    if (contents.groups_by_jumps != null) {
+        out[count] = .{ .toggle = .group_by_jumps };
         count += 1;
     }
     out[count] = .{ .toggle = .lock_position };
@@ -213,6 +220,7 @@ pub fn toggleLabel(toggle: Toggle) []const u8 {
     return switch (toggle) {
         .keep_on_top => "Always on Top",
         .group_by_system => "Group by System",
+        .group_by_jumps => "Group by Jumps",
         .lock_position => "Lock Position",
     };
 }
@@ -237,6 +245,7 @@ fn sampleContents() Contents {
     return .{
         .is_on_top = true,
         .groups_by_system = false,
+        .groups_by_jumps = false,
         .is_locked = false,
         .order = .alphabetical,
         .opacity = 255,
@@ -252,9 +261,10 @@ test "a panel without grouping or order leaves those rows out" {
     var contents = sampleContents();
     const full = rows(&contents, &buffer).len;
     contents.groups_by_system = null;
+    contents.groups_by_jumps = null;
     contents.order = null;
     contents.can_hide = false;
-    try testing.expectEqual(full - 3, rows(&contents, &buffer).len);
+    try testing.expectEqual(full - 4, rows(&contents, &buffer).len);
 }
 
 test "hitAt finds rows, segments and the slider, but not rules" {
@@ -264,7 +274,7 @@ test "hitAt finds rows, segments and the slider, but not rules" {
     const layout = layOut(contents.theme, menu_rows, @splat(30));
     const first = layout.boxes[0];
     try testing.expectEqual(@as(?Hit, .{ .row = 0 }), layout.hitAt(menu_rows, first.left + 1, first.top + 1));
-    const rule = layout.boxes[3];
+    const rule = layout.boxes[4];
     try testing.expectEqual(null, layout.hitAt(menu_rows, rule.left + 1, rule.top + 1));
     const segment = layout.segments[1];
     try testing.expectEqual(@as(?Hit, .{ .order = .alphabetical }), layout.hitAt(menu_rows, segment.left, segment.top));

@@ -57,7 +57,7 @@ pub const Portraits = struct {
     /// Borrowed from App; the loads allocate their results from its allocator.
     context: dialog_host.Context,
     mailbox: ?mailbox_mod.Mailbox = null,
-    /// Keyed by character ID. Keys and images owned; freed in deinit.
+    /// Keyed by character ID; keys and images are owned, and freed in deinit.
     entries: std.StringHashMapUnmanaged(Entry) = .empty,
     next_serial: usize = 0,
     loads: LoadQueue = .{},

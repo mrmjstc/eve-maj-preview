@@ -61,6 +61,8 @@ fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
     try window.bind.toggle(context, ref, "show", "Enable Intel Panel");
     try window.widgets.hintText(context, .src(@src()), "Lists reports at any distance.");
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("show"));
+    try window.bind.toggle(context, ref, "group_by_jumps", "Group by Jumps");
+    try window.widgets.hintText(context, .src(@src()), "Lists reports under a heading for each distance from your nearest character, nearest first.");
     try window.bind.toggle(context, ref, "color_system_names", "Color System Names");
     try window.widgets.hintText(context, .src(@src()), "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.");
     try window.bind.toggle(context, ref, "look_up_pilots", "Look Up Pilots");

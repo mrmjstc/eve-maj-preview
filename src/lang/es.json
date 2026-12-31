@@ -1242,6 +1242,8 @@
   "Inside Map": "Dentro del mapa",
   "Color System Names": "Colorear nombres de sistema",
   "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.": "Muestra cada sistema con el mismo color que su nombre en las miniaturas: primero los colores de sistema, luego los colores únicos si están activados.",
+  "Group by Jumps": "Agrupar por saltos",
+  "Lists reports under a heading for each distance from your nearest character, nearest first.": "Muestra los informes bajo un encabezado por distancia a tu personaje más cercano, los más cercanos primero.",
   "Look Up Pilots": "Buscar pilotos",
   "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.": "Pregunta a CCP qué nombres enlazados en los informes son pilotos, para que el menú de clic derecho de un informe pueda abrirlos en zKillboard. Omite los personajes que tienes en ejecución.",
   "Peek on Hover": "Vista rápida al pasar el cursor",

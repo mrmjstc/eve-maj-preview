@@ -3,7 +3,7 @@ const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const input_state = @import("../platform/input_state.zig");
 const text_mod = @import("../platform/text.zig");
-const overlay_bitmap = @import("../platform/overlay_bitmap.zig");
+const window_event = @import("../platform/window_event.zig");
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
@@ -16,6 +16,7 @@ const destinations_mod = @import("destinations.zig");
 const history_look = @import("history_look.zig");
 const history_rows = @import("history_rows.zig");
 const history_window = @import("history_window.zig");
+const intel_groups = @import("intel_groups.zig");
 const intel_look = @import("intel_look.zig");
 const list_look = @import("list_look.zig");
 const panel_chrome = @import("panel_chrome.zig");
@@ -25,6 +26,7 @@ const panel_host = @import("panel_host.zig");
 const panel_lifecycle = @import("panel_lifecycle.zig");
 const peek_wait_mod = @import("peek_wait.zig");
 const popup_look = @import("popup_look.zig");
+const scroll = @import("scroll.zig");
 const segmented = @import("segmented.zig");
 const system_menu = @import("system_menu.zig");
 const system_menu_actions = @import("system_menu_actions.zig");
@@ -36,8 +38,11 @@ const utf8 = @import("../util/utf8.zig");
 const log = @import("../log.zig");
 
 const Destinations = destinations_mod.Destinations;
+const Canvas = pixel_buffer.Canvas;
+const Point = geometry.Point;
 const Rect = geometry.Rect;
-const OverlayBitmap = overlay_bitmap.OverlayBitmap;
+const Size = geometry.Size;
+const Theme = theme_mod.Theme;
 const Font = text_mod.Font;
 const LinkedNames = linked_names.LinkedNames;
 const PeekWait = peek_wait_mod.PeekWait;
@@ -146,7 +151,7 @@ pub const IntelPanel = struct {
     }
 };
 
-/// The Intel Panel's part of its window: the range bar, a row's menu and how its last pick turned out.
+/// The Intel Panel's part of its window: the range bar, the scrolled list, a row's menu and how its last pick turned out.
 const Content = struct {
     pub const section = "intel_panel";
     pub const name = "Intel Panel";
@@ -166,13 +171,22 @@ const Content = struct {
     };
 
     links: Content.Links,
-    /// Each row's system, for clicks after the history has moved on.
-    row_systems: [history.CAPACITY]?SystemIndex = undefined,
-    /// Each row's names that may be pilots', for its menu.
-    row_names: [history.CAPACITY]LinkedNames = undefined,
+    /// One per row, for clicks after the history has moved on; owned.
+    row_targets: std.ArrayList(RowTarget) = .empty,
     /// From the last render, for clicks; null while the bar isn't drawn.
     range_layout: ?intel_look.RangeLayout = null,
     hovered_range: ?types.IntelRange = null,
+    /// Where the last render put every row, whether it showed or not.
+    placement: intel_groups.Placement = .empty,
+    /// Which part of the list the last render showed.
+    view: scroll.View = .empty,
+    /// How far down the scrollbar's thumb a drag holds it; null without one.
+    scroll_grip: ?i32 = null,
+    is_scrollbar_hovered: bool = false,
+    /// Null once it leaves the panel.
+    pointer: ?Point = null,
+    /// The history's at the last render with nobody at the list; one since then sends the list back to its top.
+    followed_revision: u32 = 0,
     peek_wait: PeekWait = .{},
     /// A row's right-click menu.
     menu: system_menu_window.SystemMenuWindow = .{},
@@ -186,72 +200,82 @@ const Content = struct {
     pub fn deinit(window: *Window) void {
         followPeek(window, null);
         window.content.menu.deinit(window.panel.panelAllocator());
+        window.content.row_targets.deinit(window.panel.panelAllocator());
     }
 
-    /// Ends a peek too, as a panel that's hidden may not be told the pointer left it.
+    /// Ends a peek and a drag too, as a panel that's hidden may not be told the pointer left it.
     pub fn closeMenu(window: *Window) void {
         followPeek(window, null);
+        window.content.pointer = null;
+        if (endDrag(window)) window.panel.releasePointer();
         window.content.menu.close();
     }
 
-    /// Within the picked range.
-    pub fn isListed(window: *const Window, entry: *const history.Entry) bool {
-        const jumps = if (entry.intel) |facts| facts.jumps else null;
-        return intel_look.isWithin(window.section().range, jumps);
+    pub fn filter(window: *const Window) history_look.Filter {
+        return .{ .range = window.section().range };
     }
 
-    /// Keeps the listed reports in `buffer`.
-    pub fn buildRows(window: *Window, all_entries: []const history.Entry, buffer: *[history.CAPACITY]history.Entry) []const history.Entry {
+    pub fn buildRows(window: *Window, entries: []const history.Entry) !void {
         const intel_settings = window.section();
-        var shown_count: usize = 0;
-        for (all_entries) |*entry| {
-            if (!isListed(window, entry)) continue;
-            buffer[shown_count] = entry.*;
-            shown_count += 1;
-        }
-        const entries = buffer[0..shown_count];
-        window.row_count = history_look.build(&window.rows, entries, history.CAPACITY, history_look.buildOptions(intel_settings.merge_enabled, intel_settings.merge_window_sec, null));
-        const content = &window.content;
-        for (window.rows[0..window.row_count], content.row_systems[0..window.row_count], content.row_names[0..window.row_count]) |row, *system, *names| {
+        const allocator = window.panel.panelAllocator();
+        try history_look.build(allocator, &window.rows, entries, history_look.buildOptions(intel_settings.merge_enabled, intel_settings.merge_window_sec, filter(window)));
+        const rows = window.rows.items;
+        // A collapsed panel shows the newest row, which is only first while they aren't sorted.
+        if (intel_settings.group_by_jumps and !intel_settings.collapsed) intel_groups.sortRows(rows, entries);
+        const targets = &window.content.row_targets;
+        try targets.resize(allocator, rows.len);
+        for (rows, targets.items) |row, *target| {
             const entry = &entries[row.first_index];
-            system.* = entry.system;
-            names.* = if (entry.intel) |facts| facts.linked_names else .{};
+            target.* = .{ .system = entry.system, .names = if (entry.intel) |facts| facts.linked_names else .{} };
         }
-        return entries;
     }
 
     pub fn hash(window: *const Window, hasher: *std.hash.Wyhash) void {
         const hovered_range: u8 = if (window.content.hovered_range) |range| @as(u8, @backingInt(range)) + 1 else 0;
         hasher.update(std.mem.asBytes(&hovered_range));
+        const offset = nextOffset(window);
+        hasher.update(std.mem.asBytes(&offset));
+        const is_scrollbar_lit = isScrollbarLit(window);
+        hasher.update(std.mem.asBytes(&is_scrollbar_lit));
         const has_notice = shownNotice(window) != null;
         hasher.update(std.mem.asBytes(&has_notice));
         if (has_notice) hasher.update(std.mem.asBytes(&window.content.links.destinations.revision));
     }
 
-    /// A range segment filters the rows, and a row shows its system on the map; with a row's menu open, a click only closes that.
+    /// A range segment filters the rows, the scrollbar drags, and a row shows its system on the map; with a row's menu open, a click only closes that.
     pub fn onLeftClick(window: *Window, x: i32, y: i32) void {
-        if (window.content.menu.isOpen()) return window.content.menu.close();
-        if (window.content.range_layout) |layout| {
+        const content = &window.content;
+        if (content.menu.isOpen()) return content.menu.close();
+        if (content.range_layout) |layout| {
             if (layout.rangeAt(x, y)) |range| {
                 window.store.update(.{ .intel_panel = .{ .range = range } });
+                content.view.scrollTo(0);
                 window.redraw();
                 return;
             }
         }
-        const row_index = window.rowAt(y) orelse return;
-        const system = window.content.row_systems[row_index] orelse return;
+        if (content.view.isOnScrollbar(.{ .x = x, .y = y })) {
+            content.scroll_grip = content.view.grabThumb(y);
+            window.panel.capturePointer();
+            window.redraw();
+            return;
+        }
+        const row_index = rowAt(window, .{ .x = x, .y = y }) orelse return;
+        const system = content.row_targets.items[row_index].system orelse return;
         // The click selects what the peek showed.
         window.panel.stopTimer(PEEK_TIMER_ID);
-        window.content.peek_wait.settle();
+        content.peek_wait.settle();
         window.host.run(.{ .show_system = system });
     }
 
     /// Opens the menu of the row's system beside the cursor, in place of another row's; off the rows, it only closes one.
-    pub fn onRightClick(window: *Window, _: i32, y: i32) void {
+    pub fn onRightClick(window: *Window, x: i32, y: i32) void {
         const content = &window.content;
         closeMenu(window);
-        const row_index = window.rowAt(y) orelse return;
-        const system = content.row_systems[row_index] orelse return;
+        const point: Point = .{ .x = x, .y = y };
+        content.pointer = point;
+        const target = &content.row_targets.items[rowAt(window, point) orelse return];
+        const system = target.system orelse return;
         const cursor = input_state.cursorPosition() orelse {
             slog.warn("Failed to read the cursor, so '{s}' gets no menu", .{universe.systemName(system)});
             return;
@@ -261,25 +285,67 @@ const Content = struct {
         content.menu.open(window.panel.panelAllocator(), window.instance, menuOwner(window), .{
             .system = system,
             .anchor = cursor,
-            .linked_names = system_menu_actions.menuNames(window.config, links.pilots, &content.row_names[row_index]),
+            .linked_names = system_menu_actions.menuNames(window.config, links.pilots, &target.names),
         });
     }
 
     pub fn onMouseMove(window: *Window, x: i32, y: i32) void {
-        const row_index = window.rowAt(y);
-        followPeek(window, if (row_index) |index| window.content.row_systems[index] else null);
-        const range = if (window.content.range_layout) |layout| layout.rangeAt(x, y) else null;
-        if (row_index == window.hovered_row and range == window.content.hovered_range) return;
+        const content = &window.content;
+        const point: Point = .{ .x = x, .y = y };
+        content.pointer = point;
+        if (content.scroll_grip) |grip| {
+            content.view.dragThumb(y, grip);
+            window.redraw();
+            return;
+        }
+        const row_index = rowAt(window, point);
+        followPeek(window, if (row_index) |index| content.row_targets.items[index].system else null);
+        const range = if (content.range_layout) |layout| layout.rangeAt(x, y) else null;
+        const is_on_scrollbar = content.view.isOnScrollbar(point);
+        if (row_index == window.hovered_row and range == content.hovered_range and is_on_scrollbar == content.is_scrollbar_hovered) return;
         window.hovered_row = row_index;
-        window.content.hovered_range = range;
+        content.hovered_range = range;
+        content.is_scrollbar_hovered = is_on_scrollbar;
         window.redraw();
     }
 
     pub fn onMouseLeave(window: *Window) void {
         followPeek(window, null);
+        window.content.pointer = null;
         window.hovered_row = null;
         window.content.hovered_range = null;
+        window.content.is_scrollbar_hovered = false;
         window.redraw();
+    }
+
+    /// The row that lands under the pointer takes the hover.
+    pub fn onWheel(window: *Window, wheel: window_event.Wheel) bool {
+        const view = &window.content.view;
+        if (!view.canScroll()) return false;
+        view.turnWheel(wheel.delta);
+        const point = window.panel.clientPoint(wheel.screen);
+        onMouseMove(window, point.x, point.y);
+        window.redraw();
+        return true;
+    }
+
+    /// Leaves the pointer for the caller to release.
+    pub fn endDrag(window: *Window) bool {
+        if (window.content.scroll_grip == null) return false;
+        window.content.scroll_grip = null;
+        window.redraw();
+        return true;
+    }
+
+    /// From the last render; null on the scrollbar, a heading and off the list.
+    fn rowAt(window: *const Window, point: Point) ?usize {
+        const content = &window.content;
+        if (content.view.isOnScrollbar(point)) return null;
+        return content.placement.rowAt(content.view.contentY(point.y) orelse return null);
+    }
+
+    fn isScrollbarLit(window: *const Window) bool {
+        return window.content.is_scrollbar_hovered or window.content.scroll_grip != null;
     }
 
     pub fn onTimer(window: *Window, id: usize) void {
@@ -309,21 +375,50 @@ const Content = struct {
     }
 
     pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
-        window.content.range_layout = null;
-        if (window.content.links.destinations.notice == null) window.content.follows_notice = false;
+        const content = &window.content;
+        const offset = nextOffset(window);
+        const was_grouped = content.placement.hasHeadings();
+        if (!isInUse(window)) content.followed_revision = window.history.revision;
+        content.placement = .empty;
+        content.view = .empty;
+        content.range_layout = null;
+        if (content.links.destinations.notice == null) content.follows_notice = false;
         if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
-        window.content.range_layout = drawRangeBar(window, frame.canvas, &frame.writer, scene.width, scene.entries.len, scene.total_count);
-        const rows_top = if (window.content.range_layout) |layout| layout.bottom else frame.writer.theme.header.height;
-        drawRows(window, frame.bitmap, &frame.writer, scene.entries, scene.total_count, rows_top, scene.width, scene.height);
-        drawNotice(window, frame, .{ .width = scene.width, .height = scene.height });
+        content.range_layout = drawRangeBar(window, frame.canvas, &frame.writer, scene.width, scene.entries.len);
+        const theme = frame.writer.theme;
+        const rows_top = if (content.range_layout) |layout| layout.bottom else theme.header.height;
+        const size: Size = .{ .width = scene.width, .height = scene.height };
+        if (window.rows.items.len == 0) {
+            drawEmpty(window, &frame.writer, scene.entries.len, rows_top, size.width);
+        } else {
+            placeRows(window, theme, scene.entries, rows_top, size);
+            // Grouping them, or not, makes it another list, which starts at its top.
+            if (content.placement.hasHeadings() == was_grouped) content.view.scrollTo(offset);
+            // A new report moves the rows under a pointer that stays still.
+            if (content.pointer) |point| window.hovered_row = rowAt(window, point);
+            drawRows(window, frame.canvas, &frame.writer, scene.entries);
+            panel_chrome.drawScrollbar(frame.canvas, theme, content.view, isScrollbarLit(window));
+        }
+        drawNotice(window, frame, size);
+    }
+
+    /// Where the last render left the list, but back at its top once nobody is at it if a report has come in, so a near one is never missed.
+    fn nextOffset(window: *const Window) i32 {
+        const has_new_report = window.content.followed_revision != window.history.revision;
+        return if (has_new_report and !isInUse(window)) 0 else window.content.view.offset;
+    }
+
+    fn isInUse(window: *const Window) bool {
+        const content = &window.content;
+        return content.pointer != null or content.scroll_grip != null or content.menu.isOpen();
     }
 
     /// The newest report in range, after the title of a collapsed panel: its distance, its system in its colour, then the rest.
-    fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, left: i32, right: i32) void {
-        if (window.row_count == 0) return;
-        const entry = &entries[window.rows[0].first_index];
+    fn drawSummary(window: *const Window, canvas: Canvas, writer: *Writer, entries: []const history.Entry, left: i32, right: i32) void {
+        if (window.rows.items.len == 0) return;
+        const entry = &entries[window.rows.items[0].first_index];
         const parts = partsOf(window, entry);
-        const jumps = if (entry.intel) |facts| facts.jumps else null;
+        const jumps = entry.jumps();
         const theme = writer.theme;
         const swatch = intel_look.pillSwatch(theme, jumps);
         var pill_buffer: [intel_look.TEXT_MAX]u8 = undefined;
@@ -338,7 +433,7 @@ const Content = struct {
     }
 
     /// "Within", the range as the panels' segmented control, and how many reports it leaves; returns where they sit, or null without the fonts.
-    fn drawRangeBar(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, panel_width: i32, shown_count: usize, total_count: usize) ?intel_look.RangeLayout {
+    fn drawRangeBar(window: *const Window, canvas: Canvas, writer: *Writer, panel_width: i32, total_count: usize) ?intel_look.RangeLayout {
         const small_font = window.header_fonts.small.font() orelse return null;
         const label_font = window.panel.font().font() orelse return null;
         // The header's title font is a picked button's too.
@@ -350,7 +445,9 @@ const Content = struct {
         const small_height = writer.lineHeight();
         const label_width = writer.width(intel_look.RANGE_LABEL);
         var count_buffer: [intel_look.TEXT_MAX]u8 = undefined;
-        const count_text = intel_look.filterText(&count_buffer, shown_count, total_count);
+        var listed_count: usize = 0;
+        for (window.rows.items) |row| listed_count += row.count;
+        const count_text = intel_look.filterText(&count_buffer, listed_count, total_count);
         const count_width = writer.width(count_text);
         // Sized for the picked label, so the segments don't move as the pick does.
         writer.select(picked_font);
@@ -385,8 +482,30 @@ const Content = struct {
         return if (window.content.hovered_range == range) .hovered else .idle;
     }
 
-    /// From `top` down, as many as fit; records where each landed.
-    fn drawRows(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, entries: []const history.Entry, total_count: usize, top: i32, panel_width: i32, panel_height: i32) void {
+    fn drawEmpty(window: *const Window, writer: *Writer, total_count: usize, top: i32, panel_width: i32) void {
+        const theme = writer.theme;
+        writer.select(window.panel.font().font() orelse return);
+        var empty_buffer: [intel_look.TEXT_MAX]u8 = undefined;
+        const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buffer, window.section().range);
+        const left = @max(theme.padding_x, @divTrunc(panel_width - writer.width(empty), 2));
+        const row_height = intel_look.rowHeight(theme, window.section().font_size);
+        _ = writer.drawFitted(empty, left, top + theme.rows.filter_gap + row_height, theme.colors.muted, panel_width - left - theme.padding_x);
+    }
+
+    /// Under their distances' headings while grouped, from `top` to the panel's bottom, not scrolled yet.
+    fn placeRows(window: *Window, theme: *const Theme, entries: []const history.Entry, top: i32, size: Size) void {
+        const content = &window.content;
+        const rows = window.rows.items;
+        const shape: intel_groups.Shape = .{ .top = theme.rows.filter_gap, .row_height = intel_look.rowHeight(theme, window.section().font_size) };
+        content.placement = if (window.section().group_by_jumps)
+            .grouped(intel_groups.countRows(rows, entries), shape)
+        else
+            .inOrder(rows.len, shape);
+        content.view = .{ .top = top, .bottom = size.height, .right = size.width, .content_height = content.placement.bottom + theme.rows.bottom_gap };
+    }
+
+    /// The part of the list that shows, as placeRows placed it.
+    fn drawRows(window: *const Window, canvas: Canvas, writer: *Writer, entries: []const history.Entry) void {
         const theme = writer.theme;
         const message_font = window.panel.font().font() orelse return;
         const small_font = window.panel.smallFont().font() orelse return;
@@ -397,31 +516,31 @@ const Content = struct {
             .small_font = small_font,
             .name_height = writer.lineHeight(),
         };
-        const row_height = intel_look.rowHeight(theme, window.section().font_size);
-        const bottom = panel_height - theme.rows.bottom_gap;
-        var y = top + theme.rows.filter_gap;
-        if (window.row_count == 0) {
-            var empty_buffer: [intel_look.TEXT_MAX]u8 = undefined;
-            const empty = if (total_count == 0) history_rows.INTEL_EMPTY_TEXT else intel_look.emptyText(&empty_buffer, window.section().range);
-            const empty_left = @max(theme.padding_x, @divTrunc(panel_width - writer.width(empty), 2));
-            _ = writer.drawFitted(empty, empty_left, y + row_height, theme.colors.muted, panel_width - empty_left - theme.padding_x);
-            return;
-        }
+        const view = window.content.view;
+        const placement = &window.content.placement;
+        // Clips the rows that only partly show.
+        const list_canvas = canvas.band(view.top, view.bottom);
+        var list_writer = writer.onCanvas(list_canvas);
+        list_writer.select(window.header_fonts.small.font());
+        history_rows.drawDistanceHeadings(list_canvas, &list_writer, &placement.headings, .{
+            .left = theme.padding_x,
+            .right = view.right - theme.padding_x,
+            .offset = view.offset,
+            .rule_color = theme.colors.divider,
+        });
 
         const now: clock.Ticks = .now();
-        for (window.rows[0..window.row_count], 0..) |row, index| {
-            if (y + row_height > bottom) return;
-            drawRow(window, bitmap, writer, text, entries, row, index, .{ .left = 0, .top = y, .right = panel_width, .bottom = y + row_height }, now);
-            window.row_spans[index] = .{ y, y + row_height };
-            window.drawn_count = index + 1;
-            y += row_height;
+        const row_height = placement.shape.row_height;
+        for (window.rows.items, 0..) |row, index| {
+            const top = view.shownTop(placement.rowTop(index), row_height) orelse continue;
+            const box: Rect = .fromSized(.{ .left = 0, .top = top, .width = view.right, .height = row_height });
+            drawRow(window, list_canvas, &list_writer, text, entries, row, index, box, now);
         }
     }
 
     /// Its distance pill, system, clear tag and message, any merged count, then its age.
-    fn drawRow(window: *Window, bitmap: *const OverlayBitmap, writer: *Writer, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Rect, now: clock.Ticks) void {
+    fn drawRow(window: *const Window, canvas: Canvas, writer: *Writer, text: RowText, entries: []const history.Entry, row: history_look.Row, index: usize, row_box: Rect, now: clock.Ticks) void {
         const theme = writer.theme;
-        const canvas = bitmap.canvas();
         const entry = &entries[row.first_index];
         const is_hovered = window.hovered_row == index;
         if (is_hovered) pixel_buffer.fillBox(canvas, list_look.rowFill(theme, row_box), theme.colors.row_hover);
@@ -431,7 +550,7 @@ const Content = struct {
         writer.select(text.small_font);
         const small_height = writer.lineHeight();
         const small_y = center_y - @divTrunc(small_height, 2);
-        const jumps = if (entry.intel) |facts| facts.jumps else null;
+        const jumps = entry.jumps();
         var pill_buffer: [intel_look.TEXT_MAX]u8 = undefined;
         const pill_text = intel_look.pillText(&pill_buffer, jumps);
         const pill_text_width = writer.width(pill_text);
@@ -488,7 +607,7 @@ const Content = struct {
     }
 
     /// Over the last rows, wrapped to the panel's width; hides the characters it names while names are hidden.
-    fn drawNotice(window: *const Window, frame: *panel_chrome.Frame, size: geometry.Size) void {
+    fn drawNotice(window: *const Window, frame: *panel_chrome.Frame, size: Size) void {
         const notice = shownNotice(window) orelse return;
         const writer = &frame.writer;
         writer.select(window.header_fonts.small.font() orelse return);
@@ -535,6 +654,13 @@ const Content = struct {
         const system = if (entry.system) |index| universe.systemName(index) else "";
         return .{ .system = system, .system_color = plain_color, .message = message, .is_clear = is_clear };
     }
+};
+
+/// What a row's click and menu act on.
+const RowTarget = struct {
+    system: ?SystemIndex,
+    /// Those in its report that may be pilots'.
+    names: LinkedNames,
 };
 
 /// A row's text split for drawing.

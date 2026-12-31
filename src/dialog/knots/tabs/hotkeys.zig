@@ -401,7 +401,8 @@ fn boundEntries(entries: anytype) usize {
     return count;
 }
 
-/// The row of the hotkey `field`, with `hint`; left out while only bound hotkeys show and it has no key. `ref` has session.Ref's get and set for `field`.
+/// Left out while only bound hotkeys show and `field` has no key.
+/// `ref`: session.Ref's get and set for `field`.
 fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime hint: []const u8) !void {
     if (window.hotkeys.is_bound_only and !isSet(ref, field)) return;
     const label = comptime labels.hotkeyLabel(field);

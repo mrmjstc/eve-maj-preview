@@ -167,6 +167,10 @@ pub const Colors = struct {
     inactive_mark: u32,
     minimized_mark: u32,
     excluded_mark: u32,
+    /// A list's scrollbar.
+    scrollbar: u32,
+    /// The scrollbar while it's under the cursor or dragged.
+    lit_scrollbar: u32,
 };
 
 pub const Header = struct {
@@ -356,6 +360,8 @@ const EVE_MAJ: Theme = .{
         .inactive_mark = palette.BORDER_STRONG,
         .minimized_mark = palette.BORDER,
         .excluded_mark = palette.SURFACE_ALT,
+        .scrollbar = palette.BORDER_STRONG,
+        .lit_scrollbar = palette.MUTED,
     },
     .header = .{
         .height = 34,
@@ -494,6 +500,8 @@ const EVE: Theme = .{
         .inactive_mark = EVE_OUTLINE,
         .minimized_mark = 0xFF333333,
         .excluded_mark = EVE_LINE,
+        .scrollbar = EVE_OUTLINE,
+        .lit_scrollbar = EVE_MUTED,
     },
     .header = .{
         .height = 30,

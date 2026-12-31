@@ -37,7 +37,7 @@ pub const LINE_GAP: i32 = 1;
 pub const PILL_PADDING_X: i32 = 6;
 /// Inside the row's edges, so neighbouring rows' borders don't merge into one twice as thick.
 pub const ALERT_BORDER_INSET: i32 = 1;
-/// A system's heading over its rows, while they're grouped.
+/// A heading over a group of rows: a system's in the Client List, a distance's in the intel lists.
 pub const GROUP_HEADING_HEIGHT: i32 = 24;
 /// Between a heading's parts and its rule.
 pub const GROUP_HEADING_GAP: i32 = 6;

@@ -1,4 +1,4 @@
-//! Draws the History Panel's rows and the map's Intel card's, which history_look.build works out.
+//! Draws the rows history_look.build works out, for the History Panel and the map's Intel card, and the intel lists' distance headings.
 const std = @import("std");
 const clock = @import("../platform/clock.zig");
 const text_mod = @import("../platform/text.zig");
@@ -9,6 +9,7 @@ const history = @import("../notifications/history.zig");
 const universe = @import("../map/universe.zig");
 const glyphs = @import("glyphs.zig");
 const history_look = @import("history_look.zig");
+const intel_groups = @import("intel_groups.zig");
 const list_look = @import("list_look.zig");
 const panel_chrome = @import("panel_chrome.zig");
 const panel_look = @import("panel_look.zig");
@@ -71,6 +72,15 @@ pub const HistoryPlace = struct {
     names: ?*const Names = null,
     /// Set while expanded.
     name_lines: ?NameLines = null,
+};
+
+/// Where drawDistanceHeadings draws.
+pub const HeadingArea = struct {
+    left: i32,
+    right: i32,
+    /// How far the list is scrolled.
+    offset: i32,
+    rule_color: u32,
 };
 
 /// What an entry's row shows that its history's revision doesn't cover, for a render signature; `now` is null without timestamps.
@@ -242,6 +252,22 @@ pub fn drawEarlier(canvas: Canvas, writer: *Writer, font: Font, top: i32, panel_
     const rule_left = left + text_width + history_look.EARLIER_RULE_GAP;
     const rule_top = top + @divTrunc(history_look.EARLIER_HEIGHT, 2);
     pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = right, .bottom = rule_top + 1 }, theme.colors.divider);
+}
+
+/// Those of the intel groups that have rows; the small font must be selected.
+pub fn drawDistanceHeadings(canvas: Canvas, writer: *const Writer, headings: *const intel_groups.Headings, area: HeadingArea) void {
+    for (std.enums.values(history.Distance)) |distance| {
+        const heading = headings.get(distance);
+        if (heading.row_count == 0) continue;
+        const top = heading.top - area.offset;
+        panel_chrome.drawGroupHeading(canvas, writer, .{
+            .box = .{ .left = area.left, .top = top, .right = area.right, .bottom = top + list_look.GROUP_HEADING_HEIGHT },
+            .name = intel_groups.headingText(distance),
+            .color = intel_groups.headingColor(distance, writer.theme),
+            .rule_color = area.rule_color,
+            .row_count = heading.row_count,
+        });
+    }
 }
 
 /// Ends at `right` but starts no further left than `left`, then moves `right` left past it and a gap; UTF-8.

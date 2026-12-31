@@ -1242,6 +1242,8 @@
   "Inside Map": "Внутри карты",
   "Color System Names": "Цвет названий систем",
   "Shows each system in the same color as its name on thumbnails: System Colors first, then unique colors if those are on.": "Показывает каждую систему тем же цветом, что и её название на миниатюрах: сначала цвета систем, затем уникальные цвета, если они включены.",
+  "Group by Jumps": "Группировать по прыжкам",
+  "Lists reports under a heading for each distance from your nearest character, nearest first.": "Показывает сообщения под заголовком для каждого расстояния до вашего ближайшего персонажа, ближайшие первыми.",
   "Look Up Pilots": "Искать пилотов",
   "Asks CCP which names linked in reports are pilots, so a report's right-click menu can open them on zKillboard. Leaves out the characters you have running.": "Спрашивает у CCP, какие имена со ссылками в сообщениях принадлежат пилотам, чтобы меню по правой кнопке могло открыть их на zKillboard. Ваши запущенные персонажи не проверяются.",
   "Peek on Hover": "Просмотр при наведении",

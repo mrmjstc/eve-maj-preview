@@ -287,7 +287,7 @@ pub const ListWindow = struct {
         if (!panel_section.runMenuAction(self.store, SETTINGS_SECTION, action)) switch (action) {
             .toggle => |toggle| switch (toggle) {
                 .group_by_system => self.store.update(.{ .list_view = .{ .group_by_system = !self.config.list_view.group_by_system } }),
-                .keep_on_top, .lock_position => {},
+                .keep_on_top, .group_by_jumps, .lock_position => {},
             },
             .order => |order| self.store.update(.{ .list_view = .{ .order = order } }),
             .command => |command| switch (command) {
@@ -561,35 +561,26 @@ pub const ListWindow = struct {
     fn drawHeading(self: *const ListWindow, canvas: pixel_buffer.Canvas, writer: *Writer, clients: []const Client, line: Line, panel_width: i32) void {
         const font = self.header_fonts.small.font() orelse return;
         writer.select(font);
-        const text_height = writer.lineHeight();
-        const y = line.top + @divTrunc(line.height() - text_height, 2);
         const theme = writer.theme;
-        const right = panel_width - theme.padding_x;
         const client_index = self.rows.items[line.first_row_index];
         const client = &clients[client_index];
         const system_name = client.system_name;
         var heading_buffer: [HEADING_TEXT_MAX]u8 = undefined;
-        const heading = if (system_name.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(&heading_buffer, system_name[0..@min(system_name.len, heading_buffer.len)]);
-
-        var count_buffer: [list_look.COUNT_TEXT_MAX]u8 = undefined;
-        const count_text = list_look.countText(&count_buffer, line.row_count);
-        const count_left = right - writer.width(count_text);
-        writer.draw(count_text, count_left, y, theme.colors.muted);
-        const text_right = count_left - list_look.GROUP_HEADING_GAP;
-
-        var x = theme.padding_x;
-        const heading_color = if (system_name.len == 0) theme.colors.muted else self.looks.items[client_index].system_color;
-        x += writer.drawFitted(heading, x, y, heading_color, text_right - x);
+        var heading: panel_chrome.GroupHeading = .{
+            .box = .{ .left = theme.padding_x, .top = line.top, .right = panel_width - theme.padding_x, .bottom = line.bottom },
+            .name = if (system_name.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(&heading_buffer, system_name[0..@min(system_name.len, heading_buffer.len)]),
+            .color = if (system_name.len == 0) theme.colors.muted else self.looks.items[client_index].system_color,
+            .rule_color = theme.colors.divider,
+            .row_count = line.row_count,
+        };
+        var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
         if (self.config.list_view.show_system_security) security_suffix: {
             const system = client.system orelse break :security_suffix;
             const security_tenths = universe.systemInfo(system).security_tenths;
-            var security_buffer: [security.SECURITY_TEXT_MAX]u8 = undefined;
-            x += list_look.SECURITY_GAP;
-            if (x < text_right) x += writer.drawFitted(security.securityText(&security_buffer, security_tenths), x, y, security.securityTextColor(&security.EVE_COLORS, security_tenths), text_right - x);
+            heading.suffix = security.securityText(&security_buffer, security_tenths);
+            heading.suffix_color = security.securityTextColor(&security.EVE_COLORS, security_tenths);
         }
-        const rule_left = x + list_look.GROUP_HEADING_GAP;
-        const rule_top = line.top + @divTrunc(line.height(), 2);
-        pixel_buffer.fillBox(canvas, .{ .left = rule_left, .top = rule_top, .right = text_right, .bottom = rule_top + 1 }, theme.colors.divider);
+        panel_chrome.drawGroupHeading(canvas, writer, heading);
     }
 
     /// A rule, then each rate the rows show added up.

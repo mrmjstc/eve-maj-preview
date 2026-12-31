@@ -77,16 +77,18 @@ pub fn handleEvent(window: *MapPanelWindow, context: Context, event: WindowEvent
         .left_release => {
             endPan(window);
             endSelecting(window);
+            endScrolling(window);
         },
         .capture_lost => {
             // A pan ended by the OS rather than the button keeps the view it reached.
             window.state.pan = null;
+            window.state.scroll_grip = null;
             if (window.state.search) |*open| open.is_selecting = false;
             return .none;
         },
         .wheel => |wheel| {
             const has_ended_peek = window.dropPeek();
-            return if (onWheel(window, wheel) or has_ended_peek) .redraw_paced else .none;
+            return if (onWheel(window, context, wheel) or has_ended_peek) .redraw_paced else .none;
         },
         .right_press => |point| {
             _ = window.dropPeek();
@@ -138,7 +140,9 @@ pub fn closePopup(window: *MapPanelWindow, context: Context, ending: SearchEndin
 /// Whether the hover changed, and so the panel needs a redraw.
 fn onMouseMove(window: *MapPanelWindow, context: Context, x: i32, y: i32) bool {
     if (!window.is_tracking_mouse) window.is_tracking_mouse = window.panel.trackPointerLeave();
+    window.pointer = .{ .x = x, .y = y };
     if (window.state.pan) |*pan| return continuePan(window, pan, x, y);
+    if (window.state.scroll_grip) |grip| return continueScrolling(window, y, grip);
     if (window.state.search) |*open| {
         if (open.is_selecting) {
             open.placeCursor(window.state.search_stops.indexAt(x), .extend);
@@ -195,9 +199,19 @@ fn endPan(window: *MapPanelWindow) void {
 }
 
 /// Whether the map zoomed, New Eden opened or closed, or a card's list scrolled.
-fn onWheel(window: *MapPanelWindow, wheel: window_event.Wheel) bool {
+fn onWheel(window: *MapPanelWindow, context: Context, wheel: window_event.Wheel) bool {
     if (window.state.isPopupOpen()) return false;
     const point = window.panel.clientPoint(wheel.screen);
+    if (window.state.intel_card) |*card| {
+        if (card.box.containsPoint(point)) {
+            const offset = card.view.offset;
+            card.view.turnWheel(wheel.delta);
+            if (card.view.offset == offset) return false;
+            // The row that lands under the pointer takes the hover.
+            _ = onMouseMove(window, context, point.x, point.y);
+            return true;
+        }
+    }
     const card_notches: i32 = @divTrunc(@as(i32, wheel.delta), window_event.WHEEL_NOTCH);
     if (window.state.wormhole_card) |*card| {
         if (card.box.containsPoint(point)) return scrollCard(card, &window.state.wormhole_scroll, card_notches, window.state.wormhole_entry_count);
@@ -231,6 +245,27 @@ fn scrollCard(card: *const look.ListCard, scroll: *usize, notches: i32, entry_co
     if (scrolled == scroll.*) return false;
     scroll.* = scrolled;
     return true;
+}
+
+/// Drags the Intel card's scrollbar until the button is let go.
+fn beginScrolling(window: *MapPanelWindow, y: i32) void {
+    const card = if (window.state.intel_card) |*shown| shown else return;
+    window.state.scroll_grip = card.view.grabThumb(y);
+    window.panel.capturePointer();
+}
+
+/// Whether the Intel card scrolled; `grip` is state.scroll_grip.
+fn continueScrolling(window: *MapPanelWindow, y: i32, grip: i32) bool {
+    const card = if (window.state.intel_card) |*shown| shown else return false;
+    const offset = card.view.offset;
+    card.view.dragThumb(y, grip);
+    return card.view.offset != offset;
+}
+
+fn endScrolling(window: *MapPanelWindow) void {
+    if (window.state.scroll_grip == null) return;
+    window.state.scroll_grip = null;
+    window.panel.releasePointer();
 }
 
 fn openNewEden(window: *MapPanelWindow) void {
@@ -298,7 +333,8 @@ fn handleClick(window: *MapPanelWindow, context: Context, x: i32, y: i32) void {
         }),
         .span => |span| window.store.update(.{ .map_panel = .{ .traffic_span = span } }),
         .toggle => |toggle| pressToggle(window, toggle),
-        .bar => {},
+        .bar, .intel_body => {},
+        .intel_scrollbar => beginScrolling(window, y),
         .intel_header => toggleCollapsed(window, .intel),
         .region => |region| {
             if (input_state.isCtrlDown()) {
@@ -410,8 +446,11 @@ fn openIntelRow(window: *MapPanelWindow, row_index: usize) void {
 
 /// The newest report a row of the Intel card lists; borrows from the history until its next report.
 fn intelEntryAt(window: *const MapPanelWindow, row_index: usize) ?*const history.Entry {
-    const intel_history = window.intel_history orelse return null;
-    return intel_history.entryFromNewest(window.state.intel_rows[row_index].first_index);
+    const entries = (window.intel_history orelse return null).entries.items;
+    const rows = window.state.intel_rows.items;
+    // Either may have been emptied since the render that showed the row.
+    if (row_index >= rows.len or rows[row_index].first_index >= entries.len) return null;
+    return &entries[rows[row_index].first_index];
 }
 
 fn openWormholeRow(window: *MapPanelWindow, row_index: usize) void {

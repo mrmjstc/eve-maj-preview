@@ -10,6 +10,7 @@ const types = @import("../../config/types.zig");
 const history = @import("../../notifications/history.zig");
 const history_look = @import("../history_look.zig");
 const history_rows = @import("../history_rows.zig");
+const intel_groups = @import("../intel_groups.zig");
 const destinations_mod = @import("../destinations.zig");
 const fonts_mod = @import("fonts.zig");
 const label_sprites_mod = @import("label_sprites.zig");
@@ -144,6 +145,8 @@ pub const MapPanelWindow = struct {
     settled_region_ids: [layout.MAX_REGIONS]u32,
     /// The window is waiting for the mouse to leave, to clear the hover.
     is_tracking_mouse: bool = false,
+    /// Where the pointer last moved over the map.
+    pointer: Point = .{ .x = 0, .y = 0 },
     /// For the Intel card's rows.
     peek_wait: PeekWait = .{},
     /// The reports the Intel card lists; borrowed from App's intel, outlives the window.
@@ -196,12 +199,16 @@ pub const MapPanelWindow = struct {
         self.fonts.deinit(self.panel.panelAllocator());
         self.menu_fonts.deinit(self.panel.panelAllocator());
         self.title_bar.deinit(self.panel.panelAllocator());
+        self.state.deinit(self.panel.panelAllocator());
         self.panel.deinit();
     }
 
     pub fn hide(self: *MapPanelWindow) void {
         _ = self.dropPeek();
         self.peek_wait = .{};
+        // A hidden window may not be told the pointer left it.
+        self.state.hover = .none;
+        self.state.scroll_grip = null;
         self.panel.hide();
         if (self.mask) |*mask| mask.deinit();
         self.mask = null;
@@ -239,6 +246,7 @@ pub const MapPanelWindow = struct {
         self.peek_wait = .{};
         self.state.hover = .none;
         self.state.pan = null;
+        self.state.scroll_grip = null;
         return replaced;
     }
 
@@ -466,39 +474,44 @@ pub const MapPanelWindow = struct {
     }
 
     /// Empty while the Intel Panel isn't inside the map.
-    fn intelEntries(self: *const MapPanelWindow, buffer: []history.Entry) []const history.Entry {
+    fn intelEntries(self: *const MapPanelWindow) []const history.Entry {
         const intel_history = self.intel_history orelse return &.{};
-        return if (self.isIntelInside()) intel_history.snapshot(buffer) else &.{};
+        return if (self.isIntelInside()) intel_history.entries.items else &.{};
     }
 
-    /// Fills intel_rows or kill_rows with what fits, after the chrome is measured; leaves `writer` holding the chrome's name font.
-    fn placeIntelCard(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: MapFonts, entries: []const history.Entry, scene: Scene) ?look.IntelCard {
+    /// Fills intel_rows or kill_rows, after the chrome is measured; leaves `writer` holding the chrome's name font.
+    fn placeIntelCard(self: *MapPanelWindow, writer: *Writer, areas: look.Areas, fonts: MapFonts, entries: []const history.Entry, scene: Scene) !?look.IntelCard {
         if (!self.hasSideCard()) return null;
-        const header_height = look.intelHeaderHeight(areas.card_height);
-        const row_height = look.intelRowHeight(fonts.chrome.name_height);
+        const tab = self.shownTab();
         const top = self.columnTop(areas);
         const column_bottom = self.timerColumnBottom(areas, fonts);
         // Half the column while the wormhole card shares it.
         const bottom = if (self.showsWormholeCard()) top + @divTrunc(column_bottom - top, 2) else column_bottom;
-        const capacity = look.IntelCard.capacity(top, bottom, header_height, row_height);
-        const tab = self.shownTab();
-        const row_count = switch (tab) {
-            .intel => blk: {
-                self.state.intel_row_count = history_look.build(&self.state.intel_rows, entries, capacity, history_look.buildOptions(self.config.intel_panel.merge_enabled, self.config.intel_panel.merge_window_sec, null));
-                break :blk self.state.intel_row_count;
-            },
-            .kills => self.listKills(scene, capacity),
+        const row_height = look.intelRowHeight(fonts.chrome.name_height);
+        const placement: intel_groups.Placement = switch (tab) {
+            .intel => try self.placeReports(entries, row_height),
+            .kills => .inOrder(self.listKills(scene), .{ .row_height = row_height }),
         };
         var card: look.IntelCard = .init(areas, .{
             .top = top,
-            .header_height = header_height,
+            .header_height = look.intelHeaderHeight(areas.card_height),
             .row_height = row_height,
-            .row_count = row_count,
             .is_collapsed = self.isCollapsed(.intel),
-        });
+        }, placement, bottom);
         card.tab = tab;
+        self.state.keepIntelScroll(&card, if (self.intel_history) |reports| reports.revision else 0);
         if (self.isIntelInside() and self.config.map_panel.show_kills) layOutTabs(look.CardTab, text.cardTabName, writer, fonts, card.header, tab, &card.tabs.values);
         return card;
+    }
+
+    /// Fills intel_rows with every report, in their distances' groups while grouped.
+    fn placeReports(self: *MapPanelWindow, entries: []const history.Entry, row_height: i32) !intel_groups.Placement {
+        const intel_settings = &self.config.intel_panel;
+        try history_look.build(self.panel.panelAllocator(), &self.state.intel_rows, entries, history_look.buildOptions(intel_settings.merge_enabled, intel_settings.merge_window_sec, .all));
+        const rows = self.state.intel_rows.items;
+        if (!intel_settings.group_by_jumps) return .inOrder(rows.len, .{ .row_height = row_height });
+        intel_groups.sortRows(rows, entries);
+        return .grouped(intel_groups.countRows(rows, entries), .{ .row_height = row_height });
     }
 
     /// Below the Intel card or in its place, keeping the scroll inside the list; leaves `writer` holding the chrome's name font.
@@ -642,12 +655,12 @@ pub const MapPanelWindow = struct {
         }, areas.sideBottom());
     }
 
-    /// The newest kills on the map, up to `capacity`, into kill_rows; returns how many.
-    fn listKills(self: *MapPanelWindow, scene: Scene, capacity: usize) usize {
+    /// The newest kills on the map into kill_rows, as many as it holds; returns how many.
+    fn listKills(self: *MapPanelWindow, scene: Scene) usize {
         const kills = scene.kills orelse return 0;
         var count: usize = 0;
         for (0..kills.count()) |index| {
-            if (count == capacity) break;
+            if (count == self.state.kill_rows.len) break;
             const kill = kills.fromNewest(index);
             if (!self.isOnMap(kill.system)) continue;
             self.state.kill_rows[count] = kill.*;
@@ -810,8 +823,7 @@ pub const MapPanelWindow = struct {
         panel_look.hashSettings(hasher, intel_settings.*);
         if (!self.isIntelInside()) return;
         const now: ?clock.Ticks = if (intel_settings.show_timestamp) .now() else null;
-        var index: usize = 0;
-        while (intel_history.entryFromNewest(index)) |entry| : (index += 1) history_rows.hashEntry(hasher, theme_mod.chosen(self.config.panel_theme), entry, &self.config.notifications, now);
+        for (intel_history.entries.items) |*entry| history_rows.hashEntry(hasher, theme_mod.chosen(self.config.panel_theme), entry, &self.config.notifications, now);
     }
 
     /// What `layout` depends on.
@@ -1009,8 +1021,7 @@ pub const MapPanelWindow = struct {
         const signature = self.computeRenderSignature(scene, now_ms);
         if (self.panel.isUnchanged(signature)) return;
 
-        var entry_buffer: [history.CAPACITY]history.Entry = undefined;
-        const intel_entries = self.intelEntries(&entry_buffer);
+        const intel_entries = self.intelEntries();
         self.last_frame_us = clock.microsecondsNow();
         const client_size = self.drawnSize();
         const panel_width: i32 = @max(1, client_size.width);
@@ -1052,7 +1063,8 @@ pub const MapPanelWindow = struct {
         });
         self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
         self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
-        self.state.intel_card = if (fonts) |loaded| self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
+        self.state.intel_card = if (fonts) |loaded| try self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
+        self.state.followIntelRows(self.pointer);
         self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
         self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
         self.state.legend_card = if (fonts) |loaded| painter.placeLegendCard(&writer, &prepared, loaded.legendFonts()) else null;

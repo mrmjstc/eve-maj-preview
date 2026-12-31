@@ -9,7 +9,9 @@ const LinkedNames = linked_names.LinkedNames;
 /// Names one request asks about; ESI takes more, but a report links few.
 pub const MAX_REQUEST_NAMES = 100;
 /// Past this many answers the book starts afresh, so a long session can't grow it without end.
-const MAX_ANSWERS = 2000;
+const MAX_ANSWERS = 8000;
+/// The most names looked at in one set of reports, newest first, so they can't fill the book and have it start afresh over and over.
+const MAX_REPORT_NAMES = MAX_ANSWERS / 2;
 
 /// What ESI knows a name as.
 pub const Answer = union(enum) {
@@ -108,16 +110,18 @@ pub const PilotBook = struct {
         return found;
     }
 
-    /// The names in `reports` without an answer, each once and MAX_REQUEST_NAMES at most; the list and its names are in `arena`.
+    /// The names in `reports` without an answer, newest first, each once and MAX_REQUEST_NAMES at most; the list and its names are in `arena`.
     pub fn unansweredNames(self: *const PilotBook, arena: std.mem.Allocator, reports: *const History) ![]const []const u8 {
         var unanswered: std.array_hash_map.String(void) = .empty;
-        for (0..reports.entry_count) |index| {
-            const entry = reports.entryFromNewest(index) orelse break;
+        var looked_at_count: usize = 0;
+        for (reports.entries.items) |*entry| {
             const facts = if (entry.intel) |*intel| intel else continue;
             var parts = facts.linked_names.parts();
             while (parts.next()) |part| {
                 var candidates = linked_names.candidates(part);
                 while (candidates.next()) |name| {
+                    if (looked_at_count == MAX_REPORT_NAMES) return unanswered.keys();
+                    looked_at_count += 1;
                     if (self.answers.contains(name) or unanswered.contains(name)) continue;
                     if (unanswered.count() == MAX_REQUEST_NAMES) return unanswered.keys();
                     try unanswered.put(arena, try arena.dupe(u8, name), {});
@@ -191,8 +195,9 @@ test "unansweredNames lists each name once, leaving out the answered" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     var reports: History = .{};
+    defer reports.deinit(testing.allocator);
     for (0..2) |_| {
-        reports.push(.{
+        try reports.push(testing.allocator, .{
             .source_window = .fromInt(1),
             .character_name = "Alpha",
             .text = "WMH-SO",
@@ -211,4 +216,33 @@ test "unansweredNames lists each name once, leaving out the answered" {
     const rest = try book.unansweredNames(arena_state.allocator(), &reports);
     try testing.expectEqual(1, rest.len);
     try testing.expectEqualStrings("Ormu", rest[0]);
+}
+
+test "more names than a book holds are asked about until the newest are answered, and never over again" {
+    var reports: History = .{ .lifetime_ms = 1 };
+    defer reports.deinit(testing.allocator);
+    // Two names each, "Pilot1 Tash" and "Pilot1", so past MAX_ANSWERS in all.
+    for (0..MAX_ANSWERS * 5 / 8) |index| {
+        var text_buffer: [32]u8 = undefined;
+        const text = std.mem.print(&text_buffer, "WMH-SO  Pilot{d} Tash", .{index}) catch unreachable;
+        try reports.push(testing.allocator, .{
+            .source_window = .fromInt(1),
+            .character_name = "Alpha",
+            .text = text,
+            .notification_type = .chat_intel,
+            .timestamp = .{},
+            .intel = .{ .jumps = 1, .is_clear = false, .linked_names = linked_names.parse(text, &EMPTY_CHARACTERS) },
+        });
+    }
+    var book: PilotBook = .{};
+    defer book.deinit(testing.allocator);
+    for (0..MAX_ANSWERS / MAX_REQUEST_NAMES) |_| {
+        var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+        defer arena_state.deinit();
+        const names = try book.unansweredNames(arena_state.allocator(), &reports);
+        if (names.len == 0) break;
+        for (names) |name| try book.record(testing.allocator, name, .nobody);
+    } else return error.TestAskedOverAgain;
+    try testing.expect(!book.isFull());
+    try testing.expect(!book.find(&reports.entries.items[0].intel.?.linked_names).is_incomplete);
 }

@@ -1,4 +1,4 @@
-//! Draws what the Client List and the History, Map and Intel panels share, so they can't drift apart: their fonts, header, frame and text.
+//! Draws what the Client List and the History, Map and Intel panels share, so they can't drift apart: their fonts, header, frame, group headings, scrollbar and text.
 const std = @import("std");
 const panel_window = @import("../platform/panel_window.zig");
 const fonts_mod = @import("../platform/fonts.zig");
@@ -8,6 +8,7 @@ const geometry = @import("../util/geometry.zig");
 const glyphs = @import("glyphs.zig");
 const list_look = @import("list_look.zig");
 const panel_header = @import("panel_header.zig");
+const scroll = @import("scroll.zig");
 const theme_mod = @import("theme.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 const utf8 = @import("../util/utf8.zig");
@@ -76,6 +77,20 @@ pub const Run = struct {
     fill: ?u32 = null,
 };
 
+/// What heads a group of a list's rows.
+pub const GroupHeading = struct {
+    /// The name starts at its left and the count ends at its right.
+    box: Rect,
+    /// Borrowed for the draw; UTF-8.
+    name: []const u8,
+    color: u32,
+    /// After the name, such as a system's security; borrowed for the draw, empty for none.
+    suffix: []const u8 = "",
+    suffix_color: u32 = 0,
+    rule_color: u32,
+    row_count: usize,
+};
+
 /// Each UTF-8 character of `content`, a stray byte as one of its own.
 const Characters = struct {
     /// Borrowed for the walk.
@@ -104,6 +119,11 @@ pub const Writer = struct {
 
     pub fn select(self: *Writer, font: ?Font) void {
         self.font = font;
+    }
+
+    /// The same, drawing into `canvas`, such as a band of its own that clips a scrolled list.
+    pub fn onCanvas(self: *const Writer, canvas: Canvas) Writer {
+        return .{ .pen = .{ .canvas = canvas }, .theme = self.theme, .font = self.font };
     }
 
     /// Ignores `color`'s alpha byte; UTF-8, as chat and intel names can be.
@@ -222,6 +242,31 @@ pub fn drawSummary(canvas: Canvas, writer: *Writer, fonts: *const HeaderFonts, l
 pub fn drawSummaryDot(canvas: Canvas, theme: *const Theme, left: i32, dot_color: u32) i32 {
     pixel_buffer.fillCircle(canvas, left + SUMMARY_DOT_RADIUS, @divTrunc(theme.header.height, 2), @floatFromInt(SUMMARY_DOT_RADIUS), dot_color);
     return left + 2 * SUMMARY_DOT_RADIUS + HEADER_TEXT_GAP;
+}
+
+/// Its name and suffix, a rule, then how many rows it heads, in the selected font.
+pub fn drawGroupHeading(canvas: Canvas, writer: *const Writer, heading: GroupHeading) void {
+    const box = heading.box;
+    const y = box.top + @divTrunc(box.height() - writer.lineHeight(), 2);
+    var count_buffer: [list_look.COUNT_TEXT_MAX]u8 = undefined;
+    const count_text = list_look.countText(&count_buffer, heading.row_count);
+    const count_left = box.right - writer.width(count_text);
+    writer.draw(count_text, count_left, y, writer.theme.colors.muted);
+
+    const text_right = count_left - list_look.GROUP_HEADING_GAP;
+    var x = box.left + writer.drawFitted(heading.name, box.left, y, heading.color, text_right - box.left);
+    if (heading.suffix.len > 0) {
+        x += list_look.SECURITY_GAP;
+        if (x < text_right) x += writer.drawFitted(heading.suffix, x, y, heading.suffix_color, text_right - x);
+    }
+    const rule_top = box.top + @divTrunc(box.height(), 2);
+    pixel_buffer.fillBox(canvas, .{ .left = x + list_look.GROUP_HEADING_GAP, .top = rule_top, .right = text_right, .bottom = rule_top + 1 }, heading.rule_color);
+}
+
+/// Nothing while the whole list fits; `is_lit` while it's under the cursor or dragged.
+pub fn drawScrollbar(canvas: Canvas, theme: *const Theme, view: scroll.View, is_lit: bool) void {
+    const thumb = view.thumb() orelse return;
+    pixel_buffer.fillRoundedBox(canvas, thumb, theme.small_radius, if (is_lit) theme.colors.lit_scrollbar else theme.colors.scrollbar);
 }
 
 /// What a header's pixels depend on, for a panel's render signature.

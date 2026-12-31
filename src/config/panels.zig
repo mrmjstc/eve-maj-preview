@@ -329,6 +329,8 @@ pub const IntelPanel = struct {
     show_timestamp: bool = false,
     merge_enabled: bool = false,
     merge_window_sec: i32 = 10,
+    /// Rows under a heading per distance, nearest first, in the panel and the map's Intel card.
+    group_by_jumps: bool = true,
     /// Draws each row's system in its name colour, whatever the chat rule's color_system_name says.
     color_system_names: bool = true,
     /// Asks ESI which names linked in its reports are pilots, for their rows' menus.

@@ -4,9 +4,11 @@ const window_id = @import("../platform/window_id.zig");
 const geometry = @import("../util/geometry.zig");
 const notification = @import("../notifications/notification.zig");
 const panels = @import("../config/panels.zig");
+const types = @import("../config/types.zig");
 const notifications_mod = @import("../config/notifications.zig");
 const history = @import("../notifications/history.zig");
 const glyphs = @import("glyphs.zig");
+const intel_look = @import("intel_look.zig");
 const list_look = @import("list_look.zig");
 const theme_mod = @import("theme.zig");
 const color = @import("../util/color.zig");
@@ -22,7 +24,7 @@ pub const NAME_MAX_PERCENT = 50;
 /// Fits mergedText's and clientsText's longest results, for any usize.
 pub const COUNT_TEXT_MAX = 28;
 /// Fits every character a merged row can name, ", " apart.
-const NAMES_TEXT_MAX = history.CAPACITY * (history.CHARACTER_NAME_MAX + ", ".len);
+const NAMES_TEXT_MAX = history.MIN_KEPT * (history.CHARACTER_NAME_MAX + ", ".len);
 /// The category glyph, inside its tile where it has one.
 pub const TILE_GLYPH_SIZE = 12;
 /// The divider between new rows and older ones.
@@ -87,11 +89,28 @@ pub const Row = struct {
     last_index: usize,
 };
 
+/// Which entries a panel lists.
+pub const Filter = union(enum) {
+    all,
+    /// Those whose category chip is on.
+    categories: *const panels.HistoryPanel,
+    /// Those this close to the nearest client.
+    range: types.IntelRange,
+
+    pub fn allows(self: Filter, entry: *const history.Entry) bool {
+        return switch (self) {
+            .all => true,
+            .categories => |history_settings| showsCategory(history_settings, notification.categoryOf(entry.notification_type)),
+            .range => |range| intel_look.isWithin(range, entry.jumps()),
+        };
+    }
+};
+
 pub const BuildOptions = struct {
-    /// Whose category filters apply; null lists every entry.
-    filter: ?*const panels.HistoryPanel = null,
+    filter: Filter = .all,
     merges: bool,
     merge_window_ms: u64,
+    max_rows: usize = std.math.maxInt(usize),
 };
 
 /// The characters a merged row stands for, each once, ", " apart; newest first.
@@ -224,22 +243,19 @@ pub fn splitAfterSystem(text: []const u8) AfterSystem {
     return .{ .distance = distance, .message = std.mem.trimStart(u8, rest, ": ") };
 }
 
-/// From a panel's merge_enabled and merge_window_sec; `filter` is BuildOptions.filter.
-pub fn buildOptions(merges: bool, merge_window_sec: i32, filter: ?*const panels.HistoryPanel) BuildOptions {
+/// From a panel's merge_enabled and merge_window_sec.
+pub fn buildOptions(merges: bool, merge_window_sec: i32, filter: Filter) BuildOptions {
     return .{ .filter = filter, .merges = merges, .merge_window_ms = @as(u64, @intCast(@max(0, merge_window_sec))) * std.time.ms_per_s };
 }
 
-/// Fills `rows` from `entries`, merging repeats, up to `capacity` rows; returns how many it filled.
-pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, options: BuildOptions) usize {
-    const row_limit = @min(capacity, rows.len);
-    var shown_count: usize = 0;
+/// Replaces `rows` with one for each entry listed, merging repeats.
+pub fn build(allocator: std.mem.Allocator, rows: *std.ArrayList(Row), entries: []const history.Entry, options: BuildOptions) !void {
+    rows.clearRetainingCapacity();
     for (entries, 0..) |*entry, i| {
-        if (options.filter) |filter| {
-            if (!showsCategory(filter, notification.categoryOf(entry.notification_type))) continue;
-        }
+        if (!options.filter.allows(entry)) continue;
 
-        if (options.merges and shown_count > 0) {
-            const row = &rows[shown_count - 1];
+        if (options.merges and rows.items.len > 0) {
+            const row = &rows.items[rows.items.len - 1];
             const previous = &entries[row.last_index];
             if (previous.notification_type == entry.notification_type and
                 std.mem.eql(u8, previous.text(), entry.text()) and
@@ -251,14 +267,12 @@ pub fn build(rows: []Row, entries: []const history.Entry, capacity: usize, optio
             }
         }
 
-        if (shown_count >= row_limit) break;
-        rows[shown_count] = .{ .window = entry.source_window, .count = 1, .first_index = i, .last_index = i };
-        shown_count += 1;
+        if (rows.items.len >= options.max_rows) break;
+        try rows.append(allocator, .{ .window = entry.source_window, .count = 1, .first_index = i, .last_index = i });
     }
-    return shown_count;
 }
 
-/// The distinct characters of `row`'s entries, of which there may be history.CAPACITY at most.
+/// The distinct characters of `row`'s entries, of which there may be history.MIN_KEPT at most, as in the History Panel.
 pub fn mergedNames(entries: []const history.Entry, row: Row) Names {
     var names: Names = .{};
     const first = &entries[row.first_index];
@@ -304,15 +318,16 @@ test "repeats within the merge window merge into one row, and an older one start
         testEntry(.taking_damage, "Beta", "Under fire", 9_000),
         testEntry(.taking_damage, "Gamma", "Under fire", 1_000),
     };
-    var rows: [4]Row = undefined;
-    const row_count = build(&rows, &entries, rows.len, .{ .merges = true, .merge_window_ms = 5_000 });
-    try testing.expectEqual(2, row_count);
-    try testing.expectEqual(2, rows[0].count);
-    try testing.expectEqual(1, rows[0].last_index);
-    try testing.expectEqual(2, rows[1].first_index);
+    var rows: std.ArrayList(Row) = .empty;
+    defer rows.deinit(testing.allocator);
+    try build(testing.allocator, &rows, &entries, .{ .merges = true, .merge_window_ms = 5_000 });
+    try testing.expectEqual(2, rows.items.len);
+    try testing.expectEqual(2, rows.items[0].count);
+    try testing.expectEqual(1, rows.items[0].last_index);
+    try testing.expectEqual(2, rows.items[1].first_index);
 }
 
-test "a filtered-out category is left out, and the rows stop at capacity" {
+test "a filtered-out category is left out, and the rows stop at max_rows" {
     const entries = [_]history.Entry{
         testEntry(.mining_idle, "Alpha", "Idle", 3_000),
         testEntry(.taking_damage, "Alpha", "Under fire", 2_000),
@@ -321,10 +336,23 @@ test "a filtered-out category is left out, and the rows stop at capacity" {
     var filter: panels.HistoryPanel = .{};
     filter.show_category_filters = true;
     filter.show_mining = false;
-    var rows: [4]Row = undefined;
-    const row_count = build(&rows, &entries, 1, .{ .filter = &filter, .merges = false, .merge_window_ms = 0 });
-    try testing.expectEqual(1, row_count);
-    try testing.expectEqual(1, rows[0].first_index);
+    var rows: std.ArrayList(Row) = .empty;
+    defer rows.deinit(testing.allocator);
+    try build(testing.allocator, &rows, &entries, .{ .filter = .{ .categories = &filter }, .merges = false, .merge_window_ms = 0, .max_rows = 1 });
+    try testing.expectEqual(1, rows.items.len);
+    try testing.expectEqual(1, rows.items[0].first_index);
+}
+
+test "a range leaves out the reports past it, and what was listed before is replaced" {
+    var entries: [3]history.Entry = @splat(testEntry(.chat_intel, "Alpha", "Jita: gang", 1_000));
+    for (&entries, [_]?u8{ 9, 3, null }) |*entry, jumps| entry.intel = .{ .jumps = jumps, .is_clear = false };
+    var rows: std.ArrayList(Row) = .empty;
+    defer rows.deinit(testing.allocator);
+    try build(testing.allocator, &rows, &entries, .{ .merges = false, .merge_window_ms = 0 });
+    try testing.expectEqual(3, rows.items.len);
+    try build(testing.allocator, &rows, &entries, .{ .filter = .{ .range = .five_jumps }, .merges = false, .merge_window_ms = 0 });
+    try testing.expectEqual(1, rows.items.len);
+    try testing.expectEqual(1, rows.items[0].first_index);
 }
 
 test "a merged row names each character once, newest first" {
@@ -339,14 +367,14 @@ test "a merged row names each character once, newest first" {
 }
 
 test "a merged row names and counts every character, however long their names" {
-    var entries: [history.CAPACITY]history.Entry = undefined;
+    var entries: [history.MIN_KEPT]history.Entry = undefined;
     for (&entries, 0..) |*entry, i| {
         var name: [history.CHARACTER_NAME_MAX]u8 = @splat('x');
         name[0] = @intCast('0' + i);
         entry.* = testEntry(.taking_damage, &name, "Under fire", 1_000);
     }
     const names = mergedNames(&entries, .{ .window = .fromInt(1), .count = entries.len, .first_index = 0, .last_index = entries.len - 1 });
-    try testing.expectEqual(history.CAPACITY, names.count);
+    try testing.expectEqual(history.MIN_KEPT, names.count);
 }
 
 test "layOutChips keeps chips on one line while they fit, then wraps" {

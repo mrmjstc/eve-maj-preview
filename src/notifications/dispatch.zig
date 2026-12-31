@@ -36,7 +36,8 @@ pub const Records = struct {
 
 const NearestClient = struct {
     client: *const Client,
-    jumps: u8,
+    /// Null when no client can reach the system.
+    jumps: ?u8,
 };
 
 /// A message naming a system in a channel an intel rule follows.
@@ -103,16 +104,18 @@ pub fn listIntel(context: Context, intel_history: *history_mod.History, clients:
     for (clients[0..client_count], positions[0..client_count]) |*candidate, *position| {
         position.* = if (candidate.is_eve_client) candidate.system else null;
     }
-    // With none in reach, the first EVE client stands in, at 0 jumps, which the text leaves out.
+    // With none in reach, the first EVE client stands in.
     const nearest: NearestClient = if (nearest_mod.nearest(&distances, positions[0..client_count])) |found|
         .{ .client = &clients[found.first_index], .jumps = found.jumps }
     else
-        .{ .client = firstEveClient(clients) orelse return, .jumps = 0 };
+        .{ .client = firstEveClient(clients) orelse return, .jumps = null };
     const client = nearest.client;
 
+    // The text leaves out 0 jumps, so an unknown distance is written as that.
+    const written_jumps = nearest.jumps orelse 0;
     var jumps_buffer: [3]u8 = undefined;
     // A u8 is at most three digits.
-    const jumps = std.mem.print(&jumps_buffer, "{d}", .{nearest.jumps}) catch unreachable;
+    const jumps = std.mem.print(&jumps_buffer, "{d}", .{written_jumps}) catch unreachable;
     const notification: notification_mod.Notification = .{
         .notification_type = .chat_intel,
         .target = universe.systemName(report.system),
@@ -122,7 +125,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.History, clients:
     var text_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     var hidden_buffer: [notification_mod.TEXT_MAX]u8 = undefined;
     const text = context.config.withHiddenNames(notification_mod.defaultText(notification, &text_buffer), &hidden_buffer);
-    intel_history.push(.{
+    intel_history.push(context.allocator, .{
         .source_window = client.window,
         .character_name = context.config.shownName(client.character_name),
         .text = text,
@@ -132,7 +135,7 @@ pub fn listIntel(context: Context, intel_history: *history_mod.History, clients:
         .lead = systemLead(context, notification, text, .known_only),
         .system = report.system,
         .intel = .{ .jumps = nearest.jumps, .is_clear = report.is_clear, .linked_names = report.linked_names },
-    });
+    }) catch |err| slog.err("Failed to list the intel on '{s}': {}", .{ universe.systemName(report.system), err });
 }
 
 /// Shows `notification` on every EVE client for a global user action; kept out of history, with its sound played once.
@@ -243,7 +246,7 @@ fn record(context: Context, client: *const Client, notification: notification_mo
     context.records.recorded_alert_group.* = notification.alert_group;
     // Null uses the type's own colour; only a chat rule sets its own.
     const text_color = if (notification.chat_rule_index != null) alert.text_color else null;
-    context.records.history.push(.{
+    context.records.history.push(context.allocator, .{
         .source_window = client.window,
         .character_name = context.config.shownName(client.character_name),
         .text = text,
@@ -252,7 +255,7 @@ fn record(context: Context, client: *const Client, notification: notification_mo
         .character_color = client.character_color,
         .text_color = text_color,
         .lead = lead,
-    });
+    }) catch |err| slog.err("Failed to list an alert in the history: {}", .{err});
 }
 
 fn show(context: Context, client: *Client, text: []const u8, notification_type: notification_mod.Kind, alert: config_mod.Alert, lead: ?notification_mod.Lead, now: clock.Ticks) !void {
@@ -295,6 +298,7 @@ const TestRecords = struct {
     }
 
     fn deinit(self: *TestRecords) void {
+        self.history.deinit(testing.allocator);
         self.notified_queue.deinit(testing.allocator);
         self.auto_colors.deinit();
         self.profile.deinit();
@@ -330,9 +334,23 @@ test "one alert shown on several clients is listed in History once" {
     defer for (&clients) |*client| client.notifications.deinit(testing.allocator);
 
     for (&clients) |*client| notify(records.context(), client, .{ .notification_type = .fleet_invite, .alert_group = 7 });
-    try testing.expectEqual(1, records.history.entry_count);
+    try testing.expectEqual(1, records.history.entries.items.len);
     for (clients) |client| try testing.expectEqual(1, client.notifications.items().len);
     try testing.expectEqual(7, records.shown_alert_group.?);
+}
+
+test "intel no client can reach is listed without a distance, and intel in a client's own system at 0 jumps" {
+    var records: TestRecords = try .init("{}");
+    defer records.deinit();
+    const jita = universe.findSystem("Jita") orelse return error.TestUnknownSystem;
+    var client = testClient(1, "Alpha");
+    listIntel(records.context(), &records.history, &.{client}, .{ .system = jita, .message = "Jita gang", .is_clear = false });
+    try testing.expectEqual(null, records.history.entries.items[0].jumps());
+    try testing.expectEqualStrings("Jita: gang", records.history.entries.items[0].text());
+
+    client.system = jita;
+    listIntel(records.context(), &records.history, &.{client}, .{ .system = jita, .message = "Jita gang", .is_clear = false });
+    try testing.expectEqual(0, records.history.entries.items[0].jumps());
 }
 
 test "a throttled repeat is listed in History but not shown again" {
@@ -343,7 +361,7 @@ test "a throttled repeat is listed in History but not shown again" {
 
     notify(records.context(), &client, .{ .notification_type = .fleet_invite });
     notify(records.context(), &client, .{ .notification_type = .fleet_invite });
-    try testing.expectEqual(2, records.history.entry_count);
+    try testing.expectEqual(2, records.history.entries.items.len);
     try testing.expectEqual(1, client.notifications.items().len);
 }
 
@@ -356,7 +374,7 @@ test "a muted character's alert is neither shown nor listed" {
     defer client.notifications.deinit(testing.allocator);
 
     notify(records.context(), &client, .{ .notification_type = .fleet_invite });
-    try testing.expectEqual(0, records.history.entry_count);
+    try testing.expectEqual(0, records.history.entries.items.len);
     try testing.expectEqual(0, client.notifications.items().len);
     try testing.expectEqual(0, client.revision);
 }
@@ -381,7 +399,7 @@ test "notify shows intel but leaves it to the Intel Panel to list" {
     defer client.notifications.deinit(testing.allocator);
 
     notify(records.context(), &client, .{ .notification_type = .chat_intel, .target = "Jita", .message = "red" });
-    try testing.expectEqual(0, records.history.entry_count);
+    try testing.expectEqual(0, records.history.entries.items.len);
     try testing.expectEqual(1, client.notifications.items().len);
 }
 
@@ -414,7 +432,7 @@ test "notifyAll shows on EVE clients only and lists nothing" {
     notifyAll(records.context(), &clients, .{ .notification_type = .hotkey_suspend, .state = .suspended });
     try testing.expectEqual(1, clients[0].notifications.items().len);
     try testing.expectEqual(0, clients[1].notifications.items().len);
-    try testing.expectEqual(0, records.history.entry_count);
+    try testing.expectEqual(0, records.history.entries.items.len);
 }
 
 test "a test of a permanent alert still clears, and shows hidden thumbnails" {
@@ -428,7 +446,7 @@ test "a test of a permanent alert still clears, and shows hidden thumbnails" {
     try testing.expectEqual(1, shown.len);
     try testing.expectEqual(TEST_PERMANENT_FALLBACK_MS, shown[0].duration_ms);
     try testing.expect(shown[0].reveals_thumbnail);
-    try testing.expectEqual(0, records.history.entry_count);
+    try testing.expectEqual(0, records.history.entries.items.len);
 }
 
 test "while names are hidden, an alert shows and lists the user's characters as their stand-ins" {
@@ -445,7 +463,7 @@ test "while names are hidden, an alert shows and lists the user's characters as 
     defer client.notifications.deinit(testing.allocator);
 
     notify(records.context(), &client, .{ .notification_type = .fleet_invite, .source = "Bravo" });
-    const entry = records.history.entryFromNewest(0).?;
+    const entry = &records.history.entries.items[0];
     try testing.expectEqualStrings("Pilot 1", entry.characterName());
     try testing.expectEqualStrings("Pilot 1 invited by Pilot 2", entry.text());
     try testing.expectEqualStrings("Pilot 1 invited by Pilot 2", client.notifications.items()[0].text);

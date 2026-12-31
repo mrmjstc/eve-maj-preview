@@ -5,6 +5,7 @@
 ### Added
 - Panel Theme: draw the Client List, Alert History, Intel Panel and Map like EVE's own windows, in EVE's font
 - Intel Panel: right-click a report, in place of its buttons, to set a destination, show it on the map, copy it or look up its pilots, and rest the mouse on one to peek at its region (Peek on Hover)
+- Intel Panel: reports are listed under a heading for each distance, nearest first, in the panel and on the map (Group by Jumps), and the list scrolls through all of the last hour's
 - Map Colors: change every color the Map is drawn in, or pick a palette, two of them colorblind, with a preview of what each map setting changes
 - Map: Region Layout fits regions shown together into each other's empty space, with lines between them (Region Dividers), spreads them out to fill the map, or keeps them apart
 - Map: Range View and Jump Tree, in a system's right-click menu, show every system a ship can jump to or up to 10 gate jumps away, and a Reset View button goes back to one region
@@ -36,6 +37,7 @@
 - Panels and thumbnail spaces moving after a restart when far from the primary monitor, and the Map coming back once closed or hidden (thanks Z4NR34L)
 - Map: gate lines and Ansiblex arcs running through systems they don't connect, planned routes not following Ansiblex arcs, and a hidden Map only flashing up when an Intel Panel row is clicked
 - Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel
+- Intel Panel: reports none of your characters can reach showing as 0 jumps away
 - Client List: Group by System headings ignoring the system color settings, Unique Colors included
 - Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
 - Pressing a Client List row, or a thumbnail on Linux, and letting go elsewhere still switching to its client

@@ -1,6 +1,6 @@
 //! What the Map Panel shows and what's under the cursor, which its input changes and its painting reads; no I/O.
 const std = @import("std");
-const history = @import("../../notifications/history.zig");
+const geometry = @import("../../util/geometry.zig");
 const history_look = @import("../history_look.zig");
 const client_pins = @import("client_pins.zig");
 const look = @import("look.zig");
@@ -28,6 +28,7 @@ const ExitIndex = layout_mod.ExitIndex;
 const JumpTree = jump_tree.JumpTree;
 const Layout = layout_mod.Layout;
 const NodeIndex = layout_mod.NodeIndex;
+const Point = geometry.Point;
 const PortalIndex = layout_mod.PortalIndex;
 const Reach = jump_range.Reach;
 const Regions = layout_mod.Regions;
@@ -55,6 +56,9 @@ pub const Hover = union(enum) {
     card_tab: look.CardTab,
     intel_row: usize,
     kill_row: usize,
+    intel_scrollbar,
+    /// The rest of the Intel card, such as a heading over its reports.
+    intel_body,
     wormhole_header,
     wormhole_tab: wormholes.Hub,
     wormhole_row: usize,
@@ -185,9 +189,8 @@ pub const MapState = struct {
     marks: marks_mod.Marks = .{},
     /// Where the last render drew the marks' pins, for hit testing too; their clients' names are only good during a render.
     pins: client_pins.Pins = .{},
-    /// The Intel card's rows, from the last render.
-    intel_rows: [history.CAPACITY]history_look.Row = undefined,
-    intel_row_count: usize = 0,
+    /// The Intel card's rows, from the last render; owned, freed in deinit.
+    intel_rows: std.ArrayList(history_look.Row) = .empty,
     /// What the Kills tab lists, newest first, copied so a click finds the kill it showed.
     kill_rows: [look.MAX_INTEL_ROWS]zkill.Kill = undefined,
     /// The side card's tab while both can show.
@@ -221,8 +224,12 @@ pub const MapState = struct {
     timer_entry_count: usize = 0,
     /// What `timer_entries` were listed for; null while no timers show.
     timers_signature: ?u64 = null,
-    /// Where the last render drew the Intel card; null while it isn't shown.
+    /// Where the last render drew the Intel card, and how far it's scrolled; null while it isn't shown.
     intel_card: ?look.IntelCard = null,
+    /// How far down the Intel card's scrollbar thumb a drag holds it; null without one.
+    scroll_grip: ?i32 = null,
+    /// The reports' at the last render with nobody at the Intel card; one since then sends the card back to its top.
+    followed_intel_revision: u32 = 0,
     /// Where the last render drew the legends' card; null while it isn't shown.
     legend_card: ?look.LegendCard = null,
     /// Null while it's closed.
@@ -237,6 +244,10 @@ pub const MapState = struct {
     search_stops: search_mod.Stops = .{},
     /// Where the last render drew the menu or search results, for hit testing.
     popup: popup_menu.PopupMenu = .{},
+
+    pub fn deinit(self: *MapState, allocator: std.mem.Allocator) void {
+        self.intel_rows.deinit(allocator);
+    }
 
     pub fn isPopupOpen(self: *const MapState) bool {
         return self.menu != null or self.region_menu != null or self.layers_menu != null or self.search != null;
@@ -424,6 +435,43 @@ pub const MapState = struct {
         return if (self.chosen_regions) |*chosen| chosen else &self.regions;
     }
 
+    /// Null off the Intel card.
+    fn intelCardHit(self: *const MapState, point: Point) ?Hover {
+        const card = if (self.intel_card) |*shown| shown else return null;
+        if (card.tabAt(point.x, point.y)) |tab| return .{ .card_tab = tab };
+        if (card.header.containsPoint(point)) return .intel_header;
+        if (card.view.isOnScrollbar(point)) return .intel_scrollbar;
+        if (card.rowAt(point.x, point.y)) |row_index| return if (card.tab == .kills) .{ .kill_row = row_index } else .{ .intel_row = row_index };
+        return if (card.box.containsPoint(point)) .intel_body else null;
+    }
+
+    /// Takes the hover to the row now under `pointer`, as a new report moves the rows under one that stays still.
+    pub fn followIntelRows(self: *MapState, pointer: Point) void {
+        if (self.hover != .intel_row and self.hover != .kill_row and self.hover != .intel_body) return;
+        self.hover = self.intelCardHit(pointer) orelse .none;
+    }
+
+    pub fn isIntelScrollbarLit(self: *const MapState) bool {
+        return self.scroll_grip != null or self.hover == .intel_scrollbar;
+    }
+
+    /// Scrolls `card`, this render's, to where the last one was, except where it now lists something else.
+    pub fn keepIntelScroll(self: *MapState, card: *look.IntelCard, intel_revision: u32) void {
+        const has_new_report = self.followed_intel_revision != intel_revision;
+        const is_in_use = self.isIntelCardInUse();
+        if (!is_in_use) self.followed_intel_revision = intel_revision;
+        const last = if (self.intel_card) |*shown| shown else return;
+        if (card.tab != last.tab or card.placement.hasHeadings() != last.placement.hasHeadings()) return;
+        // Back at its top, so a near report is never missed.
+        if (card.tab == .intel and has_new_report and !is_in_use) return;
+        card.view.scrollTo(last.view.offset);
+    }
+
+    fn isIntelCardInUse(self: *const MapState) bool {
+        if (self.scroll_grip != null or self.menu != null) return true;
+        return self.hover == .intel_row or self.hover == .intel_body or self.hover == .intel_scrollbar or self.hover == .intel_header;
+    }
+
     /// While a popup is open, only it and the search box can be hit, the popup first as it can lie over the box.
     pub fn hitTest(self: *const MapState, areas: look.Areas, x: i32, y: i32) Hover {
         if (self.isPopupOpen()) {
@@ -452,12 +500,7 @@ pub const MapState = struct {
             if (card.rowAt(x, y)) |row_index| return .{ .pinned_row = row_index };
             if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
         }
-        if (self.intel_card) |*card| {
-            if (card.tabAt(x, y)) |tab| return .{ .card_tab = tab };
-            if (card.header.containsPoint(.{ .x = x, .y = y })) return .intel_header;
-            if (card.rowAt(x, y)) |row_index| return if (card.tab == .kills) .{ .kill_row = row_index } else .{ .intel_row = row_index };
-            if (card.box.containsPoint(.{ .x = x, .y = y })) return .bar;
-        }
+        if (self.intelCardHit(.{ .x = x, .y = y })) |hit| return hit;
         if (self.wormhole_card) |*card| {
             if (card.tabAt(x, y)) |hub| return .{ .wormhole_tab = hub };
             if (card.header.containsPoint(.{ .x = x, .y = y })) return .wormhole_header;
@@ -552,6 +595,8 @@ pub const MapState = struct {
         hasher.update(std.mem.sliceAsBytes(self.ringedRegions().slice()));
         std.hash.autoHash(hasher, self.opened_in_new_eden.bits.mask);
         hasher.update(std.mem.asBytes(&self.card_tab));
+        if (self.intel_card) |*card| hasher.update(std.mem.asBytes(&card.view.offset));
+        hasher.update(std.mem.asBytes(&(self.scroll_grip != null)));
         hasher.update(std.mem.asBytes(&self.wormhole_scroll));
         hasher.update(std.mem.asBytes(&self.wormhole_hub));
         hasher.update(std.mem.sliceAsBytes(self.pinned_entries[0..self.pinned_entry_count]));
@@ -582,7 +627,7 @@ pub const MapState = struct {
 };
 
 const testing = std.testing;
-const geometry = @import("../../util/geometry.zig");
+const intel_groups = @import("../intel_groups.zig");
 
 /// A panel with no title bar, its body at the corner.
 const TEST_BOUNDS: geometry.Rect = .{ .left = 0, .top = 0, .right = 800, .bottom = 600 };
@@ -603,6 +648,21 @@ fn peekAt(state: *MapState, system: SystemIndex) void {
     state.startPeek(system, state.layout.nodeOf(system) != null);
     state.layout.system_map = state.systemMap();
     state.layout.build(state.regions, TEST_AREAS.map);
+}
+
+/// Its rows 40 px tall, in the right column with no other card.
+fn intelCardOf(areas: look.Areas, row_count: usize) look.IntelCard {
+    return .init(areas, .{ .top = areas.intelTop(), .header_height = look.intelHeaderHeight(areas.card_height), .row_height = 40 }, .inOrder(row_count, .{ .row_height = 40 }), areas.sideBottom());
+}
+
+/// How far a card with `tab` and `placement` starts once it takes over from the one `state` shows.
+fn keptOffset(state: *MapState, tab: look.CardTab, placement: intel_groups.Placement, intel_revision: u32) i32 {
+    var card = state.intel_card.?;
+    card.tab = tab;
+    card.placement = placement;
+    card.view.offset = 0;
+    state.keepIntelScroll(&card, intel_revision);
+    return card.view.offset;
 }
 
 test "a system's marker takes the hover" {
@@ -664,33 +724,55 @@ test "while a popup is open the map takes no hover, though the search box still 
 test "the Intel card's header and rows take the hover, and the rest of it keeps a click off the map" {
     var state = forgeState();
     const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
-    const card: look.IntelCard = .init(areas, .{
-        .top = areas.intelTop(),
-        .header_height = look.intelHeaderHeight(areas.card_height),
-        .row_height = 40,
-    });
+    const card = intelCardOf(areas, 0);
     state.intel_card = card;
-    try testing.expectEqual(Hover.Kind.intel_header, std.meta.activeTag(state.hitTest(areas, card.header.left, card.header.top)));
-    try testing.expectEqual(Hover.Kind.bar, std.meta.activeTag(state.hitTest(areas, card.box.left, card.box.bottom - 1)));
-    state.intel_card = .init(areas, .{
-        .top = areas.intelTop(),
-        .header_height = look.intelHeaderHeight(areas.card_height),
-        .row_height = 40,
-        .row_count = 2,
-    });
-    const second = state.intel_card.?.rows[1];
-    try testing.expect(state.hitTest(areas, second.left, second.top).eql(.{ .intel_row = 1 }));
+    try testing.expect(state.hitTest(areas, card.header.left, card.header.top).eql(.intel_header));
+    try testing.expect(state.hitTest(areas, card.box.left, card.box.bottom - 1).eql(.intel_body));
+    state.intel_card = intelCardOf(areas, 2);
+    try testing.expect(state.hitTest(areas, card.box.left, card.header.bottom + 40).eql(.{ .intel_row = 1 }));
+}
+
+test "a scrolled Intel card's rows and scrollbar take the hover, and the row that moves under the pointer takes it over" {
+    var state = forgeState();
+    const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
+    state.intel_card = intelCardOf(areas, 20);
+    const view = &state.intel_card.?.view;
+    const pointer: Point = .{ .x = state.intel_card.?.box.left, .y = view.top };
+    state.hover = state.hitTest(areas, pointer.x, pointer.y);
+    try testing.expect(state.hover.eql(.{ .intel_row = 0 }));
+    view.scrollTo(2 * 40);
+    state.followIntelRows(pointer);
+    try testing.expect(state.hover.eql(.{ .intel_row = 2 }));
+    try testing.expect(state.hitTest(areas, view.right - 1, view.top).eql(.intel_scrollbar));
+}
+
+test "a new report takes the Intel card back to its top, once the pointer is off it" {
+    var state = forgeState();
+    state.intel_card = intelCardOf(.init(TEST_BOUNDS, 30, true), 20);
+    state.intel_card.?.view.scrollTo(80);
+    const placement = state.intel_card.?.placement;
+    try testing.expectEqual(80, keptOffset(&state, .intel, placement, 0));
+    state.hover = .{ .intel_row = 3 };
+    try testing.expectEqual(80, keptOffset(&state, .intel, placement, 1));
+    state.hover = .none;
+    try testing.expectEqual(0, keptOffset(&state, .intel, placement, 1));
+}
+
+test "the Intel card starts at its top on another tab and once its reports are grouped, but intel leaves a list of kills where it was" {
+    var state = forgeState();
+    state.intel_card = intelCardOf(.init(TEST_BOUNDS, 30, true), 20);
+    state.intel_card.?.view.scrollTo(80);
+    const placement = state.intel_card.?.placement;
+    try testing.expectEqual(0, keptOffset(&state, .kills, placement, 0));
+    try testing.expectEqual(0, keptOffset(&state, .intel, .grouped(.initDefault(0, .{ .within_one = 20 }), placement.shape), 0));
+    state.intel_card.?.tab = .kills;
+    try testing.expectEqual(80, keptOffset(&state, .kills, placement, 1));
 }
 
 test "the side card's tabs take the hover before its header, and the Kills tab's rows are kill rows" {
     var state = forgeState();
     const areas: look.Areas = .init(TEST_BOUNDS, 30, true);
-    var card: look.IntelCard = .init(areas, .{
-        .top = areas.intelTop(),
-        .header_height = look.intelHeaderHeight(areas.card_height),
-        .row_height = 40,
-        .row_count = 2,
-    });
+    var card = intelCardOf(areas, 2);
     card.tab = .kills;
     card.tabs.set(.kills, .{
         .left = card.header.left + 60,
@@ -700,7 +782,7 @@ test "the side card's tabs take the hover before its header, and the Kills tab's
     });
     state.intel_card = card;
     try testing.expect(state.hitTest(areas, card.header.left + 61, card.header.top).eql(.{ .card_tab = look.CardTab.kills }));
-    try testing.expect(state.hitTest(areas, card.rows[0].left, card.rows[0].top).eql(.{ .kill_row = 0 }));
+    try testing.expect(state.hitTest(areas, card.box.left, card.view.top).eql(.{ .kill_row = 0 }));
 }
 
 test "the route card's header and rows take the hover, before the Intel card under it" {
@@ -713,12 +795,7 @@ test "the route card's header and rows take the hover, before the Intel card und
         .row_count = 2,
     }, areas.sideBottom());
     state.route_card = card;
-    state.intel_card = .init(areas, .{
-        .top = areas.intelTop(),
-        .header_height = look.intelHeaderHeight(areas.card_height),
-        .row_height = 40,
-        .row_count = 2,
-    });
+    state.intel_card = intelCardOf(areas, 2);
     try testing.expectEqual(Hover.Kind.route_header, std.meta.activeTag(state.hitTest(areas, card.header.left, card.header.top)));
     try testing.expect(state.hitTest(areas, card.rows[1].left, card.rows[1].top).eql(.{ .route_row = 1 }));
 }

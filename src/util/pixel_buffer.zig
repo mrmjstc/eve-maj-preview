@@ -30,6 +30,13 @@ pub const Canvas = struct {
     pixels: []u32,
     width: usize,
     height: usize,
+
+    /// Its rows from `top` to `bottom`, which clip what's drawn there; y counts from `top`, which must not be negative.
+    pub fn band(self: Canvas, top: i32, bottom: i32) Canvas {
+        const first = clampedTo(top, self.height);
+        const last = @max(first, clampedTo(bottom, self.height));
+        return .{ .pixels = self.pixels[first * self.width .. last * self.width], .width = self.width, .height = last - first };
+    }
 };
 
 /// In pixels along the line.
@@ -459,7 +466,7 @@ pub fn drawLineExact(canvas: Canvas, from_x: f32, from_y: f32, to_x: f32, to_y: 
     strokeLine(canvas, from_x, from_y, to_x, to_y, null, argb);
 }
 
-/// Anti-aliased, and clipped to the canvas. `argb`'s alpha fades the whole disc.
+/// Anti-aliased, and clipped to the canvas; `argb`'s alpha fades the whole disc.
 pub fn fillCircle(canvas: Canvas, center_x: i32, center_y: i32, radius: f32, argb: u32) void {
     drawRing(canvas, center_x, center_y, radius, radius + 1, argb);
 }
@@ -915,6 +922,17 @@ test "halo copies overlapping a pixel cover it as draws stacked on one another d
     var halo: [3]u8 = undefined;
     haloCoverage(&coverage, 3, &halo);
     try testing.expectEqual(192, halo[1]);
+}
+
+test "a band draws on its own rows only, counting from its top" {
+    var buffer: [2 * 5]u32 = @splat(0);
+    const canvas: Canvas = .{ .pixels = &buffer, .width = 2, .height = 5 };
+    const band = canvas.band(1, 3);
+    try testing.expectEqual(2, band.height);
+    fillBox(band, .{ .left = 0, .top = -4, .right = 1, .bottom = 1 }, 7);
+    fillBox(band, .{ .left = 1, .top = 1, .right = 2, .bottom = 9 }, 8);
+    try testing.expectEqualSlices(u32, &.{ 0, 0, 7, 0, 0, 8, 0, 0, 0, 0 }, &buffer);
+    try testing.expectEqual(0, canvas.band(9, 12).height);
 }
 
 test "fillBox clips a box hanging off each edge to the part on the canvas" {

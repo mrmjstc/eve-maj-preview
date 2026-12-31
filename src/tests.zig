@@ -139,6 +139,7 @@ test {
     _ = @import("panels/destinations.zig");
     _ = @import("panels/glyphs.zig");
     _ = @import("panels/history_look.zig");
+    _ = @import("panels/intel_groups.zig");
     _ = @import("panels/intel_look.zig");
     _ = @import("panels/list_look.zig");
     _ = @import("panels/map/client_pins.zig");
@@ -162,6 +163,7 @@ test {
     _ = @import("panels/panel_menu_look.zig");
     _ = @import("panels/peek_wait.zig");
     _ = @import("panels/popup_look.zig");
+    _ = @import("panels/scroll.zig");
     _ = @import("panels/segmented.zig");
     _ = @import("panels/system_menu.zig");
     _ = @import("panels/theme.zig");

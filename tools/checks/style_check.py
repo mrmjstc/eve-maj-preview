@@ -587,7 +587,7 @@ def check_comments(s):
             continue
         # STYLE.md's own contract tags may follow a description: "Owned; freed in deinit", "Borrows from X", "Caller holds mutex".
         comment = re.sub(r"\.\s+(Owned|Borrows|Caller|Logs every|Main thread|Worker thread|Copied into)\b.*$", ".", comment)
-        if re.search(r"[a-z)`'\"]\.\s+[A-Z]", comment):
+        if re.search(r"[A-Za-z)`'\"]\.\s+[A-Z`]", comment):
             s.add(i, "comment-sentences", "a comment is one short sentence", True)
         if len(comment.strip()) > MAX_COMMENT_LENGTH:
             s.add(i, "comment-length", f"over {MAX_COMMENT_LENGTH} characters: say less, or shrink what it documents", True)

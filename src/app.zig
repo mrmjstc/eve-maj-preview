@@ -242,6 +242,7 @@ pub const App = struct {
         self.scout.deinit();
         self.persistent.panels.deinit(self.allocator);
         self.persistent.notifications.deinit(self.allocator);
+        self.persistent.intel.deinit(self.allocator);
         self.store.deinit();
         self.character_ids.deinit();
         self.global_settings.deinit();

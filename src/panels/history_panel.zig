@@ -119,7 +119,11 @@ const Content = struct {
     pub const Links = struct {};
 
     /// Each row's oldest entry's timestamp in ms, which newer repeats joining the row don't change.
-    row_keys: [history.CAPACITY]u64 = undefined,
+    row_keys: [history.MIN_KEPT]u64 = undefined,
+    /// Each drawn row's top and bottom from the last render, for clicks.
+    row_spans: [history.MIN_KEPT][2]i32 = undefined,
+    /// How many rows fitted at the last render.
+    drawn_count: usize = 0,
     /// From the last render, for clicks; null while the chips aren't drawn.
     chip_layout: ?history_look.ChipLayout = null,
     /// Entries pushed after this, in ms since boot, are new; it moves on when the cursor leaves the panel.
@@ -131,16 +135,17 @@ const Content = struct {
         return .{ .seen_ms = clock.Ticks.now().ms };
     }
 
-    pub fn isListed(window: *const Window, entry: *const history.Entry) bool {
-        return history_look.showsCategory(window.section(), notification.categoryOf(entry.notification_type));
+    pub fn filter(window: *const Window) history_look.Filter {
+        return .{ .categories = window.section() };
     }
 
-    /// The category filter is history_look.build's, so every entry is kept.
-    pub fn buildRows(window: *Window, all_entries: []const history.Entry, _: *[history.CAPACITY]history.Entry) []const history.Entry {
+    pub fn buildRows(window: *Window, entries: []const history.Entry) !void {
         const history_settings = window.section();
-        window.row_count = history_look.build(&window.rows, all_entries, @intCast(@max(1, history_settings.max_rows)), history_look.buildOptions(history_settings.merge_enabled, history_settings.merge_window_sec, history_settings));
-        for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count]) |row, *key| key.* = all_entries[row.last_index].timestamp.ms;
-        return all_entries;
+        var options = history_look.buildOptions(history_settings.merge_enabled, history_settings.merge_window_sec, filter(window));
+        options.max_rows = @intCast(@max(1, history_settings.max_rows));
+        try history_look.build(window.panel.panelAllocator(), &window.rows, entries, options);
+        const rows = window.rows.items;
+        for (rows, window.content.row_keys[0..rows.len]) |row, *key| key.* = entries[row.last_index].timestamp.ms;
     }
 
     pub fn hash(window: *const Window, hasher: *std.hash.Wyhash) void {
@@ -162,8 +167,8 @@ const Content = struct {
                 return;
             }
         }
-        const row_index = window.rowAt(y) orelse return;
-        const history_row = window.rows[row_index];
+        const row_index = rowAt(window, y) orelse return;
+        const history_row = window.rows.items[row_index];
         if (history_row.count == 1) {
             window.host.run(.{ .activate = history_row.window });
             return;
@@ -174,7 +179,7 @@ const Content = struct {
     }
 
     pub fn onMouseMove(window: *Window, _: i32, y: i32) void {
-        const row_index = window.rowAt(y);
+        const row_index = rowAt(window, y);
         if (row_index == window.hovered_row) return;
         window.hovered_row = row_index;
         window.redraw();
@@ -184,6 +189,15 @@ const Content = struct {
         window.hovered_row = null;
         markSeen(window);
         window.redraw();
+    }
+
+    /// From the last render.
+    fn rowAt(window: *const Window, y: i32) ?usize {
+        const content = &window.content;
+        for (content.row_spans[0..content.drawn_count], 0..) |span, index| {
+            if (y >= span[0] and y < span[1]) return index;
+        }
+        return null;
     }
 
     /// Every row so far stops being new.
@@ -197,6 +211,7 @@ const Content = struct {
 
     pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
         window.content.chip_layout = null;
+        window.content.drawn_count = 0;
         if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
         var rows_top = frame.writer.theme.header.height;
         if (window.section().show_category_filters) {
@@ -208,8 +223,8 @@ const Content = struct {
 
     /// The newest row, after the title of a collapsed panel.
     fn drawSummary(window: *const Window, canvas: pixel_buffer.Canvas, writer: *Writer, entries: []const history.Entry, left: i32, right: i32) void {
-        if (window.row_count == 0) return;
-        const row = window.rows[0];
+        if (window.rows.items.len == 0) return;
+        const row = window.rows.items[0];
         const entry = &entries[row.first_index];
         const colors = &writer.theme.colors;
         var count_buffer: [history_look.COUNT_TEXT_MAX]u8 = undefined;
@@ -269,7 +284,7 @@ const Content = struct {
         const line_height = history_look.rowHeight(theme, history_settings);
         const bottom = panel_height - theme.rows.bottom_gap;
         var y = top + theme.rows.filter_gap;
-        if (window.row_count == 0) {
+        if (window.rows.items.len == 0) {
             writer.select(text.message_font);
             writer.draw(if (entries.len == 0) "No alerts yet" else "All alerts filtered", theme.padding_x, y + @divTrunc(line_height - text.name_height, 2), theme.colors.muted);
             return;
@@ -278,7 +293,8 @@ const Content = struct {
         const now: clock.Ticks = .now();
         const names_width = panel_width - 2 * theme.padding_x - theme.rows.tile_size - theme.rows.tile_gap;
         var follows_new = false;
-        for (window.rows[0..window.row_count], window.content.row_keys[0..window.row_count], 0..) |row, key, index| {
+        const rows = window.rows.items;
+        for (rows, window.content.row_keys[0..rows.len], 0..) |row, key, index| {
             const is_new = isNew(window, entries, row);
             if (follows_new and !is_new) {
                 if (y + history_look.EARLIER_HEIGHT > bottom) return;
@@ -308,8 +324,8 @@ const Content = struct {
             if (y + height > bottom) return;
             place.box = .{ .left = 0, .top = y, .right = panel_width, .bottom = y + height };
             history_rows.drawHistoryRow(canvas, writer, text, entries, row, &window.config.notifications, place, now);
-            window.row_spans[index] = .{ y, y + height };
-            window.drawn_count = index + 1;
+            window.content.row_spans[index] = .{ y, y + height };
+            window.content.drawn_count = index + 1;
             y += height;
         }
     }

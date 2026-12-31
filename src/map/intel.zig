@@ -6,6 +6,9 @@ const history_mod = @import("../notifications/history.zig");
 
 const SystemIndex = universe.SystemIndex;
 
+/// A report's distance is measured as it comes in, so one much older would be listed as near when it no longer is.
+const REPORT_LIFETIME_MS: u64 = std.time.ms_per_hour;
+
 /// How a report changes the map, from the Map Panel's settings.
 pub const PinRules = struct {
     /// A report calling a system clear marks its pin so, rather than being ignored.
@@ -18,8 +21,12 @@ pub const PinRules = struct {
 pub const Intel = struct {
     /// Systems named lately, which the Map Panel marks.
     pins: intel_pins.IntelPins = .{},
-    /// Every report, listed by the Intel Panel and the map's attached Intel card.
-    history: history_mod.History = .{},
+    /// The last hour's reports, listed by the Intel Panel and the map's attached Intel card.
+    history: history_mod.History = .{ .lifetime_ms = REPORT_LIFETIME_MS },
+
+    pub fn deinit(self: *Intel, allocator: std.mem.Allocator) void {
+        self.history.deinit(allocator);
+    }
 
     /// For a report the map shows; the Notifier lists reports in `history` itself, since it measures from the nearest client.
     pub fn pin(self: *Intel, system: SystemIndex, message: []const u8, is_clear: bool, rules: PinRules, now_ms: u64) void {

@@ -5,7 +5,9 @@ const types = @import("../../config/types.zig");
 const panels = @import("../../config/panels.zig");
 const map_colors = @import("../../config/map_colors.zig");
 const palette = @import("../../palette.zig");
+const intel_groups = @import("../intel_groups.zig");
 const popup_look = @import("../popup_look.zig");
+const scroll_mod = @import("../scroll.zig");
 const segmented = @import("../segmented.zig");
 const theme_mod = @import("../theme.zig");
 const glyphs = @import("../glyphs.zig");
@@ -26,6 +28,7 @@ const MapColors = map_colors.MapColors;
 const Rect = geometry.Rect;
 const Faction = faction_warfare.Faction;
 const MetricSegment = metric_segments.MetricSegment;
+const Placement = intel_groups.Placement;
 const Theme = theme_mod.Theme;
 const TrafficSpan = types.TrafficSpan;
 
@@ -85,6 +88,7 @@ pub const LEGEND_VALUE_GAP: i32 = 16;
 pub const LEGEND_HEADING_SPACING: i32 = 1;
 /// From a card's sides to its row dividers and a lit row's edges, as on the dialog's cards.
 const ROW_INSET: i32 = 6;
+/// The most rows the Intel card shows at once; it scrolls through the rest.
 pub const MAX_INTEL_ROWS = 6;
 /// The most rows a list card holds, more than the tallest window fits.
 pub const MAX_LIST_ROWS = 32;
@@ -92,7 +96,6 @@ pub const MAX_LIST_ROWS = 32;
 const LIST_SCROLL_STEP = 3;
 /// Above and below a list card row's one line.
 const LIST_ROW_PADDING_Y: i32 = 4;
-const MIN_INTEL_ROWS = 2;
 /// Taller than a bar, as it heads a card.
 const INTEL_HEADER_EXTRA: i32 = 4;
 pub const INTEL_PADDING_X: i32 = palette.PADDING_X;
@@ -322,7 +325,7 @@ pub const Areas = struct {
 const CardFrame = struct {
     box: Rect,
     header: Rect,
-    /// Borrows from the card; empty for the legends' card, whose rows never light.
+    /// Borrows from the card; empty for the legends' card, whose rows never light, and the Intel card, which lights its own.
     rows: []const Rect,
     is_collapsed: bool,
 };
@@ -337,19 +340,26 @@ pub const CardShape = struct {
     /// Shows the header alone.
     is_collapsed: bool = false,
 
-    /// Fills `rows` under the header; the box keeps one row's room while there are none.
+    /// Fills `rows` under the header.
     fn layOut(self: CardShape, areas: Areas, rows: []Rect) CardOutline {
+        const laid_out = self.outline(areas, @as(i32, @intCast(rows.len)) * self.row_height);
+        const header = laid_out.header;
+        for (rows, 0..) |*row, index| {
+            const row_top = header.bottom + @as(i32, @intCast(index)) * self.row_height;
+            row.* = .{ .left = header.left, .top = row_top, .right = header.right, .bottom = row_top + self.row_height };
+        }
+        return laid_out;
+    }
+
+    /// The box keeps one row's room while the list is empty.
+    fn outline(self: CardShape, areas: Areas, list_height: i32) CardOutline {
         const right = areas.body.right - CARD_MARGIN;
         const left = right - areas.right_column_width;
         const header: Rect = .{ .left = left, .top = self.top, .right = right, .bottom = self.top + self.header_height };
-        for (rows, 0..) |*row, index| {
-            const row_top = header.bottom + @as(i32, @intCast(index)) * self.row_height;
-            row.* = .{ .left = left, .top = row_top, .right = right, .bottom = row_top + self.row_height };
-        }
-        const shown_rows: i32 = if (self.is_collapsed) 0 else @intCast(@max(1, rows.len));
+        const shown_height = if (self.is_collapsed) 0 else @max(self.row_height, list_height);
         return .{
             .header = header,
-            .box = .{ .left = left, .top = self.top, .right = right, .bottom = header.bottom + shown_rows * self.row_height },
+            .box = .{ .left = left, .top = self.top, .right = right, .bottom = header.bottom + shown_height },
         };
     }
 };
@@ -364,29 +374,39 @@ pub const IntelCard = struct {
     box: Rect,
     /// Pressing it collapses the card to just this, or opens it again.
     header: Rect,
-    /// By place in the map state's intel_rows or kill_rows, as `tab` says; only the first row_count are set.
-    rows: [MAX_INTEL_ROWS]Rect = @splat(NO_BOX),
-    row_count: usize = 0,
+    /// Its rows are by place in the map state's intel_rows or kill_rows, as `tab` says; none while collapsed.
+    placement: Placement,
+    /// Which part of the list shows.
+    view: scroll_mod.View,
     is_collapsed: bool,
     tab: CardTab = .intel,
     /// Each tab's name in the header while both can show; empty boxes otherwise.
     tabs: std.EnumArray(CardTab, Rect) = .initFill(NO_BOX),
 
-    /// How many rows fit above `bottom`, at least MIN_INTEL_ROWS so a short window still shows some, and at most MAX_INTEL_ROWS.
-    pub fn capacity(top: i32, bottom: i32, header_height: i32, row_height: i32) usize {
-        const rows_top = top + header_height;
-        const room = bottom - rows_top;
-        return @intCast(std.math.clamp(@divTrunc(@max(0, room), row_height), MIN_INTEL_ROWS, MAX_INTEL_ROWS));
+    /// At the top of its list, as tall as the whole rows that end above `bottom`, but always one.
+    pub fn init(areas: Areas, shape: CardShape, placement: Placement, bottom: i32) IntelCard {
+        const listed: Placement = if (shape.is_collapsed) .empty else placement;
+        const list_height = listed.fittedHeight(bottom - shape.top - shape.header_height, MAX_INTEL_ROWS);
+        const outline = shape.outline(areas, list_height);
+        return .{
+            .box = outline.box,
+            .header = outline.header,
+            .placement = listed,
+            .view = .{ .top = outline.header.bottom, .bottom = outline.header.bottom + list_height, .right = outline.box.right, .content_height = listed.bottom },
+            .is_collapsed = shape.is_collapsed,
+        };
     }
 
-    /// With no rows it keeps one row's room to say so.
-    pub fn init(areas: Areas, shape: CardShape) IntelCard {
-        var card: IntelCard = .{ .box = undefined, .header = undefined, .is_collapsed = shape.is_collapsed };
-        card.row_count = if (shape.is_collapsed) 0 else @min(shape.row_count, MAX_INTEL_ROWS);
-        const outline = shape.layOut(areas, card.rows[0..card.row_count]);
-        card.box = outline.box;
-        card.header = outline.header;
-        return card;
+    /// The part of `canvas` the list shows on, inside the card's border, which clips rows that only partly show.
+    pub fn listCanvas(self: *const IntelCard, canvas: pixel_buffer.Canvas) pixel_buffer.Canvas {
+        return canvas.band(self.view.top, self.view.bottom - CARD_BORDER_WIDTH);
+    }
+
+    /// Where a row is on listCanvas; null while it's scrolled away.
+    pub fn rowInList(self: *const IntelCard, row_index: usize) ?Rect {
+        const row_height = self.placement.shape.row_height;
+        const top = self.view.shownTop(self.placement.rowTop(row_index), row_height) orelse return null;
+        return .{ .left = self.box.left, .top = top, .right = self.box.right, .bottom = top + row_height };
     }
 
     pub fn tabAt(self: *const IntelCard, x: i32, y: i32) ?CardTab {
@@ -397,18 +417,17 @@ pub const IntelCard = struct {
     }
 
     fn frame(self: *const IntelCard) CardFrame {
-        return .{ .box = self.box, .header = self.header, .rows = self.rows[0..self.row_count], .is_collapsed = self.is_collapsed };
+        return .{ .box = self.box, .header = self.header, .rows = &.{}, .is_collapsed = self.is_collapsed };
     }
 
     pub fn hasTabs(self: *const IntelCard) bool {
         return self.tabs.get(.intel).width() > 0;
     }
 
+    /// Null on a heading and off the part of the list that shows.
     pub fn rowAt(self: *const IntelCard, x: i32, y: i32) ?usize {
-        for (self.rows[0..self.row_count], 0..) |row, index| {
-            if (row.containsPoint(.{ .x = x, .y = y })) return index;
-        }
-        return null;
+        if (x < self.box.left or x >= self.box.right) return null;
+        return self.placement.rowAt(self.view.contentY(y) orelse return null);
     }
 };
 
@@ -661,8 +680,15 @@ pub fn intelRowHeight(line_height: i32) i32 {
 
 /// The card, its header's chevron, and dividers under the header and between rows, set in like the dialog's; a hovered row or header lit.
 pub fn drawIntelCard(canvas: pixel_buffer.Canvas, theme: *const Theme, card: *const IntelCard, hovered_row: ?usize, is_header_hovered: bool) void {
-    drawCardFrame(canvas, theme, card.frame(), hovered_row, is_header_hovered);
-    for (card.rows[0..card.row_count -| 1]) |row| drawDivider(canvas, theme, card.box.left + ROW_INSET, card.box.right - ROW_INSET, row.bottom - 1);
+    drawCardFrame(canvas, theme, card.frame(), null, is_header_hovered);
+    const list_canvas = card.listCanvas(canvas);
+    const inner_left = card.box.left + ROW_INSET;
+    const inner_right = card.box.right - ROW_INSET;
+    for (0..card.placement.row_count) |index| {
+        const row = card.rowInList(index) orelse continue;
+        if (hovered_row == index) segmented.fillButton(list_canvas, theme, rowHighlight(row, inner_left, inner_right), theme.segments.hover);
+        if (card.placement.hasRowBelow(index)) drawDivider(list_canvas, theme, inner_left, inner_right, row.bottom - 1);
+    }
     drawChevron(canvas, theme, card.header.right - INTEL_PADDING_X - CHEVRON_SIZE, card.header.center().y, !card.is_collapsed);
 }
 
@@ -723,8 +749,7 @@ pub fn stormEdgeColor(colors: *const MapColors, mark: storms.EdgeMark) u32 {
 /// Its occupier's colour, the stronger the further it's contested; quiet outside a warzone.
 pub fn warfareColor(colors: *const MapColors, system: faction_warfare.System) u32 {
     const shade = factionColorOf(system.occupier orelse return colors.quiet_color);
-    const percent = WARFARE_CALM_PERCENT + @as(u32, system.contested_percent) * (100 - WARFARE_CALM_PERCENT) / 100;
-    return color.mix(shade, colors.quiet_color, percent);
+    return color.mix(shade, colors.quiet_color, warfarePercent(system.contested_percent));
 }
 
 pub fn factionColorOf(faction: Faction) u32 {
@@ -978,7 +1003,7 @@ pub fn deltaRamp(colors: *const MapColors) [5]u32 {
 /// From a calm warzone system to a fully contested one, in a neutral colour as each faction has its own.
 pub fn warfareRamp(colors: *const MapColors) [3]u32 {
     const quiet = colors.quiet_color;
-    return .{ color.mix(palette.TEXT, quiet, WARFARE_CALM_PERCENT), color.mix(palette.TEXT, quiet, 67), palette.TEXT };
+    return .{ color.mix(palette.TEXT, quiet, warfarePercent(0)), color.mix(palette.TEXT, quiet, warfarePercent(50)), palette.TEXT };
 }
 
 pub fn markerRadius(value: u32, peak: u32) f32 {
@@ -1202,6 +1227,11 @@ fn blendRamp(low: u32, high: u32) [4]u32 {
     return .{ low, color.mix(high, low, 33), color.mix(high, low, 66), high };
 }
 
+/// How much of its occupier's colour a warzone system is drawn in.
+fn warfarePercent(contested_percent: u32) u32 {
+    return WARFARE_CALM_PERCENT + contested_percent * (100 - WARFARE_CALM_PERCENT) / 100;
+}
+
 fn heatShare(value: u32, peak: u32) f32 {
     return @sqrt(@as(f32, @floatFromInt(@min(value, peak))) / @as(f32, @floatFromInt(peak)));
 }
@@ -1217,6 +1247,11 @@ fn sized(width: i32, height: i32) Rect {
 
 fn testChromeText(title_width: i32) ChromeText {
     return .{ .title_width = title_width, .title_height = 20, .metric_widths = @splat(40), .toggle_widths = @splat(50) };
+}
+
+/// In the right column, where the map puts it with no other card.
+fn intelCardOf(areas: Areas, placement: Placement) IntelCard {
+    return .init(areas, .{ .top = areas.intelTop(), .header_height = intelHeaderHeight(areas.card_height), .row_height = placement.shape.row_height }, placement, areas.sideBottom());
 }
 
 test "a warzone system grows stronger in its occupier's colour as it's contested" {
@@ -1262,12 +1297,8 @@ test "at the smallest window the cards keep clear of each other and the controls
     try testing.expect(chrome.toggle_bar.right <= zoom.left - CARD_GAP);
     try testing.expect(chrome.metric_bar.right <= zoom.left - CARD_GAP);
     try testing.expectEqual(chrome.metric_bar.top - CARD_GAP, chrome.toggle_bar.bottom);
-    const card: IntelCard = .init(areas, .{
-        .top = areas.intelTop(),
-        .header_height = intelHeaderHeight(areas.card_height),
-        .row_height = intelRowHeight(17),
-        .row_count = MIN_INTEL_ROWS,
-    });
+    const card = intelCardOf(areas, .inOrder(MAX_INTEL_ROWS, .{ .row_height = intelRowHeight(17) }));
+    try testing.expect(card.view.height() >= 2 * intelRowHeight(17));
     try testing.expect(card.box.bottom <= areas.mapControlBox(.always_on_top).top - CARD_GAP);
     try testing.expect(chrome.title.right <= areas.search_box.left - CARD_GAP);
 }
@@ -1288,32 +1319,39 @@ test "the map stays centred across the panel while the Intel card shows" {
 test "the Intel card spans the search box" {
     for ([_]i32{ 300, 800, 1200 }) |width| {
         const areas: Areas = .init(sized(width, 600), 22, true);
-        const card: IntelCard = .init(areas, .{
-            .top = areas.intelTop(),
-            .header_height = intelHeaderHeight(areas.card_height),
-            .row_height = intelRowHeight(14),
-            .row_count = 3,
-        });
+        const card = intelCardOf(areas, .inOrder(3, .{ .row_height = intelRowHeight(14) }));
         try testing.expectEqual(areas.search_box.left, card.box.left);
         try testing.expectEqual(areas.search_box.right, card.box.right);
     }
 }
 
-test "the Intel card fits what it can above the map controls, between two and six rows" {
+test "the Intel card shows whole rows above the map controls, six at most, and scrolls through the rest" {
     const row_height = intelRowHeight(14);
+    const placement: Placement = .inOrder(20, .{ .row_height = row_height });
     const tall: Areas = .init(sized(800, 1200), 22, true);
-    try testing.expectEqual(MAX_INTEL_ROWS, IntelCard.capacity(tall.intelTop(), tall.sideBottom(), intelHeaderHeight(tall.card_height), row_height));
-    const short: Areas = .init(sized(800, 240), 22, true);
-    try testing.expectEqual(MIN_INTEL_ROWS, IntelCard.capacity(short.intelTop(), short.sideBottom(), intelHeaderHeight(short.card_height), row_height));
+    try testing.expectEqual(MAX_INTEL_ROWS * row_height, intelCardOf(tall, placement).view.height());
+
     const fitting: Areas = .init(sized(800, 600), 22, true);
-    const capacity = IntelCard.capacity(fitting.intelTop(), fitting.sideBottom(), intelHeaderHeight(fitting.card_height), row_height);
-    const card: IntelCard = .init(fitting, .{
-        .top = fitting.intelTop(),
-        .header_height = intelHeaderHeight(fitting.card_height),
-        .row_height = row_height,
-        .row_count = capacity,
-    });
+    var card = intelCardOf(fitting, placement);
     try testing.expect(card.box.bottom <= fitting.mapControlBox(.always_on_top).top - CARD_GAP);
+    try testing.expectEqual(0, @mod(card.view.height(), row_height));
+    try testing.expectEqual(0, card.rowAt(card.box.left, card.view.top));
+    try testing.expectEqual(null, card.rowAt(card.box.left, card.view.bottom));
+    card.view.scrollTo(3 * row_height);
+    try testing.expectEqual(3, card.rowAt(card.box.left, card.view.top));
+    try testing.expectEqual(0, card.rowInList(3).?.top);
+    try testing.expectEqual(null, card.rowInList(2));
+
+    const short: Areas = .init(sized(800, 100), 22, true);
+    try testing.expectEqual(row_height, intelCardOf(short, placement).view.height());
+}
+
+test "a grouped Intel card starts at its nearest report even in the smallest map, above the map controls" {
+    const areas: Areas = .init(.{ .left = 0, .top = palette.TITLE_BAR_HEIGHT, .right = panels.MapPanel.min_width, .bottom = panels.MapPanel.min_height }, palette.CONTROL_HEIGHT, true);
+    const card = intelCardOf(areas, .grouped(.initDefault(0, .{ .within_one = 1, .over_ten = 3 }), .{ .row_height = intelRowHeight(17) }));
+    try testing.expect(card.box.bottom <= areas.sideBottom());
+    try testing.expectEqual(null, card.rowAt(card.box.left, card.view.top));
+    try testing.expectEqual(0, card.rowAt(card.box.left, card.view.top + card.placement.rowTop(0)));
 }
 
 test "a list card fits rows down to its bottom, and an empty one keeps a row to say so" {
@@ -1334,15 +1372,15 @@ test "a collapsed Intel card is its header alone, and an empty one keeps a row t
         .top = areas.intelTop(),
         .header_height = header_height,
         .row_height = 40,
-        .row_count = 4,
         .is_collapsed = true,
-    });
+    }, .inOrder(4, .{ .row_height = 40 }), areas.sideBottom());
     try testing.expectEqual(collapsed.header, collapsed.box);
-    try testing.expectEqual(0, collapsed.row_count);
-    const empty: IntelCard = .init(areas, .{ .top = areas.intelTop(), .header_height = header_height, .row_height = 40 });
+    try testing.expectEqual(0, collapsed.placement.row_count);
+    try testing.expect(!collapsed.view.canScroll());
+    const empty = intelCardOf(areas, .inOrder(0, .{ .row_height = 40 }));
     try testing.expectEqual(empty.header.bottom + 40, empty.box.bottom);
-    const listed: IntelCard = .init(areas, .{ .top = areas.intelTop(), .header_height = header_height, .row_height = 40, .row_count = 3 });
-    try testing.expectEqual(2, listed.rowAt(listed.rows[2].left, listed.rows[2].top));
+    const listed = intelCardOf(areas, .inOrder(3, .{ .row_height = 40 }));
+    try testing.expectEqual(2, listed.rowAt(listed.box.left, listed.view.top + 2 * 40));
     try testing.expectEqual(null, listed.rowAt(listed.header.left, listed.header.top));
 }
 

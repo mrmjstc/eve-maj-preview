@@ -27,10 +27,8 @@ const slog = log.Scoped("history_window");
 
 /// What a render hands its panel's `Content.draw`.
 pub const Scene = struct {
-    /// Borrows the render's snapshot; the rows index it.
+    /// The whole history's, which the window's rows index; borrowed for the draw.
     entries: []const history_mod.Entry,
-    /// Before the panel's own filter.
-    total_count: usize,
     width: i32,
     height: i32,
     /// Where a collapsed panel's summary ends; it starts at the frame's summary_left.
@@ -39,9 +37,10 @@ pub const Scene = struct {
 
 /// `Content` is one panel's part: its rows' own state, and how it builds, hashes and draws them and takes the mouse.
 /// `Content` decls: `section`, its Config field and SettingsPage tag, then `name`, `History`, `Links`, its class, title, header and settings label.
-/// `Content` functions: `init`, `isListed`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
+/// `Content` functions: `init`, `filter`, `buildRows`, `hash`, `draw`, `onLeftClick`, `onMouseMove`, `onMouseLeave`, and `clear` for a clear button.
 /// `Content` menu functions: `onRightClick`, `closeMenu` and `deinit`, for a menu on its rows.
 /// `Content` timer function: `onTimer`, for a timer it starts on the window's panel.
+/// `Content` scrolling functions: `onWheel`, and `endDrag` for a drag with the pointer captured, both returning whether there was anything to do.
 pub fn HistoryWindow(comptime Content: type) type {
     return struct {
         const Self = @This();
@@ -66,12 +65,8 @@ pub fn HistoryWindow(comptime Content: type) type {
         instance: panel_window.Instance,
         /// Borrowed; outlives the window.
         history: Content.History,
-        rows: [history_mod.CAPACITY]history_look.Row = undefined,
-        row_count: usize = 0,
-        /// Each drawn row's top and bottom from the last render, for clicks.
-        row_spans: [history_mod.CAPACITY][2]i32 = undefined,
-        /// How many rows fitted at the last render.
-        drawn_count: usize = 0,
+        /// What the last render listed; owned.
+        rows: std.ArrayList(history_look.Row) = .empty,
         hovered_row: ?usize = null,
         /// The configured font, in the theme's weight for names; for what leads each row.
         name_font: text.CachedFont = .{},
@@ -113,6 +108,7 @@ pub fn HistoryWindow(comptime Content: type) type {
         pub fn deinit(self: *Self) void {
             self.menu.deinit(self.panel.panelAllocator());
             if (comptime @hasDecl(Content, "deinit")) Content.deinit(self);
+            self.rows.deinit(self.panel.panelAllocator());
             self.header_fonts.deinit(self.panel.panelAllocator());
             self.name_font.deinit(self.panel.panelAllocator());
             self.panel.deinit();
@@ -170,7 +166,9 @@ pub fn HistoryWindow(comptime Content: type) type {
         }
 
         pub fn menuContents(self: *const Self) panel_menu_look.Contents {
-            return panel_section.menuContents(self.config, Content.section, Content.settings_label, true);
+            var contents = panel_section.menuContents(self.config, Content.section, Content.settings_label, true);
+            if (comptime @hasField(Settings, "group_by_jumps")) contents.groups_by_jumps = self.section().group_by_jumps;
+            return contents;
         }
 
         pub fn runMenuAction(self: *Self, action: panel_menu_look.Action) void {
@@ -183,7 +181,11 @@ pub fn HistoryWindow(comptime Content: type) type {
                         return;
                     },
                 },
-                .toggle, .order, .opacity => {},
+                .toggle => |toggle| switch (toggle) {
+                    .group_by_jumps => if (comptime @hasField(Settings, "group_by_jumps")) self.store.updateSection(Content.section, .{ .group_by_jumps = !self.section().group_by_jumps }),
+                    .keep_on_top, .group_by_system, .lock_position => {},
+                },
+                .order, .opacity => {},
             };
             self.redraw();
         }
@@ -216,17 +218,20 @@ pub fn HistoryWindow(comptime Content: type) type {
                     if (!self.section().collapsed) Content.onRightClick(self, point.x, point.y);
                 },
                 .timer => |id| if (comptime @hasDecl(Content, "onTimer")) Content.onTimer(self, id) else return false,
-                .left_release, .capture_lost, .set_cursor, .move_ended, .caption_double_click, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
+                .wheel => |wheel| return if (comptime @hasDecl(Content, "onWheel")) Content.onWheel(self, wheel) else false,
+                .left_release => {
+                    // Ended first, so the capture_lost from releasing the pointer finds no drag.
+                    if (!self.endDrag()) return false;
+                    self.panel.releasePointer();
+                },
+                .capture_lost => return self.endDrag(),
+                .set_cursor, .move_ended, .caption_double_click, .right_release, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
             }
             return true;
         }
 
-        /// From the last render.
-        pub fn rowAt(self: *const Self, y: i32) ?usize {
-            for (self.row_spans[0..self.drawn_count], 0..) |span, index| {
-                if (y >= span[0] and y < span[1]) return index;
-            }
-            return null;
+        fn endDrag(self: *Self) bool {
+            return if (comptime @hasDecl(Content, "endDrag")) Content.endDrag(self) else false;
         }
 
         fn header(self: *const Self) panel_chrome.Header {
@@ -256,9 +261,9 @@ pub fn HistoryWindow(comptime Content: type) type {
             const hovered_row = self.hovered_row orelse std.math.maxInt(usize);
             hasher.update(std.mem.asBytes(&hovered_row));
             const now: ?clock.Ticks = if (settings.show_timestamp) .now() else null;
-            var index: usize = 0;
-            while (self.history.entryFromNewest(index)) |entry| : (index += 1) {
-                if (Content.isListed(self, entry)) history_rows.hashEntry(&hasher, panel_header_state.theme, entry, &self.config.notifications, now);
+            const filter = Content.filter(self);
+            for (self.history.entries.items) |*entry| {
+                if (filter.allows(entry)) history_rows.hashEntry(&hasher, panel_header_state.theme, entry, &self.config.notifications, now);
             }
             Content.hash(self, &hasher);
             return hasher.final();
@@ -277,17 +282,13 @@ pub fn HistoryWindow(comptime Content: type) type {
             const signature = self.computeRenderSignature(&panel_header_state);
             if (self.panel.isUnchanged(signature)) return;
 
-            var entry_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
-            const all_entries = self.history.snapshot(&entry_buffer);
-            var shown_buffer: [history_mod.CAPACITY]history_mod.Entry = undefined;
-            const entries = Content.buildRows(self, all_entries, &shown_buffer);
+            const entries = self.history.entries.items;
+            try Content.buildRows(self, entries);
             const panel_width: i32 = @max(1, settings.width);
             const panel_height = panel_header.panelHeight(theme, settings.collapsed, settings.height);
             var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
-            self.drawn_count = 0;
             Content.draw(self, &frame, .{
                 .entries = entries,
-                .total_count = all_entries.len,
                 .width = panel_width,
                 .height = panel_height,
                 .summary_right = panel_header_state.layout.content_right,

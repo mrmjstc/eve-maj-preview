@@ -49,7 +49,7 @@ pub const Cards = struct {
     /// The cards' headings and a picked tab.
     strong_font: Font,
 
-    /// The newest reports or kills that fit, two lines each, under its tabs.
+    /// The reports or kills its view shows, two lines each, under its tabs.
     pub fn drawIntelCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.IntelCard, entries: []const history.Entry, scene: Scene) void {
         look.drawIntelCard(bitmap.canvas(), writer.theme, card, self.state.hoveredRow(.intel_row) orelse self.state.hoveredRow(.kill_row), self.state.hover == .intel_header);
 
@@ -70,14 +70,39 @@ pub const Cards = struct {
         }
         writer.select(text.name_font);
         if (card.is_collapsed) return;
-        if (card.tab == .kills) return self.drawKillRows(writer, text, card, scene);
-        if (card.row_count == 0) {
-            _ = writer.drawFitted(history_rows.INTEL_EMPTY_TEXT, left, card.header.bottom + look.INTEL_PADDING_Y, writer.theme.colors.muted, right - left);
+        if (card.placement.row_count == 0) {
+            var empty_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
+            const empty = switch (card.tab) {
+                .intel => history_rows.INTEL_EMPTY_TEXT,
+                .kills => std.mem.print(&empty_buffer, "No kills in the last {d}m", .{self.config.map_panel.kill_lifetime_min}) catch unreachable,
+            };
+            _ = writer.drawFitted(empty, left, card.header.bottom + look.INTEL_PADDING_Y, writer.theme.colors.muted, right - left);
             return;
         }
+        var list_writer = writer.onCanvas(card.listCanvas(bitmap.canvas()));
+        switch (card.tab) {
+            .intel => self.drawReportRows(&list_writer, card, entries),
+            .kills => self.drawKillRows(&list_writer, card, scene),
+        }
+        panel_chrome.drawScrollbar(bitmap.canvas(), writer.theme, card.view, self.state.isIntelScrollbarLit());
+    }
+
+    /// Under their distances' headings while grouped; `writer` draws on the card's listCanvas.
+    fn drawReportRows(self: *const Cards, writer: *Writer, card: *const look.IntelCard, entries: []const history.Entry) void {
+        const text = self.chrome;
+        const left = card.box.left + look.INTEL_PADDING_X;
+        const right = card.box.right - look.INTEL_PADDING_X;
+        writer.select(text.small_font);
+        history_rows.drawDistanceHeadings(writer.pen.canvas, writer, &card.placement.headings, .{
+            .left = left,
+            .right = right,
+            .offset = card.view.offset,
+            .rule_color = writer.theme.controls.divider,
+        });
         const now: clock.Ticks = .now();
         const intel_settings = &self.config.intel_panel;
-        for (self.state.intel_rows[0..card.row_count], card.rows[0..card.row_count]) |row, box| {
+        for (self.state.intel_rows.items[0..card.placement.row_count], 0..) |row, row_index| {
+            const box = card.rowInList(row_index) orelse continue;
             history_rows.drawStacked(writer, text, entries, row, &self.config.notifications, .{
                 .left = left,
                 .top = box.top + look.INTEL_PADDING_Y,
@@ -185,19 +210,14 @@ pub const Cards = struct {
         _ = writer.drawFitted(row.place, place_left, top, writer.theme.colors.muted, right - detail_width - look.LEGEND_VALUE_GAP - place_left);
     }
 
-    /// Two lines per kill: its ship and value, then its system, victim and age.
-    fn drawKillRows(self: *const Cards, writer: *Writer, text: panel_chrome.Text, card: *const look.IntelCard, scene: Scene) void {
+    /// Two lines per kill: its ship and value, then its system, victim and age; `writer` draws on the card's listCanvas.
+    fn drawKillRows(self: *const Cards, writer: *Writer, card: *const look.IntelCard, scene: Scene) void {
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
-        if (card.row_count == 0) {
-            var empty_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-            const empty = std.mem.print(&empty_buffer, "No kills in the last {d}m", .{self.config.map_panel.kill_lifetime_min}) catch unreachable;
-            _ = writer.drawFitted(empty, left, card.header.bottom + look.INTEL_PADDING_Y, writer.theme.colors.muted, right - left);
-            return;
-        }
-        for (self.state.kill_rows[0..card.row_count], card.rows[0..card.row_count]) |*kill, box| {
+        for (self.state.kill_rows[0..card.placement.row_count], 0..) |*kill, row_index| {
+            const box = card.rowInList(row_index) orelse continue;
             const top = box.top + look.INTEL_PADDING_Y;
-            const second_top = top + text.name_height + look.TITLE_LINE_GAP;
+            const second_top = top + self.chrome.name_height + look.TITLE_LINE_GAP;
             const value = zkill.valueText(kill.value_isk);
             const value_width = writer.width(value.slice());
             writer.draw(value.slice(), right - value_width, top, writer.theme.colors.muted);

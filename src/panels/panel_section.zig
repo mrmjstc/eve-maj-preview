@@ -28,7 +28,7 @@ pub fn runMenuAction(store: *ProfileStore, comptime section: []const u8, action:
         .toggle => |toggle| switch (toggle) {
             .keep_on_top => toggleOnTop(store, section),
             .lock_position => toggleLocked(store, section),
-            .group_by_system => return false,
+            .group_by_system, .group_by_jumps => return false,
         },
         .opacity => |opacity| if (opacity.is_final) store.updateSection(section, .{ .opacity = opacity.value }) else store.previewSection(section, .{ .opacity = opacity.value }),
         .order, .command => return false,
