@@ -143,6 +143,7 @@ fn panelSnapping(window: *Window, context: *ui.Frame) !void {
 fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     const profile = window.session.profile();
     const interaction = profile.child("interaction");
+    const snapping = profile.child("snapping");
     const previous_rows = window.widgets.useDetailRows();
     defer window.widgets.restoreRows(previous_rows);
 
@@ -152,12 +153,15 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     try window.bind.toggle(context, interaction, "enable_dragging", "Enable Dragging");
     try drag.close(context);
     try window.widgets.hintText(context, .src(@src()), "Stays off while Click Through is on in the Mouse tab.");
+    const outlines = try window.widgets.openGroup(context, .src(@src()), can_drag);
+    try window.bind.toggle(context, snapping, "show_ghost_position_borders", "Outline Saved Positions While Dragging");
+    try window.widgets.hintText(context, .src(@src()), "Shows where your other characters' thumbnails go.");
+    try outlines.close(context);
     try window.bind.toggle(context, display, "honor_saved_positions", "Restore Saved Positions");
     try window.widgets.hintText(context, .src(@src()), "When off, thumbnails always start at the Start Position.");
     try dragging.close(context);
     try window.widgets.separator(context, .str("knots.manual.separator.dragging"));
 
-    const snapping = profile.child("snapping");
     const snapping_group = try window.widgets.openFieldGroup(context, .str("knots.manual.snapping"), "Snapping");
     const drag_options = try window.widgets.openGroup(context, .src(@src()), can_drag);
     try window.bind.toggle(context, snapping, "enabled", "Snap While Dragging");
@@ -174,8 +178,6 @@ fn manual(window: *Window, context: *ui.Frame, display: DisplayRef) !void {
     try window.bind.number(context, snapping, "threshold", "Snap Distance", .{ .unit = "px" });
     try window.widgets.hintText(context, .src(@src()), "How close a thumbnail gets before it snaps into place.");
     try group.close(context);
-    try window.bind.toggle(context, snapping, "show_ghost_position_borders", "Outline Saved Positions While Dragging");
-    try window.widgets.hintText(context, .src(@src()), "Shows the spots you can snap to.");
     try drag_options.close(context);
     try snapping_group.close(context);
     try window.widgets.separator(context, .str("knots.manual.separator.snapping"));
