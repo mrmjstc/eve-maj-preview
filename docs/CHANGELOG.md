@@ -55,6 +55,7 @@
 - Windows installer: Check for updates at startup couldn't be ticked without Install updates automatically
 - Linux: panels and thumbnails covering the tray menu, Plasma's taskbar and menus, and the settings window on GNOME
 - Linux: the Map and the settings window going behind a fullscreen client on Plasma, and the Map losing Always on Top once hidden
+- Linux: thumbnails staying solid black for some clients
 - Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
 - Linux: renaming a profile replacing another whose name differs only in case

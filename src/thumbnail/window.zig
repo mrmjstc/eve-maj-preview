@@ -209,7 +209,7 @@ pub const ThumbnailWindow = struct {
         self.live_preview = null;
     }
 
-    /// Whether the live preview should show but doesn't: the OS dropped it, or an earlier start failed.
+    /// Whether the live preview should show but doesn't: it was lost, or an earlier start failed.
     pub fn needsLivePreviewRepair(self: *const ThumbnailWindow) bool {
         if (!self.cached_shows_live_preview) return false;
         const preview = self.live_preview orelse return true;
@@ -219,7 +219,7 @@ pub const ThumbnailWindow = struct {
     /// Starts the live preview afresh, once needsLivePreviewRepair says it should.
     pub fn repairLivePreview(self: *ThumbnailWindow) void {
         if (self.live_preview != null) {
-            slog.warn("Failed to keep the live preview of '{s}': the OS dropped it", .{self.character_name});
+            slog.warn("Restarting the live preview of '{s}', which no longer showed its client", .{self.character_name});
             self.dropLivePreview();
         }
         self.applyLivePreview() catch |err| {

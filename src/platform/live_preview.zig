@@ -33,7 +33,7 @@ pub const LivePreview = struct {
         self.impl.deinit();
     }
 
-    /// True once the OS has dropped it, as Windows drops every DWM thumbnail when DWM restarts; the caller still deinits it.
+    /// True once it no longer shows the source, as when a DWM restart drops every DWM thumbnail; the caller still deinits it.
     pub fn isLost(self: *const LivePreview) bool {
         return self.impl.isLost();
     }
