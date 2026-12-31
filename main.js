@@ -5,13 +5,16 @@ const REPO = "mrmjstc/eve-maj-preview";
 // From the README's Performance table: CPU in ms per second (shown as % of one core), memory in MB.
 // The cards above the chart repeat the logs, switching and memory figures.
 const BENCHMARKS = [
-  { tool: "EVE-Maj Preview 1.0.12", ours: true, idle: 0.4, logs: 0.89, switching: 1.66, memory: 6 },
-  { tool: "EVE-APM Preview 0.9.9", idle: 0.92, logs: 2.63, switching: 4.07, memory: 14 },
-  { tool: "EVE-X-Preview 1.7.0.8", idle: 15.13, logs: 15.29, switching: 18.59, memory: 18 },
-  { tool: "EVE-O Preview 10.1.0.34", idle: 16.61, logs: 15.9, switching: 31.53, memory: 188 },
-  { tool: "Nicotine 0.6.0", note: "doesn't read logs", idle: 22.75, logs: 22.89, switching: 24.03, memory: 66 },
-  { tool: "EVE-IW-Preview 0.20.36", idle: 13.66, logs: 31.28, switching: 28.17, memory: 121 },
-  { tool: "EVE-MultiPreview 3.1.23", idle: 7.46, logs: 53.38, switching: 41.04, memory: 156 },
+  { tool: "EVE-Maj Preview 1.0.12", ours: true, idle: 0.47, logs: 1.11, switching: 2.04, memory: 6 },
+  { tool: "EVE-APM Preview 0.9.9", idle: 1.04, logs: 3, switching: 4.5, memory: 14 },
+  { tool: "EVE-O Preview (Proopai) 8.0.2.1", note: "doesn't read logs", idle: 13.25, logs: 13.22, switching: 13.04, memory: 34 },
+  { tool: "EVE-O Preview (Phrynohyas) 5.1.0", note: "doesn't read logs", idle: 15.22, logs: 14.97, switching: 14.85, memory: 41 },
+  { tool: "EVE-X-Preview (khivus) 1.7.0.8", idle: 15.99, logs: 16.14, switching: 18.39, memory: 18 },
+  { tool: "EVE-O Preview (EveOPlus) 10.1.0.35", idle: 17.32, logs: 16.54, switching: 31.55, memory: 157 },
+  { tool: "Nicotine 0.6.0", note: "doesn't read logs", idle: 24.07, logs: 24.9, switching: 25.14, memory: 65 },
+  { tool: "EVE-IW-Preview 0.20.52", idle: 15.62, logs: 30.56, switching: 28.35, memory: 108 },
+  { tool: "EVE MultiPreview 3.1.24", idle: 8.88, logs: 58.36, switching: 46.38, memory: 158 },
+  { tool: "EVE-O Preview (lemonpies) 9.0.0", idle: 44.45, logs: 69.01, switching: 61.66, memory: 48 },
 ];
 
 const CPU_UNIT = "Share of one core. Lower is better.";

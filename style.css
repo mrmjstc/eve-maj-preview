@@ -200,7 +200,7 @@ img { max-width: 100%; height: auto; }
 .segmented button:hover { background: var(--segment-hover); color: var(--text); }
 .segmented button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
 
-.chart { display: grid; grid-template-columns: minmax(0, 220px) 1fr; row-gap: 2px; column-gap: 16px; align-items: center; }
+.chart { display: grid; grid-template-columns: minmax(0, 250px) 1fr; row-gap: 2px; column-gap: 16px; align-items: center; }
 .chart-label { font-size: 14px; color: var(--text-muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart-label.is-ours { color: var(--text); font-weight: 600; }
 .chart-track { display: flex; align-items: center; gap: 10px; height: 34px; cursor: default; }
