@@ -37,8 +37,8 @@ pub fn isCandidate(settings: Settings, client: Client) bool {
 }
 
 /// A monitor's last active client is spared while focus is on another monitor, or outside EVE when the setting asks.
-pub fn isSpared(settings: Settings, placement: Placement, eve_has_focus: bool) bool {
-    const is_spared_by_focus_loss = settings.exempts_last_active_on_focus_loss and !eve_has_focus;
+pub fn isSpared(settings: Settings, placement: Placement, is_eve_focused: bool) bool {
+    const is_spared_by_focus_loss = settings.exempts_last_active_on_focus_loss and !is_eve_focused;
     return (placement.is_on_other_monitor or is_spared_by_focus_loss) and placement.is_last_active_on_its_monitor;
 }
 

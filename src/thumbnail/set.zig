@@ -4,6 +4,7 @@ const input_state = @import("../platform/input_state.zig");
 const clock = @import("../platform/clock.zig");
 const thumbnail_windows = @import("../platform/thumbnail_windows.zig");
 const window_id = @import("../platform/window_id.zig");
+const live_preview = @import("../platform/live_preview.zig");
 const geometry = @import("../util/geometry.zig");
 const config_mod = @import("../config.zig");
 const types = @import("../config/types.zig");
@@ -18,11 +19,14 @@ const monitors = @import("../layout/monitors.zig");
 const state = @import("state.zig");
 const window = @import("window.zig");
 const arrange = @import("arrange.zig");
+const preview_pace_mod = @import("preview_pace.zig");
 const renderer_mod = @import("renderer.zig");
 const look = @import("look.zig");
 const log = @import("../log.zig");
 
+const LivePreview = live_preview.LivePreview;
 const OwnWindow = window_id.OwnWindow;
+const PreviewPace = preview_pace_mod.PreviewPace;
 const Roster = roster_mod.Roster;
 const slog = log.Scoped("thumbnail_set");
 
@@ -68,6 +72,8 @@ pub const ThumbnailSet = struct {
     followed_screens: placement.Screens,
     /// The thumbnail repairLivePreviews last checked; only it writes it.
     probed_index: usize = 0,
+    /// Only refreshLivePreviews uses it.
+    preview_pace: PreviewPace = .{},
 
     pub const refreshAllThumbnailConfigCaches = arrange.refreshConfigCaches;
     pub const refreshAllThumbnailVisuals = arrange.refreshVisuals;
@@ -127,7 +133,30 @@ pub const ThumbnailSet = struct {
         self.thumbnails.deinit(self.allocator);
     }
 
-    /// X11's: keeps the live previews drawn, then hands the event to the pairs' Handler.
+    /// X11's: updates all the live previews that are due, for one compositor redraw; returns the ms until the next is due, or null if none waits.
+    pub fn refreshLivePreviews(self: *ThumbnailSet, now: clock.Ticks) ?u32 {
+        var soonest_ms: ?u32 = null;
+        for (self.thumbnails.items) |*thumbnail| {
+            const preview = if (thumbnail.live_preview) |*running| running else continue;
+            const wait_ms = self.refreshIfDue(preview, thumbnail.isRenderedShown(), now) orelse continue;
+            soonest_ms = @min(soonest_ms orelse wait_ms, wait_ms);
+        }
+        const zoomed = if (self.renderer.hover_zoom.live_preview) |*running| running else return soonest_ms;
+        const wait_ms = self.refreshIfDue(zoomed, true, now) orelse return soonest_ms;
+        return @min(soonest_ms orelse wait_ms, wait_ms);
+    }
+
+    /// Returns the ms until a stale `preview` is due, or null once it's up to date.
+    fn refreshIfDue(self: *ThumbnailSet, preview: *LivePreview, is_shown: bool, now: clock.Ticks) ?u32 {
+        if (!preview.isStale()) return null;
+        const wait_ms = self.preview_pace.msUntilDue(if (is_shown) self.config.thumbnail.preview_frame_rate else null, now);
+        if (wait_ms > 0) return wait_ms;
+        preview.refresh();
+        self.preview_pace.noteRead(is_shown, now);
+        return null;
+    }
+
+    /// X11's: hands the event to the live previews, then to the pairs' Handler.
     pub fn handleNativeEvent(self: *ThumbnailSet, event: thumbnail_windows.NativeEvent) void {
         for (self.thumbnails.items) |*thumbnail| {
             if (thumbnail.live_preview) |*preview| preview.handleNativeEvent(event);
@@ -310,10 +339,10 @@ pub const ThumbnailSet = struct {
 
     /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; a hide the user chose is forgotten.
     pub fn resetVisibility(self: *ThumbnailSet) void {
-        const eve_has_focus = self.isEveWindowForeground();
-        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(eve_has_focus));
+        const is_eve_focused = self.isEveWindowForeground();
+        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(is_eve_focused));
         self.list_visibility = .visible;
-        self.applyListAutoVisibility(eve_has_focus);
+        self.applyListAutoVisibility(is_eve_focused);
         for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
     }
 
@@ -334,25 +363,25 @@ pub const ThumbnailSet = struct {
         slog.debug("Hide debounce timer fired", .{});
 
         // Checked again, since the setting or focus may have changed while the timer ran.
-        const eve_has_focus = self.isEveWindowForeground();
-        self.visibility = self.visibility.afterAutoHide(self.focusHide(eve_has_focus));
+        const is_eve_focused = self.isEveWindowForeground();
+        self.visibility = self.visibility.afterAutoHide(self.focusHide(is_eve_focused));
         for (self.thumbnails.items) |*thumbnail| {
-            if (self.applyAutoVisibility(thumbnail, eve_has_focus)) self.renderThumbnailLogged(thumbnail, "auto-hide");
+            if (self.applyAutoVisibility(thumbnail, is_eve_focused)) self.renderThumbnailLogged(thumbnail, "auto-hide");
         }
     }
 
-    fn focusHide(self: *const ThumbnailSet, eve_has_focus: bool) state.FocusHide {
-        return .{ .is_enabled = self.config.thumbnail.hide_when_no_eve_focus, .is_eve_focused = eve_has_focus };
+    fn focusHide(self: *const ThumbnailSet, is_eve_focused: bool) state.FocusHide {
+        return .{ .is_enabled = self.config.thumbnail.hide_when_no_eve_focus, .is_eve_focused = is_eve_focused };
     }
 
     /// The list takes it up on its next render.
-    pub fn applyListAutoVisibility(self: *ThumbnailSet, eve_has_focus: bool) void {
-        self.list_visibility = self.list_visibility.afterAutoHide(.{ .is_enabled = self.config.list_view.hide_when_no_eve_focus, .is_eve_focused = eve_has_focus });
+    pub fn applyListAutoVisibility(self: *ThumbnailSet, is_eve_focused: bool) void {
+        self.list_visibility = self.list_visibility.afterAutoHide(.{ .is_enabled = self.config.list_view.hide_when_no_eve_focus, .is_eve_focused = is_eve_focused });
     }
 
     /// Returns whether it changed.
-    pub fn applyAutoVisibility(self: *const ThumbnailSet, thumbnail: *ThumbnailWindow, eve_has_focus: bool) bool {
-        const target = thumbnail.visibility_state.afterAutoHide(self.focusHide(eve_has_focus));
+    pub fn applyAutoVisibility(self: *const ThumbnailSet, thumbnail: *ThumbnailWindow, is_eve_focused: bool) bool {
+        const target = thumbnail.visibility_state.afterAutoHide(self.focusHide(is_eve_focused));
         if (thumbnail.visibility_state == target) return false;
         thumbnail.setVisibility(target);
         return true;
@@ -384,15 +413,15 @@ pub const ThumbnailSet = struct {
         const active = self.roster.active;
         self.drawn_active = active;
         const active_changed = old_active != active;
-        const any_eve_has_focus = if (active) |focused| self.roster.contains(focused) else false;
-        if (any_eve_has_focus) {
+        const is_eve_focused = if (active) |focused| self.roster.contains(focused) else false;
+        if (is_eve_focused) {
             self.visibility = self.visibility.afterAutoHide(self.focusHide(true));
             self.applyListAutoVisibility(true);
         }
 
         for (self.thumbnails.items) |*thumbnail| {
             // Losing focus hides only after the debounce timer, so only regaining it applies here.
-            if (any_eve_has_focus and self.applyAutoVisibility(thumbnail, true)) thumbnail.needs_render = true;
+            if (is_eve_focused and self.applyAutoVisibility(thumbnail, true)) thumbnail.needs_render = true;
 
             if (active_changed and (thumbnail.source_window == old_active or thumbnail.source_window == active)) {
                 thumbnail.needs_render = true;

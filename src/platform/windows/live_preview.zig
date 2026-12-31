@@ -9,6 +9,8 @@ const OwnWindow = window_id.OwnWindow;
 const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 
+pub const FRAME_RATE_IS_SUPPORTED = false;
+
 pub const NativeEvent = void;
 
 pub const LivePreview = struct {
@@ -37,6 +39,15 @@ pub const LivePreview = struct {
     pub fn isLost(self: *const LivePreview) bool {
         var size: Size = undefined;
         return win32.DwmQueryThumbnailSourceSize(self.id, &size) != 0;
+    }
+
+    pub fn isStale(self: *const LivePreview) bool {
+        _ = self;
+        return false;
+    }
+
+    pub fn refresh(self: *const LivePreview) void {
+        _ = self;
     }
 
     pub fn handleNativeEvent(self: *const LivePreview, event: NativeEvent) void {

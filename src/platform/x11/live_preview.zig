@@ -1,4 +1,4 @@
-//! X11's live preview: the source's pixmap, which the Composite extension keeps, scaled by XRender into a frame for the destination whenever Damage says it changed.
+//! X11's live preview: a scaled copy of the pixmap the Composite extension keeps for the source, read again once the Damage extension reports a change.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
@@ -15,6 +15,8 @@ const WindowId = window_id.WindowId;
 /// XRender's 16.16 fixed point.
 const FIXED_ONE = 1 << 16;
 
+pub const FRAME_RATE_IS_SUPPORTED = true;
+
 pub const NativeEvent = *const xlib.XEvent;
 
 /// A window and how XRender reads its pixels.
@@ -28,6 +30,8 @@ const Pictured = struct {
 const Child = struct {
     pictured: Pictured,
     damage: xlib.Damage,
+    /// Set and cleared as LivePreview's own is.
+    is_damaged: bool = false,
 };
 
 /// The source as last read, at the destination's size; X keeps no pixels of a minimized source to read again.
@@ -56,6 +60,8 @@ pub const LivePreview = struct {
     destination_picture: xlib.Picture,
     /// The source's.
     damage: xlib.Damage,
+    /// Set once X reports a change; it reports no other until acknowledge.
+    is_damaged: bool = false,
     size: Size,
 
     pub fn init(destination_window: OwnWindow, source: WindowId, size: Size) !LivePreview {
@@ -109,6 +115,21 @@ pub const LivePreview = struct {
         return hasOwnPixmap(connection, covering.window);
     }
 
+    pub fn isStale(self: *const LivePreview) bool {
+        if (self.is_damaged) return true;
+        const child = self.child orelse return false;
+        return child.is_damaged;
+    }
+
+    pub fn refresh(self: *LivePreview) void {
+        const connection = connection_mod.current() orelse return;
+        const has_source_changed = self.is_damaged;
+        self.acknowledge(connection);
+        // The client draws into the source again, so the child may have lost its pixmap.
+        if (self.child != null and has_source_changed) self.bind(connection);
+        self.updateFrame(connection);
+    }
+
     /// Follows the source being restored, too, which gives it a new pixmap, as a resize does.
     pub fn handleNativeEvent(self: *LivePreview, event: NativeEvent) void {
         const connection = connection_mod.current() orelse return;
@@ -118,6 +139,10 @@ pub const LivePreview = struct {
                 if (event.xdestroywindow.window != self.source.window) return;
                 self.bind(connection);
                 self.renewFrame(connection);
+            },
+            xlib.UnmapNotify => {
+                // The source's last change can't be read any more, but X must still report its next one.
+                if (event.xdestroywindow.window == self.source.window) self.acknowledge(connection);
             },
             xlib.ConfigureNotify => {
                 const configure = &event.xconfigure;
@@ -131,14 +156,20 @@ pub const LivePreview = struct {
                 const damage_event_base = connection.damage_event_base orelse return;
                 if (event.type != damage_event_base + xlib.XDamageNotify) return;
                 const damage = event.xdamage.damage;
-                const child_damage: ?xlib.Damage = if (self.child) |child| child.damage else null;
-                if (damage != self.damage and damage != child_damage) return;
-                xlib.XDamageSubtract(connection.display, damage, .none, .none);
-                // The client draws into the source again, so the child may have lost its pixmap.
-                if (self.child != null and damage == self.damage) self.bind(connection);
-                self.updateFrame(connection);
+                if (damage == self.damage) self.is_damaged = true;
+                const child = if (self.child) |*covering| covering else return;
+                if (damage == child.damage) child.is_damaged = true;
             },
         }
+    }
+
+    /// Lets X report the next change; called before the source is read, so none is missed.
+    fn acknowledge(self: *LivePreview, connection: *const Connection) void {
+        if (self.is_damaged) xlib.XDamageSubtract(connection.display, self.damage, .none, .none);
+        self.is_damaged = false;
+        const child = if (self.child) |*covering| covering else return;
+        if (child.is_damaged) xlib.XDamageSubtract(connection.display, child.damage, .none, .none);
+        child.is_damaged = false;
     }
 
     /// The X server doesn't keep the destination's contents, so each Expose draws it again too.
@@ -149,7 +180,7 @@ pub const LivePreview = struct {
         composite(connection, frame.picture, self.destination_picture, frame.size);
     }
 
-    /// Reads and shows the source again after it was damaged; waits for the server only while there's no frame.
+    /// Waits for the server only while there's no frame.
     fn updateFrame(self: *LivePreview, connection: *const Connection) void {
         const frame = self.frame orelse return self.renewFrame(connection);
         // Named each time, as Xwayland may have swapped it; that fails if the source has just been minimized, which leaves the last frame.

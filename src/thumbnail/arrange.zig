@@ -84,8 +84,8 @@ pub fn refreshConfigCaches(thumbnail_set: *ThumbnailSet) void {
 /// Ignores needs_render; run it after refreshConfigCaches.
 pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
     // So a live auto-hide toggle reacts now, not on the next focus change.
-    const any_eve_has_focus = thumbnail_set.isEveWindowForeground();
-    thumbnail_set.applyListAutoVisibility(any_eve_has_focus);
+    const is_eve_focused = thumbnail_set.isEveWindowForeground();
+    thumbnail_set.applyListAutoVisibility(is_eve_focused);
     // Null leaves each resize to work out the cells itself.
     const cells: ?placement.SpaceCells = spaceCells(thumbnail_set) catch |err| blk: {
         slog.warn("Failed to work out the space cells for a visuals refresh: {}", .{err});
@@ -93,7 +93,7 @@ pub fn refreshVisuals(thumbnail_set: *ThumbnailSet) void {
     };
 
     for (thumbnail_set.thumbnails.items) |*thumbnail| {
-        _ = thumbnail_set.applyAutoVisibility(thumbnail, any_eve_has_focus);
+        _ = thumbnail_set.applyAutoVisibility(thumbnail, is_eve_focused);
         // Opacity is otherwise only applied at window creation.
         thumbnail.windows.setOpacity(thumbnail.cached_opacity);
         thumbnail.windows.setClickThrough(thumbnail_set.config.interaction.click_through);

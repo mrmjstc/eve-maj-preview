@@ -96,7 +96,8 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 |---|---|---|---|---|
 | `width` | int | `282` | 50–3840 | |
 | `height` | int | `158` | 50–2160 | |
-| `showLivePreview` | bool | `true` | | Off skips the DWM preview: a plain fill (`blankThumbnailColor`, or `blankDimsBorder`'s) under the overlay, and no hover zoom. Overridden per character by `characters[].preview`. |
+| `showLivePreview` | bool | `true` | | Off skips the live preview: a plain fill (`blankThumbnailColor`, or `blankDimsBorder`'s) under the overlay, and no hover zoom. Overridden per character by `characters[].preview`. |
+| `previewFrameRate` | int | `30` | 1–60 | Most times a second live previews update, the hover zoom's included; hidden thumbnails update once a second. Linux only: the settings window hides it on Windows, where DWM draws them. |
 | `blankThumbnailColor` | colour | `0xFF000000` | | Fill of a thumbnail without a live preview; alpha ignored. |
 | `blankDimsBorder` | bool | `true` | | Fill with a dark shade (25%) of each character's focused border colour instead of `blankThumbnailColor`. |
 | `thumbnailOpacity` | int | `255` | opacity | Overridden per character by `characters[].opacity`. |

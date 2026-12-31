@@ -13,10 +13,13 @@ const impl = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported OS"),
 };
 
+/// False on Windows, where DWM keeps the previews drawn at its own pace.
+pub const FRAME_RATE_IS_SUPPORTED: bool = impl.FRAME_RATE_IS_SUPPORTED;
+
 /// An event from the OS's event loop: X11's XEvent, and nothing on Windows, whose previews need none.
 pub const NativeEvent = impl.NativeEvent;
 
-/// DWM keeps it drawn on Windows; X11's needs every X event through handleNativeEvent.
+/// DWM keeps it drawn on Windows; X11's needs every X event through handleNativeEvent, and refresh while isStale.
 pub const LivePreview = struct {
     impl: impl.LivePreview,
 
@@ -38,7 +41,17 @@ pub const LivePreview = struct {
         return self.impl.isLost();
     }
 
-    /// Redraws on damage or exposure, and follows the source's resizes.
+    /// Whether the source has drawn something the preview doesn't show yet; never on Windows, where DWM shows it.
+    pub fn isStale(self: *const LivePreview) bool {
+        return self.impl.isStale();
+    }
+
+    /// Shows what the source has drawn by now.
+    pub fn refresh(self: *LivePreview) void {
+        self.impl.refresh();
+    }
+
+    /// Redraws on exposure and follows the source's resizes; what the source draws waits for refresh.
     pub fn handleNativeEvent(self: *LivePreview, event: NativeEvent) void {
         self.impl.handleNativeEvent(event);
     }

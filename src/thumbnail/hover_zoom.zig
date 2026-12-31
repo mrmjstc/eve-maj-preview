@@ -91,7 +91,7 @@ pub const HoverZoom = struct {
         self.source_window = null;
     }
 
-    /// X11's: keeps the zoomed preview drawn.
+    /// X11's: for exposures and resizes; ThumbnailSet.refreshLivePreviews shows what the client draws.
     pub fn handleNativeEvent(self: *HoverZoom, event: live_preview_mod.NativeEvent) void {
         if (self.live_preview) |*preview| preview.handleNativeEvent(event);
     }

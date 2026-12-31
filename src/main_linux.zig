@@ -66,12 +66,13 @@ const MainLoop = struct {
     /// Null when the session bus couldn't be reached.
     bus: ?*const Bus,
 
-    /// Waits for a post, a timer, an X event, `timeout_ms` (-1 for none) or one of `extra`, whose `revents` it fills in; then handles what came.
+    /// Waits up to `timeout_ms` (-1 for none) for a post, timer, X event, due live preview or one of `extra`, whose `revents` it fills in, and handles it.
     fn turn(self: *const MainLoop, extra: []std.posix.pollfd, timeout_ms: c_int) !void {
+        if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         ceiling.settle(self.connection);
+        const preview_wait_ms = self.refreshLivePreviews();
         thumbnail_stage.settle(self.connection);
         var watched: [MAX_OWN_FDS + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
-        if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
         var own_count: usize = 1;
         if (self.bus) |bus| {
@@ -81,13 +82,19 @@ const MainLoop = struct {
         }
         @memcpy(watched[own_count..][0..extra.len], extra);
         // Asked last before the wait, as Xlib may already have read an event off the socket, which then stays quiet.
-        const wait_ms = if (self.connection.hasEvents()) 0 else timeout_ms;
+        const wait_ms = if (self.connection.hasEvents()) 0 else shorterWait(timeout_ms, preview_wait_ms);
         try self.loop.wait(watched[0 .. own_count + extra.len], wait_ms, self.app, deliver);
         @memcpy(extra, watched[own_count..][0..extra.len]);
         // Xlib may hold events it read along with a reply, so drain even when the socket was quiet.
         self.connection.drainEvents(onXEvent);
         if (self.bus) |bus| bus.dispatch();
         log.flushConsole();
+    }
+
+    /// The ms until a preview is next due, or null if none waits.
+    fn refreshLivePreviews(self: *const MainLoop) ?u32 {
+        const thumbnail_set = self.app.rebuilt.thumbnail_set orelse return null;
+        return thumbnail_set.refreshLivePreviews(.now());
     }
 };
 
@@ -311,6 +318,12 @@ fn useDir(io: std.Io, dir: ?std.Io.Dir) void {
     std.process.setCurrentDir(io, target) catch |err| {
         slog.err("Failed to change the working directory, so settings load from where the app was started: {}", .{err});
     };
+}
+
+/// `timeout_ms`: -1 for none.
+fn shorterWait(timeout_ms: c_int, preview_wait_ms: ?u32) c_int {
+    const wait_ms: c_int = @intCast(preview_wait_ms orelse return timeout_ms);
+    return if (timeout_ms < 0) wait_ms else @min(timeout_ms, wait_ms);
 }
 
 fn deliver(app: *App, delivery: Delivery) void {

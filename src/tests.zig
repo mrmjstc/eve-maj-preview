@@ -198,6 +198,7 @@ test {
     _ = @import("protocol/url.zig");
     _ = @import("thumbnail/draw.zig");
     _ = @import("thumbnail/look.zig");
+    _ = @import("thumbnail/preview_pace.zig");
     _ = @import("thumbnail/state.zig");
     _ = @import("travel/stragglers.zig");
     _ = @import("tray/menu.zig");

@@ -166,6 +166,7 @@ pub const State = enum {
     dragging,
 };
 
+/// One state's overrides; null falls back to the Thumbnail's own setting.
 pub const StateVisual = struct {
     border_width: ?u8 = null,
     border_color: ?u32 = null,
@@ -192,6 +193,8 @@ pub const Thumbnail = struct {
 
     /// Off skips the live picture, leaving a blankFill under the overlay.
     show_live_preview: bool = true,
+    /// Frames a second at most, for the hover zoom too; unused where live_preview.FRAME_RATE_IS_SUPPORTED is false.
+    preview_frame_rate: u8 = 30,
     blank_thumbnail_color: u32 = 0xFF000000,
     /// Fills blank thumbnails with a dark shade of each one's focused border colour, in place of blank_thumbnail_color.
     blank_dims_border: bool = true,
@@ -262,6 +265,7 @@ pub const Thumbnail = struct {
     pub const ranges = .{
         .width = width_range,
         .height = height_range,
+        .preview_frame_rate = .{ 1, 60 },
         .border_width = BORDER_WIDTH,
         .inactive_border_width = BORDER_WIDTH,
         .hover_border_width = BORDER_WIDTH,

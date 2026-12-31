@@ -16,6 +16,7 @@
 - Mining rate: a green ▲ while it climbs, a green = while it's steady and a red ▼ while a laser is idle, in place of a circle per laser; the Client List can show it in ISK, per hour or per minute
 - Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
 - Settings window: Ctrl+F searches the settings of every tab
+- Linux: Preview Frame Rate limits how often thumbnails update, 30 fps by default, for less CPU use
 - A one-time notification on a new install that the app is still running in the system tray
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 

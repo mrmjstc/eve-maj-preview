@@ -1,5 +1,6 @@
 //! The configuration window's Appearance tab: how clients are shown, then the thumbnails' and the Client List's settings, a few of each in Simple Mode, and system colours; main thread only.
 const ui = @import("ui");
+const live_preview = @import("../../../platform/live_preview.zig");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
@@ -182,6 +183,11 @@ fn livePreview(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, is_
         // Simple Mode has no Blank Color, so a blank thumbnail takes the dimmed border.
         if (thumbnail.get("show_live_preview") != was_live) thumbnail.set("blank_dims_border", true);
         return section.close(context);
+    }
+    if (live_preview.FRAME_RATE_IS_SUPPORTED) {
+        // Never greyed out, as a character can have a live preview while Show Live Preview is off.
+        try window.bind.number(context, thumbnail, "preview_frame_rate", "Preview Frame Rate", .{ .unit = "fps" });
+        try window.widgets.hintText(context, .src(@src()), "How often thumbnails and the hover zoom update; lower is lighter on your PC.");
     }
     const blank = try window.widgets.openGroup(context, .src(@src()), !thumbnail.get("show_live_preview"));
     try window.bind.toggle(context, thumbnail, "blank_dims_border", "Use Dimmed Border Color");
