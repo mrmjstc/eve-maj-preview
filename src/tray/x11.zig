@@ -81,8 +81,6 @@ pub const Icon = struct {
         // The protocol's version, then its flags.
         const info = [2]c_ulong{ 0, XEMBED_MAPPED };
         _ = xlib.XChangeProperty(connection.display, window.window, xembed_info, xembed_info, 32, xlib.PropModeReplace, std.mem.sliceAsBytes(&info).ptr, info.len);
-        // Trays name and remember icons by it.
-        connection.setAppClass(window.window);
         // The tray sizes the icon from this hint, as the window gives it no other.
         const hints: xlib.XSizeHints = .{ .flags = xlib.PMinSize, .min_width = START_SIZE, .min_height = START_SIZE };
         xlib.XSetWMNormalHints(connection.display, window.window, &hints);
@@ -196,7 +194,7 @@ pub const Icon = struct {
     /// Over the monitor under `point`, with the menu beside it.
     fn openMenu(self: *Icon, app: *App, point: geometry.Point) void {
         self.closeMenu();
-        self.menu = Menu.open(self, app, point) catch |err| {
+        self.menu = Menu.init(self, app, point) catch |err| {
             slog.err("Failed to open the tray menu: {}", .{err});
             return;
         };
@@ -236,7 +234,7 @@ const Menu = struct {
     heading_font: text.CachedFont = .{},
     frame_count: u64 = 0,
 
-    fn open(icon: *Icon, app: *App, point: geometry.Point) !Menu {
+    fn init(icon: *Icon, app: *App, point: geometry.Point) !Menu {
         try panel_window.PanelClass(Menu, MENU_CLASS, handle).register({});
         const area = monitors.monitorBounds(.nearestTo(point)).bounds;
         var panel: PanelWindow = try .initMenu(icon.allocator, {}, MENU_CLASS, "EVE-Maj Preview Menu", area);

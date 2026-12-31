@@ -6,7 +6,7 @@ slog notifications/worker.zig const slog = log.Scoped(scope);  # scope is the ty
 slog notifications/worker.zig //!  # the file-level check, satisfied by the generic slog above
 
 # §1: constants built from the types above them, through GATES and functions the check can't follow.
-decl-order map/sample_systems.zig pub const LINK_COUNT = GATES.len * 2;  # GATES is made of System pairs
+decl-order map/sample_systems.zig const LINK_COUNT = GATES.len * 2;  # GATES is made of System pairs
 decl-order map/sample_systems.zig pub const LINK_OFFSETS = linkOffsets();  # counted from GATES by System
 decl-order map/sample_systems.zig pub const LINKS = links();  # listed from GATES by System
 

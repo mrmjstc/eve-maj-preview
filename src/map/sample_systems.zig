@@ -106,8 +106,7 @@ pub const GATES = [_][2]System{
 };
 
 pub const SYSTEM_COUNT = std.enums.values(System).len;
-pub const REGION_COUNT = std.enums.values(Region).len;
-pub const LINK_COUNT = GATES.len * 2;
+const LINK_COUNT = GATES.len * 2;
 
 const RECORDS: std.EnumArray(System, Record) = .init(.{
     .o7_pvq = .{ .name = "O7-PVQ", .x = 0, .y = 0, .constellation = .drift_west, .security_tenths = -2 },

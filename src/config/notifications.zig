@@ -68,20 +68,10 @@ pub const Alert = struct {
 };
 
 pub const Alerts = struct {
-    const Map = std.enums.EnumArray(notification.Kind, Alert);
-
-    map: Map = Alert.defaults_by_type,
+    map: std.enums.EnumArray(notification.Kind, Alert) = Alert.defaults_by_type,
 
     pub fn get(self: *const Alerts, notification_type: notification.Kind) Alert {
         return self.map.get(notification_type);
-    }
-
-    pub fn set(self: *Alerts, notification_type: notification.Kind, value: Alert) void {
-        self.map.set(notification_type, value);
-    }
-
-    pub fn iterator(self: *Alerts) Map.Iterator {
-        return self.map.iterator();
     }
 
     pub fn validate(self: *Alerts) void {
@@ -277,7 +267,7 @@ test "unknown alert types are skipped and a non-object leaves every default" {
 
 test "toWire then fromWire keeps every type's settings" {
     var original: Alerts = .{};
-    original.set(.cargo_full, .{ .enabled = false, .duration_ms = 4500, .border_color = 0xFF112233 });
+    original.map.set(.cargo_full, .{ .enabled = false, .duration_ms = 4500, .border_color = 0xFF112233 });
     var copy: Alerts = try .fromWire(original.toWire(), testing.allocator);
     defer copy.deinit(testing.allocator);
     const cargo = copy.get(.cargo_full);

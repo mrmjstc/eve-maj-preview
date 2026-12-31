@@ -69,14 +69,6 @@ pub const Connections = struct {
         return self.connections[0..self.count];
     }
 
-    /// Whether `system` has a connection to `hub`.
-    pub fn links(self: *const Connections, system: SystemIndex, hub: Hub) bool {
-        for (self.slice()) |connection| {
-            if (connection.system == system and connection.hub == hub) return true;
-        }
-        return false;
-    }
-
     pub fn countTo(self: *const Connections, hub: Hub) usize {
         var count: usize = 0;
         for (self.slice()) |connection| count += @intFromBool(connection.hub == hub);
@@ -107,13 +99,10 @@ test "add reads each connection into known space and skips wormhole space" {
     try testing.expectEqualStrings("", connections.connections[1].signature.slice());
 }
 
-test "links and countTo tell the hubs apart" {
+test "countTo tells the hubs apart" {
     var connections: Connections = .{};
     try connections.add(testing.allocator, THERA_REPLY, .thera);
     try connections.add(testing.allocator, "[{\"in_system_id\":30000205}]", .turnur);
-    const obe = universe.findSystemById(OBE_ID).?;
-    try testing.expect(connections.links(obe, .thera) and connections.links(obe, .turnur));
-    try testing.expect(!connections.links(universe.findSystem("Jita").?, .thera));
     try testing.expectEqual(2, connections.countTo(.thera));
     try testing.expectEqual(1, connections.countTo(.turnur));
 }

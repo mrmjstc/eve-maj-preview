@@ -48,7 +48,7 @@ pub const SystemIndex = enum(u16) {
 pub const RegionIndex = enum(u8) {
     _,
 
-    /// `index` must be below REGION_COUNT and sample_systems.REGION_COUNT together.
+    /// `index` must be below REGION_COUNT plus the number of made-up regions.
     pub fn fromInt(index: usize) RegionIndex {
         return @fromBackingInt(@intCast(index));
     }

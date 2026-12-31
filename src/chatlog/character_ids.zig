@@ -98,32 +98,21 @@ pub const CharacterIds = struct {
         try atomic_file.write(self.allocator, self.io, FILE_NAME, json);
     }
 
-    /// `{name: id}`.
-    pub fn write(self: *CharacterIds, json_writer: *std.json.Stringify) !void {
-        try self.mutex.lock(self.io);
-        defer self.mutex.unlock(self.io);
-        try writeMap(&self.map, json_writer);
-    }
-
-    /// Caller holds mutex.
+    /// `{name: id}`; caller holds mutex.
     fn toJson(self: *const CharacterIds, allocator: std.mem.Allocator) ![]u8 {
         var out: std.Io.Writer.Allocating = .init(allocator);
         errdefer out.deinit();
         var json_writer: std.json.Stringify = .{ .writer = &out.writer, .options = .{ .whitespace = .indent_2 } };
-        try writeMap(&self.map, &json_writer);
+        try json_writer.beginObject();
+        var it = self.map.iterator();
+        while (it.next()) |entry| {
+            try json_writer.objectField(entry.key_ptr.*);
+            try json_writer.write(entry.value_ptr.*);
+        }
+        try json_writer.endObject();
         return out.toOwnedSlice();
     }
 };
-
-fn writeMap(map: *const std.StringHashMapUnmanaged([]const u8), json_writer: *std.json.Stringify) !void {
-    try json_writer.beginObject();
-    var it = map.iterator();
-    while (it.next()) |entry| {
-        try json_writer.objectField(entry.key_ptr.*);
-        try json_writer.write(entry.value_ptr.*);
-    }
-    try json_writer.endObject();
-}
 
 const testing = std.testing;
 
