@@ -88,10 +88,11 @@ All paths are relative to the app's folder, which each entry point makes the wor
    - A release Auto-Update already restarted into (`last_auto_update_version`) is left to Update Now. So a release that still reads as newer once installed can't reinstall itself in a loop.
 8. **Subsystems:**
    - Hand `App.start` the tray's owner, the timer window; it does the rest of this step.
-   - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks, the focus hook and the tray icon.
+   - Start the History and Intel panels, `MapPanel`, `Scout`'s event hooks and the focus hook.
    - Run `restart.run` from nothing running: scan windows, build the `ThumbnailSet`, create and wire `chatlog.Monitor` and `Trackers`, start the chatlog worker, create the `HotkeyManager` and start the tick timer.
+   - Add the tray icon, after the thumbnails, as Explorer can be slow to take it.
    - Queue the character-ID backfill, and move clients if `move_on_startup` is on.
-   - Fill the taskbar button's menu through `control/taskbar_menu.zig`, which runs again after each Save, as its labels follow the language and Simple Mode drops the panels.
+   - The first tick fills the taskbar button's menu, on a thread of its own (`control/taskbar_menu.zig`).
 9. **Focus grant:** Install it (`platform/windows/focus_grant.zig`).
 10. **Message loop:** Open the window the arguments name through `protocol/run.zig`, and on the first run the configuration window. Then run the `GetMessageA` loop until the app quits.
 
@@ -128,7 +129,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 
 | Field(s) | Lifetime |
 |---|---|
-| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `pending_click`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `ore_prices` (ore price `Fetcher`), `update_checker` (`update.Checker`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
+| `store` (`ProfileStore`), `global_settings`, `character_ids`, `scout`, `focus`, `pending_click`, `trackers`, `tray_icon`, and in `persistent` (`Persistent`): `roster`, `auto_colors` (`auto_colors.Store`), `exclusions` and `check_marks` (both name sets, `Exclusions`), `auto_move` (`auto_move.Verifier`), `notifications` (`center.Center`), `intel` (`Intel`), `panels` (`Panels`: the History, Intel and Map panels), `cpu_priority` (`CpuPriority`), `left_behind` (`left_behind.Checker`), `taskbar_menu` (`TaskbarMenu`), `ore_prices` (ore price `Fetcher`), `update_checker` (`update.Checker`), `update_install` (`install.Install`) | Whole run, across profile switches and Saves. `store` itself is replaced on a profile switch. |
 | `persistent.auto_minimizer` | Whole run; reset when a different profile loads, restarting each client's idle delay. |
 | `rebuilt.hotkey_manager` | Rebuilt by `restart.run` on every reload. |
 | `cycle` | Each cycle hotkey's position; reset whenever the hotkey manager is rebuilt. |
@@ -207,39 +208,40 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 
 ```text
 1. tray.Icon.retryIfMissing         re-add a missing tray icon, at most every 5 s
-2. alert_effects.releaseUnused      on full-scan ticks only: stop audio threads no alert uses
-3. Scout.update(should_scan)        hook events, plus a full EnumWindows at least once a second
-4. Roster.sync / refreshConfig / setActive
+2. TaskbarMenu.update               set the taskbar button's menu once the language or Simple Mode changes what it lists
+3. alert_effects.releaseUnused      on full-scan ticks only: stop audio threads no alert uses
+4. Scout.update(should_scan)        hook events, plus a full EnumWindows at least once a second
+5. Roster.sync / refreshConfig / setActive
                                     mirror Scout's windows, list newly logged-in characters in the profile (character_list.addTo), read new names' settings, record the foreground window
-5. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
-6. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
-7. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients) and doesn't peek at them (block_taskbar_peek): all on a setting change or Explorer restart, else new ones
-8. auto_colors.Store.flushIfNoClients
+6. CpuPriority.update               set each client's CPU priority from its role, slowing background ones once focus settles
+7. Verifier.followSync              auto-move clients that joined or logged in and verify pending moves; then actions.minimizeJoined starts new ones minimized
+8. taskbar.Marks.sync               mark clients so the taskbar hides over them (hide_taskbar_over_clients) and doesn't peek at them (block_taskbar_peek): all on a setting change or Explorer restart, else new ones
+9. auto_colors.Store.flushIfNoClients
                                     save generated colours, once no client is left
-9. membership.clearDeparted         drop the cycle exclusions and check marks of clients that logged out or closed
-10. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
-11. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
-12. focus.afterActiveRefresh        record focus, resync cycle cursors
-13. Roster.expireAlerts             drop expired alerts; flashing ones redraw, and once more as the flash ends
-14. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
-15. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
-16. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
-17. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
-18. AutoMinimizer.check             minimize idle clients on the roster
-19. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
+10. membership.clearDeparted        drop the cycle exclusions and check marks of clients that logged out or closed
+11. HotkeyManager.syncFocusFilter   tell the hook thread which windows are EVE, for require_eve_focus
+12. hooks.logFailedPosts            log hotkey posts the hook thread couldn't make
+13. focus.afterActiveRefresh        record focus, resync cycle cursors
+14. Roster.expireAlerts             drop expired alerts; flashing ones redraw, and once more as the flash ends
+15. Roster.refreshMinimized         each client's minimized state, skipping the dragged one
+16. ThumbnailSet.update             create, destroy or rename thumbnails to match the roster
+17. ThumbnailSet.checkHover         clear the hover border and zoom of thumbnails the cursor has left
+18. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
+19. AutoMinimizer.check             minimize idle clients on the roster
+20. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
                                     on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
-20. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
-21. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
-22. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
+21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
+22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
+23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;
                                     then redraw the thumbnails it marked dirty
-23. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
-24. ListWindow.render               the client list, when shown; last, so it shows this tick's rates and alerts
-25. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
-26. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
-27. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
+24. Checker.checkIfDue              every 2 s, Travel Mode's left-behind check
+25. ListWindow.render               the client list, when shown; last, so it shows this tick's rates and alerts
+26. Fetcher.fetchIfStale            hourly, with no EVE client open: fetch ore prices if the saved ones are stale
+27. followClientLogFolders          on a client change, off Windows: a missing log folder takes that client's Wine prefix's
+28. adjust tick interval            scan rate while awake or busy, else the 1 s idle rate
 ```
 
-`tick` runs steps 4–12 as `discoverWindows`, 13–18 as `updateThumbnails`, 20 as `ingestLogs` and 21–24 as `updatePanels`; 25 is `Fetcher.fetchIfStale`, 26 `followClientLogFolders` and 27 `scheduleNextTick`.
+`tick` runs steps 5–13 as `discoverWindows`, 14–19 as `updateThumbnails`, 21 as `ingestLogs` and 22–25 as `updatePanels`; 26 is `Fetcher.fetchIfStale`, 27 `followClientLogFolders` and 28 `scheduleNextTick`.
 
 ## Threads and concurrency
 
@@ -252,6 +254,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 | Sound worker | `notifications/sound.zig`, playing through `platform/sound_player.zig` (Media Foundation + `waveOut` on Windows, `paplay` on Linux) | Fire-and-forget command queue (`notifications/worker.zig`). |
 | Update check | `update.zig` (one-shot at startup and each time the dialog opens; App's, lent to the dialog) | A `util/background.zig` `Job`, then an `update_checked` event. |
 | Update install | `update/install.zig` (one-shot, from Update Now or at startup; App's `Install`, lent to the dialog) | Atomics on `Install`. Update Now's also posts a `knots_command` event per stage and every 256 KB, then one to exit; the startup install's wait reads the atomics. |
+| Taskbar menu | `control/taskbar_menu.zig` (one-shot at launch and once a Save changes the language or Simple Mode; App's) | A `util/background.zig` `Job` that delivers nothing. |
 | Dialog helpers | `pickers.zig`, `portraits.zig` (one-shot) | A `util/background.zig` `Queue`, then a `knots_command` event. |
 | Ore prices | `activity/ore_prices.zig` (one-shot, from Fetch Prices or once `ore_price_refresh` finds the saved prices stale; App's, lent to the dialog) | A `util/background.zig` `Queue`, then an `ore_prices_fetched` event. |
 | Map stats | `map/stats_feed.zig` (one-shot every 15 min while the Map Panel shows; taking a snapshot starts a second job for the logos of alliances it hasn't seen) | A `Job` each, taken on the tick. |

@@ -35,6 +35,7 @@
 - Lower memory use, less CPU while dragging the Map, and on Windows thumbnails appear and hide all at once, no longer one by one
 - Log Monitoring: far less CPU use as clients log in and open chat channels, most of all with years of old logs
 - Windows: showing or hiding every thumbnail takes less time
+- Windows: faster startup
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when far from the primary monitor, and the Map coming back once closed or hidden (thanks Z4NR34L)

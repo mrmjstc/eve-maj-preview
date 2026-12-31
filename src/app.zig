@@ -19,7 +19,7 @@ const auto_minimize = @import("control/auto_minimize.zig");
 const focus_mod = @import("control/focus.zig");
 const restart = @import("control/restart.zig");
 const external_settings = @import("control/external_settings.zig");
-const taskbar_menu = @import("control/taskbar_menu.zig");
+const taskbar_menu_mod = @import("control/taskbar_menu.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const tick_pace = @import("control/tick_pace.zig");
 const set = @import("thumbnail/set.zig");
@@ -115,6 +115,7 @@ pub const Persistent = struct {
     auto_minimizer: auto_minimize.AutoMinimizer,
     cpu_priority: cpu_priority_mod.CpuPriority,
     left_behind: left_behind_mod.Checker = .{},
+    taskbar_menu: taskbar_menu_mod.TaskbarMenu = .{},
     /// Its thread can outlive a Save or the configuration window that started it.
     ore_prices: ore_prices_mod.Fetcher,
     /// Checks at startup and each time the configuration window opens, which its thread can outlive.
@@ -201,17 +202,17 @@ pub const App = struct {
         });
         self.focus.start();
         self.scout.listenForEvents(wakeFromEvent);
+        try restart.run(self, null, null);
+        // After the thumbnails, since Explorer can be slow to take the icon.
         self.tray_icon = tray.Icon.init(self.allocator, tray_owner) catch |err| blk: {
             slog.warn("Failed to make the tray icon, so the app runs without one: {}", .{err});
             break :blk null;
         };
-        try restart.run(self, null, null);
         if (self.rebuilt.chatlog_monitor) |monitor| monitor.resolveCharacterIds(self.store.live.characters.items);
         // Clients already running never show up in a tick's changes.
         self.followClientLogFolders(self.scout.eveWindows());
         // Only the tick's syncs move and minimize clients that joined, so these, already running, stay put unless asked.
         self.persistent.auto_move.moveAllFor(.startup, &self.store.live, &self.global_settings, self.scout.eveWindows());
-        taskbar_menu.apply(self.allocator, &self.global_settings);
         self.wake();
     }
 
@@ -229,6 +230,7 @@ pub const App = struct {
         self.destroyThumbnailSet();
         self.persistent.auto_minimizer.deinit();
         self.persistent.cpu_priority.deinit();
+        self.persistent.taskbar_menu.deinit();
         self.persistent.ore_prices.deinit();
         self.persistent.update_checker.deinit();
         self.cycle.deinit(self.allocator);
@@ -362,7 +364,6 @@ pub const App = struct {
         defer draft_copy.deinit();
         try self.adoptGlobalDraft(&draft_copy);
         external_settings.apply(self.allocator, self.io, &self.global_settings);
-        taskbar_menu.apply(self.allocator, &self.global_settings);
     }
 
     /// Restarts on `draft` and saves it; adopting leaves the replaced values in `draft`.
@@ -432,6 +433,7 @@ pub const App = struct {
         const should_force_scan = schedule.nextTickWouldBeLate(tick_start.elapsedSince(self.last_forced_scan), FORCED_SCAN_INTERVAL_MS, self.tick_interval_ms);
         if (should_force_scan) self.last_forced_scan = tick_start;
         if (self.tray_icon) |*icon| icon.retryIfMissing(tick_start);
+        self.persistent.taskbar_menu.update(self.allocator, &self.global_settings);
         // Checked once a second rather than on Save, so an alert still playing then can finish first.
         if (should_force_scan) alert_effects.releaseUnused(&self.store.live);
 
