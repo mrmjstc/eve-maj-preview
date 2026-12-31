@@ -26,7 +26,10 @@ const HELD_BUTTONS = xlib.Button1Mask | xlib.Button2Mask | xlib.Button3Mask;
 /// Either of a thumbnail's two windows, which X keeps the pixels of in the holder, out of sight.
 const Child = struct {
     window: xlib.Window,
+    /// What's drawn in the window itself.
     picture: xlib.Picture,
+    /// Blended instead of `picture`; borrowed from a live preview, none without one.
+    live_picture: xlib.Picture = .none,
     /// On the screen.
     rect: Rect,
     /// Without an alpha channel, so only `opacity` lets anything show through.
@@ -319,7 +322,8 @@ const Stage = struct {
             const opacity: xlib.XRenderColor = .{ .alpha = @as(c_ushort, child.opacity) * 0x101 };
             const mask: xlib.Picture = if (child.opacity == 255) .none else xlib.XRenderCreateSolidFill(display, &opacity);
             defer if (mask != .none) xlib.XRenderFreePicture(display, mask);
-            xlib.XRenderComposite(display, xlib.PictOpOver, child.picture, mask, scratch.picture, source.left, source.top, 0, 0, destination.left, destination.top, @intCast(part.width()), @intCast(part.height()));
+            const pixels = if (child.live_picture != .none) child.live_picture else child.picture;
+            xlib.XRenderComposite(display, xlib.PictOpOver, pixels, mask, scratch.picture, source.left, source.top, 0, 0, destination.left, destination.top, @intCast(part.width()), @intCast(part.height()));
         }
         const place = target.relativeTo(screen.rect.topLeft());
         xlib.XRenderComposite(display, xlib.PictOpSrc, scratch.picture, .none, screen.picture, 0, 0, 0, 0, place.left, place.top, @intCast(size.width), @intCast(size.height));
@@ -488,6 +492,20 @@ pub fn noteDrawn(window: xlib.Window) void {
     const stage = if (g_stage) |*made| made else return;
     const child = stage.childOf(window) orelse return;
     stage.markChildStale(child);
+}
+
+/// Shows `picture` as `window`'s pixels until the next call or dropPicture, so it's freed only after one; false for a window that isn't on the stage.
+pub fn showPicture(window: xlib.Window, picture: xlib.Picture) bool {
+    const stage = if (g_stage) |*made| made else return false;
+    const child = stage.childOf(window) orelse return false;
+    child.live_picture = picture;
+    stage.markChildStale(child);
+    return true;
+}
+
+/// Goes back to what's drawn in `window` itself.
+pub fn dropPicture(window: xlib.Window) void {
+    _ = showPicture(window, .none);
 }
 
 /// The window X shows `window`'s cursor in, which is a monitor's for one on the stage.

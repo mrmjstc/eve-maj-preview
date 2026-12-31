@@ -1,4 +1,4 @@
-//! X11's live preview: the source's pixmap, which the Composite extension keeps, scaled into the destination by XRender whenever Damage says it changed.
+//! X11's live preview: the source's pixmap, which the Composite extension keeps, scaled by XRender into a frame for the destination whenever Damage says it changed.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
@@ -17,7 +17,7 @@ const FIXED_ONE = 1 << 16;
 
 pub const NativeEvent = *const xlib.XEvent;
 
-/// A window whose pixmap can be shown.
+/// A window and how XRender reads its pixels.
 const Pictured = struct {
     window: xlib.Window,
     /// Xlib's own, never freed.
@@ -30,17 +30,29 @@ const Child = struct {
     damage: xlib.Damage,
 };
 
+/// The source as last read, at the destination's size; X keeps no pixels of a minimized source to read again.
+const Frame = struct {
+    pixmap: xlib.Pixmap,
+    picture: xlib.Picture,
+    size: Size,
+
+    fn deinit(self: *Frame, connection: *const Connection) void {
+        xlib.XRenderFreePicture(connection.display, self.picture);
+        _ = xlib.XFreePixmap(connection.display, self.pixmap);
+    }
+};
+
 /// Needs the source's structure events selected, as ProcessWatch selects them, to follow it being restored or resized.
 pub const LivePreview = struct {
     source: Pictured,
     source_size: Size,
     /// Shown instead of the source, which is black while a child has its own pixmap, as Xwayland can give the one a game presents to.
     child: ?Child = null,
-    /// The child's or the source's; none if the source was unmapped (minimized) when last named, and kept through a later unmap, holding its last frame.
-    source_pixmap: xlib.Pixmap = .none,
-    /// None alongside source_pixmap.
-    source_picture: xlib.Picture = .none,
-    destination: xlib.Window,
+    /// Null until the source is first seen mapped, and kept while it's minimized.
+    frame: ?Frame = null,
+    destination: Pictured,
+    /// The destination's.
+    depth: c_uint,
     destination_picture: xlib.Picture,
     /// The source's.
     damage: xlib.Damage,
@@ -63,58 +75,57 @@ pub const LivePreview = struct {
         var preview: LivePreview = .{
             .source = .{ .window = source_window, .format = source_format },
             .source_size = .{ .width = source_attributes.width, .height = source_attributes.height },
-            .destination = destination,
+            .destination = .{ .window = destination, .format = destination_format },
+            .depth = @intCast(destination_attributes.depth),
             .destination_picture = xlib.XRenderCreatePicture(connection.display, destination.drawable(), destination_format, 0, null),
             .damage = xlib.XDamageCreate(connection.display, source_window.drawable(), xlib.XDamageReportNonEmpty),
             .size = size,
         };
-        preview.nameSourcePixmap(connection);
-        preview.draw(connection);
+        preview.bind(connection);
+        preview.renewFrame(connection);
         return preview;
     }
 
     pub fn resize(self: *LivePreview, size: Size) void {
         const connection = connection_mod.current() orelse return;
         self.size = size;
-        self.applyScale(connection);
-        self.draw(connection);
+        self.renewFrame(connection);
     }
 
     pub fn deinit(self: *LivePreview) void {
         const connection = connection_mod.current() orelse return;
+        thumbnail_stage.dropPicture(self.destination.window);
         xlib.XDamageDestroy(connection.display, self.damage);
         xlib.XRenderFreePicture(connection.display, self.destination_picture);
         self.dropChild(connection);
-        self.freeSourcePixmap(connection);
+        if (self.frame) |*frame| frame.deinit(connection);
     }
 
     /// True once a child has come to hide the source's picture, which X11 sends no event for; waits for the server.
     pub fn isLost(self: *const LivePreview) bool {
-        if (self.child != null or self.source_pixmap == .none) return false;
+        if (self.child != null) return false;
         const connection = connection_mod.current() orelse return false;
         const covering = self.coveringChild(connection) orelse return false;
-        const pixmap = namedPixmap(connection, covering.window) orelse return false;
-        _ = xlib.XFreePixmap(connection.display, pixmap);
-        return true;
+        return hasOwnPixmap(connection, covering.window);
     }
 
     /// Follows the source being restored, too, which gives it a new pixmap, as a resize does.
     pub fn handleNativeEvent(self: *LivePreview, event: NativeEvent) void {
         const connection = connection_mod.current() orelse return;
         switch (event.type) {
-            xlib.Expose => if (event.xany.window == self.destination) self.draw(connection),
+            xlib.Expose => if (event.xany.window == self.destination.window) self.draw(connection),
             xlib.MapNotify => {
                 if (event.xdestroywindow.window != self.source.window) return;
-                self.nameSourcePixmap(connection);
-                self.draw(connection);
+                self.bind(connection);
+                self.renewFrame(connection);
             },
             xlib.ConfigureNotify => {
                 const configure = &event.xconfigure;
                 if (configure.window != self.source.window) return;
                 if (configure.width == self.source_size.width and configure.height == self.source_size.height) return;
                 self.source_size = .{ .width = configure.width, .height = configure.height };
-                self.nameSourcePixmap(connection);
-                self.draw(connection);
+                self.bind(connection);
+                self.renewFrame(connection);
             },
             else => {
                 const damage_event_base = connection.damage_event_base orelse return;
@@ -123,39 +134,72 @@ pub const LivePreview = struct {
                 const child_damage: ?xlib.Damage = if (self.child) |child| child.damage else null;
                 if (damage != self.damage and damage != child_damage) return;
                 xlib.XDamageSubtract(connection.display, damage, .none, .none);
-                if (self.child != null and damage == self.damage) {
-                    // The client draws into the source again, so the child may have lost its pixmap.
-                    self.nameSourcePixmap(connection);
-                } else {
-                    // Xwayland may have swapped the window's pixmap; a damaged window is mapped, so naming it needs no round trip.
-                    self.freeSourcePixmap(connection);
-                    self.takeSourcePixmap(connection, xlib.XCompositeNameWindowPixmap(connection.display, self.pictured().window));
-                }
-                self.draw(connection);
+                // The client draws into the source again, so the child may have lost its pixmap.
+                if (self.child != null and damage == self.damage) self.bind(connection);
+                self.updateFrame(connection);
             },
         }
     }
 
     /// The X server doesn't keep the destination's contents, so each Expose draws it again too.
     fn draw(self: *const LivePreview, connection: *const Connection) void {
-        if (self.source_picture == .none) return;
-        const width = clampedDimension(self.size.width);
-        const height = clampedDimension(self.size.height);
-        xlib.XRenderComposite(connection.display, xlib.PictOpSrc, self.source_picture, .none, self.destination_picture, 0, 0, 0, 0, 0, 0, width, height);
-        thumbnail_stage.noteDrawn(self.destination);
+        const frame = self.frame orelse return;
+        // Not through the stage's hidden window, which Xwayland gives buffers of its own as if it were on the screen.
+        if (thumbnail_stage.showPicture(self.destination.window, frame.picture)) return;
+        composite(connection, frame.picture, self.destination_picture, frame.size);
     }
 
-    /// Leaves the preview blank while the source is unmapped, until its MapNotify names it again.
-    fn nameSourcePixmap(self: *LivePreview, connection: *const Connection) void {
-        self.freeSourcePixmap(connection);
-        self.dropChild(connection);
-        if (self.coveringChild(connection)) |covering| {
-            if (namedPixmap(connection, covering.window)) |pixmap| {
-                self.child = .{ .pictured = covering, .damage = xlib.XDamageCreate(connection.display, covering.window.drawable(), xlib.XDamageReportNonEmpty) };
-                return self.takeSourcePixmap(connection, pixmap);
-            }
+    /// Reads and shows the source again after it was damaged; waits for the server only while there's no frame.
+    fn updateFrame(self: *LivePreview, connection: *const Connection) void {
+        const frame = self.frame orelse return self.renewFrame(connection);
+        // Named each time, as Xwayland may have swapped it; that fails if the source has just been minimized, which leaves the last frame.
+        self.readInto(connection, frame, xlib.XCompositeNameWindowPixmap(connection.display, self.pictured().window));
+        self.draw(connection);
+    }
+
+    /// Shows the source in a new frame, or the last one fitted to the destination while the source is minimized; waits for the server.
+    fn renewFrame(self: *LivePreview, connection: *const Connection) void {
+        if (namedPixmap(connection, self.pictured().window)) |pixmap| {
+            const frame = self.newFrame(connection);
+            self.readInto(connection, frame, pixmap);
+            return self.replaceFrame(connection, frame);
         }
-        self.takeSourcePixmap(connection, namedPixmap(connection, self.source.window) orelse return);
+        const last = self.frame orelse return;
+        if (std.meta.eql(last.size, self.size)) return;
+        const fitted = self.newFrame(connection);
+        setScale(connection, last.picture, last.size, fitted.size);
+        composite(connection, last.picture, fitted.picture, fitted.size);
+        self.replaceFrame(connection, fitted);
+    }
+
+    /// Takes ownership of `pixmap`.
+    fn readInto(self: *const LivePreview, connection: *const Connection, frame: Frame, pixmap: xlib.Pixmap) void {
+        defer _ = xlib.XFreePixmap(connection.display, pixmap);
+        const picture = smoothPicture(connection, pixmap, self.pictured().format);
+        defer xlib.XRenderFreePicture(connection.display, picture);
+        setScale(connection, picture, self.source_size, frame.size);
+        composite(connection, picture, frame.picture, frame.size);
+    }
+
+    fn newFrame(self: *const LivePreview, connection: *const Connection) Frame {
+        const pixmap = xlib.XCreatePixmap(connection.display, connection.root.drawable(), xlib.dimensionOf(self.size.width), xlib.dimensionOf(self.size.height), self.depth);
+        return .{ .pixmap = pixmap, .picture = smoothPicture(connection, pixmap, self.destination.format), .size = self.size };
+    }
+
+    fn replaceFrame(self: *LivePreview, connection: *const Connection, frame: Frame) void {
+        var replaced = self.frame;
+        self.frame = frame;
+        self.draw(connection);
+        // Only now, as the stage borrows its picture until another is drawn.
+        if (replaced) |*old| old.deinit(connection);
+    }
+
+    /// Picks the window to read, as a child can gain or lose a pixmap of its own; waits for the server.
+    fn bind(self: *LivePreview, connection: *const Connection) void {
+        self.dropChild(connection);
+        const covering = self.coveringChild(connection) orelse return;
+        if (!hasOwnPixmap(connection, covering.window)) return;
+        self.child = .{ .pictured = covering, .damage = xlib.XDamageCreate(connection.display, covering.window.drawable(), xlib.XDamageReportNonEmpty) };
     }
 
     fn pictured(self: *const LivePreview) Pictured {
@@ -188,32 +232,6 @@ pub const LivePreview = struct {
         xlib.XDamageDestroy(connection.display, child.damage);
         self.child = null;
     }
-
-    /// After freeSourcePixmap.
-    fn takeSourcePixmap(self: *LivePreview, connection: *const Connection, pixmap: xlib.Pixmap) void {
-        self.source_pixmap = pixmap;
-        self.source_picture = xlib.XRenderCreatePicture(connection.display, pixmap.drawable(), self.pictured().format, 0, null);
-        xlib.XRenderSetPictureFilter(connection.display, self.source_picture, "bilinear", null, 0);
-        self.applyScale(connection);
-    }
-
-    fn freeSourcePixmap(self: *LivePreview, connection: *const Connection) void {
-        if (self.source_picture != .none) xlib.XRenderFreePicture(connection.display, self.source_picture);
-        if (self.source_pixmap != .none) _ = xlib.XFreePixmap(connection.display, self.source_pixmap);
-        self.source_picture = .none;
-        self.source_pixmap = .none;
-    }
-
-    /// XRender's transform maps destination pixels to source ones, so it holds source over destination.
-    fn applyScale(self: *const LivePreview, connection: *const Connection) void {
-        if (self.source_picture == .none) return;
-        var transform: xlib.XTransform = .{ .matrix = .{
-            .{ scaleOf(self.source_size.width, self.size.width), 0, 0 },
-            .{ 0, scaleOf(self.source_size.height, self.size.height), 0 },
-            .{ 0, 0, FIXED_ONE },
-        } };
-        xlib.XRenderSetPictureTransform(connection.display, self.source_picture, &transform);
-    }
 };
 
 /// Null if `window` is unmapped, or shows through its parent's pixmap; waits for the server.
@@ -221,6 +239,33 @@ fn namedPixmap(connection: *const Connection, window: xlib.Window) ?xlib.Pixmap 
     const pixmap = xlib.XCompositeNameWindowPixmap(connection.display, window);
     if (connection.syncErrorCode() != null) return null;
     return pixmap;
+}
+
+/// False too while `window` is unmapped; waits for the server.
+fn hasOwnPixmap(connection: *const Connection, window: xlib.Window) bool {
+    const pixmap = namedPixmap(connection, window) orelse return false;
+    _ = xlib.XFreePixmap(connection.display, pixmap);
+    return true;
+}
+
+fn smoothPicture(connection: *const Connection, pixmap: xlib.Pixmap, format: *const xlib.XRenderPictFormat) xlib.Picture {
+    const picture = xlib.XRenderCreatePicture(connection.display, pixmap.drawable(), format, 0, null);
+    xlib.XRenderSetPictureFilter(connection.display, picture, "bilinear", null, 0);
+    return picture;
+}
+
+fn composite(connection: *const Connection, source: xlib.Picture, destination: xlib.Picture, size: Size) void {
+    xlib.XRenderComposite(connection.display, xlib.PictOpSrc, source, .none, destination, 0, 0, 0, 0, 0, 0, clampedDimension(size.width), clampedDimension(size.height));
+}
+
+/// XRender's transform maps destination pixels to source ones, so it holds source over destination.
+fn setScale(connection: *const Connection, picture: xlib.Picture, source: Size, destination: Size) void {
+    var transform: xlib.XTransform = .{ .matrix = .{
+        .{ scaleOf(source.width, destination.width), 0, 0 },
+        .{ 0, scaleOf(source.height, destination.height), 0 },
+        .{ 0, 0, FIXED_ONE },
+    } };
+    xlib.XRenderSetPictureTransform(connection.display, picture, &transform);
 }
 
 fn scaleOf(source: i32, destination: i32) xlib.XFixed {
