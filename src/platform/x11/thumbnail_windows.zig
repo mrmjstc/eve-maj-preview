@@ -155,6 +155,10 @@ pub const Pair = struct {
         return self.picture.isShown();
     }
 
+    pub fn isShownAs(self: *const Pair, is_shown: bool) bool {
+        return self.picture.isShown() == is_shown;
+    }
+
     pub fn show(self: *const Pair, is_shown: bool) void {
         const connection = connection_mod.current() orelse return;
         if (self.picture.isShown() == is_shown) return;
@@ -298,6 +302,12 @@ pub const Batch = struct {
     pub fn show(self: *Batch, pair: *const Pair) bool {
         _ = self;
         pair.show(true);
+        return true;
+    }
+
+    pub fn hide(self: *const Batch, pair: *const Pair) bool {
+        _ = self;
+        pair.show(false);
         return true;
     }
 

@@ -45,8 +45,9 @@ pub fn insertAfter() win32.HWND {
             // Explorer's windows below one of ours, such as a taskbar a panel lies over, aren't in front.
             if (!isOfClass(hwnd, &MENU_CLASSES)) break;
             is_in_use = true;
-        } else if (!win32.isExplorerOwned(hwnd)) {
+        } else if (!is_in_use or !win32.isExplorerOwned(hwnd)) {
             // Never another app's, as Windows refuses to place a window behind an elevated one's.
+            // Explorer's only count once something is in use, and asking whose a window is takes far longer than the walk.
             continue;
         }
         lowest_in_front = hwnd;

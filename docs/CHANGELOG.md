@@ -32,8 +32,9 @@
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 - Client List: its colors, rate settings and Hide When No EVE Focus are its own, no longer the thumbnails', and the Setup order is now Custom, set on the Characters tab
 - Laser Idle is now Mining Idle: it also fires when every laser stops, such as after a rock runs out, and waits 15 seconds by default instead of 30
-- Lower memory use, less CPU while dragging the Map, and on Windows thumbnails appear all at once, no longer one by one
+- Lower memory use, less CPU while dragging the Map, and on Windows thumbnails appear and hide all at once, no longer one by one
 - Log Monitoring: far less CPU use as clients log in and open chat channels, most of all with years of old logs
+- Windows: showing or hiding every thumbnail takes less time
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when far from the primary monitor, and the Map coming back once closed or hidden (thanks Z4NR34L)

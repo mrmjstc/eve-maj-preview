@@ -81,6 +81,10 @@ pub const Pair = struct {
         return win32.isWindowVisible(self.picture);
     }
 
+    pub fn isShownAs(self: *const Pair, is_shown: bool) bool {
+        return win32.isWindowVisible(self.picture) == is_shown and win32.isWindowVisible(self.overlay) == is_shown;
+    }
+
     pub fn show(self: *const Pair, is_shown: bool) void {
         const show_command: c_int = if (is_shown) win32.SW_SHOWNA else win32.SW_HIDE;
         // ShowWindow is a slow kernel call even when nothing changes, and every render calls this.
@@ -220,15 +224,25 @@ pub const Batch = struct {
         return self.advance(if (after_picture) |next| self.deferRaise(next, pair.overlay, win32.SWP_SHOWWINDOW) else null);
     }
 
+    pub fn hide(self: *Batch, pair: *const Pair) bool {
+        const hdwp = self.hdwp orelse return false;
+        const after_overlay = deferHide(hdwp, pair.overlay);
+        return self.advance(if (after_overlay) |next| deferHide(next, pair.picture) else null);
+    }
+
     fn deferRaise(self: *const Batch, hdwp: win32.HDWP, hwnd: win32.HWND, show_flag: win32.UINT) ?win32.HDWP {
         return win32.DeferWindowPos(hdwp, hwnd, self.insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE | show_flag);
+    }
+
+    fn deferHide(hdwp: win32.HDWP, hwnd: win32.HWND) ?win32.HDWP {
+        return win32.DeferWindowPos(hdwp, hwnd, win32.HWND_NOTOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOZORDER | win32.SWP_NOACTIVATE | win32.SWP_HIDEWINDOW);
     }
 
     /// Logs the batch's first failure; the steps after it are refused without a word.
     fn advance(self: *Batch, next: ?win32.HDWP) bool {
         self.hdwp = next;
         if (next != null) return true;
-        slog.warn("Failed to move, raise or show the thumbnails together: error {d}", .{win32.GetLastError()});
+        slog.warn("Failed to move, raise, show or hide the thumbnails together: error {d}", .{win32.GetLastError()});
         return false;
     }
 

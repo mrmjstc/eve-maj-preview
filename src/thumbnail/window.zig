@@ -21,6 +21,14 @@ const slog = log.Scoped("thumbnail");
 /// The owned strings the render cache borrows, so only replaceText may swap them.
 pub const OwnedText = enum { character_name, system_name, group_badge_label };
 
+/// Whether ThumbnailSet is waiting to show or hide a thumbnail together with others, which costs far less than one at a time.
+pub const ShowHold = union(enum) {
+    none,
+    held,
+    /// What show was last asked for while held.
+    asked: bool,
+};
+
 pub const ThumbnailWindow = struct {
     windows: thumbnail_windows.Pair,
     /// Null while the thumbnail is blank, or its preview waits to start again; only applyLivePreview and dropLivePreview set it.
@@ -34,8 +42,8 @@ pub const ThumbnailWindow = struct {
     /// The roster client's revision when ThumbnailSet last took up its changes.
     seen_revision: u32 = 0,
     needs_render: bool = false,
-    /// New, and kept hidden until ThumbnailSet shows it with the others.
-    is_show_pending: bool = false,
+    /// Only ThumbnailSet starts and ends it.
+    show_hold: ShowHold = .none,
     /// Set by drag/thumbnail.zig for as long as either of its windows is dragged.
     is_dragged: bool = false,
     /// Only ThumbnailSet.setHovered writes it.
@@ -161,10 +169,10 @@ pub const ThumbnailWindow = struct {
         return self.containsPoint(cursor);
     }
 
-    /// Doesn't show one with is_show_pending set, which ThumbnailSet shows itself.
-    pub fn show(self: *const ThumbnailWindow, is_shown: bool) void {
-        if (is_shown and self.is_show_pending) return;
-        self.windows.show(is_shown);
+    /// Only noted while show_hold is set, for ThumbnailSet to apply.
+    pub fn show(self: *ThumbnailWindow, is_shown: bool) void {
+        if (self.show_hold == .none) return self.windows.show(is_shown);
+        self.show_hold = .{ .asked = is_shown };
     }
 
     /// Whether its last render meant it to be on screen.

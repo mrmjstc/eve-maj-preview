@@ -157,6 +157,7 @@ pub const SWP_NOZORDER = 0x0004;
 pub const SWP_NOACTIVATE = 0x0010;
 pub const SWP_FRAMECHANGED = 0x0020;
 pub const SWP_SHOWWINDOW = 0x0040;
+pub const SWP_HIDEWINDOW = 0x0080;
 pub const SWP_ASYNCWINDOWPOS = 0x4000;
 
 pub const GWLP_USERDATA = -21;

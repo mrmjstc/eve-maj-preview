@@ -88,6 +88,11 @@ pub const Pair = struct {
         return self.impl.isShown();
     }
 
+    /// Whether `show(is_shown)` would change nothing.
+    pub fn isShownAs(self: *const Pair, is_shown: bool) bool {
+        return self.impl.isShownAs(is_shown);
+    }
+
     /// Never activating either, which would take focus from the client; cheap when nothing changes.
     pub fn show(self: *const Pair, is_shown: bool) void {
         self.impl.show(is_shown);
@@ -200,6 +205,11 @@ pub const Batch = struct {
     /// Shows both windows at the top of the topmost band, the overlay above the picture; false once the batch has failed.
     pub fn show(self: *Batch, pair: *const Pair) bool {
         return self.impl.show(&pair.impl);
+    }
+
+    /// Hides both windows; false once the batch has failed.
+    pub fn hide(self: *Batch, pair: *const Pair) bool {
+        return self.impl.hide(&pair.impl);
     }
 
     /// Applies what's queued.
