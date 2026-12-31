@@ -61,17 +61,20 @@ How much CPU each preview tool uses with 20 EVE clients open and log reading (sy
 
 | Tool | Idle | Chat and combat logs updating | Switching clients | Memory |
 |---|---|---|---|---|
-| **EVE-Maj Preview 1.0.12** | **0.40** | **0.89** | **1.66** | **6 MB** |
-| EVE-APM Preview 0.9.9 | 0.92 | 2.63 | 4.07 | 14 MB |
-| EVE-X-Preview 1.7.0.8 | 15.13 | 15.29 | 18.59 | 18 MB |
-| EVE-O Preview 10.1.0.34 | 16.61 | 15.90 | 31.53 | 188 MB |
-| Nicotine 0.6.0 (doesn't read logs) | 22.75 | 22.89 | 24.03 | 66 MB |
-| EVE-IW-Preview 0.20.36 | 13.66 | 31.28 | 28.17 | 121 MB |
-| EVE-MultiPreview 3.1.23 | 7.46 | 53.38 | 41.04 | 156 MB |
+| **EVE-Maj Preview 1.0.12** | **0.47** | **1.11** | **2.04** | **6 MB** |
+| EVE-APM Preview 0.9.9 | 1.04 | 3.00 | 4.50 | 14 MB |
+| EVE-O Preview (Proopai) 8.0.2.1 (doesn't read logs) | 13.25 | 13.22 | 13.04 | 34 MB |
+| EVE-O Preview (Phrynohyas) 5.1.0 (doesn't read logs) | 15.22 | 14.97 | 14.85 | 41 MB |
+| EVE-X-Preview (khivus) 1.7.0.8 | 15.99 | 16.14 | 18.39 | 18 MB |
+| EVE-O Preview (EveOPlus) 10.1.0.35 | 17.32 | 16.54 | 31.55 | 157 MB |
+| Nicotine 0.6.0 (doesn't read logs) | 24.07 | 24.90 | 25.14 | 65 MB |
+| EVE-IW-Preview 0.20.52 | 15.62 | 30.56 | 28.35 | 108 MB |
+| EVE MultiPreview 3.1.24 | 8.88 | 58.36 | 46.38 | 158 MB |
+| EVE-O Preview (lemonpies) 9.0.0 | 44.45 | 69.01 | 61.66 | 48 MB |
 
-CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 0.89 is about 0.1% of one core. Nicotine doesn't read logs, so its figure for logs updating is just what it used while the clients were writing theirs.
+CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 1.11 is about 0.1% of one core. For a tool that doesn't read logs, the figure for logs updating is just what it used while the clients were writing theirs.
 
-Measured on 27 December 2026 in virtual machines running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. EVE-Maj Preview was a development build. The raw data, including runs with log reading off, is in [docs/benchmarks/cpu.csv](docs/benchmarks/cpu.csv).
+Measured on 31 December 2026 in virtual machines running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. EVE-Maj Preview was a development build. Every run, including those with log reading off, is in [results.csv](docs/benchmarks/results.csv), and you can run [the benchmark](tools/benchmark) yourself.
 
 ## Installation
 

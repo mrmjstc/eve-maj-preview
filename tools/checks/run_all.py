@@ -3,7 +3,7 @@
 Usage, from anywhere in the repo:
     python tools/checks/run_all.py
 
-duplicates.py gates only on stale allowlist entries: its matches are for review. The Linux app is type-checked too, as nothing else built on Windows compiles it; --no-build skips that, for CI, whose Linux job builds the app. The exit code is 1 if any checker failed.
+duplicates.py gates only on stale allowlist entries: its matches are for review. The benchmark's tests run too, on Windows. The Linux app is type-checked, as nothing else built on Windows compiles it; --no-build skips that, for CI, whose Linux job builds the app. The exit code is 1 if any checker failed.
 """
 import argparse
 import os
@@ -28,6 +28,9 @@ def main():
     if not options.no_build:
         # The check still asks pkg-config about libraries it never links: a missing pkg-config is skipped quietly, a broken one (Strawberry Perl's) prints errors.
         gates.append(("linux_check", LINUX_CHECK, {**environment, "PKG_CONFIG": "pkg-config-absent"}))
+    # The benchmark, which runs on Windows alone, deletes logs and settings, so what it must never delete is checked too.
+    if sys.platform == "win32":
+        gates.append(("benchmark_tests", (sys.executable, "-m", "unittest", "discover", "-s", os.path.join("tools", "benchmark")), environment))
     failed = []
     for name, command, gate_environment in gates:
         result = subprocess.run(command, cwd=REPO, capture_output=True, encoding="utf-8", errors="replace", env=gate_environment)

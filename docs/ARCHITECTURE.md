@@ -696,6 +696,10 @@ Python (stdlib only) checks that a script can decide and the compiler doesn't. `
 | `knots_patches.py` | `deps/knots/patches/` out of step with the vendored files, their `EVE-Maj patch` markers or `PATCHES.md`; `tools/update_knots.py export` rewrites the patches. |
 | `duplicates.py` | Copied runs of code; for review, gating only on stale allowlist entries (`--stale`). |
 
+## Benchmark (`tools/benchmark/`)
+
+Python (stdlib only) that measures the CPU and memory a preview tool uses with 20 stand-in clients. The README's Performance figures come from it, and `docs/benchmarks/results.csv` holds every round. Its [README](../tools/benchmark/README.md) says how to run it and add a tool. `run_all.py` runs its tests on Windows.
+
 ## Other modules
 
 | Module | Role |
