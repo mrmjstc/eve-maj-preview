@@ -46,7 +46,7 @@ fn addEntry(window: *Window, context: *ui.Frame, profile: ProfileRef) void {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const entries = profile.target.system_colors.items;
-    const list = try window.widgets.openCardRoster(context, .str("knots.system_color.roster"), true);
+    const list = try window.widgets.openRoster(context, .str("knots.system_color.roster"));
     const arena = context.arena();
     for (entries, 0..) |entry, index| {
         const row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.system_color.row").indexed(index), index == window.kept.system_colors.selected.index, null);

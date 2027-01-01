@@ -7,6 +7,7 @@ const positions = @import("../positions.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
+const faces = @import("../faces.zig");
 const chatlog = @import("chatlog.zig");
 const client_list = @import("client_list.zig");
 const client_windows = @import("client_windows.zig");
@@ -261,9 +262,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     const shown_name = try widgets.fittedText(context, name, &style.overview_group_name, style.OVERVIEW_GROUP_NAMES_WIDTH);
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_name, .style = &style.overview_group_name });
     const members = group.characters.items;
-    var logged_in_count: usize = 0;
-    for (members) |member| logged_in_count += @intFromBool(positions.isListed(logged_in_names, member));
-    const count_text = try lang.format(arena, "{online} of {total} logged in", .{ .online = logged_in_count, .total = members.len });
+    const count_text = try hotkey_groups.loggedInCount(arena, members, logged_in_names);
     try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count_text, .style = &style.overview_group_count });
     try names.close(context);
     try groupFaces(window, context, key.indexed(4), members, logged_in_names);
@@ -273,8 +272,8 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     } else {
         // Half each, past their names and the faces' least.
         const room = (widgets.measuredBox(context.ui(), key).w() - style.OVERVIEW_GROUP_KEYS_MARGIN) / 2;
-        try groupKey(context, key.indexed(5), "Back", group.backward_key, room);
-        try groupKey(context, key.indexed(6), "Forward", group.forward_key, room);
+        try hotkey_groups.showCycleKey(context, key.indexed(5), "Back", group.backward_key, room);
+        try hotkey_groups.showCycleKey(context, key.indexed(6), "Forward", group.forward_key, room);
     }
     try row.close(context);
     return row.is_clicked;
@@ -284,39 +283,23 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
 fn groupFaces(window: *Window, context: *ui.Frame, key: ui.Key, members: []const []const u8, logged_in_names: []const []const u8) !void {
     const arena = context.arena();
     const ui_state = context.ui();
-    const faces = Rect{ .key = key, .style = &style.overview_faces };
+    const row = Rect{ .key = key, .style = &style.overview_faces };
     // Unmeasured, it shows none for a frame.
     if (ui_state.state.get(.measured, key.hash()) == null) context.requestRedraw();
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
-    _ = try faces.open(context);
+    _ = try row.open(context);
     const gap = comptime style.overview_faces.gap.?;
-    const slot_count: usize = @trunc((widgets.measuredBox(ui_state, key).w() + gap) / (style.OVERVIEW_FACE_SIZE + gap));
+    const slot_count: usize = @trunc((widgets.measuredBox(ui_state, key).w() + gap) / (style.FACE_SIZE + gap));
     // The last slot counts the members there's no room for.
     const shown_count = @min(MAX_FACES_SHOWN, if (members.len <= slot_count) members.len else slot_count -| 1);
     for (members[0..shown_count], 0..) |member, member_index| {
         const face_key = key.indexed(member_index + 1);
-        const box = Rect{ .key = face_key, .style = &style.overview_face_box };
-        _ = try box.open(context);
-        const face = window.host.portraits.image(arena, face_key.indexed(1), member, &style.overview_face) orelse
-            window.images.image(.default_portrait, face_key.indexed(2), &style.overview_face);
-        if (face) |image| try context.e(image);
-        if (positions.isListed(logged_in_names, member)) try context.e(Rect{ .key = face_key.indexed(3), .style = &style.overview_face_ring });
-        try box.close(context);
+        try faces.show(window, context, face_key, member, .small, positions.isListed(logged_in_names, member));
     }
     if (slot_count > 0 and shown_count < members.len) {
         try context.e(Text{ .selectable = false, .key = key.indexed(0), .content = try arena.print("+{d}", .{members.len - shown_count}), .style = &style.overview_group_count });
     }
-    try faces.close(context);
-}
-
-/// A cycle key after its name, or nothing while it isn't set.
-fn groupKey(context: *ui.Frame, key: ui.Key, label: []const u8, keys: config.KeyList, room: f32) !void {
-    if (keys.isEmpty()) return;
-    const labelled = Rect{ .key = key, .style = &style.overview_group_key };
-    _ = try labelled.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(label), .style = &style.muted_text });
-    try hotkey.showCombo(context, key.indexed(2), keys.slice()[0], room);
-    try labelled.close(context);
+    try row.close(context);
 }
 
 fn whatsOn(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {

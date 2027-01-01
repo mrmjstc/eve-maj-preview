@@ -93,7 +93,11 @@ pub const Tab = enum {
         return switch (self) {
             .overview => "What's on, and what needs your attention.",
             .general => "The app itself. These settings are the same in every profile.",
-            .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+            .characters => "Your characters, and how each one differs from the rest.",
+            .hotkey_groups => "Characters you play together, and the keys that switch between them.",
+            .client_windows => "What the app does with EVE's own windows.",
+            .performance => "Make several clients easier on this PC.",
+            .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
         };
     }
 
@@ -156,6 +160,7 @@ pub const Page = enum {
     characters,
     hotkey_groups,
     client_windows,
+    window_filters,
     performance,
     appearance,
     placement,
@@ -175,7 +180,7 @@ pub const Page = enum {
             .overview => .overview,
             .characters => .characters,
             .hotkey_groups => .hotkey_groups,
-            .client_windows => .client_windows,
+            .client_windows, .window_filters => .client_windows,
             .performance => .performance,
             .appearance => .appearance,
             .placement => .placement,
@@ -197,7 +202,9 @@ pub const Page = enum {
             .app => "App",
             .logs_and_prices => "Logs & Prices",
             .about => "About",
-            .overview, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
+            .client_windows => "Windows",
+            .window_filters => "Window Filters",
+            .overview, .characters, .hotkey_groups, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
         };
     }
 
@@ -208,15 +215,15 @@ pub const Page = enum {
     /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
     pub fn isOneColumn(self: Page) bool {
         return switch (self) {
-            .overview, .app, .logs_and_prices, .about => false,
-            .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
+            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance => false,
+            .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
         };
     }
 
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
+            .characters, .hotkey_groups, .window_filters, .event_alerts, .chat_alerts => true,
             .overview, .app, .logs_and_prices, .about, .placement, .client_windows, .appearance, .notification_history, .map_panel, .intel, .map_colors, .hotkeys, .mouse, .notifications, .performance => false,
         };
     }
@@ -226,6 +233,7 @@ pub const Page = enum {
         return switch (self) {
             .overview, .app, .about, .characters, .appearance, .hotkeys, .hotkey_groups => .simple,
             .logs_and_prices, .client_windows, .performance, .placement, .map_panel, .intel, .map_colors, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => .standard,
+            .window_filters => .advanced,
         };
     }
 

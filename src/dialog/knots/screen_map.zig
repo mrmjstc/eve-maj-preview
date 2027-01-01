@@ -36,12 +36,15 @@ const MIN_CUT_NAME_WIDTH = 30;
 
 /// How much room a preview takes; the desktop's shape decides which of its sides reaches the limit.
 pub const Size = enum {
+    /// Beside text, in a box of its own.
+    tiny,
     small,
     /// Tall enough for names in most boxes.
     large,
 
     fn maxHeight(self: Size) f32 {
         return switch (self) {
+            .tiny => 91,
             .small => 120,
             .large => 270,
         };
@@ -70,6 +73,9 @@ const Name = struct {
     /// Just the text's own area, rather than the box it names.
     box: Box,
 };
+
+/// A monitor by the number its preview shows, and a point from that monitor's top left.
+pub const MonitorPoint = struct { number: usize, x: i32, y: i32 };
 
 /// Built and shown within one frame; its slices live in the frame arena, so there's nothing to free.
 pub const ScreenMap = struct {
@@ -254,3 +260,12 @@ pub const ScreenMap = struct {
         return MAX_WIDTH;
     }
 };
+
+/// Which monitor `point`, in desktop pixels, is on; null off all of them.
+pub fn monitorPoint(point: geometry.Point) ?MonitorPoint {
+    var monitor_buffer: [MAX_MONITORS]geometry.Rect = undefined;
+    for (monitors.monitorRects(&monitor_buffer), 1..) |screen, number| {
+        if (screen.containsPoint(point)) return .{ .number = number, .x = point.x - screen.left, .y = point.y - screen.top };
+    }
+    return null;
+}

@@ -4,6 +4,7 @@ const ui = @import("ui");
 const config = @import("../../config.zig");
 const key_list = @import("../../config/key_list.zig");
 const spaces = @import("../../layout/spaces.zig");
+const faces = @import("faces.zig");
 const glyphs = @import("glyphs.zig");
 const hotkey = @import("hotkey.zig");
 const positions = @import("positions.zig");
@@ -272,9 +273,7 @@ fn members(window: *Window, context: *ui.Frame, draft: *Draft) !void {
         const key = MEMBER_KEY.indexed(index);
         const row = Rect{ .key = key, .style = &style.setup_member_row };
         _ = try row.open(context);
-        const portrait = window.host.portraits.image(context.arena(), key.indexed(1), name, &style.roster_portrait) orelse
-            window.images.image(.default_portrait, key.indexed(2), &style.roster_portrait);
-        if (portrait) |image| try context.e(image);
+        try faces.show(window, context, key.indexed(1), name, .small, false);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = name, .style = &style.setup_member_name });
         if (try widgets.crossButton(context, key.indexed(4), try lang.format(context.arena(), "Remove {name}", .{ .name = name }))) removed_index = index;
         try row.close(context);

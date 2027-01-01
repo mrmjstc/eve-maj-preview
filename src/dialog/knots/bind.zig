@@ -14,8 +14,6 @@ const Text = ui.component.Text;
 const TextInput = ui.component.TextInput;
 const ColorPicker = ui.component.ColorPicker;
 const SelectInput = ui.component.SelectInput;
-const Button = ui.component.Button;
-const Tooltip = ui.component.Tooltip;
 const slog = log.Scoped("dialog_knots");
 
 /// Leaves room on the font's row for its size and weight.
@@ -307,8 +305,8 @@ pub const Bind = struct {
     /// Typed text while the box has focus, else saved; copied to the frame arena, since the box can change it mid-frame.
     pub fn liveText(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) ![]const u8 {
         const key = boxKey(ref, field);
-        const shown = if (context.ui().focused(key.hash())) self.typedText(key) else ref.get(field);
-        return context.arena().dupe(u8, shown);
+        const saved: []const u8 = if (FieldOf(@TypeOf(ref), field) == ?[]const u8) ref.get(field) orelse "" else ref.get(field);
+        return context.arena().dupe(u8, if (context.ui().focused(key.hash())) self.typedText(key) else saved);
     }
 
     /// For a string that isn't one setting; returns the text once the box loses focus with it changed, borrowed from the frame's arena.
@@ -441,20 +439,21 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// An override's 0-255 slider and %, in `key`'s row.
-    /// `inherited`: shown grayed while `value` is null.
-    /// `reset_tip`: the tooltip on the ×, which clears the override.
-    pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
-        const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;
+    /// An override's 0-255 slider in `key`'s row, after its % box and a button that clears it.
+    /// `inherited`: what the slider shows while `value` is null, with `follows`, in English, in place of the box.
+    pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, follows: []const u8) !Typed {
         var typed: Typed = .unchanged;
-        if (try self.sliderControls(context, key, @floatFromInt(value orelse inherited), range, .percent_of_255, null, box_style)) |changed| typed = .{ .value = numberFrom(i32, changed) };
-        const tip = Tooltip{ .key = key.indexed(7), .content = lang.text(reset_tip) };
-        _ = try tip.open(context);
-        const reset_key = widgets_mod.partKey(key, .wrapped);
-        const reset = Button{ .key = reset_key, .label = "\u{00D7}", .disabled = value == null, .style = if (value == null) &style.icon_button_disabled_text else &style.icon_button_danger_text };
-        if ((try context.interact(reset)).clicked and value != null) typed = .cleared;
-        try context.ui().setAccessibilityName(reset_key.hash(), lang.text(reset_tip));
-        try tip.close(context);
+        if (value) |own| {
+            if (try widgets_mod.quietIconButton(context, widgets_mod.partKey(key, .wrapped), .reset, try self.widgets.rowAction(context, lang.text("Reset")), false)) typed = .cleared;
+            const percent = @round(@as(f64, @floatFromInt(own)) / 255.0 * 100.0);
+            if (try self.unitValueBox(context, key, percent, "%", &style.unit_field_input)) |left| {
+                typed = .{ .value = numberFrom(i32, std.math.clamp(left / 100.0 * 255.0, range.min, range.max)) };
+            }
+        } else {
+            try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .detail), .content = lang.text(follows), .style = &style.muted_text });
+        }
+        var slider_value: f32 = @floatFromInt(value orelse inherited);
+        if (try self.widgets.sizedSlider(context, key.indexed(BOX_INDEX), &slider_value, range, &style.slider_box_short)) typed = .{ .value = numberFrom(i32, slider_value) };
         return typed;
     }
 

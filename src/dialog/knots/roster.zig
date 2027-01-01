@@ -1,11 +1,14 @@
 //! A master list's rows, each clicked to select what the details beside the list show; main thread only.
 const ui = @import("ui");
 const key_list = @import("../../config/key_list.zig");
+const glyphs = @import("glyphs.zig");
 const hotkey = @import("hotkey.zig");
 const style = @import("style.zig");
 const widgets_mod = @import("widgets.zig");
 
 const Button = ui.component.Button;
+const Canvas = ui.component.Canvas;
+const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const KeyList = key_list.KeyList;
 
@@ -16,6 +19,10 @@ pub const Badge = struct {
     is_warning: bool = false,
     /// Drawn as key caps.
     keys: KeyList = .empty,
+    /// Another action's, after `keys`, e.g. cycling forward after backward.
+    more_keys: KeyList = .empty,
+    /// Of both, those bound to something else too; borrowed for the frame.
+    conflicts: []const u32 = &.{},
 
     fn textStyle(self: Badge, is_selected: bool) *const ui.Style {
         if (self.is_warning) return &style.roster_badge_warning;
@@ -33,6 +40,8 @@ pub const Row = struct {
     is_picked: bool,
     /// Set before `close` to gray the name of something switched off.
     is_off: bool = false,
+    /// Set before `close` for a line under the name; already translated, borrowed for the frame.
+    detail: []const u8 = "",
 
     /// `lifted_style` while it's being dragged, otherwise the roster's own.
     pub fn open(widgets: *widgets_mod.Widgets, context: *ui.Frame, key: ui.Key, is_selected: bool, lifted_style: ?*const ui.Style) !Row {
@@ -42,26 +51,48 @@ pub const Row = struct {
         return .{ .widgets = widgets, .button = button, .is_selected = is_selected, .is_picked = is_picked };
     }
 
+    /// The dots of a row that's dragged to reorder its list, style.ROSTER_GRIP_WIDTH wide.
+    pub fn showGrip(self: Row, context: *ui.Frame) !void {
+        const box = Rect{ .key = widgets_mod.partKey(self.button.key, .grip), .style = &style.roster_grip_box };
+        _ = try box.open(context);
+        try context.e(Canvas{ .key = widgets_mod.partKey(self.button.key, .glyph), .commands = try glyphs.commands(context.arena(), .grip, glyphs.TAB_SIZE, style.MUTED.value), .style = &style.roster_grip });
+        try box.close(context);
+    }
+
     /// Draws `name` and `badge`, then closes the row; `lead_width` is what the caller drew before them, 0 for nothing.
     pub fn close(self: Row, context: *ui.Frame, name: []const u8, lead_width: f32, badge: Badge) !void {
         const key = self.button.key;
         self.widgets.search.captureText(name);
         try context.ui().setAccessibilityName(key.hash(), name);
-        try context.e(Text{
+        const label = Text{
             .selectable = false,
             .key = widgets_mod.partKey(key, .label),
             .content = name,
             .style = nameStyle(.{ .is_selected = self.is_selected, .is_off = self.is_off }),
-        });
+        };
+        if (self.detail.len > 0) {
+            const lines = Rect{ .key = widgets_mod.partKey(key, .column), .style = &style.roster_lines };
+            _ = try lines.open(context);
+            try context.e(label);
+            try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .detail), .content = self.detail, .style = &style.row_hint });
+            try lines.close(context);
+        } else {
+            try context.e(label);
+        }
         var badge_width: f32 = 0;
         if (badge.text.len > 0) {
             const text_style = badge.textStyle(self.is_selected);
             try context.e(Text{ .selectable = false, .key = widgets_mod.partKey(key, .badge), .content = badge.text, .style = text_style });
             badge_width = try widgets_mod.textWidth(context, badge.text, text_style);
         }
-        if (!badge.keys.isEmpty()) {
-            const room = try widgets_mod.rosterBadgeRoom(context, name, lead_width);
-            badge_width = try hotkey.showKeys(context, widgets_mod.partKey(key, .keycap), badge.keys, room);
+        const key_lists = [_]KeyList{ badge.keys, badge.more_keys };
+        var shown_count: f32 = 0;
+        for (key_lists) |keys| shown_count += @floatFromInt(@intFromBool(!keys.isEmpty()));
+        for (key_lists, 1..) |keys, index| {
+            if (keys.isEmpty()) continue;
+            const room = try widgets_mod.rosterBadgeRoom(context, name, lead_width) / shown_count;
+            if (badge_width > 0) badge_width += comptime style.roster_row.gap.?;
+            badge_width += try hotkey.showKeys(context, widgets_mod.partKey(key, .keycap).indexed(index), keys, badge.conflicts, room);
         }
         try self.widgets.fitRosterRow(context, name, lead_width, badge_width);
         try self.button.close(context);

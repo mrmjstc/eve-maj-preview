@@ -60,7 +60,7 @@ fn addRule(window: *Window, profile: ProfileRef) void {
 }
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const list = try window.widgets.openCardRoster(context, .str("knots.chat_alerts.roster"), true);
+    const list = try window.widgets.openRoster(context, .str("knots.chat_alerts.roster"));
     for (profile.target.chat_alerts.items, 0..) |entry, index| {
         var row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.chat_alerts.row").indexed(index), index == window.kept.chat_alerts.selected.index, null);
         if (row.is_picked) window.kept.chat_alerts.selected.index = index;

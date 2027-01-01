@@ -24,6 +24,15 @@ pub fn openClients(session: *Session, arena: std.mem.Allocator) ![][]const u8 {
     return names.items;
 }
 
+/// Where the client named `name` last was, copied into `arena`; empty while it isn't open or the logs haven't said.
+pub fn systemName(session: *const Session, arena: std.mem.Allocator, name: []const u8) ![]const u8 {
+    const thumbnail_set = session.thumbnailSet() orelse return "";
+    for (thumbnail_set.roster.clients.items) |client| {
+        if (isListed(&.{client.character_name}, name)) return arena.dupe(u8, client.system_name);
+    }
+    return "";
+}
+
 /// Open clients' names that `taken` doesn't list, each once, for an Add Open Clients button; null, with the reason shown, when there's no client to add.
 pub fn clientsNotIn(session: *Session, status: *Status, arena: std.mem.Allocator, taken: []const []const u8) ?[]const []const u8 {
     const names = openClients(session, arena) catch |err| {

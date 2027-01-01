@@ -35,6 +35,7 @@ const ACCENT_PRESET_INDEX = 10;
 pub const DRAG_THRESHOLD = 8;
 /// The label of crossButton, and of a hotkey combo's own remove badge.
 pub const CROSS = "\u{00D7}";
+const ADD_OPEN_CLIENTS = "Add Open Clients";
 /// How long a confirm button waits for its second click.
 const CONFIRM_TIMEOUT_MS = 2000;
 /// A row's divider wrapper is keyed as the row's own key indexed by this.
@@ -67,7 +68,7 @@ pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 pub const Box = @FieldType(ui.State.Measured, "box");
 
 /// What the dialog draws inside a knots component, keyed by partKey.
-pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, trend_mark, keycap, wrapped, line };
+pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, trend_mark, keycap, wrapped, line, grip };
 
 /// Where a link leads.
 pub const Place = struct {
@@ -89,11 +90,20 @@ pub const HeadingPicker = struct {
     selected: usize,
 };
 
+/// At the right of a card's heading, for what's done to the whole card, e.g. filling its list.
+pub const HeadingButton = struct {
+    /// English.
+    label: []const u8,
+    glyph: ?glyphs.Glyph = null,
+    is_disabled: bool = false,
+};
+
 pub const CardOptions = struct {
     /// Shares the heading's line; English, like the title.
     hint: []const u8 = "",
     scope: SectionScope = .profile,
     picker: ?HeadingPicker = null,
+    button: ?HeadingButton = null,
     /// Whose settings this card shows some of, linked to by its tab's name at the end of the heading's line.
     link: ?Place = null,
 };
@@ -167,6 +177,8 @@ pub const Row = struct {
     is_clicked: bool,
     /// openWrappingBinding's box around the controls, measured to choose their line.
     controls: ?Rect = null,
+    /// openField's hint, already translated, drawn under the controls.
+    hint_below: []const u8 = "",
 
     pub fn close(self: Row, context: *ui.Frame) !void {
         const open = &self.widgets.open;
@@ -178,6 +190,7 @@ pub const Row = struct {
         open.row_label = null;
         open.row_part = null;
         if (self.controls) |controls| try controls.close(context);
+        if (self.hint_below.len > 0) try context.e(Text{ .selectable = false, .key = partKey(self.rect.key, .detail), .content = self.hint_below, .style = &style.row_hint });
         try self.rect.close(context);
         if (self.divider) |divider| try divider.close(context);
     }
@@ -196,6 +209,8 @@ pub const Section = struct {
     card: Rect,
     /// The option clicked in its HeadingPicker this frame.
     picked: ?usize = null,
+    /// Its HeadingButton was clicked this frame.
+    is_button_clicked: bool = false,
 
     pub fn close(self: Section, context: *ui.Frame) !void {
         self.widgets.open.section = null;
@@ -284,32 +299,74 @@ pub const FieldGroup = struct {
     }
 };
 
-/// What openCardRoster returns: the caller draws its rows, then close draws the footer.
+/// What openBench returns, with the list's side open.
+pub const Bench = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
+    row: Rect,
+    detail: ?ScrollPane = null,
+
+    /// Once the list is drawn: the selected item's details, which scroll apart from it.
+    pub fn openDetail(self: *Bench, context: *ui.Frame) !void {
+        self.detail = try self.widgets.openScrollPane(context, self.row.key.indexed(1), style.list_bench_detail);
+    }
+
+    pub fn close(self: Bench, context: *ui.Frame) !void {
+        if (self.detail) |detail| try detail.close(context);
+        try self.row.close(context);
+    }
+};
+
+/// What openRoster returns: the caller draws its rows, then close draws the footer.
 pub const Roster = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
     key: ui.Key,
     card: Rect,
-    frame: Rect,
-    rows: ScrollPane,
+    /// Null once openShared has closed them.
+    rows: ?ScrollPane,
 
     /// The column holding the rows inside their scroll pane, for ReorderList.liftedStyle.
     pub fn rowsKey(self: Roster) ui.Key {
         return self.paneKey().indexed(1);
     }
 
-    /// Closes the rows, then draws the footer every master list shares; returns which of its buttons was clicked.
+    /// Under the rows, settings every one of them shares, as card rows after `label`, which is English; the caller closes it before the list.
+    pub fn openShared(self: *Roster, context: *ui.Frame, label: []const u8) !RosterShared {
+        if (self.rows) |rows| try rows.close(context);
+        self.rows = null;
+        const block = Rect{ .key = self.key.indexed(7), .style = &style.roster_shared };
+        _ = try block.open(context);
+        const shown = lang.text(label);
+        self.widgets.search.captureText(shown);
+        try boxedText(context, block.key.indexed(1), label, &style.roster_shared_label, &style.row_hint);
+        self.widgets.open.is_in_card = true;
+        return .{ .widgets = self.widgets, .block = block };
+    }
+
+    /// Closes the rows, then draws the footer every list shares; returns which of its buttons was clicked.
     pub fn close(self: Roster, context: *ui.Frame, footer: RosterFooter) !RosterAction {
-        try self.rows.close(context);
+        if (self.rows) |rows| try rows.close(context);
         try self.widgets.fitRoster(context, footer);
-        const bar = Rect{ .key = self.key.indexed(2), .style = &style.roster_footer };
-        _ = try bar.open(context);
+        const foot = Rect{ .key = self.key.indexed(2), .style = &style.roster_footer };
+        _ = try foot.open(context);
+        if (footer.note.len > 0) {
+            self.widgets.search.captureText(lang.text(footer.note));
+            try boxedText(context, self.key.indexed(5), footer.note, &style.roster_note, &style.row_hint);
+        }
+        const buttons = Rect{ .key = self.key.indexed(6), .style = &style.roster_buttons };
+        _ = try buttons.open(context);
         var action: RosterAction = .none;
         self.widgets.search.captureText(lang.text(footer.add_label));
-        if (try glyphButton(context, self.key.indexed(3), .add, footer.add_label, &style.roster_add, footer.is_add_disabled)) action = .add;
-        if (footer.has_open_clients and try self.widgets.addOpenClientsButton(context, self.key.indexed(4), &style.icon_button)) action = .add_open_clients;
-        try bar.close(context);
-        try self.frame.close(context);
+        if (footer.has_open_clients) {
+            self.widgets.search.captureText(lang.text(ADD_OPEN_CLIENTS));
+            if (try glyphButton(context, self.key.indexed(4), .import, ADD_OPEN_CLIENTS, &style.roster_add, false)) action = .add_open_clients;
+            if (try namedIconButton(context, self.key.indexed(3), .add, footer.add_label, &style.icon_button)) action = .add;
+        } else if (try glyphButton(context, self.key.indexed(3), .add, footer.add_label, &style.roster_add, footer.is_add_disabled)) {
+            action = .add;
+        }
+        try buttons.close(context);
+        try foot.close(context);
         try self.card.close(context);
         // Added rows go last.
         if (action != .none) self.widgets.scrollToEnd(context, self.paneKey());
@@ -321,11 +378,25 @@ pub const Roster = struct {
     }
 };
 
+pub const RosterShared = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
+    block: Rect,
+
+    pub fn close(self: RosterShared, context: *ui.Frame) !void {
+        self.widgets.open.is_in_card = false;
+        try self.block.close(context);
+    }
+};
+
 pub const RosterFooter = struct {
     /// e.g. "Add Character"; the button draws its own add glyph.
     add_label: []const u8,
     is_add_disabled: bool = false,
+    /// Makes the wide button Add Open Clients, with a + beside it for adding one by hand.
     has_open_clients: bool = false,
+    /// What the list is for, or how it fills, in English.
+    note: []const u8 = "",
 };
 
 pub const RosterAction = enum { none, add, add_open_clients };
@@ -362,8 +433,8 @@ pub const SliderRange = struct { min: f32, max: f32, step: f32 = 1 };
 /// A finished drag: the item at `from_index` now goes before the one that was at `before_index`.
 pub const Move = struct { from_index: usize, before_index: usize };
 
-/// A settings row is inset for its hover highlight; a modal's sits flush with the text and buttons around it.
-const RowLook = enum { settings, modal };
+/// A settings row is inset for its hover highlight; a modal's or a field sits flush with what's around it.
+const RowLook = enum { settings, flush };
 
 /// A row being dragged, drawn under the cursor with a gap where it would land.
 const Lifted = struct {
@@ -583,39 +654,56 @@ pub const Widgets = struct {
 
     /// A card whose rows each say what they do under their label, through describeRow; the caller closes it.
     pub fn openCard(self: *Widgets, context: *ui.Frame, comptime title: []const u8, options: CardOptions) !Section {
-        const key = sectionKey(title);
+        return self.openNamedCard(context, title, title, options);
+    }
+
+    /// openCard for a title another card shares, on any tab since the search draws them all in one frame, keyed by `name`.
+    pub fn openNamedCard(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, options: CardOptions) !Section {
+        const key = sectionKey(name);
         const shown_title = lang.text(title);
         const is_hidden = try self.captureSection(context, key, shown_title, options.hint);
         const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else &style.section_block };
         _ = try block.open(context);
 
-        const line = Rect{ .key = .str("knots.title_row:" ++ title), .style = &style.section_title_row };
+        const line = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
         _ = try line.open(context);
-        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ title), .content = shown_title, .style = try self.headingStyle(context, key.hash()) });
-        try scopeTag(context, title, options.scope);
+        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = try self.headingStyle(context, key.hash()) });
+        try scopeTag(context, name, options.scope);
         if (options.hint.len > 0) {
-            try boxedText(context, .str("knots.hint:" ++ title), options.hint, &style.card_hint_box, &style.hint);
+            try boxedText(context, .str("knots.hint:" ++ name), options.hint, &style.card_hint_box, &style.hint);
         } else {
-            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ title), .style = &style.spacer });
+            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
         }
-        const picked = if (options.picker) |picker| try self.headingPicker(context, title, picker, &style.card_picker_holder) else null;
+        const picked = if (options.picker) |picker| try self.headingPicker(context, name, picker, &style.card_picker_holder) else null;
+        const is_button_clicked = if (options.button) |button| try self.headingButton(context, name, button) else false;
         if (options.link) |place| {
             const label = try context.arena().print("{s} \u{203A}", .{lang.text(place.page.tab().label())});
-            if (try link(context, .str("knots.title_link:" ++ title), label)) self.requestPlace(context, place);
+            if (try link(context, .str("knots.title_link:" ++ name), label)) self.requestPlace(context, place);
         }
         try line.close(context);
 
-        const card = Rect{ .key = .str("knots.card:" ++ title), .style = &style.card };
+        const card = Rect{ .key = .str("knots.card:" ++ name), .style = &style.card };
         _ = try card.open(context);
         self.startSection(key.hash());
         self.open.is_in_card = true;
-        return .{ .widgets = self, .block = block, .card = card, .picked = picked };
+        return .{ .widgets = self, .block = block, .card = card, .picked = picked, .is_button_clicked = is_button_clicked };
+    }
+
+    /// Opens `page`, under its tab's name, for a setting that lives there.
+    pub fn pageLink(self: *Widgets, context: *ui.Frame, key: ui.Key, page: tab.Page) !void {
+        const label = try context.arena().print("{s} \u{203A}", .{lang.text(page.tab().label())});
+        if (try link(context, key, label)) self.requestPlace(context, .{ .page = page });
     }
 
     /// What the card row opened next does, in English, shown under its label.
     pub fn describeRow(self: *Widgets, hint: []const u8) void {
-        self.open.row_hint = lang.text(hint);
-        self.search.captureText(self.open.row_hint);
+        self.describeRowAs(lang.text(hint));
+    }
+
+    /// describeRow with `shown` already translated, e.g. a count; borrowed for the frame.
+    pub fn describeRowAs(self: *Widgets, shown: []const u8) void {
+        self.open.row_hint = shown;
+        self.search.captureText(shown);
     }
 
     /// Puts `glyph` before the label of the card row opened next.
@@ -633,12 +721,7 @@ pub const Widgets = struct {
         return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
     }
 
-    /// openSection for settings every profile shares, tagged so beside its heading.
-    pub fn openSharedSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .all_profiles, null);
-    }
-
-    /// openSection or openSharedSection, by `scope`, with `picker` beside its heading when it has one.
+    /// openSection for settings of `scope`, with `picker` beside its heading when it has one.
     pub fn openPickerSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
         return self.openScopedSection(context, title, title, hint, section_style, scope, picker);
     }
@@ -757,19 +840,52 @@ pub const Widgets = struct {
         self.widenRosters(context, if (badge > 0) needed + gap + badge else needed);
     }
 
-    /// A master list in its own card, whose rows scroll, or fit when `is_filling` is false, above a pinned footer of add buttons.
-    pub fn openCardRoster(self: *Widgets, context: *ui.Frame, key: ui.Key, is_filling: bool) !Roster {
-        const card = Rect{ .key = key.indexed(5), .style = &style.roster_card };
+    /// A list beside the selected item's details, filling the tab; the search finds both, bar the details' cards, under `title`.
+    pub fn openBench(self: *Widgets, context: *ui.Frame, comptime title: []const u8) !Bench {
+        const key = sectionKey(title);
+        // Shown even where the search doesn't match it, since the list picks whose cards are searched.
+        _ = try self.captureSection(context, key, lang.text(title), "");
+        const row = Rect{ .key = key, .style = &style.list_bench };
+        _ = try row.open(context);
+        self.open.page_width -= self.carried.roster_width + style.LIST_BENCH_GAP;
+        return .{ .widgets = self, .row = row };
+    }
+
+    /// The row at the top of openBench's details holding the item's fields, stacked where they'd be too narrow side by side; the caller closes it.
+    pub fn openHeadFields(self: *const Widgets, context: *ui.Frame, key: ui.Key) !Rect {
+        const is_stacked = self.open.page_width < style.MIN_HEAD_FIELDS_WIDTH;
+        const fields = Rect{ .key = key, .style = if (is_stacked) &style.bench_head_fields_stacked else &style.bench_head_fields };
+        _ = try fields.open(context);
+        return fields;
+    }
+
+    /// A label over its control over `hint`, e.g. a name among the fields over a list item's cards; the caller adds the control and closes it.
+    pub fn openField(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, hint: []const u8) !Row {
+        var row = try self.openSettingsRow(context, key, &style.field, .flush);
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        const room = measuredBox(context.ui(), key).w();
+        self.open.binding_row = if (room > 0) .{ .room = room, .label = null, .label_style = &style.field_label } else null;
+        try self.rowLabel(context, key, key.indexed(1), shown, &style.field_label);
+        row.hint_below = lang.text(hint);
+        self.search.captureText(row.hint_below);
+        return row;
+    }
+
+    /// A list in its own card, whose rows scroll above its add buttons.
+    pub fn openRoster(self: *Widgets, context: *ui.Frame, key: ui.Key) !Roster {
+        const card = Rect{ .key = key, .style = try withWidth(context, &style.roster, self.carried.roster_width) };
         _ = try card.open(context);
-        const frame = Rect{ .key = key, .style = try withWidth(context, &style.roster, self.carried.roster_width) };
-        _ = try frame.open(context);
-        const rows = try self.openScrollPane(context, key.indexed(1), if (is_filling) style.roster_scroll else style.roster_fit);
-        return .{ .widgets = self, .key = key, .card = card, .frame = frame, .rows = rows };
+        return .{ .widgets = self, .key = key, .card = card, .rows = try self.openScrollPane(context, key.indexed(1), style.roster_scroll) };
     }
 
     /// Centred where the list and details would be: `title`, `message`, then the caller's buttons; the caller closes it.
     pub fn openEmptyState(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, message: []const u8) !EmptyState {
-        const state = Rect{ .key = key, .style = &style.empty_state };
+        return self.openCentred(context, key, &style.empty_state, title, message);
+    }
+
+    fn openCentred(self: *Widgets, context: *ui.Frame, key: ui.Key, state_style: *const ui.Style, title: []const u8, message: []const u8) !EmptyState {
+        const state = Rect{ .key = key, .style = state_style };
         _ = try state.open(context);
         const shown_title = lang.text(title);
         const shown_message = lang.text(message);
@@ -780,6 +896,13 @@ pub const Widgets = struct {
         const actions = Rect{ .key = key.indexed(3), .style = &style.empty_state_actions };
         _ = try actions.open(context);
         return .{ .state = state, .actions = actions };
+    }
+
+    /// openEmptyState in place of openBench, before its list has anything in it; the caller closes it.
+    pub fn openEmptyBench(self: *Widgets, context: *ui.Frame, comptime tab_title: []const u8, title: []const u8, message: []const u8) !EmptyState {
+        const key = sectionKey(tab_title);
+        _ = try self.captureSection(context, key, lang.text(tab_title), "");
+        return self.openCentred(context, key, &style.empty_bench, title, message);
     }
 
     /// One row in place of an empty master list and its details: what the list is for, then its add button; returns whether that was clicked.
@@ -795,16 +918,10 @@ pub const Widgets = struct {
         return is_clicked;
     }
 
-    /// The group icon that adds every open EVE client; a tooltip names it, since the icon alone doesn't.
+    /// Adds every open EVE client, for a row with no room for its name.
     pub fn addOpenClientsButton(self: *Widgets, context: *ui.Frame, key: ui.Key, button_style: *const ui.Style) !bool {
-        const label = lang.text("Add Open Clients");
-        self.search.captureText(label);
-        const tip = Tooltip{ .key = key, .content = label };
-        _ = try tip.open(context);
-        const button_key = partKey(key, .wrapped);
-        const is_clicked = try iconButton(context, button_key, .group, label, button_style);
-        try tip.close(context);
-        return is_clicked;
+        self.search.captureText(lang.text(ADD_OPEN_CLIENTS));
+        return namedIconButton(context, key, .import, ADD_OPEN_CLIENTS, button_style);
     }
 
     /// A card with its own heading inside an open section, which settings search counts it under; an empty `title` shows no heading.
@@ -935,7 +1052,7 @@ pub const Widgets = struct {
 
     /// openRow for a modal, flush with its text and buttons; the caller closes it.
     pub fn openModalFieldRow(self: *Widgets, context: *ui.Frame, key: ui.Key) !Row {
-        return self.openSettingsRow(context, key, &style.aligned_row, .modal);
+        return self.openSettingsRow(context, key, &style.aligned_row, .flush);
     }
 
     /// Scrolls the pane keyed `key`, e.g. TAB_CONTENT_KEY, to its end from the next frame, once what was added there is drawn.
@@ -1070,6 +1187,21 @@ pub const Widgets = struct {
         return change;
     }
 
+    /// Half a grid row of optional colours: optionalColorBox after its label, with a button to unset it once it's set.
+    pub fn optionalColorCell(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, current: ?u32, fallback: u32) !?ColorChange {
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        const cell = Rect{ .key = key, .style = &style.color_cell };
+        _ = try cell.open(context);
+        const previous_name = self.useControlName(shown);
+        defer _ = self.useControlName(previous_name);
+        try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = &style.color_cell_label });
+        const is_unset = current != null and try quietIconButton(context, partKey(key, .glyph), .reset, try self.rowAction(context, lang.text("Reset")), false);
+        const change = try self.optionalColorBox(context, key, current, fallback);
+        try cell.close(context);
+        return if (is_unset) .cleared else change;
+    }
+
     /// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on it starts dragging it.
     pub fn reorderRow(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize) !void {
         try self.reorderRowByHandle(context, base, index, base.indexed(index));
@@ -1149,27 +1281,25 @@ pub const Widgets = struct {
 
     /// The first click arms it and shows `confirm_label`; a second within two seconds returns true.
     pub fn confirmButton(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, confirm_label: []const u8, button_style: *const ui.Style, armed_style: *const ui.Style) !bool {
-        const id = key.hash();
-        const now = context.ui().input.now_ms;
-        if (self.pending.confirm_key == id and now >= self.pending.confirm_until_ms) self.pending.confirm_key = null;
-        const is_armed = self.pending.confirm_key == id;
-        // Nothing else redraws the window when the wait runs out.
-        if (is_armed) context.requestRedraw();
+        const is_armed = self.isConfirmArmed(context, key);
         const is_clicked = (try context.interact(Button{
             .key = key,
             .label = lang.text(if (is_armed) confirm_label else label),
             .style = if (is_armed) armed_style else button_style,
         })).clicked;
-        if (!is_clicked) return false;
-        if (is_armed) {
-            self.pending.confirm_key = null;
-            return true;
-        }
-        self.pending.confirm_key = id;
-        self.pending.confirm_until_ms = now + CONFIRM_TIMEOUT_MS;
-        // This frame already drew the unarmed label.
-        context.requestRedraw();
-        return false;
+        return is_clicked and self.takeConfirmClick(context, key);
+    }
+
+    /// A trash button that asks for a second click, red meanwhile; `name`, already translated, says what it removes.
+    pub fn deleteButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8) !bool {
+        const button_key = partKey(key, .wrapped);
+        const is_armed = self.isConfirmArmed(context, button_key);
+        const shown = if (is_armed) try joinedName(context, name, lang.text("Confirm")) else name;
+        const tip = Tooltip{ .key = key, .content = if (is_armed) lang.text("Click again to confirm.") else name };
+        _ = try tip.open(context);
+        const is_clicked = try tintedGlyphButton(context, button_key, .delete, shown, "", if (is_armed) &style.icon_button_confirm else &style.icon_button_danger, false, if (is_armed) style.WHITE else style.TEXT);
+        try tip.close(context);
+        return is_clicked and self.takeConfirmClick(context, button_key);
     }
 
     /// crossButton that asks for a second click, showing OK meanwhile; it can't be clicked while `is_enabled` is false.
@@ -1209,6 +1339,12 @@ pub const Widgets = struct {
     pub fn notice(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
         self.open.last_labelled_row = null;
         try boxedText(context, key, content, &style.notice, &style.notice_text);
+    }
+
+    /// notice for what's as it should be but still holds something back, without the caution colour.
+    pub fn note(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+        self.open.last_labelled_row = null;
+        try boxedText(context, key, content, &style.note, &style.note_text);
     }
 
     /// notice with a button that opens `target`, which turns on what the notice says is off.
@@ -1305,6 +1441,30 @@ pub const Widgets = struct {
         return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
     }
 
+    /// Whether the confirm button keyed `key` was clicked once and still waits for the second.
+    fn isConfirmArmed(self: *Widgets, context: *ui.Frame, key: ui.Key) bool {
+        if (self.pending.confirm_key != key.hash()) return false;
+        // Nothing else redraws the window when the wait runs out.
+        context.requestRedraw();
+        if (context.ui().input.now_ms < self.pending.confirm_until_ms) return true;
+        self.pending.confirm_key = null;
+        return false;
+    }
+
+    /// For a click on a confirm button: true for the second, which confirms; the first arms it.
+    fn takeConfirmClick(self: *Widgets, context: *ui.Frame, key: ui.Key) bool {
+        const id = key.hash();
+        if (self.pending.confirm_key == id) {
+            self.pending.confirm_key = null;
+            return true;
+        }
+        self.pending.confirm_key = id;
+        self.pending.confirm_until_ms = context.ui().input.now_ms + CONFIRM_TIMEOUT_MS;
+        // This frame already drew it unarmed.
+        context.requestRedraw();
+        return false;
+    }
+
     /// Adds a section to the search's index; true where the search doesn't match it, so it's laid out of sight.
     fn captureSection(self: *Widgets, context: *ui.Frame, key: ui.Key, shown_title: []const u8, hint: []const u8) !bool {
         const id = key.hash();
@@ -1359,7 +1519,28 @@ pub const Widgets = struct {
 
     /// The picker at the right of the heading of the section opened by `name`; returns the option clicked.
     fn headingPicker(self: *Widgets, context: *ui.Frame, comptime name: []const u8, picker: HeadingPicker, holder_base: *const ui.Style) !?usize {
-        // Held to the heading's height and hanging over it, so the picker doesn't push the heading away from its hint.
+        const holder = try headingHolder(context, name, holder_base);
+        const picked = try self.segmented(context, .str("knots.title_picker:" ++ name), picker.options, picker.selected);
+        try holder.close(context);
+        return picked;
+    }
+
+    /// The button at the right of the heading of the card opened by `name`; returns whether it was clicked.
+    fn headingButton(self: *Widgets, context: *ui.Frame, comptime name: []const u8, button: HeadingButton) !bool {
+        const holder = try headingHolder(context, name, &style.card_picker_holder);
+        self.search.captureText(lang.text(button.label));
+        const key: ui.Key = .str("knots.title_button:" ++ name);
+        const is_clicked = if (button.glyph) |glyph|
+            try glyphButton(context, key, glyph, button.label, &style.heading_button, button.is_disabled)
+        else
+            (try context.interact(Button{ .key = key, .label = lang.text(button.label), .disabled = button.is_disabled, .style = if (button.is_disabled) try disabledLook(context, &style.heading_button) else &style.heading_button })).clicked;
+        try holder.close(context);
+        return is_clicked;
+    }
+
+    /// Around a control at the right of the heading opened by `name`; the caller closes it.
+    fn headingHolder(context: *ui.Frame, comptime name: []const u8, holder_base: *const ui.Style) !Rect {
+        // Held to the heading's height and hanging over it, so the control doesn't push the heading away from its hint.
         const title_key: ui.Key = .str("knots.title:" ++ name);
         const ui_state = context.ui();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, title_key.hash());
@@ -1369,9 +1550,7 @@ pub const Widgets = struct {
         holder_style.* = holder_base.with(.{ .height = if (title_height > 0) .fixed(title_height) else .fit() });
         const holder = Rect{ .key = .str("knots.title_picker_holder:" ++ name), .style = holder_style };
         _ = try holder.open(context);
-        const picked = try self.segmented(context, .str("knots.title_picker:" ++ name), picker.options, picker.selected);
-        try holder.close(context);
-        return picked;
+        return holder;
     }
 
     /// style.heading, or while section `id` flashes, the accent fading back to its colour.
@@ -1547,14 +1726,14 @@ pub const Widgets = struct {
         if (needed > self.carried.detail_column) context.requestRedraw();
     }
 
-    /// Widens every master list, from the next frame, to fit `footer`'s buttons.
+    /// Widens every list, from the next frame, to fit `footer`'s buttons.
     fn fitRoster(self: *Widgets, context: *ui.Frame, footer: RosterFooter) !void {
         const add_padding = comptime style.roster_add.padding.?;
-        const frame_padding = comptime style.roster.padding.?;
+        const card_padding = comptime style.roster.padding.?;
         const button_border = 2;
-        const label_width = try textWidth(context, lang.text(footer.add_label), &style.button_text);
-        var needed = frame_padding.left() + add_padding.left() + glyphs.TAB_SIZE + style.roster_add.gap.? + label_width + add_padding.right() + button_border + frame_padding.right();
-        if (footer.has_open_clients) needed += style.roster_footer.gap.? + style.CONTROL_HEIGHT;
+        const label_width = try textWidth(context, lang.text(if (footer.has_open_clients) ADD_OPEN_CLIENTS else footer.add_label), &style.button_text);
+        var needed = card_padding.left() + add_padding.left() + glyphs.TAB_SIZE + style.roster_add.gap.? + label_width + add_padding.right() + button_border + card_padding.right();
+        if (footer.has_open_clients) needed += style.roster_buttons.gap.? + style.CONTROL_HEIGHT;
         self.widenRosters(context, needed);
     }
 
@@ -1613,7 +1792,7 @@ pub const Widgets = struct {
                 row_style.with(style.card_row).with(.{ .background = fill, .border_width = .edges(if (has_divider) 1 else 0, 0, 0, 0) })
             else
                 row_style.with(.{ .padding = .xy(style.ROW_INSET, 0), .radius = .sm, .background = fill }),
-            .modal => row_style.*,
+            .flush => row_style.*,
         };
         // Interactive, so the cursor moving onto another row redraws, and a click on the label lands on the row.
         _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = lit_style }, .{}, .{ .interactive = true });
@@ -1669,7 +1848,7 @@ pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, wi
     return dialog;
 }
 
-/// How much of the scrolling page is left from the top of `key` down, but at least `least`: for a list that scrolls by itself rather than making the page do it.
+/// The scrolling page's height left from the top of `key` down, at least `least`, for a list that scrolls by itself.
 pub fn remainingHeight(context: *ui.Frame, key: ui.Key, least: f32) !f32 {
     const ui_state = context.ui();
     const pane_height = measuredBox(ui_state, TAB_CONTENT_KEY).h();
@@ -1900,6 +2079,16 @@ pub fn iconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, name: []
     return tintedGlyphButton(context, key, glyph, name, "", button_style, false, style.TEXT);
 }
 
+/// iconButton with a tooltip, for one whose glyph doesn't say enough by itself; `name` is in English.
+pub fn namedIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, name: []const u8, button_style: *const ui.Style) !bool {
+    const shown = lang.text(name);
+    const tip = Tooltip{ .key = key, .content = shown };
+    _ = try tip.open(context);
+    const is_clicked = try iconButton(context, partKey(key, .wrapped), glyph, shown, button_style);
+    try tip.close(context);
+    return is_clicked;
+}
+
 /// iconButton drawn borderless and muted until `is_lit`, e.g. while its row is hovered, so a column of them doesn't crowd what's beside them.
 pub fn quietIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, name: []const u8, is_lit: bool) !bool {
     return tintedGlyphButton(context, key, glyph, name, "", if (is_lit) &style.icon_button else &style.icon_button_quiet, false, if (is_lit) style.TEXT else style.MUTED);
@@ -1998,10 +2187,10 @@ fn joinedName(context: *ui.Frame, name: []const u8, detail: []const u8) ![]const
 
 /// How wide a master list must be to show `name` on one line after `lead`, with nothing after it.
 fn rosterRowWidth(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
-    const frame_padding = comptime style.roster.padding.?;
+    const card_padding = comptime style.roster.padding.?;
     const row_padding = comptime style.roster_row.padding.?;
     const name_width = try textWidth(context, name, &style.roster_name_selected);
-    const width = frame_padding.left() + frame_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
+    const width = card_padding.left() + card_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
     return if (lead > 0) width + lead + comptime style.roster_row.gap.? else width;
 }
 

@@ -71,6 +71,7 @@ pub const Bundled = enum {
     app_mark,
     /// Stands in for a character's portrait until it loads, from assets/default_portrait.jpg.
     default_portrait,
+    default_portrait_large,
 };
 
 /// Each window's unpacked copies, freed as it closes.
@@ -90,6 +91,13 @@ pub const Images = struct {
             .packed_rgba = @embedFile("../../assets/default_portrait_32x32.rgba.zlib"),
             .width = 32,
             .height = 32,
+            .corner_radius = portraits.CORNER_RADIUS,
+        },
+        .default_portrait_large = .{
+            .name = "large default portrait",
+            .packed_rgba = @embedFile("../../assets/default_portrait_64x64.rgba.zlib"),
+            .width = 64,
+            .height = 64,
             .corner_radius = portraits.CORNER_RADIUS,
         },
     }),

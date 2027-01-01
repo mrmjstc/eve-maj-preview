@@ -1,4 +1,4 @@
-//! The configuration window's Window Filters section: which other applications' windows are tracked as clients; main thread only.
+//! The Client Windows tab's Window Filters page: a list of filters, each tracking another application's windows as clients, beside the selected one's settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -6,7 +6,7 @@ const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const window_picker = @import("../window_picker.zig");
-const roster = @import("../roster.zig");
+const roster_mod = @import("../roster.zig");
 const selection = @import("../selection.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
@@ -16,13 +16,12 @@ const ProfileRef = session.Ref(config.Config);
 const FilterRef = session.Ref(config.WindowFilter);
 const Window = window_mod.Window;
 
+const TITLE = "Window Filters";
 const NEW_FILTER_NAME = "New Filter";
 
 /// Reset each time the window opens.
 pub const State = struct {
     selected: selection.Selection = .{},
-    /// The Window Filters switch isn't saved; it starts on whenever the profile has filters.
-    are_filters_enabled: ?bool = null,
     picker: ?window_picker.Picker = null,
 
     pub fn deinit(self: *State) void {
@@ -32,16 +31,29 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    var is_enabled = window.window_filters.are_filters_enabled orelse (profile.target.window_filters.items.len > 0);
-    const section = try window.widgets.openSection(context, "Window Filters", "Tracks other apps by window class or executable. Off shows only EVE.", &style.subsection_column);
-    const switch_card = try window.widgets.openSubsection(context, .str("knots.filter.switch"), "", "");
-    if (try window.widgets.checkbox(context, .src(@src()), "Enable Window Filters", &is_enabled)) window.window_filters.are_filters_enabled = is_enabled;
-    try switch_card.close(context);
+    const first_index = firstEditable(profile) orelse return emptyState(window, context, profile);
+    const filters = profile.target.window_filters.items;
+    const selected = &window.window_filters.selected;
+    selected.clamp(filters.len);
+    if (isBuiltIn(&filters[selected.index])) selected.index = first_index;
+    var bench = try window.widgets.openBench(context, TITLE);
+    try roster(window, context, profile);
+    try bench.openDetail(context);
+    try detail(window, context, profile, selected.index);
+    try bench.close(context);
+}
 
-    const options = try window.widgets.openSubsectionGroup(context, .src(@src()), is_enabled);
-    try filterList(window, context, profile);
-    try options.close(context);
-    try section.close(context);
+/// Instead of the list and settings, until there's a filter.
+fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
+    const state = try window.widgets.openEmptyBench(context, TITLE, "No window filters yet", "Add one to show another app's windows as thumbnails.");
+    if (try widgets.glyphButton(context, .str("knots.filter.empty.add"), .add, "Add Window Filter", &style.add_button, false)) addFilter(window, profile);
+    try state.close(context);
+}
+
+fn firstEditable(profile: ProfileRef) ?usize {
+    return for (profile.target.window_filters.items, 0..) |*filter, index| {
+        if (!isBuiltIn(filter)) break index;
+    } else null;
 }
 
 /// The built-in EVE filter is the profile default and isn't editable here, so it's left out of the roster.
@@ -49,36 +61,21 @@ fn isBuiltIn(filter: *const config.WindowFilter) bool {
     return std.mem.eql(u8, filter.name, config.WindowFilter.default.name);
 }
 
-fn filterList(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const filters = profile.target.window_filters.items;
-    var first_editable_index: ?usize = null;
-    var is_selected_editable = false;
-    for (filters, 0..) |*filter, index| {
+fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
+    const list = try window.widgets.openRoster(context, .str("knots.filter.roster"));
+    for (profile.target.window_filters.items, 0..) |*filter, index| {
         if (isBuiltIn(filter)) continue;
-        if (first_editable_index == null) first_editable_index = index;
-        if (index == window.window_filters.selected.index) is_selected_editable = true;
-    }
-    const first_index = first_editable_index orelse {
-        const empty = try window.widgets.openSubsection(context, .str("knots.filter.empty"), "", "");
-        if (try window.widgets.emptyListRow(context, .src(@src()), "No window filters yet. Add one to show another app's windows as thumbnails.", "Add Window Filter")) addFilter(window, profile);
-        try empty.close(context);
-        return;
-    };
-    if (!is_selected_editable) window.window_filters.selected.index = first_index;
-    const columns = Rect{ .key = .src(@src()), .style = &style.card_columns_fit };
-    _ = try columns.open(context);
-    const list = try window.widgets.openCardRoster(context, .str("knots.filter.roster"), true);
-
-    for (filters, 0..) |*filter, index| {
-        if (isBuiltIn(filter)) continue;
-        var row: roster.Row = try .open(&window.widgets, context, ui.Key.str("knots.filter.row").indexed(index), index == window.window_filters.selected.index, null);
+        var row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.filter.row").indexed(index), index == window.window_filters.selected.index, null);
         if (row.is_picked) window.window_filters.selected.index = index;
         row.is_off = !filter.enabled;
+        row.detail = try std.mem.join(context.arena(), ", ", if (filter.executable_names.items.len > 0) filter.executable_names.items else filter.class_names.items);
         try row.close(context, try filterName(window, context, profile, index), 0, .{ .text = if (filter.enabled) "" else lang.text("Disabled") });
     }
-    if (try list.close(context, .{ .add_label = "Add Window Filter" }) == .add) addFilter(window, profile);
-    try filterDetail(window, context, profile, window.window_filters.selected.index);
-    try columns.close(context);
+    const action = try list.close(context, .{
+        .add_label = "Add Window Filter",
+        .note = "Gives other apps a thumbnail too, matched by window class or executable.",
+    });
+    if (action == .add) addFilter(window, profile);
 }
 
 fn filterName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) ![]const u8 {
@@ -90,37 +87,56 @@ fn addFilter(window: *Window, profile: ProfileRef) void {
     if (profile.append("window_filters", .{ .name = lang.text(NEW_FILTER_NAME), .enabled = true })) |added| window.window_filters.selected.index = added.index;
 }
 
-fn filterDetail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
+fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
     const filter = profile.item("window_filters", index);
-    const card = try window.widgets.openSubsection(context, .str("knots.filter.detail"), "", "");
-    const name_before = try context.arena().dupe(u8, filter.get("name"));
-    const removed = try window.bind.textWithRemove(context, filter, "name", "Filter Name", "e.g., EVE Online");
-    const name_after = filter.get("name");
-    if (!std.mem.eql(u8, name_before, name_after)) carryRename(profile, std.mem.trim(u8, name_before, " "), std.mem.trim(u8, name_after, " "));
+    const is_removed = try identity(window, context, profile, filter);
 
-    var is_enabled: bool = filter.get("enabled");
-    if (try window.widgets.switchRow(context, ui.Key.str("knots.filter.enabled").indexed(index), "Enabled", &is_enabled)) filter.set("enabled", is_enabled);
-    try window.widgets.hintText(context, ui.Key.str("knots.filter.enabled.hint").indexed(index), "When off, this filter matches nothing.");
+    const card = try window.widgets.openCard(context, "What It Matches", .{});
+    window.widgets.describeRow("When off, this filter matches nothing.");
+    try window.bind.toggle(context, filter, "enabled", "Enabled");
+    window.widgets.describeRow("Leave blank to match by executable alone.");
     const classes = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.filter.classes").indexed(index), "Window Classes");
     try window.bind.csvBox(context, filter, "class_names", "e.g., trinityWindow");
     try classes.close(context);
-    try window.widgets.hintText(context, ui.Key.str("knots.filter.classes.hint").indexed(index), "Optional. Leave blank to match by Executable Names only.");
+    window.widgets.describeRow("Separate names with commas.");
     const executables = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.filter.exes").indexed(index), "Executable Names");
     try window.bind.csvBox(context, filter, "executable_names", "e.g., exefile.exe");
     try executables.close(context);
-    try window.widgets.hintText(context, ui.Key.str("knots.filter.exes.hint").indexed(index), "Separate names with commas.");
-    const detect = try window.widgets.openBinding(context, ui.Key.str("knots.filter.detect").indexed(index), "Detect");
-    if (try widgets.glyphButton(context, ui.Key.str("knots.filter.pick").indexed(index), .crosshair, "Pick Running Window", &style.add_button, false)) {
+    window.widgets.describeRow("Fills in this filter from an open window.");
+    const is_picking = if (window.window_filters.picker) |open_picker| open_picker.index == index else false;
+    const pick_key = ui.Key.str("knots.filter.detect").indexed(index);
+    // The list of open windows needs the row's whole width.
+    const pick = if (is_picking) try window.widgets.openStackedBinding(context, pick_key, "Pick Running Window") else try window.widgets.openWrappingBinding(context, pick_key, "Pick Running Window");
+    if (is_picking) {
+        try picker(window, context, profile, filter);
+    } else if (try widgets.glyphButton(context, ui.Key.str("knots.filter.pick").indexed(index), .crosshair, "Pick a Window", &style.add_button, false)) {
         window_picker.open(&window.status, window.allocator, &window.window_filters.picker, index);
-        // Window Filters is the tab's last section, so the picker opens below what's in view.
-        window.widgets.scrollToEnd(context, widgets.TAB_CONTENT_KEY);
+        context.requestRedraw();
     }
-    try detect.close(context);
-    try window.widgets.hintText(context, ui.Key.str("knots.filter.detect.hint").indexed(index), "Pick an open window to fill in this filter.");
-    try picker(window, context, profile, filter);
+    try pick.close(context);
     try card.close(context);
 
-    if (removed) removeFilter(window, profile, index);
+    if (is_removed) removeFilter(window, profile, index);
+}
+
+/// The filter's name; returns whether removing the filter was confirmed.
+fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !bool {
+    const arena = context.arena();
+    const card = Rect{ .key = .str("knots.filter.head"), .style = &style.bench_head_short };
+    _ = try card.open(context);
+    const name_box = Rect{ .key = .str("knots.filter.name_box"), .style = &style.bench_head_name };
+    _ = try name_box.open(context);
+    const name_before = try arena.dupe(u8, filter.get("name"));
+    const name_field = try window.widgets.openField(context, .str("knots.filter.name"), "Filter Name", "");
+    try window.bind.textBox(context, filter, "name", "e.g., EVE Online");
+    try name_field.close(context);
+    try name_box.close(context);
+    const name_after = filter.get("name");
+    if (!std.mem.eql(u8, name_before, name_after)) carryRename(profile, std.mem.trim(u8, name_before, " "), std.mem.trim(u8, name_after, " "));
+    try context.e(Rect{ .key = .str("knots.filter.head_spacer"), .style = &style.spacer });
+    const is_removed = try window.widgets.deleteButton(context, .str("knots.filter.remove"), try lang.format(arena, "Remove {name}", .{ .name = try filterName(window, context, profile, filter.index) }));
+    try card.close(context);
+    return is_removed;
 }
 
 fn picker(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !void {

@@ -238,7 +238,7 @@ fn selectedIndex(window: *Window, items: []const config.ThumbnailSpace) ?usize {
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const items = profile.target.thumbnail_spaces.items;
     // Stretched to the details beside it, Add Space at the bottom.
-    const list = try window.widgets.openCardRoster(context, .str("knots.space.roster"), true);
+    const list = try window.widgets.openRoster(context, .str("knots.space.roster"));
     if (items.len == 0) {
         try widgets.boxedText(context, .src(@src()), "No spaces yet.", &style.roster_empty, &style.roster_empty_text);
     }

@@ -389,8 +389,6 @@ fn englishStateLabel(state: notification.State) []const u8 {
 
 /// Grouped under category headings; each row's dot is filled while its event is enabled.
 fn typeRoster(window: *Window, context: *ui.Frame) !void {
-    const card = Rect{ .key = .src(@src()), .style = &style.roster_card };
-    _ = try card.open(context);
     const roster = Rect{ .key = .src(@src()), .style = try rosterStyle(context) };
     _ = try roster.open(context);
     const rows = try window.widgets.openScrollPane(context, .str("knots.events.rows"), style.roster_scroll);
@@ -409,7 +407,6 @@ fn typeRoster(window: *Window, context: *ui.Frame) !void {
     }
     try rows.close(context);
     try roster.close(context);
-    try card.close(context);
 }
 
 /// Widened so names' longest words don't break beside a dot and marker.

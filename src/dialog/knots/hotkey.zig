@@ -496,11 +496,12 @@ pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32, room: ?f32) !void 
     try holder.close(context);
 }
 
-/// Read-only compact caps after a roster row's name; returns their width.
-/// `room`: keys past it make way for a … cap whose tooltip names them all.
-pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, room: f32) !f32 {
+/// Read-only caps after a roster row's name; returns their width.
+/// `conflicts`: findConflicts', drawn as clashing.
+/// `room`: caps wider than it are drawn compact, and keys still past it make way for a … cap whose tooltip names them all.
+pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, conflicts: []const u32, room: f32) !f32 {
     var shown = keys.slice();
-    const keycaps = &style.keycaps_compact;
+    const keycaps = if (try combosWidth(context, shown, &style.keycaps) <= room) &style.keycaps else &style.keycaps_compact;
     const combo_gap = keycaps.size.combo_gap;
     var width = try combosWidth(context, shown, keycaps);
     while (shown.len > 0 and width > @max(room, MIN_KEYS_WIDTH)) {
@@ -514,7 +515,7 @@ pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, room: f32) !f32 
         if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
         const caps = Rect{ .key = key.indexed(COMBO_KEY_BASE + index), .style = &keycaps.caps };
         _ = try caps.open(context);
-        try comboCaps(context, caps.key, combo, keycaps, false);
+        try comboCaps(context, caps.key, combo, keycaps, std.mem.findScalar(u32, conflicts, combo) != null);
         try caps.close(context);
     }
     if (shown.len < keys.count) {

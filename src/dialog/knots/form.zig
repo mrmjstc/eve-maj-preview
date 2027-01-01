@@ -26,6 +26,7 @@ const hotkey_groups = @import("tabs/hotkey_groups.zig");
 const display = @import("tabs/display.zig");
 const characters = @import("tabs/characters.zig");
 const client_windows = @import("tabs/client_windows.zig");
+const window_filters = @import("tabs/window_filters.zig");
 const mouse = @import("tabs/mouse.zig");
 const notifications = @import("tabs/notifications.zig");
 const event_alerts = @import("tabs/event_alerts.zig");
@@ -198,6 +199,7 @@ fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
         .map_colors => try map_colors.show(window, context),
         .characters => try characters.show(window, context),
         .client_windows => try client_windows.show(window, context),
+        .window_filters => try window_filters.show(window, context),
         .mouse => try mouse.show(window, context),
         .notifications => try notifications.show(window, context),
         .event_alerts => try event_alerts.show(window, context),

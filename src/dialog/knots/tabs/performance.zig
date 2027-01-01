@@ -62,13 +62,20 @@ const BackupScan = struct {
     /// Newest first; owned by `arena`.
     backups: []const ultra_potato.Backup,
     is_failed: bool,
-    selected_index: u32 = 0,
 };
 
 const LockScan = struct {
     /// The profile dropdown's selected_index it was read for.
     selected_index: u32,
     state: settings_lock.LockState,
+};
+
+/// The EVE settings files the tab acts on.
+const SettingsFiles = struct {
+    /// The picked profile's, or every profile's, made for the frame; null with none found.
+    paths: ?[]const []const u8,
+    /// EVE writes its settings back as it exits, undoing a change made while it runs, unless they're locked.
+    can_write: bool,
 };
 
 /// Reset each time the window opens.
@@ -94,102 +101,110 @@ pub const State = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    if (HAS_CPU_PRIORITY) try cpuPriority(window, context);
-    try ultraPotato(window, context);
+    if (window.performance.potato == .not_scanned or window.performance.is_potato_rescan_due) scanPotato(window);
+    var columns = try window.widgets.openColumns(context, .str("knots.performance.columns"));
+    if (HAS_CPU_PRIORITY) {
+        try cpuPriority(window, context);
+        try columns.next(context);
+    }
+    const files = try ultraPotato(window, context);
+    if (!HAS_CPU_PRIORITY) try columns.next(context);
+    try backupList(window, context, files);
+    try columns.close(context);
 }
 
 fn cpuPriority(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSharedSection(context, CPU_PRIORITY_TITLE, "How much of the PC each EVE client gets. Undone when EVE-Maj Preview exits.", &style.section);
+    const card = try window.widgets.openCard(context, CPU_PRIORITY_TITLE, .{ .hint = "Undone when EVE-Maj Preview exits.", .scope = .all_profiles });
     const cpu_priority = window.session.global().child("cpu_priority");
+    window.widgets.describeRow("Above Normal priority for the client you're in.");
     try window.bind.toggle(context, cpu_priority, "raise_focused_client", "Raise the Focused Client's Priority");
-    try window.widgets.hintText(context, .src(@src()), "Above Normal CPU priority for the client you're in.");
+    window.widgets.describeRow("Below Normal priority for the others, once you stop switching.");
     try window.bind.toggle(context, cpu_priority, "lower_background_clients", "Lower Background Clients' Priority");
-    try window.widgets.hintText(context, .src(@src()), "Below Normal CPU priority for the others, once you stop switching.");
+    window.widgets.describeRow("Less power and heat; their thumbnails may update less smoothly.");
     try window.bind.toggle(context, cpu_priority, "background_efficiency_mode", "Efficiency Mode for Background Clients");
-    try window.widgets.hintText(context, .src(@src()), "Less power and heat; their thumbnails may update less smoothly.");
-    try window.widgets.hintText(context, .src(@src()), "Characters excluded from CPU Priority are never slowed down.");
-    try section.close(context);
+    window.widgets.describeRow("Never slowed down. Choose them on the Characters tab.");
+    const row = try window.widgets.openWrappingBinding(context, .str("knots.performance.left_out"), "Characters Left Out");
+    try window.widgets.pageLink(context, .src(@src()), .characters);
+    try row.close(context);
+    try card.close(context);
 }
 
-fn ultraPotato(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Ultra Potato Mode", "Sets EVE's heaviest graphics options to their lowest quality.", &style.section);
-    if (window.performance.potato == .not_scanned or window.performance.is_potato_rescan_due) scanPotato(window);
-    // EVE writes its settings back as it exits, undoing a change made while it runs.
-    const is_eve_running = scout.anyEveClient(window.session.appContext().scout.eveWindows());
-    const row = try window.widgets.openBinding(context, .src(@src()), "EVE Settings Profile");
+fn ultraPotato(window: *Window, context: *ui.Frame) !SettingsFiles {
+    const card = try window.widgets.openCard(context, "Ultra Potato Mode", .{ .hint = "Changes EVE's own settings files." });
+    window.widgets.describeRow("The settings EVE's launcher uses.");
+    const row = try window.widgets.openWrappingBinding(context, .str("knots.potato.row"), "EVE Settings Profile");
     const paths = try potatoSelect(window, context);
-    if (try widgets.iconButton(context, .src(@src()), .refresh, lang.text("Refresh EVE Settings Profiles"), &style.icon_button)) {
+    if (try widgets.namedIconButton(context, .src(@src()), .refresh, "Refresh EVE Settings Profiles", &style.icon_button)) {
         window.performance.is_potato_rescan_due = true;
         window.performance.is_backup_rescan_due = true;
         window.performance.is_lock_rescan_due = true;
         context.requestRedraw();
     }
+    try row.close(context);
+
     const lock_state = if (paths) |chosen| readLock(window, chosen) else .unlocked;
+    const is_eve_running = scout.anyEveClient(window.session.appContext().scout.eveWindows());
     const can_write = !is_eve_running or lock_state == .locked;
     const can_apply = paths != null and can_write;
+    window.widgets.describeRow("Sets EVE's heaviest graphics options to their lowest. Backs up first.");
+    const apply = try window.widgets.openWrappingBinding(context, .str("knots.potato.apply"), "Lowest Graphics");
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Apply"), .disabled = !can_apply, .style = if (can_apply) &style.plain_button else &style.disabled_button })).clicked) {
         if (paths) |chosen| applyPotato(window, chosen);
     }
-    const can_back_up = paths != null;
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Back Up"), .disabled = !can_back_up, .style = if (can_back_up) &style.plain_button else &style.disabled_button })).clicked) {
-        if (paths) |chosen| backUpFiles(window, chosen);
-    }
-    try row.close(context);
-    try window.widgets.hintText(context, .src(@src()), "Apply backs each file up before changing it.");
+    try apply.close(context);
     if (paths) |chosen| {
         var is_locked = lock_state == .locked;
-        if (try window.widgets.checkbox(context, .src(@src()), "Lock EVE Settings", &is_locked)) setLock(window, chosen, is_locked);
-        try window.widgets.hintText(context, .src(@src()), "Stops EVE saving any settings change to the profile, from graphics to window layouts.");
-        try backupRow(window, context, chosen, can_write);
+        window.widgets.describeRow("Stops EVE saving any change to the profile, from graphics to window layouts.");
+        if (try window.widgets.switchRow(context, .src(@src()), "Lock EVE Settings", &is_locked)) setLock(window, chosen, is_locked);
     }
-    if (!can_write) try window.widgets.paragraph(context, .src(@src()), "Close every EVE client, or lock the settings, to apply or restore.");
-    try section.close(context);
+    try card.close(context);
+    if (paths != null and !can_write) try window.widgets.note(context, .src(@src()), "Close every EVE client, or lock the settings, to apply or restore.");
+    return .{ .paths = paths, .can_write = can_write };
 }
 
-/// Restore and delete, for one profile only.
-fn backupRow(window: *Window, context: *ui.Frame, paths: []const []const u8, can_write: bool) !void {
-    const row = try window.widgets.openBinding(context, .src(@src()), "Backups");
-    const key: ui.Key = .str("knots.potato.backup");
-    const chosen = if (paths.len == 1) try backupSelect(window, context, key, paths[0]) else blk: {
-        try context.e(Text{ .selectable = false, .key = key, .content = lang.text("Pick one profile to restore"), .style = &style.muted_text });
-        break :blk null;
-    };
-    const restorable = if (can_write) chosen else null;
-    if (restorable) |backup_path| {
-        if (try window.widgets.confirmButton(context, .src(@src()), "Restore", "Confirm", &style.plain_button, &style.confirm_button)) restoreBackup(window, backup_path, paths[0]);
+/// Each backup of the one profile picked, to restore or delete.
+fn backupList(window: *Window, context: *ui.Frame, files: SettingsFiles) !void {
+    const card = try window.widgets.openCard(context, "Backups", .{
+        .hint = "Restoring replaces that profile's settings.",
+        .button = .{ .label = "Back Up Now", .is_disabled = files.paths == null },
+    });
+    if (files.paths) |paths| {
+        if (paths.len == 1) {
+            try backupRows(window, context, paths[0], files.can_write);
+        } else {
+            try widgets.cardText(context, .src(@src()), &.{"Pick one profile to restore"});
+        }
     } else {
-        _ = try context.interact(Button{ .key = .src(@src()), .label = lang.text("Restore"), .disabled = true, .style = &style.disabled_button });
+        try widgets.cardText(context, .src(@src()), &.{"No EVE settings profiles found"});
     }
-    if (chosen) |backup_path| {
-        if (try window.widgets.confirmCrossButton(context, .src(@src()), lang.text("Delete Backup"), true)) deleteBackup(window, backup_path);
+    try card.close(context);
+    if (card.is_button_clicked) {
+        if (files.paths) |paths| backUpFiles(window, paths);
     }
-    try row.close(context);
-    try window.widgets.hintText(context, .src(@src()), "Restore replaces the profile's settings with the chosen backup; \u{00D7} deletes it.");
 }
 
-/// The chosen backup's path, or null with the reason shown.
-fn backupSelect(window: *Window, context: *ui.Frame, key: ui.Key, path: []const u8) !?[]const u8 {
+fn backupRows(window: *Window, context: *ui.Frame, path: []const u8, can_write: bool) !void {
     const is_stale = if (window.performance.backups) |scan| !std.mem.eql(u8, scan.path, path) else true;
     if (is_stale or window.performance.is_backup_rescan_due) scanBackups(window, path);
-    const scan = if (window.performance.backups) |*scanned| scanned else return null;
+    const scan = window.performance.backups orelse return;
     if (scan.is_failed or scan.backups.len == 0) {
-        const message = if (scan.is_failed) "Failed to list backups" else "No backups yet.";
-        try context.e(Text{ .selectable = false, .key = key, .content = lang.text(message), .style = &style.muted_text });
-        return null;
+        return widgets.cardText(context, .src(@src()), &.{if (scan.is_failed) "Failed to list backups" else "No backups yet."});
     }
-    const arena = context.arena();
-    const labels = try arena.alloc([]const u8, scan.backups.len);
-    const values = try arena.alloc(u32, scan.backups.len);
-    for (scan.backups, labels, values, 0..) |backup, *label, *value, index| {
-        label.* = if (backup.taken_at) |stamp| try arena.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}", .{ stamp.year, stamp.month, stamp.day, stamp.hour, stamp.minute, stamp.second }) else lang.text("Before Ultra Potato Mode");
-        value.* = @intCast(index);
+    for (scan.backups, 0..) |backup, index| {
+        const key = ui.Key.str("knots.potato.backup").indexed(index);
+        const name = if (backup.taken_at) |stamp|
+            try context.arena().print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}", .{ stamp.year, stamp.month, stamp.day, stamp.hour, stamp.minute, stamp.second })
+        else
+            lang.text("Before Ultra Potato Mode");
+        const row = try window.widgets.openWrappingBinding(context, key, name);
+        if (!can_write) {
+            _ = try context.interact(Button{ .key = key.indexed(20), .label = lang.text("Restore"), .disabled = true, .style = &style.disabled_button });
+        } else if (try window.widgets.confirmButton(context, key.indexed(20), "Restore", "Confirm", &style.plain_button, &style.confirm_button)) {
+            restoreBackup(window, backup.path, path);
+        }
+        if (try window.widgets.deleteButton(context, key.indexed(21), try lang.format(context.arena(), "Remove {name}", .{ .name = name }))) deleteBackup(window, backup.path);
+        try row.close(context);
     }
-    scan.selected_index = @min(scan.selected_index, scan.backups.len - 1);
-    widgets.syncSelect(context, key, scan.selected_index);
-    const response = try context.interact(SelectInput(u32){ .key = key, .labels = labels, .values = values, .initial_selected = scan.selected_index, .style = try widgets.fittedSelect(context, labels), .parts = .{ .popup = &style.select_popup } });
-    if (response.selected) |selected| scan.selected_index = selected.value;
-    try window.widgets.nameSelect(context, key, labels[scan.selected_index]);
-    return scan.backups[scan.selected_index].path;
 }
 
 /// The paths the selection covers: one profile, or every one for All Profiles.
@@ -216,7 +231,7 @@ fn potatoSelect(window: *Window, context: *ui.Frame) !?[]const []const u8 {
     for (found.profiles, @intFromBool(has_all)..) |profile, index| labels[index] = profile.label;
     for (values, 0..) |*value, index| value.* = @intCast(index);
     widgets.syncSelect(context, key, found.selected_index);
-    const response = try context.interact(SelectInput(u32){ .key = key, .labels = labels, .values = values, .initial_selected = found.selected_index, .style = try widgets.fittedSelect(context, labels), .parts = .{ .popup = &style.select_popup } });
+    const response = try context.interact(SelectInput(u32){ .key = key, .labels = labels, .values = values, .initial_selected = found.selected_index, .style = try widgets.rowSelect(context, labels), .parts = .{ .popup = &style.select_popup } });
     if (response.selected) |selected| found.selected_index = selected.value;
     try window.widgets.nameSelect(context, key, labels[found.selected_index]);
 
@@ -253,7 +268,7 @@ fn scanProfiles(window: *Window) !FoundProfiles {
     return found;
 }
 
-/// Done before the dropdown is drawn, since it frees the paths the last scan drew; selects the newest.
+/// Done before the rows are drawn, since it frees the paths the last scan drew.
 fn scanBackups(window: *Window, path: []const u8) void {
     window.performance.is_backup_rescan_due = false;
     if (window.performance.backups) |*scan| scan.arena.deinit();
