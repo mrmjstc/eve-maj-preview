@@ -132,10 +132,7 @@ pub const ShapeBounding = 0;
 pub const ShapeInput = 2;
 
 pub const CompositeRedirectAutomatic = 0;
-pub const CompositeRedirectManual = 1;
 pub const PictOpSrc = 1;
-pub const PictOpOver = 3;
-pub const PictStandardARGB32 = 0;
 pub const XDamageReportNonEmpty = 3;
 pub const XDamageNotify = 0;
 /// XRRSelectInput's mask bits.
@@ -353,7 +350,6 @@ pub const XSizeHints = extern struct {
 };
 pub const PPosition: c_long = 1 << 2;
 pub const PMinSize: c_long = 1 << 4;
-pub const PMaxSize: c_long = 1 << 5;
 
 /// Only the fields `flags` names are read, so the rest default to zero.
 pub const XWMHints = extern struct {
@@ -479,8 +475,6 @@ pub const XRenderPictFormat = opaque {};
 /// 16.16 fixed point.
 pub const XFixed = i32;
 pub const XTransform = extern struct { matrix: [3][3]XFixed };
-/// Premultiplied, each channel up to 0xFFFF.
-pub const XRenderColor = extern struct { red: c_ushort = 0, green: c_ushort = 0, blue: c_ushort = 0, alpha: c_ushort = 0 };
 
 /// Freed with the list XRRGetMonitors returned.
 pub const XRRMonitorInfo = extern struct {
@@ -592,15 +586,11 @@ pub extern "X11" fn XDeleteProperty(display: *Display, window: Window, property:
 
 pub extern "Xcomposite" fn XCompositeQueryExtension(display: *Display, event_base: *c_int, error_base: *c_int) Bool;
 pub extern "Xcomposite" fn XCompositeRedirectWindow(display: *Display, window: Window, update: c_int) void;
-pub extern "Xcomposite" fn XCompositeRedirectSubwindows(display: *Display, window: Window, update: c_int) void;
 pub extern "Xcomposite" fn XCompositeNameWindowPixmap(display: *Display, window: Window) Pixmap;
 
 pub extern "Xrender" fn XRenderFindVisualFormat(display: *Display, visual: *const Visual) ?*XRenderPictFormat;
-pub extern "Xrender" fn XRenderFindStandardFormat(display: *Display, format: c_int) ?*XRenderPictFormat;
 pub extern "Xrender" fn XRenderCreatePicture(display: *Display, drawable: Drawable, format: *const XRenderPictFormat, value_mask: c_ulong, attributes: ?*const anyopaque) Picture;
-pub extern "Xrender" fn XRenderCreateSolidFill(display: *Display, color: *const XRenderColor) Picture;
 pub extern "Xrender" fn XRenderFreePicture(display: *Display, picture: Picture) void;
-pub extern "Xrender" fn XRenderFillRectangle(display: *Display, operation: c_int, destination: Picture, color: *const XRenderColor, x: c_int, y: c_int, width: c_uint, height: c_uint) void;
 pub extern "Xrender" fn XRenderSetPictureTransform(display: *Display, picture: Picture, transform: *XTransform) void;
 pub extern "Xrender" fn XRenderSetPictureFilter(display: *Display, picture: Picture, filter: [*:0]const u8, parameters: ?[*]XFixed, parameter_count: c_int) void;
 pub extern "Xrender" fn XRenderComposite(display: *Display, operation: c_int, source: Picture, mask: Picture, destination: Picture, source_x: c_int, source_y: c_int, mask_x: c_int, mask_y: c_int, destination_x: c_int, destination_y: c_int, width: c_uint, height: c_uint) void;

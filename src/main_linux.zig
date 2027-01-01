@@ -10,7 +10,6 @@ const xlib = @import("platform/x11/xlib.zig");
 const window_icon = @import("platform/x11/window_icon.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const kwin_stack = @import("platform/x11/kwin_stack.zig");
-const thumbnail_stage = @import("platform/x11/thumbnail_stage.zig");
 const displays = @import("platform/x11/displays.zig");
 const window_scan = @import("platform/x11/window_scan.zig");
 const ceiling = @import("platform/x11/ceiling.zig");
@@ -73,7 +72,6 @@ const MainLoop = struct {
         if (extra.len > MAX_DIALOG_FDS) return error.TooManyWatched;
         ceiling.settle(self.connection);
         const preview_wait_ms = self.refreshLivePreviews();
-        thumbnail_stage.settle(self.connection);
         var watched: [MAX_OWN_FDS + MAX_DIALOG_FDS]std.posix.pollfd = undefined;
         watched[0] = .{ .fd = self.connection.fileDescriptor(), .events = std.posix.POLL.IN, .revents = 0 };
         var own_count: usize = 1;
@@ -337,14 +335,13 @@ fn deliver(app: *App, delivery: Delivery) void {
     if (events.AppEvent.fromDelivery(delivery)) |event| app.handleEvent(event);
 }
 
-fn onXEvent(event: *xlib.XEvent) void {
+fn onXEvent(event: *const xlib.XEvent) void {
     if (ceiling.handleEvent(event)) return;
     if (clipboard.handleEvent(event)) return;
     if (single_instance.handleEvent(event, runForwardedCommand)) return;
     window_scan.handleEvent(event);
     window_manager.handleEvent(event);
     kwin_stack.handleEvent(event);
-    thumbnail_stage.handleEvent(event);
     displays.handleEvent(event);
     x11.handleEvent(event);
     const app = app_mod.g_app orelse return;

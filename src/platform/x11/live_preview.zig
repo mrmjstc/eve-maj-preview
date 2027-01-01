@@ -3,7 +3,6 @@ const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
 const handles = @import("handles.zig");
-const thumbnail_stage = @import("thumbnail_stage.zig");
 const window_id = @import("../window_id.zig");
 const geometry = @import("../../util/geometry.zig");
 
@@ -101,7 +100,6 @@ pub const LivePreview = struct {
 
     pub fn deinit(self: *LivePreview) void {
         const connection = connection_mod.current() orelse return;
-        thumbnail_stage.dropPicture(self.destination.window);
         xlib.XDamageDestroy(connection.display, self.damage);
         xlib.XRenderFreePicture(connection.display, self.destination_picture);
         self.dropChild(connection);
@@ -176,8 +174,6 @@ pub const LivePreview = struct {
     /// The X server doesn't keep the destination's contents, so each Expose draws it again too.
     fn draw(self: *const LivePreview, connection: *const Connection) void {
         const frame = self.frame orelse return;
-        // Not through the stage's hidden window, which Xwayland gives buffers of its own as if it were on the screen.
-        if (thumbnail_stage.showPicture(self.destination.window, frame.picture)) return;
         composite(connection, frame.picture, self.destination_picture, frame.size);
     }
 
@@ -219,11 +215,9 @@ pub const LivePreview = struct {
     }
 
     fn replaceFrame(self: *LivePreview, connection: *const Connection, frame: Frame) void {
-        var replaced = self.frame;
+        if (self.frame) |*replaced| replaced.deinit(connection);
         self.frame = frame;
         self.draw(connection);
-        // Only now, as the stage borrows its picture until another is drawn.
-        if (replaced) |*old| old.deinit(connection);
     }
 
     /// Picks the window to read, as a child can gain or lose a pixmap of its own; waits for the server.

@@ -32,8 +32,6 @@ pub const Atoms = struct {
     net_wm_icon: xlib.Atom,
     net_wm_moveresize: xlib.Atom,
     net_wm_name: xlib.Atom,
-    /// Where nothing shows through a window, so the compositor needn't draw what's beneath.
-    net_wm_opaque_region: xlib.Atom,
     net_wm_pid: xlib.Atom,
     net_wm_state: xlib.Atom,
     net_wm_state_fullscreen: xlib.Atom,
@@ -77,7 +75,6 @@ pub const Atoms = struct {
             .net_wm_icon = xlib.XInternAtom(display, "_NET_WM_ICON", 0),
             .net_wm_moveresize = xlib.XInternAtom(display, "_NET_WM_MOVERESIZE", 0),
             .net_wm_name = xlib.XInternAtom(display, "_NET_WM_NAME", 0),
-            .net_wm_opaque_region = xlib.XInternAtom(display, "_NET_WM_OPAQUE_REGION", 0),
             .net_wm_pid = xlib.XInternAtom(display, "_NET_WM_PID", 0),
             .net_wm_state = xlib.XInternAtom(display, "_NET_WM_STATE", 0),
             .net_wm_state_fullscreen = xlib.XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", 0),
@@ -186,7 +183,7 @@ pub const Connection = struct {
     }
 
     /// Hands every event already read or waiting on the socket to `handle`.
-    pub fn drainEvents(self: *const Connection, handle: *const fn (*xlib.XEvent) void) void {
+    pub fn drainEvents(self: *const Connection, handle: *const fn (*const xlib.XEvent) void) void {
         var event: xlib.XEvent = undefined;
         while (self.hasEvents()) {
             _ = xlib.XNextEvent(self.display, &event);

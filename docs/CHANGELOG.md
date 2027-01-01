@@ -65,7 +65,7 @@
 - Windows: thumbnails and the Client List sometimes staying up with Hide When No EVE Focus on, after you turn to a newly opened program
 - Windows: panels and thumbnails covering the tray menu, and the taskbar and hidden tray icons while you use them
 - Windows installer: Check for updates at startup couldn't be ticked without Install updates automatically
-- Linux: panels and thumbnails covering the tray menu, Plasma's taskbar and menus, and the settings window on GNOME
+- Linux: panels covering the tray menu and Plasma's taskbar and menus, and panels and thumbnails covering the settings window on GNOME
 - Linux: the Map and the settings window going behind a fullscreen client on Plasma, and the Map losing Always on Top once hidden
 - Linux: thumbnails staying solid black for some clients
 - Linux: the settings window and the Map showing a generic icon when the app isn't in the application menu

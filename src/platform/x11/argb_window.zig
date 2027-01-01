@@ -12,17 +12,15 @@ const Connection = connection_mod.Connection;
 const Point = geometry.Point;
 const Size = geometry.Size;
 
-pub const ARGB_DEPTH = 32;
+const ARGB_DEPTH = 32;
 
-pub const Kind = union(enum) {
+pub const Kind = enum {
     /// Override-redirect, so the app places and stacks it.
     popup,
     /// The window manager's, to move, stack, focus and size, without its frame; it takes the keyboard too.
     managed,
     /// The window manager's to stack, but placed and sized by the app.
     overlay,
-    /// Inside this window, for the app to blend into it.
-    child: xlib.Window,
 };
 
 pub const ArgbWindow = struct {
@@ -44,17 +42,13 @@ pub const ArgbWindow = struct {
             .colormap = colormap,
             .override_redirect = @intFromBool(kind == .popup),
             .event_mask = event_decoder.INPUT_MASK | switch (kind) {
-                .popup, .child => xlib.NoEventMask,
+                .popup => xlib.NoEventMask,
                 .managed => xlib.KeyPressMask | xlib.FocusChangeMask | xlib.StructureNotifyMask | xlib.PropertyChangeMask,
                 .overlay => xlib.PropertyChangeMask,
             },
         };
         const mask = xlib.CWBackPixel | xlib.CWBorderPixel | xlib.CWColormap | xlib.CWOverrideRedirect | xlib.CWEventMask;
-        const parent = switch (kind) {
-            .popup, .managed, .overlay => connection.root,
-            .child => |window| window,
-        };
-        const window = xlib.XCreateWindow(connection.display, parent, position.x, position.y, xlib.dimensionOf(size.width), xlib.dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);
+        const window = xlib.XCreateWindow(connection.display, connection.root, position.x, position.y, xlib.dimensionOf(size.width), xlib.dimensionOf(size.height), 0, ARGB_DEPTH, xlib.InputOutput, visual, mask, &attributes);
         if (window == .none) return error.CreateWindowFailed;
         errdefer _ = xlib.XDestroyWindow(connection.display, window);
         const gc = xlib.XCreateGC(connection.display, window.drawable(), 0, null) orelse return error.CreateGcFailed;
