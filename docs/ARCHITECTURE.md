@@ -229,7 +229,7 @@ Work that runs less often than every tick (every 2 s, every 15 min, ...) is time
 18. DialogHooks.follow_tick         the open dialog redraws after a client starts, logs in or out, or closes (Characters tab) or a thumbnail move (Placement tab)
 19. AutoMinimizer.check             minimize idle clients on the roster
 20. ThumbnailSet / Panels.followScreens, ThumbnailSet.repairLivePreviews
-                                    on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview the OS dropped
+                                    on full-scan ticks only: place every thumbnail again once monitors come or go, keep the panels on a connected one, and start again any live preview that failed to start or was lost
 21. chatlog.Monitor.update + drain  delivery.deliver: findings to Roster (systems), Intel (pins), Notifier (alerts) and Scout
 22. Panels.update                   the map takes new feed snapshots; then every panel renders, after the chatlog so they list this tick's alerts
 23. Trackers.tick                   throttled push of rates and resources onto the roster; alerts via Notifier;

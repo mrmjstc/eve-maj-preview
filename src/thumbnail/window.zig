@@ -217,14 +217,18 @@ pub const ThumbnailWindow = struct {
         self.live_preview = null;
     }
 
-    /// Whether the live preview should show but doesn't: it was lost, or an earlier start failed.
-    pub fn needsLivePreviewRepair(self: *const ThumbnailWindow) bool {
-        if (!self.cached_shows_live_preview) return false;
-        const preview = self.live_preview orelse return true;
+    /// Whether the live preview should run but an earlier start failed.
+    pub fn isMissingLivePreview(self: *const ThumbnailWindow) bool {
+        return self.cached_shows_live_preview and self.live_preview == null;
+    }
+
+    /// Whether the live preview runs but no longer shows the client; asks the OS.
+    pub fn hasLostLivePreview(self: *const ThumbnailWindow) bool {
+        const preview = self.live_preview orelse return false;
         return preview.isLost();
     }
 
-    /// Starts the live preview afresh, once needsLivePreviewRepair says it should.
+    /// Starts the live preview afresh, for one that's missing or lost.
     pub fn repairLivePreview(self: *ThumbnailWindow) void {
         if (self.live_preview != null) {
             slog.warn("Restarting the live preview of '{s}', which no longer showed its client", .{self.character_name});

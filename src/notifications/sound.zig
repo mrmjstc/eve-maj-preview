@@ -94,6 +94,10 @@ pub fn playAlert(path: []const u8, volume_percent: u8, is_minor: bool) void {
     g_worker.pushAlert(.{ .path = copy, .volume_percent = volume_percent, .is_minor = is_minor }, MAX_WAITING_ALERTS);
 }
 
+pub fn isRunning() bool {
+    return g_worker.isRunning();
+}
+
 /// Lets the player go while nothing plays; the next alert starts it again.
 pub fn stopIfIdle() void {
     g_worker.stopIfIdle();

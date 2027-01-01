@@ -84,6 +84,10 @@ pub fn speakAlert(text: []const u8, max_waiting: usize, is_minor: bool) void {
     g_worker.pushAlert(.{ .speak = .{ .text = copy, .is_minor = is_minor } }, max_waiting);
 }
 
+pub fn isRunning() bool {
+    return g_worker.isRunning();
+}
+
 /// Lets the voice go while nothing is spoken; the next alert starts it again.
 pub fn stopIfIdle() void {
     g_worker.stopIfIdle();

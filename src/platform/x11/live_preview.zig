@@ -16,6 +16,7 @@ const WindowId = window_id.WindowId;
 const FIXED_ONE = 1 << 16;
 
 pub const FRAME_RATE_IS_SUPPORTED = true;
+pub const ARE_LOST_TOGETHER = false;
 
 pub const NativeEvent = *const xlib.XEvent;
 

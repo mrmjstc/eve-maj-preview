@@ -10,6 +10,7 @@ const Size = geometry.Size;
 const WindowId = window_id.WindowId;
 
 pub const FRAME_RATE_IS_SUPPORTED = false;
+pub const ARE_LOST_TOGETHER = true;
 
 pub const NativeEvent = void;
 

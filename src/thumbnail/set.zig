@@ -32,6 +32,9 @@ const slog = log.Scoped("thumbnail_set");
 
 pub const ThumbnailWindow = window.ThumbnailWindow;
 
+/// How many forced scans go by per check for a lost preview, which is slow; where a restart loses them all, any one shows it.
+const SCANS_PER_PREVIEW_CHECK = if (live_preview.ARE_LOST_TOGETHER) 5 else 1;
+
 /// A right-button drag in progress.
 pub const DragGrab = struct {
     /// Whichever of a thumbnail's two windows was grabbed.
@@ -72,6 +75,8 @@ pub const ThumbnailSet = struct {
     followed_screens: placement.Screens,
     /// The thumbnail repairLivePreviews last checked; only it writes it.
     probed_index: usize = 0,
+    /// Forced scans since repairLivePreviews last checked a thumbnail; only it writes it.
+    unchecked_scan_count: u32 = 0,
     /// Only refreshLivePreviews uses it.
     preview_pace: PreviewPace = .{},
 
@@ -182,14 +187,20 @@ pub const ThumbnailSet = struct {
         zoom.renderOverlay(&self.renderer.tools, thumbnail, settings, self.config);
     }
 
-    /// For the once-a-second forced scan: checks one thumbnail in turn, and repairs every one once that one is broken, since a DWM restart drops them all.
+    /// For the once-a-second forced scan: starts the missing previews, and every lost one once the thumbnail whose turn it is has lost its own.
     pub fn repairLivePreviews(self: *ThumbnailSet) void {
         const thumbnails = self.thumbnails.items;
-        if (thumbnails.len == 0) return;
-        self.probed_index = (self.probed_index + 1) % thumbnails.len;
-        if (!thumbnails[self.probed_index].needsLivePreviewRepair()) return;
         for (thumbnails) |*thumbnail| {
-            if (thumbnail.needsLivePreviewRepair()) thumbnail.repairLivePreview();
+            if (thumbnail.isMissingLivePreview()) thumbnail.repairLivePreview();
+        }
+
+        self.unchecked_scan_count += 1;
+        if (thumbnails.len == 0 or self.unchecked_scan_count < SCANS_PER_PREVIEW_CHECK) return;
+        self.unchecked_scan_count = 0;
+        self.probed_index = (self.probed_index + 1) % thumbnails.len;
+        if (!thumbnails[self.probed_index].hasLostLivePreview()) return;
+        for (thumbnails) |*thumbnail| {
+            if (thumbnail.hasLostLivePreview()) thumbnail.repairLivePreview();
         }
     }
 

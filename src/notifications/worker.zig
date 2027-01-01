@@ -78,9 +78,14 @@ pub fn Worker(comptime Command: type, comptime Engine: type, comptime scope: []c
             self.queue = .empty;
         }
 
+        /// Main thread only.
+        pub fn isRunning(self: *const Self) bool {
+            return self.thread != null;
+        }
+
         /// Ends the thread and its engine unless it has work the join would wait on; the next start runs it again.
         pub fn stopIfIdle(self: *Self) void {
-            if (self.thread == null) return;
+            if (!self.isRunning()) return;
             if (!self.isIdle()) return;
             self.stop();
         }

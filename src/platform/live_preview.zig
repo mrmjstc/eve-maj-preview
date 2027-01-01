@@ -16,6 +16,9 @@ const impl = switch (builtin.target.os.tag) {
 /// False on Windows, where DWM keeps the previews drawn at its own pace.
 pub const FRAME_RATE_IS_SUPPORTED: bool = impl.FRAME_RATE_IS_SUPPORTED;
 
+/// True on Windows, where a DWM restart loses every preview at once; on X11 one can be lost alone.
+pub const ARE_LOST_TOGETHER: bool = impl.ARE_LOST_TOGETHER;
+
 /// An event from the OS's event loop: X11's XEvent, and nothing on Windows, whose previews need none.
 pub const NativeEvent = impl.NativeEvent;
 
