@@ -332,7 +332,7 @@ The update check, dialog helpers, ore prices and map feeds all run through `util
 - **Layout (`layout/`, mostly pure):**
   - `spaces.zig`: which thumbnail space a character goes to, and its cell.
   - `region_grid.zig`: grid math inside a space.
-  - `placement.zig`: per-space cells and hand-placed positions, pulling a saved one that's off every monitor onto the nearest without changing what's saved.
+  - `placement.zig`: per-space cells and hand-placed positions, pulling a saved one that's off every monitor onto the nearest without changing what's saved. A thumbnail with no saved position takes the first slot of the spawn row that no other thumbnail covers, by where their windows are, not how many there are.
   - `monitors.zig`: monitor bounds and DPI.
   - `thumbnail/arrange.zig`: applies the layout to windows, again whenever the monitors change (`followScreens`).
 

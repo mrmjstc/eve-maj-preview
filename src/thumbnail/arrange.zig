@@ -34,11 +34,12 @@ pub fn newPlace(thumbnail_set: *const ThumbnailSet, character_name: []const u8, 
         }
     }
     const size = handPlacedSize(thumbnail_set, character_name, scale);
-    return .{
-        .position = layout.calculateThumbnailPosition(character_name, size.width, size.height, names.len, monitor_bounds, scale),
-        .size = size,
-        .is_space_cell = false,
+    const rect = layout.savedRect(character_name, size) orelse blk: {
+        const others = try currentRects(thumbnail_set);
+        defer thumbnail_set.allocator.free(others);
+        break :blk layout.spawnRect(size, others, monitor_bounds, scale);
     };
+    return .{ .position = rect.topLeft(), .size = size, .is_space_cell = false };
 }
 
 /// Spaces size every cell from how many thumbnails they hold, so any arrival or departure reflows them all.
@@ -122,6 +123,11 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
         return;
     };
     defer assignment.deinit(thumbnail_set.allocator);
+    const places = thumbnail_set.allocator.alloc(?geometry.Rect, names.len) catch |err| {
+        slog.err("Failed to list the places to reposition thumbnails to: {}", .{err});
+        return;
+    };
+    defer thumbnail_set.allocator.free(places);
 
     var batch = beginDefer(thumbnail_set) orelse return;
     const layout = layoutOf(thumbnail_set, names);
@@ -130,20 +136,18 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     const scale = geometry.dpiToScale(monitors.dpiForMonitor(if (monitor_placement) |resolved| resolved.monitor else null));
     const cells = layout.spaceCells(&assignment.counts);
 
-    for (thumbnail_set.thumbnails.items, assignment.space_indices, assignment.rank, 0..) |*thumbnail, assigned_space, rank, index| {
+    // Those with a place of their own first, so the spawn row goes round them.
+    for (thumbnail_set.thumbnails.items, places, assignment.space_indices, assignment.rank) |*thumbnail, *place, assigned_space, rank| {
+        const cell = if (assigned_space) |space_index| cells[space_index] else null;
+        place.* = if (cell) |assigned_cell| cellRect(assigned_cell, rank) else layout.savedRect(thumbnail.character_name, currentHandPlacedSize(thumbnail_set, thumbnail));
+    }
+    for (thumbnail_set.thumbnails.items, places) |*thumbnail, *place| {
+        const rect = place.* orelse layout.spawnRect(currentHandPlacedSize(thumbnail_set, thumbnail), places, monitor_bounds, scale);
+        place.* = rect;
         // Hidden before it moves, or it shows at its new place until the next render hides it.
         if (thumbnail.cached_is_thumbnail_hidden) thumbnail.show(false);
-        if (assigned_space) |space_index| {
-            if (cells[space_index]) |cell| {
-                const position = cell.position(rank);
-                if (!thumbnail.deferPlace(&batch, position.x, position.y, cellSize(cell))) return;
-                continue;
-            }
-        }
         // Sized too, since it may still have a space cell's size from before it left that space.
-        const size = handPlacedSize(thumbnail_set, thumbnail.character_name, windowScale(thumbnail));
-        const position = layout.calculateThumbnailPosition(thumbnail.character_name, size.width, size.height, index, monitor_bounds, scale);
-        if (!thumbnail.deferPlace(&batch, position.x, position.y, size)) return;
+        if (!thumbnail.deferPlace(&batch, rect.left, rect.top, rect.size())) return;
     }
     if (!thumbnail_set.renderer.hover_zoom.deferRaise(&batch)) return;
     batch.end();
@@ -198,6 +202,16 @@ fn characterNames(thumbnail_set: *const ThumbnailSet) ![]const []const u8 {
     return names;
 }
 
+/// Where each thumbnail's window is, hidden ones included, or null if that can't be read; caller frees the slice with the set's allocator.
+fn currentRects(thumbnail_set: *const ThumbnailSet) ![]const ?geometry.Rect {
+    const rects = try thumbnail_set.allocator.alloc(?geometry.Rect, thumbnail_set.thumbnails.items.len);
+    for (thumbnail_set.thumbnails.items, rects) |*thumbnail, *rect| {
+        rect.* = thumbnail.windows.screenRect();
+        if (rect.* == null) slog.warn("Failed to read where '{s}' is, so a new thumbnail may cover it", .{thumbnail.character_name});
+    }
+    return rects;
+}
+
 /// Borrows `names`, which must be in thumbnail order.
 fn layoutOf(thumbnail_set: *const ThumbnailSet, names: []const []const u8) placement.Layout {
     return .{ .config = thumbnail_set.config, .names = names, .desktop = monitors.desktopRect(), .screens = .current() };
@@ -211,6 +225,17 @@ fn targetSize(thumbnail_set: *const ThumbnailSet, character_name: []const u8, ce
 
 fn cellSize(cell: placement.SpaceCell) Size {
     return .{ .width = cell.grid.cell_width, .height = cell.grid.cell_height };
+}
+
+fn cellRect(cell: placement.SpaceCell, rank: usize) geometry.Rect {
+    const position = cell.position(rank);
+    const size = cellSize(cell);
+    return .fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height });
+}
+
+/// On the monitor its window is on now.
+fn currentHandPlacedSize(thumbnail_set: *const ThumbnailSet, thumbnail: *const ThumbnailWindow) Size {
+    return handPlacedSize(thumbnail_set, thumbnail.character_name, windowScale(thumbnail));
 }
 
 fn windowScale(thumbnail: *const ThumbnailWindow) f32 {

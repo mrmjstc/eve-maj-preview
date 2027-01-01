@@ -46,6 +46,7 @@
 - Client List: Group by System headings ignoring the system color settings, Unique Colors included
 - Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
 - Pressing a Client List row, or a thumbnail on Linux, and letting go elsewhere still switching to its client
+- A new thumbnail appearing on top of another client's, such as after restarting a client
 - Crashes from a very large Thumbnail Size, a border too wide for its thumbnail or a saved position far past any screen
 - Quitting waiting for an alert sound to end, and a rare hang on saving settings or quitting while no characters are logged in
 - Hotkeys: Suspend Hotkeys undone by a Save or profile switch, keys not working in other programs after recording one, and groups that stop at their ends getting stuck once the last client has closed

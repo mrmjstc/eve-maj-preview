@@ -54,20 +54,28 @@ pub const Screens = struct {
     }
 };
 
-const Axis = enum {
-    x,
-    y,
+/// The slots new thumbnails line up in, left to right and then down; physical pixels.
+const SpawnRow = struct {
+    start: geometry.Point,
+    size: geometry.Size,
+    /// From one slot to the next, across and down.
+    step: geometry.Size,
+    column_count: i32,
+    row_count: i32,
+    /// The last row's top, pulled up so it isn't off the screen.
+    lowest_top: i32,
 
-    /// How the clamp warning names the axis and its two ends.
-    fn words(self: Axis) struct { label: []const u8, low: []const u8, high: []const u8 } {
-        return switch (self) {
-            .x => .{ .label = "X", .low = "left", .high = "right" },
-            .y => .{ .label = "Y", .low = "up", .high = "down" },
-        };
+    fn slotRect(self: *const SpawnRow, slot: i32) geometry.Rect {
+        return .fromSized(.{
+            .left = self.start.x + @mod(slot, self.column_count) * self.step.width,
+            .top = @min(self.start.y + @divTrunc(slot, self.column_count) * self.step.height, self.lowest_top),
+            .width = self.size.width,
+            .height = self.size.height,
+        });
     }
 };
 
-/// Read-only view over what thumbnail placement depends on: config, the current thumbnails' names (for counts and ranks), the desktop and its monitors.
+/// Read-only view over what thumbnail placement depends on: config, the current thumbnails' names (for the spaces' counts), the desktop and its monitors.
 pub const Layout = struct {
     config: *const config_mod.Config,
     /// Borrowed for the pass; one per thumbnail, in the set's order.
@@ -81,17 +89,6 @@ pub const Layout = struct {
     fn savedPosition(self: *const Layout, character_name: []const u8) ?config_mod.Position {
         if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
         return self.config.characterPosition(character_name);
-    }
-
-    /// Ranks this thumbnail's slot in the left-to-right spawn row, which only hand-placed thumbnails with no saved position join.
-    fn unpositionedIndex(self: *const Layout, up_to: usize) usize {
-        var count: usize = 0;
-        for (self.names[0..@min(up_to, self.names.len)]) |name| {
-            if (self.savedPosition(name) != null) continue;
-            if (spaces.spaceFor(self.config, name) != null) continue;
-            count += 1;
-        }
-        return count;
     }
 
     pub fn spaceCounts(self: *const Layout) spaces.SpaceCounts {
@@ -113,55 +110,62 @@ pub const Layout = struct {
         return cells;
     }
 
-    /// A hand-placed thumbnail's spot: its saved position, else the next slot in the spawn row.
-    pub fn calculateThumbnailPosition(
-        self: *const Layout,
-        character_name: []const u8,
-        thumbnail_width: i32,
-        thumbnail_height: i32,
-        index: usize,
-        monitor_bounds: ?geometry.Rect,
-        scale: f32,
-    ) config_mod.Position {
-        const display = &self.config.display;
-
-        if (self.savedPosition(character_name)) |saved_position| {
-            // Saved positions are absolute physical pixels (see saveThumbnailPosition), so scaling doesn't apply.
-            const saved: geometry.Rect = .fromSized(.{ .left = saved_position.x, .top = saved_position.y, .width = thumbnail_width, .height = thumbnail_height });
-            // Not saved, so the place comes back once its monitor does.
-            if (pulledOnScreen(saved, self.screens.slice())) |shown| {
-                slog.info("Saved position of '{s}' ({}, {}) is off every monitor, showing it at ({}, {})", .{ character_name, saved_position.x, saved_position.y, shown.x, shown.y });
-                return shown;
-            }
-            slog.debug("Using saved position for {s}: ({}, {})", .{ character_name, saved_position.x, saved_position.y });
-            return .{ .x = saved_position.x, .y = saved_position.y };
+    /// A hand-placed thumbnail at its saved position, pulled onto a monitor if it's off them all; null if it has none, so it joins the spawn row.
+    pub fn savedRect(self: *const Layout, character_name: []const u8, size: geometry.Size) ?geometry.Rect {
+        // Absolute physical pixels (see saveThumbnailPosition), so scaling doesn't apply.
+        const position = self.savedPosition(character_name) orelse return null;
+        const saved: geometry.Rect = .fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height });
+        // Not saved, so the place comes back once its monitor does.
+        if (pulledOnScreen(saved, self.screens.slice())) |shown| {
+            slog.info("Saved position of '{s}' ({}, {}) is off every monitor, showing it at ({}, {})", .{ character_name, position.x, position.y, shown.x, shown.y });
+            return .fromSized(.{ .left = shown.x, .top = shown.y, .width = size.width, .height = size.height });
         }
+        slog.debug("Using saved position for {s}: ({}, {})", .{ character_name, position.x, position.y });
+        return saved;
+    }
 
-        // Wraps to a new row once a row runs out of width, instead of overlapping.
-        const slot = @as(i32, @intCast(self.unpositionedIndex(index)));
-        const step_x = thumbnail_width + scalePixels(display.new_thumbnail_spacing, scale);
-        const step_y = thumbnail_height + scalePixels(display.new_thumbnail_spacing, scale);
+    /// The first slot of the spawn row that no other thumbnail covers, or once they're all covered, the one covered least.
+    /// `others`: where the other thumbnails are; null for one that isn't placed yet.
+    pub fn spawnRect(self: *const Layout, size: geometry.Size, others: []const ?geometry.Rect, monitor_bounds: ?geometry.Rect, scale: f32) geometry.Rect {
+        const row = self.spawnRow(size, monitor_bounds, scale);
+        var least_covered = row.slotRect(0);
+        var least_area = coveredArea(least_covered, others);
+        var slot: i32 = 1;
+        while (least_area > 0 and slot < row.column_count * row.row_count) : (slot += 1) {
+            const rect = row.slotRect(slot);
+            const area = coveredArea(rect, others);
+            if (area >= least_area) continue;
+            least_covered = rect;
+            least_area = area;
+        }
+        slog.debug("Placing a thumbnail in the spawn row at ({}, {}), {} px of it covered", .{ least_covered.left, least_covered.top, least_area });
+        return least_covered;
+    }
 
+    fn spawnRow(self: *const Layout, size: geometry.Size, monitor_bounds: ?geometry.Rect, scale: f32) SpawnRow {
+        const display = &self.config.display;
         const bounds = monitor_bounds orelse self.desktop;
+        // start_x and start_y are monitor-relative when a monitor is configured, absolute otherwise.
+        const origin: geometry.Point = if (monitor_bounds) |monitor| monitor.topLeft() else .{ .x = 0, .y = 0 };
+        const wanted: geometry.Point = .{ .x = origin.x + scalePixels(display.start_x, scale), .y = origin.y + scalePixels(display.start_y, scale) };
 
-        // start_x/start_y are monitor-relative when a monitor is configured, absolute otherwise.
-        const start_x = scalePixels(display.start_x, scale) + (if (monitor_bounds != null) bounds.left else 0);
-        const start_y = scalePixels(display.start_y, scale) + (if (monitor_bounds != null) bounds.top else 0);
-
-        const columns_per_row = @max(@divTrunc(bounds.right - start_x, @max(step_x, 1)), 1);
-        const row = @divTrunc(slot, columns_per_row);
-        const column = @mod(slot, columns_per_row);
-        slog.debug("Thumbnail #{} has no saved position, spawning at unpositioned slot {} (row {}, col {})", .{ index, slot, row, column });
-
-        var position: config_mod.Position = .{ .x = start_x + column * step_x, .y = start_y + row * step_y };
-
-        // Keeps a thumbnail from spawning fully off-screen; only bites once rows overflow the screen's height.
+        // Keeps a thumbnail from spawning fully off-screen.
         const clamp_margin = 50;
-        const monitor_suffix = if (monitor_bounds != null) " for monitor" else "";
-        clampAxisWithWarn(&position.x, bounds.left - clamp_margin, bounds.right - thumbnail_width + clamp_margin, .x, monitor_suffix);
-        clampAxisWithWarn(&position.y, bounds.top - clamp_margin, bounds.bottom - thumbnail_height + clamp_margin, .y, monitor_suffix);
+        const reach = bounds.inset(-clamp_margin);
+        const start: geometry.Point = .{ .x = startOnScreen(wanted.x, size.width, reach.left, reach.right), .y = startOnScreen(wanted.y, size.height, reach.top, reach.bottom) };
+        if (!std.meta.eql(start, wanted)) slog.warn("New thumbnails would start off the screen at ({}, {}), starting them at ({}, {})", .{ wanted.x, wanted.y, start.x, start.y });
 
-        return position;
+        const spacing = scalePixels(display.new_thumbnail_spacing, scale);
+        const step: geometry.Size = .{ .width = @max(size.width + spacing, 1), .height = @max(size.height + spacing, 1) };
+        const lowest_top = @max(reach.bottom - size.height, start.y);
+        return .{
+            .start = start,
+            .size = size,
+            .step = step,
+            .column_count = @max(@divTrunc(bounds.right - start.x, step.width), 1),
+            .row_count = @divTrunc(lowest_top - start.y + step.height - 1, step.height) + 1,
+            .lowest_top = lowest_top,
+        };
     }
 
     /// Spaces always keep the configured thumbnail's shape.
@@ -212,30 +216,31 @@ fn nearestScreen(point: geometry.Point, screens: []const geometry.Rect) geometry
     return nearest;
 }
 
-/// One axis of pulledOnScreen: `start` moved the least so `length` fits between `low` and `high`, or to `low` if it's longer.
+/// One axis of a rect kept on a screen: `start` moved the least so `length` fits between `low` and `high`, or to `low` if it's longer.
 fn startOnScreen(start: i32, length: i32, low: i32, high: i32) i32 {
     if (length >= high - low) return low;
     return std.math.clamp(start, low, high - length);
 }
 
-/// `suffix` ends the warning, as " for monitor".
-fn clampAxisWithWarn(value: *i32, min: i32, max: i32, axis: Axis, suffix: []const u8) void {
-    const words = axis.words();
-    if (value.* < min) {
-        slog.warn("Thumbnail {s} position {} too far {s}{s}, clamping to {}", .{ words.label, value.*, words.low, suffix, min });
-        value.* = min;
-    } else if (value.* > max) {
-        slog.warn("Thumbnail {s} position {} too far {s}{s}, clamping to {}", .{ words.label, value.*, words.high, suffix, max });
-        value.* = max;
+/// In pixels; where several of `others` overlap, each counts.
+fn coveredArea(rect: geometry.Rect, others: []const ?geometry.Rect) i64 {
+    var area: i64 = 0;
+    for (others) |placed| {
+        const covered = rect.clampTo(placed orelse continue);
+        area += @as(i64, covered.width()) * covered.height();
     }
+    return area;
 }
 
 const testing = std.testing;
 
 /// Wide enough for four 200px thumbnails a row at the default 10px start and spacing.
 const TEST_BOUNDS: geometry.Rect = .{ .left = 0, .top = 0, .right = 1000, .bottom = 800 };
+/// Room for one whole row, and a second only once it's pulled up.
+const SHORT_BOUNDS: geometry.Rect = .{ .left = 0, .top = 0, .right = 1000, .bottom = 150 };
 const TEST_WIDTH = 200;
 const TEST_HEIGHT = 100;
+const TEST_SIZE: geometry.Size = .{ .width = TEST_WIDTH, .height = TEST_HEIGHT };
 
 fn testConfig() !config_mod.Config {
     return .defaultsWithProfile(testing.allocator, "Test");
@@ -245,9 +250,15 @@ fn savePosition(config: *config_mod.Config, character_name: []const u8, x: i32, 
     (try config.findOrCreateCharacter(character_name)).position = .{ .x = x, .y = y };
 }
 
-fn spawnAt(config: *const config_mod.Config, names: []const []const u8, character_name: []const u8, index: usize, bounds: geometry.Rect) config_mod.Position {
-    const layout: Layout = .{ .config = config, .names = names, .desktop = bounds };
-    return layout.calculateThumbnailPosition(character_name, TEST_WIDTH, TEST_HEIGHT, index, bounds, 1.0);
+/// Where a new thumbnail goes on `bounds` with `others` open.
+fn spawnAt(config: *const config_mod.Config, others: []const ?geometry.Rect, bounds: geometry.Rect) geometry.Rect {
+    const layout: Layout = .{ .config = config, .names = &.{}, .desktop = bounds };
+    return layout.spawnRect(TEST_SIZE, others, bounds, 1.0);
+}
+
+/// The spawn row's slot on TEST_BOUNDS, at the default start and spacing.
+fn slotRect(column: i32, row: i32) geometry.Rect {
+    return testRect(10 + column * (TEST_WIDTH + 10), 10 + row * (TEST_HEIGHT + 10));
 }
 
 /// Two monitors side by side, the second taller, leaving a gap below the first.
@@ -260,69 +271,89 @@ fn testRect(x: i32, y: i32) geometry.Rect {
     return .fromSized(.{ .left = x, .top = y, .width = TEST_WIDTH, .height = TEST_HEIGHT });
 }
 
-test "a saved position wins over the spawn row, and isn't scaled" {
+test "a saved position is used as it is" {
     var config = try testConfig();
     defer config.deinit();
     try savePosition(&config, "Saved", 500, 600);
     const layout: Layout = .{ .config = &config, .names = &.{}, .desktop = TEST_BOUNDS };
-    const position = layout.calculateThumbnailPosition("Saved", TEST_WIDTH, TEST_HEIGHT, 0, TEST_BOUNDS, 2.0);
-    try testing.expectEqual(500, position.x);
-    try testing.expectEqual(600, position.y);
+    try testing.expectEqual(testRect(500, 600), layout.savedRect("Saved", TEST_SIZE));
 }
 
 test "the login-screen name never takes a saved position" {
     var config = try testConfig();
     defer config.deinit();
     try savePosition(&config, "EVE", 500, 600);
-    const position = spawnAt(&config, &.{}, "EVE", 0, TEST_BOUNDS);
-    try testing.expectEqual(10, position.x);
-    try testing.expectEqual(10, position.y);
+    const layout: Layout = .{ .config = &config, .names = &.{}, .desktop = TEST_BOUNDS };
+    try testing.expectEqual(null, layout.savedRect("EVE", TEST_SIZE));
 }
 
-test "with saved positions not honored, a saved character spawns in the row" {
+test "with saved positions not honored, a saved character joins the row" {
     var config = try testConfig();
     defer config.deinit();
     try savePosition(&config, "Saved", 500, 600);
     config.display.honor_saved_positions = false;
-    const position = spawnAt(&config, &.{}, "Saved", 0, TEST_BOUNDS);
-    try testing.expectEqual(10, position.x);
+    const layout: Layout = .{ .config = &config, .names = &.{}, .desktop = TEST_BOUNDS };
+    try testing.expectEqual(null, layout.savedRect("Saved", TEST_SIZE));
 }
 
-test "each unplaced thumbnail takes the next slot, skipping ones with saved positions" {
+test "a new thumbnail takes the slot a closed client left, not the one a later client still has" {
     var config = try testConfig();
     defer config.deinit();
-    try savePosition(&config, "Saved", 500, 600);
-    const names = [_][]const u8{ "First", "Saved", "Second" };
-    const position = spawnAt(&config, &names, "Second", 2, TEST_BOUNDS);
-    try testing.expectEqual(10 + TEST_WIDTH + 10, position.x);
-    try testing.expectEqual(10, position.y);
+    try testing.expectEqual(slotRect(0, 0), spawnAt(&config, &.{}, TEST_BOUNDS));
+    try testing.expectEqual(slotRect(0, 0), spawnAt(&config, &.{slotRect(1, 0)}, TEST_BOUNDS));
+    try testing.expectEqual(slotRect(1, 0), spawnAt(&config, &.{ slotRect(2, 0), slotRect(0, 0) }, TEST_BOUNDS));
 }
 
-test "the spawn row wraps once it runs out of width" {
+test "the spawn row goes round a thumbnail of any size, wherever it was put" {
     var config = try testConfig();
     defer config.deinit();
-    const names = [_][]const u8{ "A", "B", "C", "D", "E" };
-    const position = spawnAt(&config, &names, "E", 4, TEST_BOUNDS);
-    try testing.expectEqual(10, position.x);
-    try testing.expectEqual(10 + TEST_HEIGHT + 10, position.y);
+    // Across the first two slots.
+    try testing.expectEqual(slotRect(2, 0), spawnAt(&config, &.{testRect(150, 50)}, TEST_BOUNDS));
+    const large: geometry.Rect = .fromSized(.{ .left = 10, .top = 10, .width = 830, .height = 150 });
+    try testing.expectEqual(slotRect(0, 2), spawnAt(&config, &.{large}, TEST_BOUNDS));
 }
 
-test "a spawn spot past the screen's bottom is clamped back near it" {
+test "placing every thumbnail again gives each a place of its own, clear of the saved ones" {
     var config = try testConfig();
     defer config.deinit();
-    const short: geometry.Rect = .{ .left = 0, .top = 0, .right = 1000, .bottom = 150 };
-    const names = [_][]const u8{ "A", "B", "C", "D", "E" };
-    const position = spawnAt(&config, &names, "E", 4, short);
-    try testing.expectEqual(short.bottom - TEST_HEIGHT + 50, position.y);
+    var places = [_]?geometry.Rect{ null, slotRect(1, 0), null, null, null };
+    for (&places) |*place| {
+        if (place.* == null) place.* = spawnAt(&config, &places, TEST_BOUNDS);
+    }
+    const expected = [_]?geometry.Rect{ slotRect(0, 0), slotRect(1, 0), slotRect(2, 0), slotRect(3, 0), slotRect(0, 1) };
+    try testing.expectEqualSlices(?geometry.Rect, &expected, &places);
+}
+
+test "a spawn spot past the screen's bottom is pulled back near it" {
+    var config = try testConfig();
+    defer config.deinit();
+    const first_row = [_]?geometry.Rect{ slotRect(0, 0), slotRect(1, 0), slotRect(2, 0), slotRect(3, 0) };
+    try testing.expectEqual(testRect(10, SHORT_BOUNDS.bottom - TEST_HEIGHT + 50), spawnAt(&config, &first_row, SHORT_BOUNDS));
+}
+
+test "with every slot covered, new thumbnails still spread over them" {
+    var config = try testConfig();
+    defer config.deinit();
+    var places: [10]?geometry.Rect = @splat(null);
+    for (&places) |*place| place.* = spawnAt(&config, &places, SHORT_BOUNDS);
+    try testing.expectEqual(slotRect(0, 0), places[8]);
+    try testing.expectEqual(slotRect(1, 0), places[9]);
 }
 
 test "the spawn row starts relative to the chosen monitor" {
     var config = try testConfig();
     defer config.deinit();
     const second_monitor: geometry.Rect = .{ .left = 1920, .top = 0, .right = 2920, .bottom = 800 };
-    const position = spawnAt(&config, &.{}, "First", 0, second_monitor);
-    try testing.expectEqual(1930, position.x);
-    try testing.expectEqual(10, position.y);
+    try testing.expectEqual(testRect(1930, 10), spawnAt(&config, &.{}, second_monitor));
+}
+
+test "a spawn row set to start off the screen starts at its edge, with its slots still apart" {
+    var config = try testConfig();
+    defer config.deinit();
+    config.display.start_x = -5000;
+    const first = spawnAt(&config, &.{}, TEST_BOUNDS);
+    try testing.expectEqual(testRect(-50, 10), first);
+    try testing.expectEqual(testRect(-50 + TEST_WIDTH + 10, 10), spawnAt(&config, &.{first}, TEST_BOUNDS));
 }
 
 test "a thumbnail that's grabbable on some monitor stays where it was saved" {
@@ -362,8 +393,7 @@ test "a saved position off every monitor is shown on one, without changing what'
     var layout: Layout = .{ .config = &config, .names = &.{}, .desktop = TEST_BOUNDS };
     layout.screens.count = TEST_SCREENS.len;
     @memcpy(layout.screens.rects[0..TEST_SCREENS.len], &TEST_SCREENS);
-    const position = layout.calculateThumbnailPosition("Saved", TEST_WIDTH, TEST_HEIGHT, 0, null, 1.0);
-    try testing.expectEqual(3840 - TEST_WIDTH, position.x);
+    try testing.expectEqual(testRect(3840 - TEST_WIDTH, 300), layout.savedRect("Saved", TEST_SIZE));
     try testing.expectEqual(5000, config.characterPosition("Saved").?.x);
 }
 
