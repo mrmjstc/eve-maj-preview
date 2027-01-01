@@ -17,7 +17,7 @@ const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
 const AUTO_MINIMIZE_TITLE = "Auto-Minimize";
-pub const AUTO_MINIMIZE_PLACE: widgets.Place = .{ .tab = .client_windows, .section = widgets.sectionKey(AUTO_MINIMIZE_TITLE) };
+pub const AUTO_MINIMIZE_PLACE: widgets.Place = .{ .page = .client_windows, .section = widgets.sectionKey(AUTO_MINIMIZE_TITLE) };
 
 /// A list of names scanned from outside the settings, kept until the next scan.
 const Scan = struct {
@@ -127,7 +127,7 @@ fn windowPosition(window: *Window, context: *ui.Frame) !void {
     const clear_all = try window.widgets.openBinding(context, .src(@src()), "Saved Positions");
     const saved_count = savedPositionCount(window);
     try savedCount(window, context, saved_count);
-    if (try widgets.link(context, .src(@src()), lang.text("Go to Characters"))) window.widgets.requestPlace(context, .{ .tab = .characters });
+    if (try widgets.link(context, .src(@src()), lang.text("Go to Characters"))) window.widgets.requestPlace(context, .{ .page = .characters });
     if (saved_count == 0) {
         _ = try context.interact(Button{ .key = .src(@src()), .label = lang.text("Clear All"), .disabled = true, .style = try widgets.withWidth(context, &style.paired_disabled_button, paired_width) });
     } else {

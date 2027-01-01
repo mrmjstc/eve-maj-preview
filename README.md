@@ -135,7 +135,7 @@ Right-click the system tray icon and choose **Open Configuration** (or double-cl
 
 ### Protocol Handler
 
-EVE-Maj Preview can register a `evemajpreview://` URL protocol for external control - character switching, profile loading, and hotkey actions - useful for Stream Deck buttons, etc. Turn on Auto-Register Protocol Handler in General > Protocol Links to register it. The application must already be running for a protocol URL to have any effect. URLs that close clients or exit the app are refused unless their own setting is on in General > Protocol Links, since any web page can open a link.
+EVE-Maj Preview can register a `evemajpreview://` URL protocol for external control - character switching, profile loading, and hotkey actions - useful for Stream Deck buttons, etc. Turn on Accept Links From Other Apps in General > Links to register it, and copy links to start from under Links You Can Use. The application must already be running for a protocol URL to have any effect. URLs that close clients or exit the app are refused unless their own setting is on in General > Links, since any web page can open a link.
 
 ```
 evemajpreview://switch/Character%20Name

@@ -1,4 +1,4 @@
-//! The configuration window's sidebar tabs, the categories heading them and the Simple | Standard | Advanced modes picking what they show.
+//! The configuration window's sidebar tabs, the categories heading them, their pages and the Simple | Standard | Advanced modes picking what they show.
 const std = @import("std");
 const config = @import("../../config.zig");
 const glyphs = @import("glyphs.zig");
@@ -50,7 +50,6 @@ pub const Category = enum {
 pub const Tab = enum {
     overview,
     general,
-    about,
     characters,
     hotkey_groups,
     client_windows,
@@ -86,16 +85,24 @@ pub const Tab = enum {
             .chat_alerts => "Chat Events",
             .general => "General",
             .performance => "Performance",
-            .about => "About",
         };
     }
 
-    /// Under the tab's name at the top of its page; empty for one that isOneColumn, whose sections describe themselves.
+    /// Under the tab's name at the top of its pages; empty for one whose pages are isOneColumn, as their sections describe themselves.
     pub fn description(self: Tab) []const u8 {
         return switch (self) {
             .overview => "What's on, and what needs your attention.",
-            .general, .about, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+            .general => "The app itself. These settings are the same in every profile.",
+            .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
         };
+    }
+
+    /// Any of its pages is.
+    pub fn isOffered(self: Tab, mode: Mode) bool {
+        for (std.enums.values(Page)) |page| {
+            if (page.tab() == self and page.isOffered(mode)) return true;
+        }
+        return false;
     }
 
     pub fn category(self: Tab) Category {
@@ -105,7 +112,7 @@ pub const Tab = enum {
             .map_panel, .map_colors, .intel => .map,
             .hotkeys, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
-            .overview, .general, .about => .app,
+            .overview, .general => .app,
         };
     }
 
@@ -128,31 +135,6 @@ pub const Tab = enum {
             .chat_alerts => .speech,
             .general => .gear,
             .performance => .bolt,
-            .about => .info,
-        };
-    }
-
-    /// Offered in Simple Mode too.
-    pub fn isSimple(self: Tab) bool {
-        return switch (self) {
-            .overview, .general, .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
-            .client_windows, .performance, .placement, .map_panel, .intel, .map_colors, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
-        };
-    }
-
-    /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
-    pub fn isOneColumn(self: Tab) bool {
-        return switch (self) {
-            .overview => false,
-            .general, .about, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
-        };
-    }
-
-    /// Fills the content area itself instead of scrolling in it.
-    pub fn fills(self: Tab) bool {
-        return switch (self) {
-            .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
-            .overview, .placement, .client_windows, .appearance, .notification_history, .map_panel, .intel, .map_colors, .hotkeys, .mouse, .notifications, .general, .performance, .about => false,
         };
     }
 
@@ -161,6 +143,97 @@ pub const Tab = enum {
         const tabs = std.enums.values(Tab);
         for (tabs[0 .. tabs.len - 1], tabs[1..]) |previous, tab| {
             std.debug.assert(@backingInt(previous.category()) <= @backingInt(tab.category()));
+        }
+    }
+};
+
+/// What a tab shows at once: most have one page, and the rest pick between theirs beside the tab's name, in this order.
+pub const Page = enum {
+    overview,
+    app,
+    logs_and_prices,
+    about,
+    characters,
+    hotkey_groups,
+    client_windows,
+    performance,
+    appearance,
+    placement,
+    map_panel,
+    map_colors,
+    intel,
+    hotkeys,
+    mouse,
+    notifications,
+    event_alerts,
+    chat_alerts,
+    notification_history,
+
+    pub fn tab(self: Page) Tab {
+        return switch (self) {
+            .app, .logs_and_prices, .about => .general,
+            .overview => .overview,
+            .characters => .characters,
+            .hotkey_groups => .hotkey_groups,
+            .client_windows => .client_windows,
+            .performance => .performance,
+            .appearance => .appearance,
+            .placement => .placement,
+            .map_panel => .map_panel,
+            .map_colors => .map_colors,
+            .intel => .intel,
+            .hotkeys => .hotkeys,
+            .mouse => .mouse,
+            .notifications => .notifications,
+            .event_alerts => .event_alerts,
+            .chat_alerts => .chat_alerts,
+            .notification_history => .notification_history,
+        };
+    }
+
+    /// Its name beside the tab's other pages; a page that's its tab's only one is never listed.
+    pub fn label(self: Page) []const u8 {
+        return switch (self) {
+            .app => "App",
+            .logs_and_prices => "Logs & Prices",
+            .about => "About",
+            .overview, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
+        };
+    }
+
+    pub fn isOffered(self: Page, mode: Mode) bool {
+        return @backingInt(mode) >= @backingInt(self.firstMode());
+    }
+
+    /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
+    pub fn isOneColumn(self: Page) bool {
+        return switch (self) {
+            .overview, .app, .logs_and_prices, .about => false,
+            .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
+        };
+    }
+
+    /// Fills the content area itself instead of scrolling in it.
+    pub fn fills(self: Page) bool {
+        return switch (self) {
+            .characters, .hotkey_groups, .event_alerts, .chat_alerts => true,
+            .overview, .app, .logs_and_prices, .about, .placement, .client_windows, .appearance, .notification_history, .map_panel, .intel, .map_colors, .hotkeys, .mouse, .notifications, .performance => false,
+        };
+    }
+
+    /// The simplest mode that offers it.
+    fn firstMode(self: Page) Mode {
+        return switch (self) {
+            .overview, .app, .about, .characters, .appearance, .hotkeys, .hotkey_groups => .simple,
+            .logs_and_prices, .client_windows, .performance, .placement, .map_panel, .intel, .map_colors, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => .standard,
+        };
+    }
+
+    // Pages run in their tabs' order, each tab's together, so the first match of a search is the first in the sidebar.
+    comptime {
+        const pages = std.enums.values(Page);
+        for (pages[0 .. pages.len - 1], pages[1..]) |previous, page| {
+            std.debug.assert(@backingInt(previous.tab()) <= @backingInt(page.tab()));
         }
     }
 };

@@ -1,4 +1,4 @@
-//! The configuration window's frame: categorised tab sidebar with the Simple | Standard | Advanced switch and the profile button at its foot, the open tab under its name, the Save footer and the unsaved-changes prompts; main thread only.
+//! The configuration window's frame: categorised tab sidebar with the Simple | Standard | Advanced switch and the profile button at its foot, the open tab's name and pages over the page that's open, the Save footer and the unsaved-changes prompts; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
@@ -18,6 +18,7 @@ const palette = @import("../../palette.zig");
 const about = @import("tabs/about.zig");
 const backups = @import("backups.zig");
 const general = @import("tabs/general.zig");
+const logs_and_prices = @import("tabs/logs_and_prices.zig");
 const overview = @import("tabs/overview.zig");
 const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
@@ -45,13 +46,14 @@ const Canvas = ui.component.Canvas;
 const Window = window_mod.Window;
 const Category = tab_mod.Category;
 const Mode = tab_mod.Mode;
+const Page = tab_mod.Page;
 const Tab = tab_mod.Tab;
 
 const MODE_KEY: ui.Key = .str("knots.mode");
 /// After the name of a tab whose feature is off.
 const OFF_NOTE = "Off";
 
-/// A section to scroll to once a frame has measured it, since its tab or the sections above it may have just appeared.
+/// A section to scroll to once a frame has measured it, since its page or the sections above it may have just appeared.
 const Arrival = struct {
     /// Its key's hash.
     section: u64,
@@ -61,15 +63,15 @@ const Arrival = struct {
 /// Reset each time the window opens.
 pub const State = struct {
     is_close_prompt_open: bool = false,
-    /// The mode whose tabs and sections are in the search's index.
+    /// The mode whose pages and sections are in the search's index.
     indexed: ?Mode = null,
-    /// Where a link or the search is taking the open tab.
+    /// Where a link or the search is taking the open page.
     arrival: ?Arrival = null,
 };
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
-    tab: Tab = .overview,
+    page: Page = .overview,
 };
 
 /// The window's close button was pressed with unsaved changes.
@@ -97,13 +99,13 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         }
         openPlace(window, context, switch (page) {
             .client_list => client_list.PLACE,
-            .history_panel => .{ .tab = .notification_history },
+            .history_panel => .{ .page = .notification_history },
             .intel_panel => intel.PANEL_PLACE,
         });
     }
-    // Changing to Simple Mode can hide the open tab.
-    if (!isOffered(window.kept.form.tab, mode)) selectTab(window, context, .overview);
-    // Else a match on a tab or section no longer offered would still count.
+    // Changing to a simpler mode can hide the open page.
+    if (!window.kept.form.page.isOffered(mode)) selectPage(window, context, firstPage(window, window.kept.form.page.tab(), mode) orelse .overview);
+    // Else a match on a page or section no longer offered would still count.
     if (window.form.indexed != mode) window.search.clearIndex();
     const size = context.input().logical_extent;
     // Style pointers must outlive the frame's layout, which the arena does.
@@ -123,41 +125,41 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     }
     const root = Rect{ .key = .src(@src()), .style = root_style };
     _ = try root.open(context);
-    if (try header.show(window, context)) |found| selectTab(window, context, found);
+    if (try header.show(window, context)) |found| selectPage(window, context, found);
 
     const body = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .row } };
     _ = try body.open(context);
     const sidebar_width = try sidebarWidth(window, context, mode);
     window.widgets.usePageWidth(@as(f32, @floatFromInt(size.width)) - sidebar_width - 2 * style.PAGE_MARGIN);
     try sidebar(window, context, mode, sidebar_width);
-    // The footer spans only the open tab, so the sidebar runs down to the window's bottom edge.
+    // The footer spans only the open page, so the sidebar runs down to the window's bottom edge.
     const main = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .height = .grow(), .direction = .column } };
     _ = try main.open(context);
-    if (window.search.isActive() and !window.search.needsIndex() and !window.search.tabHasMatches(window.kept.form.tab)) {
-        if (window.search.firstMatchingTab()) |first| selectTab(window, context, first);
+    if (window.search.isActive() and !window.search.needsIndex() and !window.search.pageHasMatches(window.kept.form.page)) {
+        if (window.search.firstMatchingPage()) |first| selectPage(window, context, first);
     }
-    const tab = window.kept.form.tab;
-    try pageHead(context, tab);
+    const page = window.kept.form.page;
+    try pageHead(window, context, mode, page);
     // Outside the scroll pane, so the previews stay in sight while their settings scroll by; Simple Mode has no previews.
     if (mode != .simple and !window.search.needsIndex()) {
-        if (tab == .appearance) try display.showPinnedPreviews(window, context);
-        if (tab == .map_panel or tab == .map_colors) try map_preview.showPinned(window, context);
+        if (page == .appearance) try display.showPinnedPreviews(window, context);
+        if (page == .map_panel or page == .map_colors) try map_preview.showPinned(window, context);
     }
     var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;
-    if (tab.fills()) {
+    if (page.fills()) {
         fill = try window.widgets.openFillingTab(context, widgets.TAB_CONTENT_KEY);
     } else {
-        scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, if (tab.isOneColumn()) style.one_column_scroll else style.page_scroll);
+        scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, if (page.isOneColumn()) style.one_column_scroll else style.page_scroll);
     }
-    if (window.search.needsIndex()) try indexTabs(window, context, mode) else try showTab(window, context, tab);
+    if (window.search.needsIndex()) try indexPages(window, context, mode) else try showPage(window, context, page);
     if (scroll) |pane| try pane.close(context);
     if (fill) |content| try content.close(context);
     try footer(window, context);
     try main.close(context);
     try body.close(context);
     if (window.widgets.takeRequestedPlace()) |requested| {
-        // Else the search would switch straight back from a tab without a match.
+        // Else the search would switch straight back from a page without a match.
         find_box.close(window);
         openPlace(window, context, requested);
     }
@@ -181,11 +183,13 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     window.widgets.endFrame();
 }
 
-fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
+fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
     const was_aligned = window.widgets.useAlignedRows(true);
     defer _ = window.widgets.useAlignedRows(was_aligned);
-    switch (tab) {
+    switch (page) {
         .overview => try overview.show(window, context),
+        .app => try general.show(window, context),
+        .logs_and_prices => try logs_and_prices.show(window, context),
         .about => try about.show(window, context),
         .appearance => try display.show(window, context),
         .placement => try placement.show(window, context),
@@ -199,23 +203,22 @@ fn showTab(window: *Window, context: *ui.Frame, tab: Tab) !void {
         .event_alerts => try event_alerts.show(window, context),
         .chat_alerts => try chat_alerts.show(window, context),
         .notification_history => try notification_history.show(window, context),
-        .general => try general.show(window, context),
         .performance => try performance.show(window, context),
         .hotkeys => try hotkeys.show(window, context),
         .hotkey_groups => try hotkey_groups.show(window, context),
     }
 }
 
-/// Draws every tab the sidebar offers out of sight, once, so the search can see sections on tabs that aren't open.
-fn indexTabs(window: *Window, context: *ui.Frame, mode: Mode) !void {
+/// Draws every page on offer out of sight, once, so the search can see sections on pages that aren't open.
+fn indexPages(window: *Window, context: *ui.Frame, mode: Mode) !void {
     const hidden = Rect{ .key = .src(@src()), .style = &style.section_hidden };
     _ = try hidden.open(context);
-    for (std.enums.values(Tab)) |tab| {
-        if (!isOffered(tab, mode)) continue;
+    for (std.enums.values(Page)) |page| {
+        if (!page.isOffered(mode)) continue;
         // Its switches repeat other tabs' settings, so searching finds them there.
-        if (tab == .overview) continue;
-        window.search.beginCapture(tab);
-        try showTab(window, context, tab);
+        if (page == .overview) continue;
+        window.search.beginCapture(page);
+        try showPage(window, context, page);
     }
     window.search.endIndex();
     window.form.indexed = mode;
@@ -230,8 +233,7 @@ fn sidebar(window: *Window, context: *ui.Frame, mode: Mode, width: f32) !void {
     _ = try tabs.open(context);
     var last_category: ?Category = null;
     for (std.enums.values(Tab)) |tab| {
-        if (!isOffered(tab, mode)) continue;
-        if (!window.search.tabHasMatches(tab)) continue;
+        const first_page = firstPage(window, tab, mode) orelse continue;
         if (last_category != tab.category()) {
             last_category = tab.category();
             const index = @backingInt(tab.category());
@@ -245,7 +247,7 @@ fn sidebar(window: *Window, context: *ui.Frame, mode: Mode, width: f32) !void {
                 }},
             });
         }
-        try tabItem(window, context, tab);
+        try tabItem(window, context, tab, first_page);
     }
     try tabs.close(context);
     const foot = Rect{ .key = .src(@src()), .style = &style.sidebar_foot };
@@ -265,7 +267,7 @@ fn sidebarWidth(window: *Window, context: *ui.Frame, mode: Mode) !f32 {
     const bar_border = comptime style.sidebar.border_width.?.max();
     var widest: f32 = 0;
     for (std.enums.values(Tab)) |tab| {
-        if (!isOffered(tab, mode)) continue;
+        if (!tab.isOffered(mode)) continue;
         const label_width = try widgets.textWidth(context, lang.text(tab.label()), &style.tab_label);
         // Kept whether it shows or not, so switching a feature off doesn't move the tab beside it.
         const note_width = if (featureState(window, tab) == null) 0 else style.tab_item.gap.? + try widgets.textWidth(context, lang.text(OFF_NOTE), &style.tab_note);
@@ -279,8 +281,9 @@ fn sidebarWidth(window: *Window, context: *ui.Frame, mode: Mode) !f32 {
     return std.math.clamp(@ceil(tabs_padding.left() + widest + tabs_padding.right() + bar_border), style.SIDEBAR_WIDTH, style.SIDEBAR_MAX_WIDTH);
 }
 
-fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
-    const is_active = window.kept.form.tab == tab;
+/// Clicking it opens `first_page`.
+fn tabItem(window: *Window, context: *ui.Frame, tab: Tab, first_page: Page) !void {
+    const is_active = window.kept.form.page.tab() == tab;
     const index = @backingInt(tab);
     const item = Button{
         .key = ui.Key.str("knots.tab").indexed(index),
@@ -304,7 +307,7 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab) !void {
     });
     if (featureState(window, tab) == false) try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.tab.note").indexed(index), .content = lang.text(OFF_NOTE), .style = &style.tab_note });
     try item.close(context);
-    if (response.clicked and !is_active) selectTab(window, context, tab);
+    if (response.clicked and !is_active) selectPage(window, context, first_page);
 }
 
 /// Whether the feature a tab is all about is on; null for a tab without a switch of its own.
@@ -314,12 +317,20 @@ fn featureState(window: *Window, tab: Tab) ?bool {
         .map_panel => profile.map_panel.show,
         .notifications => profile.notifications.enabled,
         .notification_history => profile.history_panel.show,
-        .overview, .general, .about, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_colors, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_colors, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
     };
 }
 
-fn isOffered(tab: Tab, mode: Mode) bool {
-    return mode != .simple or tab.isSimple();
+/// The first of `tab`'s pages that `mode` offers and the search, if there is one, matches.
+fn firstPage(window: *const Window, tab: Tab, mode: Mode) ?Page {
+    for (std.enums.values(Page)) |page| {
+        if (page.tab() == tab and isListed(window, page, mode)) return page;
+    }
+    return null;
+}
+
+fn isListed(window: *const Window, page: Page, mode: Mode) bool {
+    return page.isOffered(mode) and window.search.pageHasMatches(page);
 }
 
 /// Advanced Mode is turned off with Simple on, which would otherwise hide that it's on.
@@ -327,8 +338,9 @@ fn setMode(window: *Window, mode: Mode) void {
     window.session.global().setFields(.{ .simple_mode = mode == .simple, .advanced_mode = mode == .advanced });
 }
 
-/// The open tab's name and what it's for.
-fn pageHead(context: *ui.Frame, tab: Tab) !void {
+/// The open tab's name and what it's for, then its pages where it has several.
+fn pageHead(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !void {
+    const tab = open_page.tab();
     const head = Rect{ .key = .src(@src()), .style = &style.page_head };
     _ = try head.open(context);
     const text = Rect{ .key = .src(@src()), .style = &style.page_head_text };
@@ -337,11 +349,29 @@ fn pageHead(context: *ui.Frame, tab: Tab) !void {
     const description = tab.description();
     if (description.len > 0) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(description), .style = &style.page_description });
     try text.close(context);
+    try pagePicker(window, context, mode, open_page);
     try head.close(context);
 }
 
+/// The open tab's pages that are on offer; nothing for a lone one, which goes by the tab's name.
+fn pagePicker(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !void {
+    var pages: std.ArrayList(Page) = .empty;
+    for (std.enums.values(Page)) |page| {
+        if (page.tab() == open_page.tab() and isListed(window, page, mode)) try pages.append(context.arena(), page);
+    }
+    if (pages.items.len < 2) return;
+    const picker = Rect{ .key = .src(@src()), .style = &style.page_picker };
+    _ = try picker.open(context);
+    for (pages.items) |page| {
+        const is_open = page == open_page;
+        const button = Button{ .key = ui.Key.str("knots.page").indexed(@backingInt(page)), .label = lang.text(page.label()), .style = if (is_open) &style.page_link_open else &style.page_link };
+        if ((try context.interact(button)).clicked and !is_open) selectPage(window, context, page);
+    }
+    try picker.close(context);
+}
+
 fn openPlace(window: *Window, context: *ui.Frame, place: widgets.Place) void {
-    selectTab(window, context, place.tab);
+    selectPage(window, context, place.page);
     window.form.arrival = if (place.section) |section| .{ .section = section.hash() } else null;
 }
 
@@ -356,9 +386,9 @@ fn followArrival(window: *Window, context: *ui.Frame) !void {
     context.requestRedraw();
 }
 
-/// The new tab starts at its top.
-fn selectTab(window: *Window, context: *ui.Frame, tab: Tab) void {
-    window.kept.form.tab = tab;
+/// The new page starts at its top.
+fn selectPage(window: *Window, context: *ui.Frame, page: Page) void {
+    window.kept.form.page = page;
     const ui_state = context.ui();
     if (ui_state.state.get(.scroll, widgets.TAB_CONTENT_KEY.hash())) |scroll| scroll.offset = .{ 0, 0 };
     context.requestRedraw();

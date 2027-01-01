@@ -69,7 +69,7 @@ pub fn typeRef(window: *Window, notification_type: notification.Kind) TypeRef {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_enabled = window.session.profile().target.notifications.enabled;
     if (!is_enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Game Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .{ .tab = .notifications });
+        try window.widgets.noticeWithButton(context, .src(@src()), "Game Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .{ .page = .notifications });
     } else if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", chatlog.PLACE);
     }

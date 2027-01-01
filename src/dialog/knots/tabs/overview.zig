@@ -107,12 +107,12 @@ const Feature = enum {
 
     fn home(self: Feature) widgets.Place {
         return switch (self) {
-            .thumbnails => .{ .tab = .appearance },
+            .thumbnails => .{ .page = .appearance },
             .client_list => client_list.PLACE,
-            .map => .{ .tab = .map_panel },
+            .map => .{ .page = .map_panel },
             .intel => intel.PANEL_PLACE,
-            .alerts => .{ .tab = .notifications },
-            .alert_history => .{ .tab = .notification_history },
+            .alerts => .{ .page = .notifications },
+            .alert_history => .{ .page = .notification_history },
             .log_monitoring => chatlog.PLACE,
             .auto_minimize => client_windows.AUTO_MINIMIZE_PLACE,
             .cpu_priority => performance.CPU_PRIORITY_PLACE,
@@ -215,7 +215,7 @@ fn needsAttention(window: *Window, context: *ui.Frame, checks_logs: bool) !void 
         var holders: std.Io.Writer.Allocating = .init(arena);
         try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
         const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
-        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .tab = .hotkeys });
+        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .page = .hotkeys });
     }
     if (checks_logs and window.session.profile().target.notifications.enabled and !window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", chatlog.PLACE);
@@ -224,26 +224,26 @@ fn needsAttention(window: *Window, context: *ui.Frame, checks_logs: bool) !void 
 
 fn yourGroups(window: *Window, context: *ui.Frame) !void {
     const groups = window.session.profile().target.hotkey_groups.items;
-    const card = try window.widgets.openCard(context, "Your Groups", .{ .link = .{ .tab = .hotkey_groups } });
+    const card = try window.widgets.openCard(context, "Your Groups", .{ .link = .{ .page = .hotkey_groups } });
     if (groups.len == 0) {
         const row = try window.widgets.openRow(context, .src(@src()));
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("No hotkey groups yet. A group and a Cycle Forward key is how most players switch clients."), .style = &style.overview_empty_text });
         const is_clicked = (try context.interact(Button{ .key = .src(@src()), .label = lang.text("Make a Group"), .style = &style.plain_button })).clicked;
         try row.close(context);
-        if (is_clicked) window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
+        if (is_clicked) window.widgets.requestPlace(context, .{ .page = .hotkey_groups });
         return card.close(context);
     }
     const logged_in_names = try positions.openClients(window.session, context.arena());
     for (groups[0..@min(groups.len, MAX_GROUPS_SHOWN)], 0..) |*group, index| {
         if (try groupRow(window, context, group, index, logged_in_names)) {
             window.kept.hotkey_groups.selected.index = index;
-            window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
+            window.widgets.requestPlace(context, .{ .page = .hotkey_groups });
         }
     }
     if (groups.len > MAX_GROUPS_SHOWN) {
         const row = try window.widgets.openRow(context, .src(@src()));
         const more = try lang.format(context.arena(), "{n} more on Hotkey Groups", .{ .n = groups.len - MAX_GROUPS_SHOWN });
-        if (try widgets.link(context, .src(@src()), more)) window.widgets.requestPlace(context, .{ .tab = .hotkey_groups });
+        if (try widgets.link(context, .src(@src()), more)) window.widgets.requestPlace(context, .{ .page = .hotkey_groups });
         try row.close(context);
     }
     try card.close(context);

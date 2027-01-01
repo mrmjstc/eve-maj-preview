@@ -20,7 +20,7 @@ const ScreenMap = screen_map.ScreenMap;
 const Window = window_mod.Window;
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const card = try window.widgets.openCard(context, "Your Screen", .{ .link = .{ .tab = .placement } });
+    const card = try window.widgets.openCard(context, "Your Screen", .{ .link = .{ .page = .placement } });
     const inset = Rect{ .key = .src(@src()), .style = &style.overview_screen };
     _ = try inset.open(context);
     var map: ScreenMap = try .init(context, .str("knots.overview.screen"), .large);

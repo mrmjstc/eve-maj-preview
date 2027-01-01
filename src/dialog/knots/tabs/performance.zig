@@ -21,7 +21,7 @@ const slog = log.Scoped("dialog_knots");
 
 pub const HAS_CPU_PRIORITY = process_priority.IS_SUPPORTED;
 const CPU_PRIORITY_TITLE = "CPU Priority";
-pub const CPU_PRIORITY_PLACE: widgets.Place = .{ .tab = .performance, .section = widgets.sectionKey(CPU_PRIORITY_TITLE) };
+pub const CPU_PRIORITY_PLACE: widgets.Place = .{ .page = .performance, .section = widgets.sectionKey(CPU_PRIORITY_TITLE) };
 
 const PotatoScan = union(enum) {
     not_scanned,

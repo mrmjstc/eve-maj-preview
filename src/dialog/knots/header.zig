@@ -12,7 +12,7 @@ const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
-const Tab = tab.Tab;
+const Page = tab.Page;
 const Window = window_mod.Window;
 
 const BAR_KEY: ui.Key = .str("knots.header");
@@ -20,8 +20,8 @@ const CAPTION_KEY: ui.Key = .str("knots.header.caption");
 
 const CaptionButton = enum { minimize, maximize, close };
 
-/// Returns the tab to open when the search's next match is on another.
-pub fn show(window: *Window, context: *ui.Frame) !?Tab {
+/// Returns the page to open when the search's next match is on another.
+pub fn show(window: *Window, context: *ui.Frame) !?Page {
     const ui_state = context.ui();
     ui_state.popup_top_inset = style.HEADER_HEIGHT;
     const bar = Rect{ .key = BAR_KEY, .interactive = true, .style = &style.header };

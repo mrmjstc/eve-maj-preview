@@ -14,7 +14,7 @@ const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const TextInput = ui.component.TextInput;
 const Canvas = ui.component.Canvas;
-const Tab = tab.Tab;
+const Page = tab.Page;
 const Window = window_mod.Window;
 
 const BOX_KEY: ui.Key = .str("knots.find");
@@ -28,22 +28,22 @@ pub const State = struct {
     current: ?u64 = null,
 };
 
-/// Call before the tab is drawn, since a focused text box there takes every key.
+/// Call before the page is drawn, since a focused text box there takes every key.
 pub fn beginFrame(window: *Window, context: *ui.Frame) !void {
     if (!isShortcutPressed(context) or isUnderPrompt(context)) return;
     try focus(window, context);
 }
 
-/// Draws the box in the title bar, which is open; returns the tab to open when Enter's match is on another.
-pub fn show(window: *Window, context: *ui.Frame) !?Tab {
+/// Draws the box in the title bar, which is open; returns the page to open when Enter's match is on another.
+pub fn show(window: *Window, context: *ui.Frame) !?Page {
     const ui_state = context.ui();
-    // The title bar takes input even while a prompt is open, but a search would change the tab behind it.
+    // The title bar takes input even while a prompt is open, but a search would change the page behind it.
     const is_inert = isUnderPrompt(context);
     if (is_inert) ui_state.inert_depth += 1;
     defer if (is_inert) {
         ui_state.inert_depth -= 1;
     };
-    var target: ?Tab = null;
+    var target: ?Page = null;
     if (!is_inert and ui_state.focused(INPUT_KEY.hash())) {
         // Read before the text box, which takes every key while focused.
         if (ui_state.input.containsKey(.enter) or ui_state.input.containsKey(.kp_enter)) target = stepTo(window, context, if (ui_state.input.shift_held) .backward else .forward);
@@ -87,7 +87,7 @@ pub fn show(window: *Window, context: *ui.Frame) !?Tab {
     return target;
 }
 
-/// Call after the tab is drawn, so a dropdown open there takes Escape first.
+/// Call after the page is drawn, so a dropdown open there takes Escape first.
 pub fn endFrame(window: *Window, context: *ui.Frame) void {
     if (window.search.query_text.items.len == 0 or isUnderPrompt(context)) return;
     if (context.ui().input.keyPressed(.escape)) closeInPlace(window, context);
@@ -101,7 +101,7 @@ pub fn close(window: *Window) void {
 
 /// Like close, but keeps the section the search found in view once the hidden ones are back.
 fn closeInPlace(window: *Window, context: *ui.Frame) void {
-    const found = window.search.matchOn(window.kept.form.tab, window.find_box.current);
+    const found = window.search.matchOn(window.kept.form.page, window.find_box.current);
     close(window);
     if (found) |match| window.form.arrival = .{ .section = match.id };
     context.requestRedraw();
@@ -122,13 +122,13 @@ fn isUnderPrompt(context: *ui.Frame) bool {
     return context.ui().input_scopes.hasActive();
 }
 
-/// Returns the match's tab unless it's the open one.
-fn stepTo(window: *Window, context: *ui.Frame, direction: search.Direction) ?Tab {
-    const match = window.search.step(window.kept.form.tab, window.find_box.current, direction) orelse return null;
+/// Returns the match's page unless it's the open one.
+fn stepTo(window: *Window, context: *ui.Frame, direction: search.Direction) ?Page {
+    const match = window.search.step(window.kept.form.page, window.find_box.current, direction) orelse return null;
     window.find_box.current = match.id;
     window.form.arrival = .{ .section = match.id };
     context.requestRedraw();
-    return if (match.tab == window.kept.form.tab) null else match.tab;
+    return if (match.page == window.kept.form.page) null else match.page;
 }
 
 fn showCount(window: *const Window, context: *ui.Frame) !void {

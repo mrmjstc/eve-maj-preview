@@ -334,18 +334,23 @@ pub const Bind = struct {
     }
 
     /// For a number that isn't one setting, e.g. an ore price; returns what was typed once the box loses focus.
-    pub fn valueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, box_style: *const ui.Style) !?f64 {
+    /// `shown`: the number as the box writes it, e.g. "11.50".
+    pub fn valueBox(self: *Bind, context: *ui.Frame, key: ui.Key, shown: []const u8, box_style: *const ui.Style) !?f64 {
         const edit: Edit = try .begin(self, context, key);
         var committed: ?f64 = null;
         if (edit.left_holding) |left| {
             const trimmed = std.mem.trim(u8, left, " ");
-            // Not a number: following the value below puts it back.
-            committed = std.fmt.parseFloat(f64, trimmed) catch |err| blk: {
-                logNotANumber(trimmed, err);
-                break :blk null;
-            };
+            // Left as it was, a box rounded for show mustn't round the number too.
+            if (!std.mem.eql(u8, trimmed, shown)) {
+                // Not a number: following `shown` below puts it back.
+                committed = std.fmt.parseFloat(f64, trimmed) catch |err| blk: {
+                    logNotANumber(trimmed, err);
+                    break :blk null;
+                };
+            }
         }
-        try edit.follow(try context.arena().print("{d}", .{committed orelse value}));
+        // What was typed stays until the caller, a frame later, shows it its own way.
+        if (committed == null) try edit.follow(shown) else context.requestRedraw();
         try edit.draw(context, box_style, "");
         return committed;
     }
@@ -569,7 +574,7 @@ pub const Bind = struct {
     fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8, box_style: *const ui.Style) !?f64 {
         const box_key = key.indexed(VALUE_BOX_INDEX);
         const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
-        const typed = try self.valueBox(context, box_key, value, box_style);
+        const typed = try self.valueBox(context, box_key, try context.arena().print("{d}", .{value}), box_style);
         if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = unit, .style = &style.unit_text });
         try field_rect.close(context);
         return typed;

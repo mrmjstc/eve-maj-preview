@@ -35,7 +35,7 @@ const TOTALS_KEY: ui.Key = .str("knots.client_list.totals");
 const HEADING_KEY: ui.Key = .str("knots.client_list.heading");
 const EMPTY_CELL_KEY: ui.Key = .str("knots.client_list.empty");
 const SECTION_TITLE = "Client List";
-pub const PLACE: widgets.Place = .{ .tab = .appearance, .section = widgets.sectionKey(SECTION_TITLE) };
+pub const PLACE: widgets.Place = .{ .page = .appearance, .section = widgets.sectionKey(SECTION_TITLE) };
 /// The panel menu's own words, so the two name each order alike.
 const ORDER_LABELS = blk: {
     var labels: [panel_menu_look.ORDER_COUNT][]const u8 = undefined;
@@ -293,7 +293,7 @@ fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 /// The list's order, grouping and columns.
 fn arrangement(window: *Window, context: *ui.Frame, list_view: ListRef, shows_grouping: bool) !void {
     if (list_view.get("order") == .configured_characters) {
-        if (try window.bind.segmentedWithLink(context, list_view, "order", "Order", &ORDER_LABELS, "Edit Order \u{203A}")) window.widgets.requestPlace(context, .{ .tab = .characters });
+        if (try window.bind.segmentedWithLink(context, list_view, "order", "Order", &ORDER_LABELS, "Edit Order \u{203A}")) window.widgets.requestPlace(context, .{ .page = .characters });
     } else {
         try window.bind.segmented(context, list_view, "order", "Order", &ORDER_LABELS);
     }

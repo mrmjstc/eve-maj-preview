@@ -1,8 +1,7 @@
-//! The configuration window's About tab: logo, version and links, credits and licences; main thread only.
+//! The General tab's About page: what the app is, its version and links, then credits and licences; main thread only.
 const ui = @import("ui");
 const build_options = @import("build_options");
 const shell = @import("../../../platform/shell.zig");
-const update_notice = @import("../update_notice.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
@@ -22,104 +21,100 @@ const FEATURE_REQUEST_URL = REPOSITORY_URL ++ "/issues/new?template=feature_requ
 
 const THANKS = [_][]const u8{ "Aulis", "Cy", "Amaliana", "Technoprobe", "Yabu Kusanagi", "Sevey", "GlassBlunt", "The Llama", "khivus", "Z4NR34L", "GrayM3rc", "Rhazien Shardani" };
 const THANKS_COLUMNS = 3;
-/// A bold label then its value, inset like a row.
-const FACT_ROW: ui.Style = .{ .direction = .row, .@"align" = .center, .gap = 6, .padding = .xy(style.ROW_INSET, 0) };
-
-const Link = struct {
-    /// Borrows a literal or lang.text's table.
-    label: []const u8,
-    /// A literal.
-    url: []const u8,
-};
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    try brand(window, context);
+    var columns = try window.widgets.openColumns(context, .src(@src()));
+    try app(window, context);
+    try columns.next(context);
     try credits(window, context);
     try thanks(window, context);
     try license(window, context);
+    try columns.close(context);
 }
 
+fn app(window: *Window, context: *ui.Frame) !void {
+    const card = try window.widgets.openCard(context, "About", .{});
+    try brand(window, context);
+    window.widgets.describeRow("Set Log Level to Debug first, so the log shows what happened.");
+    try pageRow(window, context, .str("knots.about.bug"), "Report a Bug", BUG_REPORT_URL);
+    window.widgets.describeRow("Or say what you'd change about one that's here.");
+    try pageRow(window, context, .str("knots.about.feature"), "Request a Feature", FEATURE_REQUEST_URL);
+    window.widgets.describeRow("DM me for help, bugs or requests.");
+    try linkRow(window, context, .str("knots.about.discord"), "Discord", "mjstc", DISCORD_URL);
+    try linkRow(window, context, .str("knots.about.source"), "Source Code", "github.com/mrmjstc/eve-maj-preview", REPOSITORY_URL);
+    try card.close(context);
+}
+
+/// The logo beside the name, what the app is and its version.
 fn brand(window: *Window, context: *ui.Frame) !void {
-    const section = Rect{ .key = .src(@src()), .style = &style.section };
-    _ = try section.open(context);
-    if (window.images.image(.logo, .src(@src()), &style.logo)) |logo| {
-        const centre = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .justify = .center, .padding = .init(0, 0, 4, 0) } };
-        _ = try centre.open(context);
-        try context.e(logo);
-        try centre.close(context);
-    }
-    try window.widgets.paragraph(context, .str("knots.about.description"), "A modern, lightweight window preview tool for EVE Online, built with Zig.");
-    try versionFact(window, context);
-    try links(context, "Repository:", &.{.{ .label = "github.com/mrmjstc/eve-maj-preview", .url = REPOSITORY_URL }}, null);
-    try links(context, "Discord:", &.{.{ .label = "mjstc", .url = DISCORD_URL }}, lang.text("DM me for help, bugs or requests"));
-    try links(context, "Feedback:", &.{
-        .{ .label = lang.text("Report a bug"), .url = BUG_REPORT_URL },
-        .{ .label = lang.text("Request a feature"), .url = FEATURE_REQUEST_URL },
-    }, null);
-    try section.close(context);
+    const lockup = Rect{ .key = .src(@src()), .style = &style.about_brand };
+    _ = try lockup.open(context);
+    if (window.images.image(.logo, .src(@src()), &style.logo)) |logo| try context.e(logo);
+    const text = Rect{ .key = .src(@src()), .style = &style.about_brand_text };
+    _ = try text.open(context);
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "EVE-Maj Preview", .style = &style.about_name });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("A modern, lightweight window preview tool for EVE Online, built with Zig."), .style = &style.about_description });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try lang.format(context.arena(), "Version {version}", .{ .version = build_options.version }), .style = &style.muted_text });
+    try text.close(context);
+    try lockup.close(context);
+    // Nothing above it divides the first row from the logo.
+    try window.widgets.separator(context, .src(@src()));
 }
 
-/// A bold label, then links that open in the browser, separated by dots, then `note` in plain text.
-fn links(context: *ui.Frame, comptime label: []const u8, entries: []const Link, note: ?[]const u8) !void {
-    const row = Rect{ .key = .str("knots.about.fact:" ++ label), .style = &FACT_ROW };
-    _ = try row.open(context);
-    try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.label:" ++ label), .content = lang.text(label), .style = &style.fact_label });
-    for (entries, 0..) |entry, index| {
-        if (index > 0) {
-            try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.about.fact.separator:" ++ label).indexed(index), .content = "·", .style = &style.hint_plain });
-        }
-        if (try widgets.link(context, ui.Key.str("knots.about.fact.link:" ++ label).indexed(index), entry.label)) {
-            shell.openUrl(entry.url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ entry.url, err });
-        }
-    }
-    if (note) |content| {
-        try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.note_separator:" ++ label), .content = "·", .style = &style.hint_plain });
-        try context.e(Text{ .selectable = false, .key = .str("knots.about.fact.note:" ++ label), .content = content, .style = &style.hint_plain });
-    }
+/// A row whose button opens a GitHub page.
+fn pageRow(window: *Window, context: *ui.Frame, key: ui.Key, label: []const u8, url: []const u8) !void {
+    const row = try window.widgets.openBinding(context, key, label);
+    const button_key = key.indexed(2);
+    const is_clicked = try widgets.glyphButton(context, button_key, .open_window, "Open GitHub", &style.add_button, false);
+    try context.ui().setAccessibilityName(button_key.hash(), try window.widgets.rowAction(context, lang.text("Open GitHub")));
     try row.close(context);
+    if (is_clicked) openPage(url);
 }
 
-/// The version, then a link to a newer release once a check has found one.
-fn versionFact(window: *Window, context: *ui.Frame) !void {
-    const row = Rect{ .key = .src(@src()), .style = &FACT_ROW };
-    _ = try row.open(context);
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Version:"), .style = &style.fact_label });
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = build_options.version, .style = &style.hint_plain });
-    if (window.session.appContext().update_checker.found()) |found| {
-        const label = try lang.format(context.arena(), "{version} available", .{ .version = found.version });
-        if (try widgets.link(context, .src(@src()), label)) {
-            update_notice.openIfAvailable(window);
-            context.requestRedraw();
-        }
-    }
+/// A row whose value, shown as it is, opens `url`.
+fn linkRow(window: *Window, context: *ui.Frame, key: ui.Key, label: []const u8, value: []const u8, url: []const u8) !void {
+    const row = try window.widgets.openBinding(context, key, label);
+    const is_clicked = try widgets.link(context, key.indexed(2), value);
     try row.close(context);
+    if (is_clicked) openPage(url);
+}
+
+fn openPage(url: []const u8) void {
+    shell.openUrl(url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ url, err });
 }
 
 fn credits(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Credits", "", &style.section);
-    try window.widgets.paragraph(context, .str("knots.about.made_by"), "Made by Mr Majestic for the APM special interest group in Goonswarm.");
-    try window.widgets.paragraph(context, .str("knots.about.inspired_by"), "Heavily inspired by the original EVE-O Preview and related tools.");
-    try section.close(context);
+    const card = try window.widgets.openCard(context, "Credits", .{});
+    try widgets.cardText(context, .src(@src()), &.{
+        "Made by Mr Majestic for the APM special interest group in Goonswarm.",
+        "Heavily inspired by the original EVE-O Preview and related tools.",
+    });
+    try card.close(context);
 }
 
 fn thanks(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "Thanks", "", &style.section);
-    try window.widgets.paragraph(context, .str("knots.about.thanks"), "Everyone in the APM special interest group for their feedback");
+    const card = try window.widgets.openCard(context, "Thanks", .{});
+    const box = Rect{ .key = .src(@src()), .style = &style.card_text_box };
+    _ = try box.open(context);
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Everyone in the APM special interest group for their feedback"), .style = &style.card_text });
     var start: usize = 0;
     while (start < THANKS.len) : (start += THANKS_COLUMNS) {
-        const row = Rect{ .key = ui.Key.str("knots.about.thanks.row").indexed(start), .style = &.{ .width = .grow(), .direction = .row, .gap = 16, .padding = .xy(style.ROW_INSET, 0) } };
+        const row = Rect{ .key = ui.Key.str("knots.about.thanks.row").indexed(start), .style = &style.thanks_row };
         _ = try row.open(context);
         for (THANKS[start..@min(start + THANKS_COLUMNS, THANKS.len)], start..) |name, index| {
             try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.about.thanks.name").indexed(index), .content = name, .style = &style.thanks_name });
         }
         try row.close(context);
     }
-    try section.close(context);
+    try box.close(context);
+    try card.close(context);
 }
 
 fn license(window: *Window, context: *ui.Frame) !void {
-    const section = try window.widgets.openSection(context, "License", "", &style.section);
-    try window.widgets.paragraph(context, .str("knots.about.license"), "This project is open source and released under the GNU General Public License v3.0 (GPLv3). A copy of the license is included with the application.");
-    try window.widgets.paragraph(context, .str("knots.about.third_party"), "This application bundles third-party components: the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included with the application.");
-    try section.close(context);
+    const card = try window.widgets.openCard(context, "License", .{});
+    try widgets.cardText(context, .src(@src()), &.{
+        "Open source, under the GNU General Public License v3.0 (GPLv3). A copy is included with the app.",
+        "It bundles the Geist and Cascadia Code fonts (SIL Open Font License 1.1), knots (MIT License) and FreeType (FreeType License). Their license texts are included too.",
+    });
+    try card.close(context);
 }

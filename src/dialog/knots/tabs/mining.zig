@@ -1,4 +1,4 @@
-//! The General tab's Ore / Ice / Gas Prices section, whose prices mining's ISK rates use; main thread only.
+//! The General tab's ore, ice, moon and gas prices, which mining's ISK rates use; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const ores = @import("../../../activity/ores.zig");
@@ -9,31 +9,26 @@ const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Rect = ui.component.Rect;
-const Button = ui.component.Button;
 const Text = ui.component.Text;
 const Window = window_mod.Window;
 
-const SECTION_TITLE = "Ore / Ice / Gas Prices";
-pub const PLACE: widgets.Place = .{ .tab = .general, .section = widgets.sectionKey(SECTION_TITLE) };
+const SECTION_TITLE = "Ore, Ice and Gas Prices";
+pub const PLACE: widgets.Place = .{ .page = .logs_and_prices, .section = widgets.sectionKey(SECTION_TITLE) };
+
+const ROWS_KEY: ui.Key = .str("knots.ore.rows");
+const CATEGORY_LABELS: std.EnumArray(ores.Category, []const u8) = .init(.{ .ore = "Ore", .ice = "Ice", .moons = "Moons", .gas = "Gas" });
+/// The price table's least height, where the page scrolls instead, e.g. in a small window.
+const TABLE_LEAST_HEIGHT: f32 = 320;
 
 /// Reset each time the window opens.
 pub const State = struct {
-    /// Not saved: the table starts hidden each time the window opens.
-    is_table_shown: bool = false,
+    /// Whose prices the table lists.
+    category: ores.Category = .ore,
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const prices_section = try window.widgets.openSharedSection(context, SECTION_TITLE, "\"Fetch Prices\" pulls current Jita buy prices from EVE's market.", &style.section);
-    try window.bind.segmented(context, window.session.global(), "ore_price_refresh", "Auto Refresh", &.{ "Never", "1 Day", "7 Days", "30 Days" });
-    try window.widgets.separator(context, .str("knots.mining.separator.refresh"));
-    try priceControls(window, context);
-    if (window.mining.is_table_shown) {
-        const inset = Rect{ .key = .src(@src()), .style = &style.inset_column };
-        _ = try inset.open(context);
-        try oreTable(window, context);
-        try inset.close(context);
-    }
-    try prices_section.close(context);
+    try refreshing(window, context);
+    try prices(window, context);
 }
 
 /// Saved with the fetched prices, so discarding them discards it too.
@@ -55,103 +50,24 @@ pub fn setOrePrice(window: *Window, name: []const u8, price: f64) void {
     added.set("price", price);
 }
 
-/// Grouped by category, two ores to a row; names are fixed, since mined-ore log lines are matched against them.
-fn oreTable(window: *Window, context: *ui.Frame) !void {
-    const table = Rect{ .key = .src(@src()), .style = &style.table };
-    _ = try table.open(context);
-    const header = Rect{ .key = .src(@src()), .style = &style.table_header };
-    _ = try header.open(context);
-    for (0..2) |column| {
-        const cell = Rect{ .key = ui.Key.str("knots.ore.heading").indexed(column), .style = &style.table_cell };
-        _ = try cell.open(context);
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.heading_name").indexed(column), .content = lang.text("Name"), .style = &style.table_heading_grow });
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.heading_price").indexed(column), .content = lang.text("Price (ISK)"), .style = &style.table_heading_price });
-        try cell.close(context);
-    }
-    try header.close(context);
-
-    for (std.enums.values(ores.Category), 0..) |category, category_index| {
-        const band = Rect{ .key = ui.Key.str("knots.ore.band").indexed(category_index), .style = if (category_index > 0) &style.table_band_separated else &style.table_band };
-        _ = try band.open(context);
-        try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.category").indexed(category_index), .content = lang.text(categoryName(category)), .style = &style.table_category_label });
-        try band.close(context);
-        try oreRows(window, context, category);
-    }
-    try table.close(context);
-}
-
-fn categoryName(category: ores.Category) []const u8 {
-    return switch (category) {
-        .ore => "Ore",
-        .ice => "Ice",
-        .moons => "Moons",
-        .gas => "Gas",
-    };
-}
-
-fn oreRows(window: *Window, context: *ui.Frame, category: ores.Category) !void {
-    var catalog_indices: [ores.CATALOG.len]usize = undefined;
-    var ore_count: usize = 0;
-    for (ores.CATALOG, 0..) |entry, catalog_index| {
-        if (entry.category != category) continue;
-        catalog_indices[ore_count] = catalog_index;
-        ore_count += 1;
-    }
-    var left_index: usize = 0;
-    while (left_index < ore_count) : (left_index += 2) {
-        const left_catalog_index = catalog_indices[left_index];
-        const row = Rect{ .key = ui.Key.str("knots.ore.row").indexed(left_catalog_index), .style = &style.table_row };
-        _ = try row.open(context);
-        try oreCell(window, context, left_catalog_index);
-        if (left_index + 1 < ore_count) {
-            try oreCell(window, context, catalog_indices[left_index + 1]);
-        } else {
-            // Holds the lone ore to the left half, in line with the column above.
-            try context.e(Rect{ .key = ui.Key.str("knots.ore.filler").indexed(left_catalog_index), .style = &style.table_cell });
-        }
-        try row.close(context);
-    }
-}
-
-fn oreCell(window: *Window, context: *ui.Frame, catalog_index: usize) !void {
-    const entry = ores.CATALOG[catalog_index];
-    const cell = Rect{ .key = ui.Key.str("knots.ore.cell").indexed(catalog_index), .style = &style.table_cell };
-    _ = try cell.open(context);
-    try context.e(Text{ .selectable = false, .key = ui.Key.str("knots.ore.name").indexed(catalog_index), .content = entry.name, .style = &style.table_name_cell });
-    const previous_name = window.widgets.useControlName(entry.name);
-    defer _ = window.widgets.useControlName(previous_name);
-    if (try window.bind.valueBox(context, ui.Key.str("knots.ore.price").indexed(catalog_index), orePrice(window, entry), &style.price_input)) |typed| {
-        setOrePrice(window, entry.name, typed);
-    }
-    try cell.close(context);
-}
-
-/// The saved override, or the catalogue's own price.
-fn orePrice(window: *Window, entry: ores.Ore) f64 {
-    for (window.session.global().target.ore_table.items) |override| {
-        if (std.mem.eql(u8, override.name, entry.name)) return override.price;
-    }
-    return entry.price;
-}
-
-fn priceControls(window: *Window, context: *ui.Frame) !void {
-    const row = Rect{ .key = .src(@src()), .style = &style.button_row };
-    _ = try row.open(context);
-    const fetched_at_seconds = window.session.global().get("ore_prices_fetched_at_seconds");
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try fetchedLabel(context.arena(), fetched_at_seconds), .style = &style.hint });
-    const toggle_label = if (window.mining.is_table_shown) "Hide Prices" else "Show Prices";
-    if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(toggle_label), .style = &style.plain_button })).clicked) {
-        window.mining.is_table_shown = !window.mining.is_table_shown;
-    }
-    if (try widgets.glyphButton(context, .src(@src()), .refresh, "Fetch Prices", &style.add_button, window.host.isFetchingPrices())) {
+fn refreshing(window: *Window, context: *ui.Frame) !void {
+    const card = try window.widgets.openCard(context, SECTION_TITLE, .{});
+    const global = window.session.global();
+    window.widgets.describeRow("Jita buy prices, from EVE's market.");
+    try window.bind.segmented(context, global, "ore_price_refresh", "Refresh Prices", &.{ "Never", "1 Day", "7 Days", "30 Days" });
+    const fetched_at_seconds = global.get("ore_prices_fetched_at_seconds");
+    window.widgets.describeRow(if (fetched_at_seconds > 0) "Type over any price to set your own, until the next refresh." else "These are the prices the app came with. Type over any of them.");
+    const row = try window.widgets.openBinding(context, .src(@src()), try refreshedLabel(context.arena(), fetched_at_seconds));
+    if (try widgets.glyphButton(context, .src(@src()), .refresh, "Refresh Now", &style.add_button, window.host.isFetchingPrices())) {
         if (window.host.fetchPrices()) window.status.show(.info, "Fetching {n} price(s)", .{ .n = ore_prices.NAMES.len });
     }
     try row.close(context);
+    try card.close(context);
 }
 
 /// In EVE time (UTC), the clock players already go by.
-fn fetchedLabel(arena: std.mem.Allocator, fetched_at_seconds: i64) ![]const u8 {
-    if (fetched_at_seconds <= 0) return lang.text("Prices never fetched");
+fn refreshedLabel(arena: std.mem.Allocator, fetched_at_seconds: i64) ![]const u8 {
+    if (fetched_at_seconds <= 0) return "Never refreshed";
     const day: std.time.epoch.EpochSeconds = .{ .secs = @intCast(fetched_at_seconds) };
     const year_day = day.getEpochDay().calculateYearDay();
     const month_day = year_day.calculateMonthDay();
@@ -163,5 +79,76 @@ fn fetchedLabel(arena: std.mem.Allocator, fetched_at_seconds: i64) ![]const u8 {
         time.getHoursIntoDay(),
         time.getMinutesIntoHour(),
     });
-    return lang.format(arena, "Last fetched {date} EVE time", .{ .date = date });
+    return lang.format(arena, "Last refreshed {date} EVE time", .{ .date = date });
+}
+
+/// One category's table, which scrolls by itself; its names are fixed, since mined-ore log lines are matched against them.
+fn prices(window: *Window, context: *ui.Frame) !void {
+    const category = window.mining.category;
+    const card = try window.widgets.openCard(context, "Prices", .{
+        .hint = "Used for ISK mining rates.",
+        .picker = .{ .options = &CATEGORY_LABELS.values, .selected = @backingInt(category) },
+    });
+    if (card.picked) |picked| {
+        window.mining.category = std.enums.values(ores.Category)[picked];
+        context.requestRedraw();
+    }
+    // All of them, so a search finds the card by an ore in another category too.
+    for (ores.CATALOG) |entry| window.widgets.search.captureText(entry.name);
+
+    const header = Rect{ .key = .src(@src()), .style = &style.table_header };
+    _ = try header.open(context);
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(CATEGORY_LABELS.get(category)), .style = &style.table_heading_name });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Volume each"), .style = &style.table_heading_volume });
+    const price_heading = Rect{ .key = .src(@src()), .style = &style.table_heading_price_box };
+    _ = try price_heading.open(context);
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("ISK each"), .style = &style.table_heading });
+    try price_heading.close(context);
+    try header.close(context);
+
+    const height = try widgets.remainingHeight(context, ROWS_KEY, TABLE_LEAST_HEIGHT);
+    const rows = try window.widgets.openScrollPane(context, ROWS_KEY, .{
+        .pane = try widgets.withMaxHeight(context, style.table_scroll.pane, height),
+        .scrolling = try widgets.withMaxHeight(context, style.table_scroll.scrolling, height),
+        .content = style.table_scroll.content,
+    });
+    for (ores.CATALOG, 0..) |entry, index| {
+        if (entry.category == category) try oreRow(window, context, entry, index);
+    }
+    try rows.close(context);
+    try card.close(context);
+}
+
+fn oreRow(window: *Window, context: *ui.Frame, entry: ores.Ore, catalog_index: usize) !void {
+    const arena = context.arena();
+    const key = ui.Key.str("knots.ore").indexed(catalog_index);
+    const row = Rect{ .key = key, .interactive = true, .style = &style.table_row };
+    _ = try row.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = entry.name, .style = &style.table_name });
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = try arena.print("{d} m\u{00B3}", .{entry.volume_m3}), .style = &style.table_volume });
+    const previous_name = window.widgets.useControlName(entry.name);
+    defer _ = window.widgets.useControlName(previous_name);
+    const box_key = key.indexed(3);
+    const shown = try arena.print("{d:.2}", .{orePrice(window, entry)});
+    const typed = window.bind.typedText(box_key);
+    const box_style = try rightAlignedInput(context, if (typed.len > 0) typed else shown);
+    if (try window.bind.valueBox(context, box_key, shown, box_style)) |price| setOrePrice(window, entry.name, price);
+    try row.close(context);
+}
+
+/// style.price_input with `text` against its right edge, which a knots text box can't do itself.
+fn rightAlignedInput(context: *ui.Frame, text: []const u8) !*const ui.Style {
+    const padding = comptime style.price_input.padding.?;
+    const text_width = try widgets.textWidth(context, text, &style.price_input);
+    const aligned = try context.arena().create(ui.Style);
+    aligned.* = style.price_input.with(.{ .padding = .init(padding.top(), padding.right(), padding.bottom(), @max(padding.left(), style.PRICE_INPUT_WIDTH - text_width - padding.right() - 2)) });
+    return aligned;
+}
+
+/// The saved override, or the catalogue's own price.
+fn orePrice(window: *Window, entry: ores.Ore) f64 {
+    for (window.session.global().target.ore_table.items) |override| {
+        if (std.mem.eql(u8, override.name, entry.name)) return override.price;
+    }
+    return entry.price;
 }

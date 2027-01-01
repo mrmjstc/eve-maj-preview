@@ -124,7 +124,7 @@ const CARD_GAP = 12;
 /// Either side of a tab, its heading and the footer; the scrollbar draws inside the right one, so cards don't shift when a tab scrolls.
 pub const PAGE_MARGIN = 24;
 /// Under a tab's last card.
-const PAGE_BOTTOM_MARGIN = 16;
+pub const PAGE_BOTTOM_MARGIN = 16;
 const CARD_BORDER_WIDTH = 1;
 const SCROLLBAR_THICKNESS = 6;
 /// Just clears the scrollbar, since a pane's rows already sit a row's inset in from its edge.
@@ -151,8 +151,10 @@ pub const section_block: Style = .{ .width = .grow(), .direction = .column, .gap
 pub const section_intro: Style = .{ .width = .grow(), .direction = .column, .gap = 2 };
 /// A heading, then any All Profiles tag, then any picker at the right.
 pub const section_title_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
-/// Around a heading's picker; widgets gives it the heading's height, which the picker overhangs.
-pub const heading_picker_holder: Style = .{ .direction = .column, .justify = .center, .overflow = .visible };
+/// Around a heading's picker, at the heading's height; a row, since knots lets a child overhang only across its parent's direction.
+pub const heading_picker_holder: Style = .{ .direction = .row, .@"align" = .center, .overflow = .visible };
+/// Hanging only above the heading, whose card starts right under it.
+pub const card_picker_holder: Style = heading_picker_holder.with(.{ .@"align" = .end });
 
 /// The sidebar's width in English; form.zig widens it for a longer translation's labels.
 pub const SIDEBAR_WIDTH = 208;
@@ -221,6 +223,24 @@ pub const page_head: Style = .{ .width = .grow(), .height = .fixed(66), .directi
 pub const page_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 1 };
 pub const page_title: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xl, .foreground = .{ .color = TEXT } };
 pub const page_description: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = HINT_TEXT } };
+/// The open tab's pages, at the right of its name.
+pub const page_picker: Style = .{ .direction = .row, .@"align" = .center, .gap = 4 };
+pub const page_link: Style = .{
+    .height = .fixed(CONTROL_HEIGHT),
+    .padding = .xy(11, 0),
+    .background = .transparent,
+    .foreground = .{ .color = TEXT_SECONDARY },
+    .font = FONT_SEMIBOLD,
+    .radius = .md,
+    .hover = &.{ .background = .{ .color = PANEL }, .state_layer = 0 },
+    .active = &.{ .state_layer = 0 },
+};
+/// Lit like the sidebar's open tab.
+pub const page_link_open: Style = page_link.with(.{
+    .background = .{ .color = SURFACE_ALT },
+    .foreground = .{ .color = TEXT },
+    .hover = &.{ .state_layer = 0 },
+});
 
 const page_scroll_pane: Style = .{
     .width = .grow(),
@@ -255,6 +275,8 @@ pub const MIN_COLUMN_WIDTH = 400;
 pub const page_columns: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = COLUMN_GAP };
 pub const page_columns_stacked: Style = page_columns.with(.{ .direction = .column, .gap = page_column.gap });
 pub const page_column: Style = .{ .width = .grow(), .direction = .column, .gap = 16 };
+/// A column the search left nothing in; it takes no room, so the other starts where it would.
+pub const page_column_hidden: Style = .{ .position = .absolute, .offset = .{ 0, 0 }, .width = .fixed(0), .direction = .column };
 
 /// widgets.openCard's card, whose rows touch: a row's hover fills it from one divider to the next.
 pub const card: Style = section.with(.{ .gap = 0, .padding = .xy(SECTION_EDGE - ROW_INSET, 0) });
@@ -263,15 +285,17 @@ pub const card_hint_box: Style = .{ .width = .grow(), .padding = .init(2, 0, 0, 
 /// Laid over an aligned row in openCard's card; the divider above it is its own top border.
 pub const card_row: Style = .{
     .height = .{ .kind = .fit, .min = 44 },
-    .gap = 12,
     .padding = .all(ROW_INSET),
     .border_color = .{ .color = DIVIDER },
 };
+/// Plain text in a card in place of rows, e.g. the credits, inset like a row's label.
+pub const card_text_box: Style = .{ .width = .grow(), .direction = .column, .gap = 8, .padding = .xy(ROW_INSET, 10) };
+pub const card_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
 /// A row's label over its hint.
 pub const row_text: Style = .{ .direction = .column };
 pub const row_hint: Style = hint.with(.{ .foreground = .{ .color = ROW_HINT_TEXT } });
-/// Around a glyph before a row's label, set in from the row's hover fill.
-pub const row_glyph_box: Style = .{ .padding = .init(0, 0, 0, 4) };
+/// Around a glyph before a row's label, set in from the row's hover fill and a little off the label.
+pub const row_glyph_box: Style = .{ .padding = .xy(4, 0) };
 pub const row_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
 
 /// Fits Characters' Add Character and Add Open Clients buttons in English; widgets widens it for longer translations.
@@ -462,8 +486,8 @@ const ALIGNED_CONTROL_WIDTH = 230;
 pub const text_input_aligned: Style = text_input.with(.{ .width = .fixed(ALIGNED_CONTROL_WIDTH) });
 /// A text box and the button after it, as wide as text_input_aligned so its left edge lines up with the boxes under it.
 pub const text_input_with_button: Style = .{ .width = .fixed(ALIGNED_CONTROL_WIDTH), .direction = .row, .@"align" = .center, .gap = 8 };
-/// Wider than text_input_aligned, since a folder path is the longest value a row holds.
-pub const path_input: Style = text_input.with(.{ .width = .fixed(320) });
+/// A tooltip's trigger around a folder path's box, which takes the width its Browse button leaves.
+pub const path_trigger: Style = .{ .width = .grow() };
 /// A row label's tooltip, wider than knots' 260; on PANEL, as `.elevated` darkens inside a popover.
 pub const row_tooltip: Style = .{
     .width = .{ .kind = .fit, .max = 360 },
@@ -481,8 +505,6 @@ pub const heading: Style = .{ .font = FONT_SEMIBOLD, .font_size = .md, .foregrou
 /// Set apart by the space above it; the row after it starts a new run with no divider.
 pub const subheading_box: Style = .{ .width = .grow(), .padding = .init(16, ROW_INSET, 0, ROW_INSET) };
 pub const subheading: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
-/// Inset like a row, for a section's content that isn't one, e.g. a table or a full-width button.
-pub const inset_column: Style = .{ .width = .grow(), .direction = .column, .gap = 8, .padding = .xy(ROW_INSET, 0) };
 
 /// No italics: Geist ships them as a separate face we don't embed.
 pub const hint: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT }, .wrap = true, .width = .grow() };
@@ -534,6 +556,9 @@ pub const aligned_row: Style = .{
 };
 /// widgets.openWrappingBinding's row once its controls don't fit beside the label: they go under it, at the right edge.
 pub const aligned_row_wrapped: Style = aligned_row.with(.{ .direction = .column, .@"align" = .end, .gap = 4 });
+/// widgets.openStackedBinding's row: its controls are under the label, across the whole row.
+pub const stacked_row: Style = aligned_row.with(.{ .direction = .column, .@"align" = .stretch, .gap = 6 });
+pub const stacked_controls: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Fits its content, so it measures the same beside the label or under it.
 pub const row_controls: Style = .{ .width = .fit(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Padding matches the section's gap, so the divider sits midway between rows.
@@ -714,9 +739,12 @@ pub const footer: Style = .{
 
 /// Half the bundled bitmap's size, so it stays sharp at 200% scaling.
 pub const logo: Style = .{ .width = .fixed(96), .height = .fixed(96) };
+/// The logo beside the app's name, over the About card's rows.
+pub const about_brand: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 20, .padding = .xy(12, 16) };
+pub const about_brand_text: Style = .{ .width = .grow(), .direction = .column, .gap = 4 };
+pub const about_name: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xl, .foreground = .{ .color = TEXT } };
+pub const about_description: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = HINT_TEXT } };
 
-/// A bold lead-in inside a hint, e.g. "Version:".
-pub const fact_label: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
 pub const hint_plain: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 
 pub const link: Style = .{
@@ -729,8 +757,9 @@ pub const link: Style = .{
     .active = &.{ .state_layer = 0 },
 };
 
-/// One of three equal columns, as the credits list them.
-pub const thanks_name: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
+pub const thanks_row: Style = .{ .width = .grow(), .direction = .row, .gap = 12 };
+/// One of three equal columns.
+pub const thanks_name: Style = .{ .width = .grow(), .foreground = .{ .color = HINT_TEXT } };
 
 /// Prompts and popups keep clear of it, since it draws over them.
 pub const HEADER_HEIGHT = 36;
@@ -1287,39 +1316,47 @@ pub const select_fill: Style = select.with(.{ .width = .grow() });
 
 pub const text_link_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 4 };
 
-/// Bordered rows grouped by category, as the ore price table shows them.
-pub const table: Style = .{
+/// A card's column headings, over the rows of a table.
+pub const table_header: Style = .{ .width = .grow(), .height = .fixed(28), .direction = .row, .@"align" = .center, .padding = .xy(ROW_INSET, 0) };
+pub const table_heading: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
+pub const table_heading_name: Style = table_heading.with(.{ .width = .grow() });
+pub const table_heading_volume: Style = table_heading.with(.{ .width = .fixed(TABLE_VOLUME_WIDTH) });
+/// Ends its heading where the prices under it end.
+pub const table_heading_price_box: Style = .{ .width = .fixed(PRICE_INPUT_WIDTH), .direction = .row, .justify = .end, .padding = .xy(PRICE_INPUT_PADDING, 0) };
+/// A table's rows, scrolling under its headings; the card's own rows are inset the same.
+pub const table_rows: Style = .{ .width = .grow(), .direction = .column, .overflow = .scroll_y };
+/// The scrollbar draws over the rows' right inset, so they keep their width while they scroll.
+pub const table_scroll: ScrollPane = .{ .pane = &table_rows, .scrolling = &table_rows, .content = &.{ .width = .grow(), .direction = .column } };
+pub const table_row: Style = .{
     .width = .grow(),
-    .direction = .column,
-    .background = .{ .color = PANEL },
-    .border_width = .all(1),
-    .border_color = .{ .color = BORDER },
-};
-pub const table_header: Style = .{
-    .width = .grow(),
+    .height = .fixed(29),
     .direction = .row,
     .@"align" = .center,
-    .padding = .xy(TABLE_INSET, 4),
-    .gap = TABLE_COLUMN_GAP,
-    .border_width = .edges(0, 0, 1, 0),
-    .border_color = .{ .color = BORDER },
+    .padding = .xy(ROW_INSET, 0),
+    .border_width = .edges(1, 0, 0, 0),
+    .border_color = .{ .color = DIVIDER },
+    .hover = &.{ .background = .{ .color = ROW_HOVER }, .state_layer = 0 },
 };
-/// Two ores side by side, each a table_cell.
-pub const table_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .padding = .xy(TABLE_INSET, 2), .gap = TABLE_COLUMN_GAP };
-pub const table_cell: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
-/// A full-width category heading over its ore rows.
-pub const table_band: Style = .{ .width = .grow(), .padding = .xy(TABLE_INSET, 4), .background = .{ .color = SURFACE_ALT } };
-pub const table_band_separated: Style = table_band.with(.{ .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = BORDER } });
-pub const table_category_label: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = TEXT_SECONDARY } };
-pub const table_name_cell: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = TEXT_SECONDARY } };
-pub const table_heading_grow: Style = .{ .width = .grow(), .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = TEXT } };
-pub const table_heading_price: Style = .{ .width = .fixed(PRICE_INPUT_WIDTH), .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = TEXT } };
-pub const price_input: Style = number_input.with(.{ .width = .fixed(PRICE_INPUT_WIDTH), .height = .fixed(24) });
-const PRICE_INPUT_WIDTH = 140;
-/// The header's, bands' and rows' side padding, so their text starts on one edge.
-const TABLE_INSET = 6;
-/// Between the two ore columns, in the header and every row alike so they line up.
-const TABLE_COLUMN_GAP = 24;
+pub const table_name: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT } };
+pub const table_volume: Style = .{ .width = .fixed(TABLE_VOLUME_WIDTH), .foreground = .{ .color = MUTED } };
+const TABLE_VOLUME_WIDTH = 110;
+pub const PRICE_INPUT_WIDTH = 130;
+const PRICE_INPUT_PADDING = 8;
+/// Without a box until hovered, so a column of them reads as a table.
+pub const price_input: Style = text_input.with(.{
+    .width = .fixed(PRICE_INPUT_WIDTH),
+    .height = .fixed(24),
+    .padding = .xy(PRICE_INPUT_PADDING, 2),
+    .background = .transparent,
+    .border_color = .transparent,
+});
+
+/// The label of a row in Links You Can Use, one width so the links line up.
+pub const example_link_label: Style = .{ .width = .fixed(EXAMPLE_LINK_LABEL_WIDTH), .wrap = true, .foreground = .{ .color = TEXT } };
+pub const example_link: Style = .{ .width = .grow(), .foreground = .{ .color = MUTED } };
+const EXAMPLE_LINK_LABEL_WIDTH = 128;
+/// What the row holds besides its link: the label, the copy button, the gaps and the insets.
+pub const EXAMPLE_LINK_MARGIN = EXAMPLE_LINK_LABEL_WIDTH + CONTROL_HEIGHT + 2 * aligned_row.gap.? + 2 * ROW_INSET;
 
 /// Several labelled controls on one line.
 pub const inline_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };

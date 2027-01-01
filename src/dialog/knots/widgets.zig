@@ -3,7 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
 const glyphs = @import("glyphs.zig");
-const tab_mod = @import("tab.zig");
+const tab = @import("tab.zig");
 const search_mod = @import("search.zig");
 const color_convert = @import("color_convert.zig");
 const reorder_math = @import("reorder_math.zig");
@@ -71,8 +71,8 @@ pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob,
 
 /// Where a link leads.
 pub const Place = struct {
-    tab: tab_mod.Tab,
-    /// A sectionKey to scroll to; null, or a section that isn't shown, stays at the tab's top.
+    page: tab.Page,
+    /// A sectionKey to scroll to; null, or a section that isn't shown, stays at the page's top.
     section: ?ui.Key = null,
 };
 
@@ -93,7 +93,8 @@ pub const CardOptions = struct {
     /// Shares the heading's line; English, like the title.
     hint: []const u8 = "",
     scope: SectionScope = .profile,
-    /// A tab this card shows some of, linked to at the end of the heading's line.
+    picker: ?HeadingPicker = null,
+    /// Whose settings this card shows some of, linked to by its tab's name at the end of the heading's line.
     link: ?Place = null,
 };
 
@@ -207,18 +208,25 @@ pub const Section = struct {
 
 /// What openColumns returns, with the left column open.
 pub const Columns = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
     row: Rect,
     column: Rect,
+    /// A search left nothing in the left column, so the right one is drawn in its place.
+    is_left_hidden: bool,
 
     /// Closes the left column and opens the right one.
     pub fn next(self: *Columns, context: *ui.Frame) !void {
         try self.column.close(context);
         self.column = .{ .key = self.row.key.indexed(2), .style = &style.page_column };
+        self.widgets.search.captureColumn(self.column.key.hash());
         _ = try self.column.open(context);
     }
 
     pub fn close(self: Columns, context: *ui.Frame) !void {
         try self.column.close(context);
+        // The right column keeps its width.
+        if (self.is_left_hidden) try context.e(Rect{ .key = self.row.key.indexed(3), .style = &style.page_column });
         try self.row.close(context);
     }
 };
@@ -557,12 +565,17 @@ pub const Widgets = struct {
     }
 
     /// Two columns of cards, the left one open, or one under the other where a column would be too narrow; the caller closes it.
-    pub fn openColumns(self: *const Widgets, context: *ui.Frame, key: ui.Key) !Columns {
+    pub fn openColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
         const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
+        const left_key = key.indexed(1);
+        const is_left_hidden = !self.search.columnHasMatches(left_key.hash());
         const columns: Columns = .{
+            .widgets = self,
             .row = .{ .key = key, .style = if (column_width < style.MIN_COLUMN_WIDTH) &style.page_columns_stacked else &style.page_columns },
-            .column = .{ .key = key.indexed(1), .style = &style.page_column },
+            .column = .{ .key = left_key, .style = if (is_left_hidden) &style.page_column_hidden else &style.page_column },
+            .is_left_hidden = is_left_hidden,
         };
+        self.search.captureColumn(left_key.hash());
         _ = try columns.row.open(context);
         _ = try columns.column.open(context);
         return columns;
@@ -585,8 +598,9 @@ pub const Widgets = struct {
         } else {
             try context.e(Rect{ .key = .str("knots.title_spacer:" ++ title), .style = &style.spacer });
         }
+        const picked = if (options.picker) |picker| try self.headingPicker(context, title, picker, &style.card_picker_holder) else null;
         if (options.link) |place| {
-            const label = try context.arena().print("{s} \u{203A}", .{lang.text(place.tab.label())});
+            const label = try context.arena().print("{s} \u{203A}", .{lang.text(place.page.tab().label())});
             if (try link(context, .str("knots.title_link:" ++ title), label)) self.requestPlace(context, place);
         }
         try line.close(context);
@@ -595,7 +609,7 @@ pub const Widgets = struct {
         _ = try card.open(context);
         self.startSection(key.hash());
         self.open.is_in_card = true;
-        return .{ .widgets = self, .block = block, .card = card };
+        return .{ .widgets = self, .block = block, .card = card, .picked = picked };
     }
 
     /// What the card row opened next does, in English, shown under its label.
@@ -663,6 +677,18 @@ pub const Widgets = struct {
         self.search.captureText(shown);
         try self.rowLabel(context, key, key.indexed(1), shown, label_style);
         const controls = Rect{ .key = controls_key, .style = &style.row_controls };
+        _ = try controls.open(context);
+        row.controls = controls;
+        return row;
+    }
+
+    /// openBinding whose controls are always under the label, sharing the row's whole width, e.g. a folder's path and its Browse button.
+    pub fn openStackedBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
+        var row = try self.openSettingsRow(context, key, &style.stacked_row, .settings);
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        try self.rowLabel(context, key, key.indexed(1), shown, &style.label_aligned);
+        const controls = Rect{ .key = key.indexed(ROW_CONTROLS_INDEX), .style = &style.stacked_controls };
         _ = try controls.open(context);
         row.controls = controls;
         return row;
@@ -1199,13 +1225,13 @@ pub const Widgets = struct {
         if (is_clicked) self.requestPlace(context, target);
     }
 
-    /// Opens `target` once this frame's tab is drawn.
+    /// Opens `target` once this frame's page is drawn.
     pub fn requestPlace(self: *Widgets, context: *ui.Frame, target: Place) void {
         self.pending.requested_place = target;
         context.requestRedraw();
     }
 
-    /// The place requestPlace asked for since the last call, for form to open once the tab is drawn.
+    /// The place requestPlace asked for since the last call, for form to open once the page is drawn.
     pub fn takeRequestedPlace(self: *Widgets) ?Place {
         defer self.pending.requested_place = null;
         return self.pending.requested_place;
@@ -1300,7 +1326,6 @@ pub const Widgets = struct {
     fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
         const key = sectionKey(name);
         const id = key.hash();
-        const ui_state = context.ui();
         const shown_title = lang.text(title);
         const is_hidden = try self.captureSection(context, key, shown_title, hint);
         // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
@@ -1320,17 +1345,7 @@ pub const Widgets = struct {
         var picked: ?usize = null;
         if (picker) |shown_picker| {
             try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
-            // Held to the heading's height and hanging over it, so the picker doesn't push the heading away from its hint.
-            const title_key: ui.Key = .str("knots.title:" ++ name);
-            _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, title_key.hash());
-            const title_height = measuredBox(ui_state, title_key).h();
-            if (title_height == 0) context.requestRedraw();
-            const holder_style = try context.arena().create(ui.Style);
-            holder_style.* = style.heading_picker_holder.with(.{ .height = if (title_height > 0) .fixed(title_height) else .fit() });
-            const holder = Rect{ .key = .str("knots.title_picker_holder:" ++ name), .style = holder_style };
-            _ = try holder.open(context);
-            picked = try self.segmented(context, .str("knots.title_picker:" ++ name), shown_picker.options, shown_picker.selected);
-            try holder.close(context);
+            picked = try self.headingPicker(context, name, shown_picker, &style.heading_picker_holder);
         }
         try title_row.close(context);
         if (hint.len > 0) try boxedText(context, .str("knots.hint:" ++ name), hint, &style.section_hint_box, &style.hint);
@@ -1340,6 +1355,23 @@ pub const Widgets = struct {
         _ = try card.open(context);
         self.startSection(id);
         return .{ .widgets = self, .block = block, .card = card, .picked = picked };
+    }
+
+    /// The picker at the right of the heading of the section opened by `name`; returns the option clicked.
+    fn headingPicker(self: *Widgets, context: *ui.Frame, comptime name: []const u8, picker: HeadingPicker, holder_base: *const ui.Style) !?usize {
+        // Held to the heading's height and hanging over it, so the picker doesn't push the heading away from its hint.
+        const title_key: ui.Key = .str("knots.title:" ++ name);
+        const ui_state = context.ui();
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, title_key.hash());
+        const title_height = measuredBox(ui_state, title_key).h();
+        if (title_height == 0) context.requestRedraw();
+        const holder_style = try context.arena().create(ui.Style);
+        holder_style.* = holder_base.with(.{ .height = if (title_height > 0) .fixed(title_height) else .fit() });
+        const holder = Rect{ .key = .str("knots.title_picker_holder:" ++ name), .style = holder_style };
+        _ = try holder.open(context);
+        const picked = try self.segmented(context, .str("knots.title_picker:" ++ name), picker.options, picker.selected);
+        try holder.close(context);
+        return picked;
     }
 
     /// style.heading, or while section `id` flashes, the accent fading back to its colour.
@@ -1637,6 +1669,17 @@ pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, wi
     return dialog;
 }
 
+/// How much of the scrolling page is left from the top of `key` down, but at least `least`: for a list that scrolls by itself rather than making the page do it.
+pub fn remainingHeight(context: *ui.Frame, key: ui.Key, least: f32) !f32 {
+    const ui_state = context.ui();
+    const pane_height = measuredBox(ui_state, TAB_CONTENT_KEY).h();
+    if (ui_state.state.get(.measured, key.hash()) == null or pane_height == 0) context.requestRedraw();
+    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+    // From the scrolled content's top, so scrolling the page doesn't resize the list.
+    const top = measuredBox(ui_state, key).y() - measuredBox(ui_state, TAB_CONTENT_KEY.indexed(1)).y();
+    return @max(least, @floor(pane_height - top - style.PAGE_BOTTOM_MARGIN));
+}
+
 /// Zero until `key` has been laid out with a measured state.
 pub fn measuredBox(ui_state: *ui.UI, key: ui.Key) Box {
     const measured = ui_state.state.get(.measured, key.hash()) orelse return .zero;
@@ -1734,6 +1777,13 @@ pub fn fittedText(context: *ui.Frame, text: []const u8, text_style: *const ui.St
 pub fn withWidth(context: *ui.Frame, base: *const ui.Style, width: f32) !*const ui.Style {
     const sized = try context.arena().create(ui.Style);
     sized.* = base.with(.{ .width = .fixed(width) });
+    return sized;
+}
+
+/// `base` fitting its content up to `max_height`, made in the frame's arena.
+pub fn withMaxHeight(context: *ui.Frame, base: *const ui.Style, max_height: f32) !*const ui.Style {
+    const sized = try context.arena().create(ui.Style);
+    sized.* = base.with(.{ .height = .{ .kind = .fit, .max = max_height } });
     return sized;
 }
 
@@ -1877,6 +1927,14 @@ pub fn boxedText(context: *ui.Frame, key: ui.Key, content: []const u8, box_style
     try box.close(context);
 }
 
+/// A card's plain text in place of rows, a paragraph to each of `paragraphs`.
+pub fn cardText(context: *ui.Frame, key: ui.Key, paragraphs: []const []const u8) !void {
+    const box = Rect{ .key = key, .style = &style.card_text_box };
+    _ = try box.open(context);
+    for (paragraphs, 1..) |content, index| try context.e(Text{ .selectable = false, .key = key.indexed(index), .content = lang.text(content), .style = &style.card_text });
+    try box.close(context);
+}
+
 /// A preview's text at `size` px in `color`, made in `arena`.
 pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextOptions) !*const ui.Style {
     const text_style = try arena.create(ui.Style);
@@ -1953,13 +2011,6 @@ fn presetIndex(argb: u32) ?usize {
         if (accent & 0x00FFFFFF == argb & 0x00FFFFFF) return index;
     }
     return null;
-}
-
-/// `base` fitting its content up to `max_height`, made in the frame's arena.
-fn withMaxHeight(context: *ui.Frame, base: *const ui.Style, max_height: f32) !*const ui.Style {
-    const sized = try context.arena().create(ui.Style);
-    sized.* = base.with(.{ .height = .{ .kind = .fit, .max = max_height } });
-    return sized;
 }
 
 /// A swatch named `name` with its colour's hex as the value; `is_chosen` makes it one of a set of radio buttons.

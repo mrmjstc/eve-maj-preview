@@ -83,7 +83,18 @@ pub const Command = union(enum) {
         }
     }
 
-    /// What it closes, which a link may do only if General > Protocol Links allows it; null when it closes nothing.
+    /// The link that parse reads as this command; allocated in `arena`.
+    pub fn url(self: Command, arena: std.mem.Allocator) ![]const u8 {
+        return switch (self) {
+            .switch_character => |name| arena.print(SCHEME ++ "switch/{f}", .{percentEncoded(name)}),
+            .profile => |name| arena.print(SCHEME ++ "profile/{f}", .{percentEncoded(name)}),
+            .hotkey => |action| arena.print(SCHEME ++ "hotkey/{t}", .{action}),
+            .group => |group| arena.print(SCHEME ++ "group/{t}/{f}", .{ group.action, percentEncoded(group.name) }),
+            .open => |window| window.openUrl(),
+        };
+    }
+
+    /// What it closes, which a link may do only if General > Links allows it; null when it closes nothing.
     pub fn closeAction(self: Command) ?CloseAction {
         return switch (self) {
             .switch_character, .profile, .open => null,
@@ -154,6 +165,11 @@ fn enumSegment(comptime Enum: type, segments: *std.mem.SplitIterator(u8, .scalar
         slog.err("Failed to parse protocol URL: unknown " ++ what ++ " '{s}'", .{name});
         return error.InvalidParameter;
     };
+}
+
+/// `name` as one segment of a link, percent-encoded.
+fn percentEncoded(name: []const u8) std.fmt.Alt(std.Uri.Component, std.Uri.Component.formatEscaped) {
+    return .{ .data = .{ .raw = name } };
 }
 
 /// Percent escapes only: a path keeps '+' as written, unlike a web form.
@@ -252,6 +268,18 @@ test "closeAction is null for commands that close nothing" {
     try testing.expectEqual(null, (Command{ .switch_character = "Pilot" }).closeAction());
     try testing.expectEqual(null, (Command{ .profile = "pvp.json" }).closeAction());
     try testing.expectEqual(null, (Command{ .open = .config }).closeAction());
+}
+
+test "a command's url reads back as that command, whatever is in its name" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const name = "Jita 4/4 + 100% Ünïcode";
+    const link = try (Command{ .group = .{ .action = .close, .name = name } }).url(arena.allocator());
+    var command = try parse(testing.allocator, link);
+    defer command.deinit(testing.allocator);
+    try testing.expectEqual(.close, command.group.action);
+    try testing.expectEqualStrings(name, command.group.name);
+    try testing.expectEqualStrings("evemajpreview://hotkey/toggle_visibility", try (Command{ .hotkey = .toggle_visibility }).url(arena.allocator()));
 }
 
 test "urlDecode decodes percent escapes and keeps plus signs" {

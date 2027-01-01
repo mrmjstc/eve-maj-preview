@@ -1,10 +1,10 @@
-//! The settings search: an index of each tab's section text, built by drawing every tab once out of sight, and which sections match; main thread only.
+//! The settings search: an index of each page's section text, built by drawing every page once out of sight, and which sections match; main thread only.
 const std = @import("std");
-const tab_mod = @import("tab.zig");
+const tab = @import("tab.zig");
 const utf8 = @import("../../util/utf8.zig");
 const log = @import("../../log.zig");
 
-const Tab = tab_mod.Tab;
+const Page = tab.Page;
 const slog = log.Scoped("dialog_knots");
 
 /// A longer query matches by its start.
@@ -12,16 +12,18 @@ const QUERY_MATCH_MAX = 256;
 
 /// One section's searchable text: its heading, hint, labels and hints, lowercased.
 const Entry = struct {
-    tab: Tab,
+    page: Page,
     id: u64,
+    /// The widgets.openColumns column it's in, or 0.
+    column: u64,
     /// Owned; freed in clearIndex.
     text: std.ArrayList(u8) = .empty,
 };
 
 pub const Direction = enum { forward, backward };
 
-/// A matching section and the tab it's on.
-pub const Match = struct { tab: Tab, id: u64 };
+/// A matching section and the page it's on.
+pub const Match = struct { page: Page, id: u64 };
 
 pub const Search = struct {
     allocator: std.mem.Allocator,
@@ -30,8 +32,10 @@ pub const Search = struct {
     /// Owned; freed in clearIndex.
     entries: std.ArrayList(Entry) = .empty,
     is_indexed: bool = false,
-    /// The tab being drawn for the index, while it's being built.
-    capture_tab: ?Tab = null,
+    /// The page being drawn for the index, while it's being built.
+    capture_page: ?Page = null,
+    /// The widgets.openColumns column being drawn for the index, or 0 outside one.
+    capture_column: u64 = 0,
 
     pub fn init(allocator: std.mem.Allocator) Search {
         return .{ .allocator = allocator };
@@ -60,26 +64,32 @@ pub const Search = struct {
         return self.isActive() and !self.is_indexed;
     }
 
-    pub fn beginCapture(self: *Search, tab: Tab) void {
-        self.capture_tab = tab;
+    pub fn beginCapture(self: *Search, page: Page) void {
+        self.capture_page = page;
+        self.capture_column = 0;
+    }
+
+    /// Sections captured next are in column `id`.
+    pub fn captureColumn(self: *Search, id: u64) void {
+        self.capture_column = id;
     }
 
     pub fn endIndex(self: *Search) void {
-        self.capture_tab = null;
+        self.capture_page = null;
         self.is_indexed = true;
     }
 
     /// From widgets.openSection while the index is built: what's captured next belongs to this section.
     pub fn captureSection(self: *Search, id: u64) void {
-        const tab = self.capture_tab orelse return;
-        self.entries.append(self.allocator, .{ .tab = tab, .id = id }) catch |err| {
+        const page = self.capture_page orelse return;
+        self.entries.append(self.allocator, .{ .page = page, .id = id, .column = self.capture_column }) catch |err| {
             slog.warn("Failed to index a section for search: {}", .{err});
         };
     }
 
     /// Adds to the section captureSection named last; does nothing unless the index is being built.
     pub fn captureText(self: *Search, text: []const u8) void {
-        if (self.capture_tab == null or self.entries.items.len == 0) return;
+        if (self.capture_page == null or self.entries.items.len == 0) return;
         const entry = &self.entries.items[self.entries.items.len - 1];
         entry.text.ensureUnusedCapacity(self.allocator, text.len + 1) catch |err| {
             slog.warn("Failed to index a section for search: {}", .{err});
@@ -98,20 +108,29 @@ pub const Search = struct {
         return true;
     }
 
-    pub fn tabHasMatches(self: *const Search, tab: Tab) bool {
+    pub fn pageHasMatches(self: *const Search, page: Page) bool {
         if (!self.isActive() or !self.is_indexed) return true;
         for (self.entries.items) |*entry| {
-            if (entry.tab == tab and self.matches(entry)) return true;
+            if (entry.page == page and self.matches(entry)) return true;
         }
         return false;
     }
 
-    /// The first tab, in sidebar order, with a matching section.
-    pub fn firstMatchingTab(self: *const Search) ?Tab {
-        var first: ?Tab = null;
+    /// Whether column `id`, as captureColumn named it, has anything to show.
+    pub fn columnHasMatches(self: *const Search, id: u64) bool {
+        if (!self.isActive() or !self.is_indexed) return true;
+        for (self.entries.items) |*entry| {
+            if (entry.column == id and self.matches(entry)) return true;
+        }
+        return false;
+    }
+
+    /// The first page, in sidebar order, with a matching section.
+    pub fn firstMatchingPage(self: *const Search) ?Page {
+        var first: ?Page = null;
         for (self.entries.items) |*entry| {
             if (!self.matches(entry)) continue;
-            if (first == null or @backingInt(entry.tab) < @backingInt(first.?)) first = entry.tab;
+            if (first == null or @backingInt(entry.page) < @backingInt(first.?)) first = entry.page;
         }
         return first;
     }
@@ -124,14 +143,14 @@ pub const Search = struct {
         return count;
     }
 
-    /// Section `preferred` while it matches on `tab`, else the first match there.
-    pub fn matchOn(self: *const Search, tab: Tab, preferred: ?u64) ?Match {
-        return self.matchAt(self.matchIndexOn(tab, preferred) orelse return null);
+    /// Section `preferred` while it matches on `page`, else the first match there.
+    pub fn matchOn(self: *const Search, page: Page, preferred: ?u64) ?Match {
+        return self.matchAt(self.matchIndexOn(page, preferred) orelse return null);
     }
 
-    /// The match next to section `from`, wrapping at the ends; `tab`'s first match when `from` isn't one of its matches.
-    pub fn step(self: *const Search, tab: Tab, from: ?u64, direction: Direction) ?Match {
-        const start = self.matchIndexOn(tab, from) orelse return null;
+    /// The match next to section `from`, wrapping at the ends; `page`'s first match when `from` isn't one of its matches.
+    pub fn step(self: *const Search, page: Page, from: ?u64, direction: Direction) ?Match {
+        const start = self.matchIndexOn(page, from) orelse return null;
         if (self.entries.items[start].id != from) return self.matchAt(start);
         const count = self.entries.items.len;
         var index = start;
@@ -154,13 +173,13 @@ pub const Search = struct {
 
     fn matchAt(self: *const Search, index: usize) Match {
         const entry = &self.entries.items[index];
-        return .{ .tab = entry.tab, .id = entry.id };
+        return .{ .page = entry.page, .id = entry.id };
     }
 
-    fn matchIndexOn(self: *const Search, tab: Tab, preferred: ?u64) ?usize {
+    fn matchIndexOn(self: *const Search, page: Page, preferred: ?u64) ?usize {
         var first: ?usize = null;
         for (self.entries.items, 0..) |*entry, index| {
-            if (entry.tab != tab or !self.matches(entry)) continue;
+            if (entry.page != page or !self.matches(entry)) continue;
             if (entry.id == preferred) return index;
             if (first == null) first = index;
         }
@@ -175,12 +194,12 @@ pub const Search = struct {
 
 const testing = std.testing;
 
-/// Two sections on General, then one on Placement and one on Mouse; all but General's second mention opacity.
+/// Two sections on General's App page, then one on Placement and one on Mouse; all but the App page's second mention opacity.
 fn indexed(query_text: []const u8) !Search {
     var search: Search = .init(testing.allocator);
     errdefer search.deinit();
     try search.query_text.appendSlice(testing.allocator, query_text);
-    search.beginCapture(.general);
+    search.beginCapture(.app);
     search.captureSection(1);
     search.captureText("Opacity");
     search.captureSection(2);
@@ -195,29 +214,29 @@ fn indexed(query_text: []const u8) !Search {
     return search;
 }
 
-test "stepping goes through the matches of every tab and wraps at both ends" {
+test "stepping goes through the matches of every page and wraps at both ends" {
     var search = try indexed("opacity");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.step(.general, 1, .forward));
-    try testing.expectEqual(Match{ .tab = .general, .id = 1 }, search.step(.mouse, 4, .forward));
-    try testing.expectEqual(Match{ .tab = .mouse, .id = 4 }, search.step(.general, 1, .backward));
+    try testing.expectEqual(Match{ .page = .placement, .id = 3 }, search.step(.app, 1, .forward));
+    try testing.expectEqual(Match{ .page = .app, .id = 1 }, search.step(.mouse, 4, .forward));
+    try testing.expectEqual(Match{ .page = .mouse, .id = 4 }, search.step(.app, 1, .backward));
 }
 
-test "stepping starts at the open tab's first match, also from a section on another tab" {
+test "stepping starts at the open page's first match, also from a section on another page" {
     var search = try indexed("opacity");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.step(.placement, null, .forward));
-    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.step(.placement, 1, .backward));
+    try testing.expectEqual(Match{ .page = .placement, .id = 3 }, search.step(.placement, null, .forward));
+    try testing.expectEqual(Match{ .page = .placement, .id = 3 }, search.step(.placement, 1, .backward));
 }
 
 test "stepping from the only match stays on it" {
     var search = try indexed("language");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .general, .id = 2 }, search.step(.general, 2, .forward));
-    try testing.expectEqual(Match{ .tab = .general, .id = 2 }, search.step(.general, 2, .backward));
+    try testing.expectEqual(Match{ .page = .app, .id = 2 }, search.step(.app, 2, .forward));
+    try testing.expectEqual(Match{ .page = .app, .id = 2 }, search.step(.app, 2, .backward));
 }
 
-test "a tab without a match has nothing to step from" {
+test "a page without a match has nothing to step from" {
     var search = try indexed("language");
     defer search.deinit();
     try testing.expectEqual(null, search.step(.mouse, null, .forward));
@@ -227,8 +246,23 @@ test "a tab without a match has nothing to step from" {
 test "matchOn keeps a preferred section only while it matches" {
     var search = try indexed("opacity");
     defer search.deinit();
-    try testing.expectEqual(Match{ .tab = .placement, .id = 3 }, search.matchOn(.placement, 3));
-    try testing.expectEqual(Match{ .tab = .general, .id = 1 }, search.matchOn(.general, 2));
+    try testing.expectEqual(Match{ .page = .placement, .id = 3 }, search.matchOn(.placement, 3));
+    try testing.expectEqual(Match{ .page = .app, .id = 1 }, search.matchOn(.app, 2));
+}
+
+test "a column has matches only while one of its own sections does" {
+    var search = try indexed("hull");
+    defer search.deinit();
+    search.beginCapture(.performance);
+    search.captureColumn(20);
+    search.captureSection(5);
+    search.captureText("Armor");
+    search.captureColumn(21);
+    search.captureSection(6);
+    search.captureText("Hull");
+    search.endIndex();
+    try testing.expect(!search.columnHasMatches(20));
+    try testing.expect(search.columnHasMatches(21));
 }
 
 test "matching ignores case, also outside ASCII" {
@@ -238,5 +272,5 @@ test "matching ignores case, also outside ASCII" {
     search.captureSection(5);
     search.captureText("Звук оповещения");
     search.endIndex();
-    try testing.expectEqual(Tab.notifications, search.firstMatchingTab());
+    try testing.expectEqual(Page.notifications, search.firstMatchingPage());
 }

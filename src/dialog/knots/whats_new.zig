@@ -1,4 +1,4 @@
-//! "What's New": the changelog sections an update brought, shown the first time the window opens after it; main thread only.
+//! "What's New": the changelog sections an update brought, shown the first time the window opens after it or from the General tab; main thread only.
 const std = @import("std");
 const build_options = @import("build_options");
 const ui = @import("ui");
@@ -37,6 +37,16 @@ pub const State = struct {
         self.sections = .empty;
     }
 };
+
+/// Opens the prompt on this version's own changes, seen before or not.
+pub fn open(window: *Window) void {
+    const notes = &window.whats_new;
+    notes.deinit();
+    notes.arena = .init(window.allocator);
+    collectCurrent(notes, notes.arena.?.allocator()) catch |err| {
+        slog.err("Failed to read what's new in v{s}: {}", .{ build_options.version, err });
+    };
+}
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const notes = &window.whats_new;
@@ -94,6 +104,20 @@ fn openIfUpdated(window: *Window) void {
     settings.saveLastSeen(app_context.io, build_options.version, changes) catch |err| {
         slog.warn("Failed to record v{s} as seen, so What's New shows again next start: {}", .{ build_options.version, err });
     };
+}
+
+/// The newest section this build has anything in: a dev build's own is Unreleased, and a release's is its version's.
+fn collectCurrent(notes: *State, arena: std.mem.Allocator) !void {
+    const current = try release.parseTagVersion(build_options.version);
+    var sections: changelog.Sections = .init(CHANGELOG);
+    while (sections.next()) |section| {
+        if (section.isUnreleased() and current.pre == null) continue;
+        const body = try changelog.unseenBody(arena, section.body, &.{});
+        if (body.len == 0) continue;
+        try notes.sections.append(arena, .{ .name = section.name, .date = section.date, .body = body });
+        notes.is_open = true;
+        return;
+    }
 }
 
 /// Opens the prompt if any section has lines new since `last_seen_text`, which is empty if no version recorded one.

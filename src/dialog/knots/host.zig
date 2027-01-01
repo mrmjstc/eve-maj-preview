@@ -304,7 +304,7 @@ pub const Host = struct {
         defer self.session.end();
         if (!self.session.global().get("disable_update_checks")) self.startUpdateCheck();
         // Before the loop, so a window reopened after an error stays on its tab.
-        self.kept.form.tab = .overview;
+        self.kept.form.page = .overview;
 
         var reopen_count: u32 = 0;
         const opened = while (true) : (reopen_count += 1) {
