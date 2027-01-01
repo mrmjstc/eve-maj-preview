@@ -36,12 +36,12 @@ fn app(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "About", .{});
     try brand(window, context);
     window.widgets.describeRow("Set Log Level to Debug first, so the log shows what happened.");
-    try pageRow(window, context, .str("knots.about.bug"), "Report a Bug", BUG_REPORT_URL);
+    try linkRow(window, context, .str("knots.about.bug"), "Report a Bug", "Report Bug", BUG_REPORT_URL);
     window.widgets.describeRow("Or say what you'd change about one that's here.");
-    try pageRow(window, context, .str("knots.about.feature"), "Request a Feature", FEATURE_REQUEST_URL);
+    try linkRow(window, context, .str("knots.about.feature"), "Request a Feature", "Request Feature", FEATURE_REQUEST_URL);
     window.widgets.describeRow("DM me for help, bugs or requests.");
-    try linkRow(window, context, .str("knots.about.discord"), "Discord", "mjstc", DISCORD_URL);
-    try linkRow(window, context, .str("knots.about.source"), "Source Code", "github.com/mrmjstc/eve-maj-preview", REPOSITORY_URL);
+    try linkRow(window, context, .str("knots.about.discord"), "Discord", "View Profile", DISCORD_URL);
+    try linkRow(window, context, .str("knots.about.source"), "Source Code", "Open GitHub", REPOSITORY_URL);
     try card.close(context);
 }
 
@@ -61,26 +61,14 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     try context.e(Rect{ .key = .src(@src()), .style = &style.separator });
 }
 
-/// A row whose button opens a GitHub page.
-fn pageRow(window: *Window, context: *ui.Frame, key: ui.Key, label: []const u8, url: []const u8) !void {
+/// A row whose button opens `url`.
+fn linkRow(window: *Window, context: *ui.Frame, key: ui.Key, label: []const u8, button_label: []const u8, url: []const u8) !void {
     const row = try window.widgets.openBinding(context, key, label);
     const button_key = key.indexed(2);
-    const is_clicked = try widgets.glyphButton(context, button_key, .open_window, "Open GitHub", &style.add_button, false);
-    try context.ui().setAccessibilityName(button_key.hash(), try window.widgets.rowAction(context, lang.text("Open GitHub")));
+    const is_clicked = try widgets.glyphButton(context, button_key, .open_window, button_label, &style.add_button, false);
+    try context.ui().setAccessibilityName(button_key.hash(), try window.widgets.rowAction(context, lang.text(button_label)));
     try row.close(context);
-    if (is_clicked) openPage(url);
-}
-
-/// A row whose value, shown as it is, opens `url`.
-fn linkRow(window: *Window, context: *ui.Frame, key: ui.Key, label: []const u8, value: []const u8, url: []const u8) !void {
-    const row = try window.widgets.openBinding(context, key, label);
-    const is_clicked = try widgets.link(context, key.indexed(2), value);
-    try row.close(context);
-    if (is_clicked) openPage(url);
-}
-
-fn openPage(url: []const u8) void {
-    shell.openUrl(url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ url, err });
+    if (is_clicked) shell.openUrl(url) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ url, err });
 }
 
 fn credits(window: *Window, context: *ui.Frame) !void {

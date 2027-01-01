@@ -10,7 +10,6 @@ missing-key config/import/eve_apm.zig:BORDER_STYLES  # an import's note quotes E
 missing-key platform/virtual_keys.zig:KEY_NAMES  # the names profiles take; key_names.zig's SHOWN_NAMES gives the shown ones
 raw-text EVE-Maj Preview  # the app's name
 raw-text All alerts filtered  # the history preview copies the panel, which isn't translated
-raw-text mjstc  # a Discord name
 raw-text dialog/knots/host.zig:shouldReopen  # Windows' message box is the ANSI one, which can't show every language
 raw-text dialog/knots/tabs/about.zig:THANKS  # people's names
 raw-text dialog/knots/bind.zig:FONT_OPTIONS  # fonts' names
