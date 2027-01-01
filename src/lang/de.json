@@ -1519,6 +1519,7 @@
   "Game event alerts and speech": "Alarme bei Spielereignissen und Sprachausgabe",
   "Panel of recent alerts": "Panel der letzten Alarme",
   "Switching": "Wechseln",
+  "Taskbar": "Taskleiste",
   "Failed to test alert: {err}": "Testen des Alarms fehlgeschlagen: {err}",
   "Older alerts drop off past this.": "Ältere Alarme fallen darüber hinaus weg.",
   "Chip Color": "Chip-Farbe",

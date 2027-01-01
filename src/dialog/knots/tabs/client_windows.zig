@@ -1,4 +1,4 @@
-//! The configuration window's Client Windows tab: how EVE windows switch, minimize and return to their saved positions, then, in Advanced Mode, how often they're looked for; main thread only.
+//! The configuration window's Client Windows tab: how EVE windows switch, minimize and return to their saved positions, how the taskbar treats them, then, in Advanced Mode, how often they're looked for; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const taskbar_list = @import("../../../platform/taskbar_list.zig");
@@ -47,6 +47,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     var columns = try window.widgets.openColumns(context, .str("knots.client_windows.columns"));
     try switching(window, context);
     try autoMinimize(window, context);
+    try taskbar(window, context);
     if (window.session.global().get("advanced_mode")) try scanning(window, context);
     try columns.next(context);
     try restoring(window, context);
@@ -61,12 +62,6 @@ fn switching(window: *Window, context: *ui.Frame) !void {
     try window.bind.segmented(context, ref, "animation_style", "Animation Style", &.{ "None", "Original" });
     window.widgets.describeRow("Keeps the client you switch to in front until you click elsewhere or press Alt.");
     try window.bind.toggle(context, ref, "block_focus_stealing", "Block Focus Stealing");
-    if (taskbar_list.IS_SUPPORTED) {
-        window.widgets.describeRow("Puts the taskbar behind the active client.");
-        try window.bind.toggle(context, ref, "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
-        window.widgets.describeRow("Thumbnails stay put while the mouse is over a client's taskbar preview.");
-        try window.bind.toggle(context, ref, "block_taskbar_peek", "Block Taskbar Peek");
-    }
     try card.close(context);
 }
 
@@ -83,6 +78,17 @@ fn autoMinimize(window: *Window, context: *ui.Frame) !void {
     try options.close(context);
     window.widgets.describeRow("Minimizes each client as it opens, even with Auto-Minimize off.");
     try window.bind.toggle(context, ref, "start_minimized", "Start Clients Minimized");
+    try card.close(context);
+}
+
+fn taskbar(window: *Window, context: *ui.Frame) !void {
+    if (!taskbar_list.IS_SUPPORTED) return;
+    const card = try window.widgets.openCard(context, "Taskbar", .{});
+    const ref = window.session.profile().child("interaction");
+    window.widgets.describeRow("Puts the taskbar behind the active client.");
+    try window.bind.toggle(context, ref, "hide_taskbar_over_clients", "Hide Taskbar Over Clients");
+    window.widgets.describeRow("Thumbnails stay put while the mouse is over a client's taskbar preview.");
+    try window.bind.toggle(context, ref, "block_taskbar_peek", "Block Taskbar Peek");
     try card.close(context);
 }
 

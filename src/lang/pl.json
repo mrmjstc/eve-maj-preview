@@ -1519,6 +1519,7 @@
   "Game event alerts and speech": "Alerty zdarzeń gry i mowa",
   "Panel of recent alerts": "Panel ostatnich alertów",
   "Switching": "Przełączanie",
+  "Taskbar": "Pasek zadań",
   "Failed to test alert: {err}": "Nie udało się przetestować alertu: {err}",
   "Older alerts drop off past this.": "Starsze alerty znikają powyżej tej liczby.",
   "Chip Color": "Kolor etykiety",

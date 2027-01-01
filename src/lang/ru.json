@@ -1519,6 +1519,7 @@
   "Game event alerts and speech": "Оповещения об игровых событиях и озвучка",
   "Panel of recent alerts": "Панель последних оповещений",
   "Switching": "Переключение",
+  "Taskbar": "Панель задач",
   "Failed to test alert: {err}": "Не удалось протестировать оповещение: {err}",
   "Older alerts drop off past this.": "Сверх этого старые оповещения удаляются.",
   "Chip Color": "Цвет плашки",

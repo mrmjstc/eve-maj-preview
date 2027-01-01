@@ -1519,6 +1519,7 @@
   "Game event alerts and speech": "Alertas de eventos do jogo e voz",
   "Panel of recent alerts": "Painel de alertas recentes",
   "Switching": "Troca de Cliente",
+  "Taskbar": "Barra de Tarefas",
   "Failed to test alert: {err}": "Falha ao testar alerta: {err}",
   "Older alerts drop off past this.": "Alertas mais antigos saem depois deste número.",
   "Chip Color": "Cor da Etiqueta",
