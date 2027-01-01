@@ -61,7 +61,7 @@ How much CPU each preview tool uses with 20 EVE clients open and log reading (sy
 
 | Tool | Idle | Chat and combat logs updating | Switching clients | Memory |
 |---|---|---|---|---|
-| **EVE-Maj Preview 1.0.12** | **0.47** | **1.11** | **2.04** | **6 MB** |
+| **EVE-Maj Preview 1.0.12** | **0.35** | **0.90** | **1.73** | **6 MB** |
 | EVE-APM Preview 0.9.9 | 1.04 | 3.00 | 4.50 | 14 MB |
 | EVE-O Preview (Proopai) 8.0.2.1 (doesn't read logs) | 13.25 | 13.22 | 13.04 | 34 MB |
 | EVE-O Preview (Phrynohyas) 5.1.0 (doesn't read logs) | 15.22 | 14.97 | 14.85 | 41 MB |
@@ -72,7 +72,7 @@ How much CPU each preview tool uses with 20 EVE clients open and log reading (sy
 | EVE MultiPreview 3.1.24 | 8.88 | 58.36 | 46.38 | 158 MB |
 | EVE-O Preview (lemonpies) 9.0.0 | 44.45 | 69.01 | 61.66 | 48 MB |
 
-CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 1.11 is about 0.1% of one core. For a tool that doesn't read logs, the figure for logs updating is just what it used while the clients were writing theirs.
+CPU figures are milliseconds of CPU time per second: 1000 means one CPU core kept fully busy, so 0.90 is about 0.1% of one core. For a tool that doesn't read logs, the figure for logs updating is just what it used while the clients were writing theirs.
 
 Measured on 31 December 2026 in virtual machines running 20 simulated EVE clients, with 60 seconds of each activity and the median of 3 runs. EVE-Maj Preview was a development build. Every run, including those with log reading off, is in [results.csv](docs/benchmarks/results.csv), and you can run [the benchmark](tools/benchmark) yourself.
 
