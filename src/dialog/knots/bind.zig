@@ -205,41 +205,50 @@ pub const Bind = struct {
         try self.unitNumberBox(context, ref, height_field, "px", .{});
     }
 
-    /// Font, size in px and weight boxes, for a row the caller opens; narrow enough to share a row beside a preview's parts list.
-    pub fn fontBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime name_field: []const u8, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
-        try self.fontBox(context, ref, name_field);
+    /// A font, its size in px and its weight, sharing a row under their label.
+    /// `is_font_used`: false greys the font out, while something else decides it.
+    pub fn fontRow(self: *Bind, context: *ui.Frame, ref: anytype, comptime name_field: []const u8, comptime size_field: []const u8, comptime weight_field: []const u8, is_font_used: bool) !void {
+        const key = fieldKey(ref, name_field);
+        const row = try self.widgets.openStackedBinding(context, key, "Font");
+        const name = try widgets_mod.openFillingInlineGroup(context, key.indexed(3), is_font_used);
+        try self.styledFontBox(context, ref, name_field, &style.select_fill);
+        try name.close(context);
         try self.fontSizeBoxes(context, ref, size_field, weight_field);
+        try row.close(context);
     }
 
     /// FONT_OPTIONS, plus the current font if set by hand; size and weight sit beside it.
     pub fn fontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
+        const names = try fontNames(context, ref.get(field));
+        try self.styledFontBox(context, ref, field, try widgets_mod.cappedSelect(context, names, FONT_SELECT_MAX_WIDTH));
+    }
+
+    fn styledFontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, select_style: *const ui.Style) !void {
         const current: []const u8 = ref.get(field);
-        const arena = context.arena();
-        const is_listed = for (FONT_OPTIONS) |name| {
-            if (std.mem.eql(u8, name, current)) break true;
-        } else false;
-        const names: []const []const u8 = if (is_listed) &FONT_OPTIONS else try std.mem.concat(arena, []const u8, &.{ &.{current}, &FONT_OPTIONS });
-        const values = try arena.alloc(u32, names.len);
-        var selected_index: u32 = 0;
-        for (names, values, 0..) |name, *value, index| {
-            value.* = @intCast(index);
-            if (std.mem.eql(u8, name, current)) selected_index = @intCast(index);
-        }
-        const box_key = boxKey(ref, field);
-        self.claimRowClickForSelect(context, box_key);
-        widgets_mod.syncSelect(context, box_key, selected_index);
+        const names = try fontNames(context, current);
+        const selected_index = for (names, 0..) |name, index| {
+            if (std.mem.eql(u8, name, current)) break index;
+        } else 0;
+        if (try self.optionBox(context, boxKey(ref, field), names, selected_index, select_style)) |picked| ref.set(field, names[picked]);
+    }
+
+    /// A dropdown of `options`, already translated, for a choice that isn't one enum setting; returns the option picked, unless it's `selected_index`.
+    pub fn optionBox(self: *Bind, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected_index: usize, select_style: *const ui.Style) !?usize {
+        const values = try context.arena().alloc(u32, options.len);
+        for (values, 0..) |*value, index| value.* = @intCast(index);
+        self.claimRowClickForSelect(context, key);
+        widgets_mod.syncSelect(context, key, @intCast(selected_index));
         const response = try context.interact(SelectInput(u32){
-            .key = box_key,
-            .labels = names,
+            .key = key,
+            .labels = options,
             .values = values,
-            .initial_selected = selected_index,
-            .style = try widgets_mod.cappedSelect(context, names, FONT_SELECT_MAX_WIDTH),
+            .initial_selected = @intCast(selected_index),
+            .style = select_style,
             .parts = .{ .popup = &style.select_popup },
         });
-        try self.widgets.nameSelect(context, box_key, names[selected_index]);
-        if (response.selected) |selected| {
-            if (selected.value != selected_index) ref.set(field, names[selected.value]);
-        }
+        try self.widgets.nameSelect(context, key, options[selected_index]);
+        const selected = response.selected orelse return null;
+        return if (selected.value == selected_index) null else selected.value;
     }
 
     /// fontBoxes' last two, for a row that draws its own fontBox.
@@ -433,7 +442,7 @@ pub const Bind = struct {
         const row = try self.widgets.openWrappingBinding(context, key, label);
         // Fixed even in a field group, to leave room for the swatch.
         self.widgets.useRowPart(lang.text("Opacity"));
-        try self.alphaControls(context, ref, field, key, &style.slider_box_aligned);
+        try self.alphaControls(context, ref, field, key, self.widgets.fixedSlider());
         self.widgets.useRowPart(lang.text("Color"));
         try self.rgbBox(context, ref, field);
         try row.close(context);
@@ -468,7 +477,7 @@ pub const Bind = struct {
     pub fn segmented(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8) !void {
         const key = fieldKey(ref, field);
         const row = try self.widgets.openBinding(context, key, label);
-        try self.segments(context, ref, field, option_labels);
+        try self.segmentedBox(context, ref, field, option_labels);
         try row.close(context);
     }
 
@@ -477,7 +486,7 @@ pub const Bind = struct {
         const key = fieldKey(ref, field);
         const row = try self.widgets.openWrappingBinding(context, key, label);
         const is_clicked = try widgets_mod.link(context, key.indexed(3), lang.text(link_label));
-        try self.segments(context, ref, field, option_labels);
+        try self.segmentedBox(context, ref, field, option_labels);
         try row.close(context);
         return is_clicked;
     }
@@ -500,6 +509,15 @@ pub const Bind = struct {
     /// Just the dropdown, for a row or grid of several.
     pub fn choiceBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         try self.dropdown(context, ref, field, false);
+    }
+
+    /// Just segmented's buttons, in the caller's row.
+    pub fn segmentedBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime option_labels: []const []const u8) !void {
+        const F = FieldOf(@TypeOf(ref), field);
+        const values = comptime std.enums.values(F);
+        comptime std.debug.assert(option_labels.len == values.len);
+        const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
+        if (try self.widgets.segmented(context, boxKey(ref, field), option_labels, current)) |picked| ref.set(field, values[picked]);
     }
 
     /// Includes text not yet applied; borrows the box's text, valid until it next changes.
@@ -632,15 +650,6 @@ pub const Bind = struct {
         return std.math.clamp(raw, range.min, range.max);
     }
 
-    /// Just segmented's buttons, in the caller's row.
-    fn segments(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime option_labels: []const []const u8) !void {
-        const F = FieldOf(@TypeOf(ref), field);
-        const values = comptime std.enums.values(F);
-        comptime std.debug.assert(option_labels.len == values.len);
-        const current = std.mem.findScalar(F, values, ref.get(field)) orelse 0;
-        if (try self.widgets.segmented(context, boxKey(ref, field), option_labels, current)) |picked| ref.set(field, values[picked]);
-    }
-
     /// `is_row_only` widens it to widgets.rowSelect's floor.
     fn dropdown(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, is_row_only: bool) !void {
         const F = FieldOf(@TypeOf(ref), field);
@@ -699,6 +708,14 @@ pub fn rangeOf(comptime T: type, comptime field: []const u8) ?[2]f32 {
     if (!@hasDecl(T, "ranges") or !@hasField(@TypeOf(T.ranges), field)) return null;
     const bounds = @field(T.ranges, field);
     return .{ @as(f32, bounds[0]), @as(f32, bounds[1]) };
+}
+
+/// FONT_OPTIONS, after `current` where that's set by hand; lives as long as the frame.
+fn fontNames(context: *ui.Frame, current: []const u8) ![]const []const u8 {
+    for (FONT_OPTIONS) |name| {
+        if (std.mem.eql(u8, name, current)) return &FONT_OPTIONS;
+    }
+    return std.mem.concat(context.arena(), []const u8, &.{ &.{current}, &FONT_OPTIONS });
 }
 
 fn textHash(text: []const u8) u64 {

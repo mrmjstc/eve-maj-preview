@@ -215,10 +215,9 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const profile = window.session.profile().target;
     const inherited = &profile.thumbnail;
     const own_size: config.CharacterThumbnailSize = character.get("thumbnail_size") orelse .{};
-    const size = [2]i32{ @max(1, own_size.width orelse inherited.width), @max(1, own_size.height orelse inherited.height) };
-    const real_size = [2]f32{ @floatFromInt(size[0]), @floatFromInt(size[1]) };
-    const scale = picture.scaleToFit(real_size, style.PREVIEW_STRIP_ROOM);
-    const stage_size = [2]f32{ @round(real_size[0] * scale), @round(real_size[1] * scale) };
+    const size = [2]f32{ @floatFromInt(@max(1, own_size.width orelse inherited.width)), @floatFromInt(@max(1, own_size.height orelse inherited.height)) };
+    const scale = picture.scaleToFit(size, style.PREVIEW_STRIP_ROOM);
+    const stage_size = [2]f32{ @round(size[0] * scale), @round(size[1] * scale) };
     const borders: config.CharacterBorderColors = character.get("border_colors") orelse .{};
     const is_live = character.get("preview").showsLive(inherited.show_live_preview);
 
@@ -228,27 +227,28 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     _ = try strip.open(context);
     const key: ui.Key = .str("knots.character.preview.stage");
     const fill: picture.Fill = if (is_live) .live else .{ .blank = character.get("blank_thumbnail_color") orelse blankFallback(window, character) };
-    const stage = try picture.open(window, context, key, stage_size, fill, character.get("opacity") orelse inherited.thumbnail_opacity);
-    try previewTexts(window, context, character, key, stage_size, scale);
-    if (inherited.show_border_when_focused) try picture.border(context, key.indexed(2), inherited, size, stage_size, borders.active_border_color orelse profile.focusedBorderColor());
+    const thumbnail_opacity = character.get("opacity") orelse inherited.thumbnail_opacity;
+    const stage = try picture.open(window, context, key, stage_size, fill, thumbnail_opacity);
+    try previewTexts(window, context, character, key, thumbnail_opacity, stage_size, scale);
+    if (inherited.show_border_when_focused) try picture.border(context, key.indexed(2), .{ .width = inherited.border_width, .style = inherited.border_style, .color = borders.active_border_color orelse profile.focusedBorderColor() }, stage_size, scale);
     try stage.close(context);
     try strip.close(context);
     try box.close(context);
 }
 
 /// The two texts that depend on the character.
-fn previewTexts(window: *Window, context: *ui.Frame, character: CharacterRef, key: ui.Key, stage_size: [2]f32, scale: f32) !void {
-    var name_look = chips.look(window, .character_name);
-    if (name_look.off_switch == null) {
-        if (character.get("name_color")) |own_color| name_look.color = own_color;
+fn previewTexts(window: *Window, context: *ui.Frame, character: CharacterRef, key: ui.Key, thumbnail_opacity: u8, stage_size: [2]f32, scale: f32) !void {
+    var name_look = chips.look(window, .character_name, thumbnail_opacity);
+    if (name_look.is_shown) {
+        if (character.get("name_color")) |own_color| name_look.color = (own_color & 0x00FFFFFF) | (name_look.color & 0xFF000000);
         const display_name = try window.bind.liveText(context, character, "display_name");
         const shown_name = if (display_name.len > 0) display_name else try rosterName(window, context, character.index);
-        try picture.text(context, key.indexed(3), name_look, shown_name, stage_size, scale);
+        try picture.text(context, key.indexed(3), name_look, shown_name, stage_size, scale, scale);
     }
-    const badge_look = chips.look(window, .group_badge);
-    if (badge_look.off_switch == null) {
+    const badge_look = chips.look(window, .group_badge, thumbnail_opacity);
+    if (badge_look.is_shown) {
         const badge = try look.groupBadgeLabel(context.arena(), window.session.profile().target, character.get("name"));
-        if (badge.len > 0) try picture.text(context, key.indexed(4), badge_look, badge, stage_size, scale);
+        if (badge.len > 0) try picture.text(context, key.indexed(4), badge_look, badge, stage_size, scale, scale);
     }
 }
 

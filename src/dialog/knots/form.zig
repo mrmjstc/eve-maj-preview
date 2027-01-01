@@ -10,6 +10,7 @@ const whats_new = @import("whats_new.zig");
 const setup = @import("setup.zig");
 const tab_mod = @import("tab.zig");
 const header = @import("header.zig");
+const page_head = @import("page_head.zig");
 const find_box = @import("find_box.zig");
 const profile_menu = @import("profile_menu.zig");
 const profiles = @import("profiles.zig");
@@ -23,7 +24,7 @@ const overview = @import("tabs/overview.zig");
 const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
 const hotkey_groups = @import("tabs/hotkey_groups.zig");
-const display = @import("tabs/display.zig");
+const thumbnails = @import("tabs/thumbnails.zig");
 const characters = @import("tabs/characters.zig");
 const client_windows = @import("tabs/client_windows.zig");
 const window_filters = @import("tabs/window_filters.zig");
@@ -99,7 +100,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
             setMode(window, mode);
         }
         openPlace(window, context, switch (page) {
-            .client_list => client_list.PLACE,
+            .client_list => .{ .page = .client_list },
             .history_panel => .{ .page = .notification_history },
             .intel_panel => intel.PANEL_PLACE,
         });
@@ -140,10 +141,9 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
         if (window.search.firstMatchingPage()) |first| selectPage(window, context, first);
     }
     const page = window.kept.form.page;
-    try pageHead(window, context, mode, page);
+    if (try page_head.show(window, context, mode, page)) |picked| selectPage(window, context, picked);
     // Outside the scroll pane, so the previews stay in sight while their settings scroll by; Simple Mode has no previews.
     if (mode != .simple and !window.search.needsIndex()) {
-        if (page == .appearance) try display.showPinnedPreviews(window, context);
         if (page == .map_panel or page == .map_colors) try map_preview.showPinned(window, context);
     }
     var fill: ?Rect = null;
@@ -192,7 +192,8 @@ fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
         .app => try general.show(window, context),
         .logs_and_prices => try logs_and_prices.show(window, context),
         .about => try about.show(window, context),
-        .appearance => try display.show(window, context),
+        .thumbnails => try thumbnails.show(window, context),
+        .client_list => try client_list.show(window, context),
         .placement => try placement.show(window, context),
         .map_panel => try map_panel.show(window, context),
         .intel => try intel.show(window, context),
@@ -316,60 +317,26 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab, first_page: Page) !voi
 fn featureState(window: *Window, tab: Tab) ?bool {
     const profile = window.session.profile().target;
     return switch (tab) {
+        .thumbnails => profile.display.view_mode.showsThumbnails(),
+        .client_list => profile.display.view_mode.showsClientList(),
         .map_panel => profile.map_panel.show,
         .notifications => profile.notifications.enabled,
         .notification_history => profile.history_panel.show,
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_colors, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .map_colors, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
     };
 }
 
 /// The first of `tab`'s pages that `mode` offers and the search, if there is one, matches.
 fn firstPage(window: *const Window, tab: Tab, mode: Mode) ?Page {
     for (std.enums.values(Page)) |page| {
-        if (page.tab() == tab and isListed(window, page, mode)) return page;
+        if (page.tab() == tab and page_head.isListed(window, page, mode)) return page;
     }
     return null;
-}
-
-fn isListed(window: *const Window, page: Page, mode: Mode) bool {
-    return page.isOffered(mode) and window.search.pageHasMatches(page);
 }
 
 /// Advanced Mode is turned off with Simple on, which would otherwise hide that it's on.
 fn setMode(window: *Window, mode: Mode) void {
     window.session.global().setFields(.{ .simple_mode = mode == .simple, .advanced_mode = mode == .advanced });
-}
-
-/// The open tab's name and what it's for, then its pages where it has several.
-fn pageHead(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !void {
-    const tab = open_page.tab();
-    const head = Rect{ .key = .src(@src()), .style = &style.page_head };
-    _ = try head.open(context);
-    const text = Rect{ .key = .src(@src()), .style = &style.page_head_text };
-    _ = try text.open(context);
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(tab.label()), .style = &style.page_title });
-    const description = tab.description();
-    if (description.len > 0) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(description), .style = &style.page_description });
-    try text.close(context);
-    try pagePicker(window, context, mode, open_page);
-    try head.close(context);
-}
-
-/// The open tab's pages that are on offer; nothing for a lone one, which goes by the tab's name.
-fn pagePicker(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !void {
-    var pages: std.ArrayList(Page) = .empty;
-    for (std.enums.values(Page)) |page| {
-        if (page.tab() == open_page.tab() and isListed(window, page, mode)) try pages.append(context.arena(), page);
-    }
-    if (pages.items.len < 2) return;
-    const picker = Rect{ .key = .src(@src()), .style = &style.page_picker };
-    _ = try picker.open(context);
-    for (pages.items) |page| {
-        const is_open = page == open_page;
-        const button = Button{ .key = ui.Key.str("knots.page").indexed(@backingInt(page)), .label = lang.text(page.label()), .style = if (is_open) &style.page_link_open else &style.page_link };
-        if ((try context.interact(button)).clicked and !is_open) selectPage(window, context, page);
-    }
-    try picker.close(context);
 }
 
 fn openPlace(window: *Window, context: *ui.Frame, place: widgets.Place) void {

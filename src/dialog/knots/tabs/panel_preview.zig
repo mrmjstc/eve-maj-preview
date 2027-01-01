@@ -144,6 +144,8 @@ pub const Part = struct {
         is_lit: bool,
         /// The stage's Show Off is on.
         shows_off: bool,
+        /// Whether a click picks it; false for one whose settings the mode leaves out.
+        is_offered: bool = true,
 
         /// Off, unselected and Show Off is off: drawn invisibly, still taking its space.
         pub fn isHidden(self: State) bool {
@@ -172,14 +174,14 @@ pub const Part = struct {
             .border_color = if (state.is_selected or state.is_lit) .accent else .transparent,
             .radius = .{ .fixed = PART_RADIUS },
             .opacity = if (is_hidden) 0 else 1,
-            .hover = if (is_hidden) &.{ .state_layer = 0 } else &.{ .border_color = .accent, .state_layer = 0 },
+            .hover = if (is_hidden or !state.is_offered) &.{ .state_layer = 0 } else &.{ .border_color = .accent, .state_layer = 0 },
             .active = &.{ .state_layer = 0 },
         });
         const button = Button{ .key = key, .style = part_style };
         const response = try button.openResponse(context);
         try ui_state.setAccessibilityName(response.id, name);
-        if (response.hovered and !is_hidden) ui_state.requestCursor(.pointer);
-        return .{ .button = button, .state = state, .inset = inset, .is_hovered = response.hovered, .is_clicked = response.clicked };
+        if (response.hovered and !is_hidden and state.is_offered) ui_state.requestCursor(.pointer);
+        return .{ .button = button, .state = state, .inset = inset, .is_hovered = response.hovered, .is_clicked = response.clicked and state.is_offered };
     }
 
     pub fn close(self: Part, context: *ui.Frame) !void {
@@ -402,7 +404,7 @@ pub fn trendMark(context: *ui.Frame, key: ui.Key, font_size: f32, opacity: f32) 
 }
 
 /// The bar's glyphs and texts, then its divider, part of which underlines the title in EVE's look.
-fn headerBar(context: *ui.Frame, key: ui.Key, look: HeaderLook) !void {
+pub fn headerBar(context: *ui.Frame, key: ui.Key, look: HeaderLook) !void {
     const arena = context.arena();
     const theme = look.theme;
     const scale = look.scale;

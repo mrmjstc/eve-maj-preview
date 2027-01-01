@@ -15,7 +15,6 @@ const log = @import("../../../log.zig");
 
 const Text = ui.component.Text;
 const Button = ui.component.Button;
-const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -226,14 +225,9 @@ fn potatoSelect(window: *Window, context: *ui.Frame) !?[]const []const u8 {
     const has_all = found.hasAllOption();
     const option_count = found.profiles.len + @intFromBool(has_all);
     const labels = try arena.alloc([]const u8, option_count);
-    const values = try arena.alloc(u32, option_count);
     if (has_all) labels[0] = lang.text("All Profiles");
     for (found.profiles, @intFromBool(has_all)..) |profile, index| labels[index] = profile.label;
-    for (values, 0..) |*value, index| value.* = @intCast(index);
-    widgets.syncSelect(context, key, found.selected_index);
-    const response = try context.interact(SelectInput(u32){ .key = key, .labels = labels, .values = values, .initial_selected = found.selected_index, .style = try widgets.rowSelect(context, labels), .parts = .{ .popup = &style.select_popup } });
-    if (response.selected) |selected| found.selected_index = selected.value;
-    try window.widgets.nameSelect(context, key, labels[found.selected_index]);
+    if (try window.bind.optionBox(context, key, labels, found.selected_index, try widgets.rowSelect(context, labels))) |picked| found.selected_index = @intCast(picked);
 
     if (found.picked()) |profile| return try arena.dupe([]const u8, &.{profile.path});
     const all_paths = try arena.alloc([]const u8, found.profiles.len);

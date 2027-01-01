@@ -4,8 +4,11 @@ const panel_window = @import("../../../platform/panel_window.zig");
 const theme = @import("../../../panels/theme.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
+const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
+const Rect = ui.component.Rect;
+const Text = ui.component.Text;
 const Theme = theme.Theme;
 const Window = window_mod.Window;
 
@@ -21,6 +24,74 @@ pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
     try visibilityRows(window, context, ref, panel);
     try group.close(context);
     try section.close(context);
+}
+
+/// The stage head's control for every panel's look; `panel` keys it apart from the other panels' tabs.
+pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel) !void {
+    const key = ui.Key.str("knots.panel.theme").indexed(@backingInt(panel));
+    const label = lang.text("Panel Theme");
+    window.search.captureText(label);
+    const text = Rect{ .key = key, .style = &style.preview_stage_setting };
+    _ = try text.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = label, .style = &style.preview_stage_label });
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = lang.text("Shared by every panel"), .style = &style.hint_plain });
+    try text.close(context);
+    var profile = window.session.profile();
+    profile.index = @backingInt(panel);
+    const previous_name = window.widgets.useControlName(label);
+    try window.bind.segmentedBox(context, profile, "panel_theme", &.{ "EVE", "EVE-Maj" });
+    _ = window.widgets.useControlName(previous_name);
+}
+
+/// The Window part every panel's tab has: its look, where it opens and when it hides, skipping any setting `ref`'s section lacks.
+/// `ref`: as for visibility.
+pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel) !void {
+    const Settings = SettingsOf(@TypeOf(ref));
+    const index = @backingInt(panel);
+    window.widgets.describeRow("Lower lets you see through the panel.");
+    try window.bind.slider(context, ref, "opacity", "Opacity", .{ .display = .percent_of_255 });
+    window.widgets.describeRow("Opens where you last left it.");
+    try window.bind.toggle(context, ref, "remember_position", "Remember Position");
+    if (comptime @hasField(Settings, "lock_position")) {
+        window.widgets.describeRow("Its header no longer drags it.");
+        try window.bind.toggle(context, ref, "lock_position", "Lock Position");
+    }
+    window.widgets.describeRow("Above other windows, EVE included.");
+    try window.bind.toggle(context, ref, "always_on_top", "Always on Top");
+    if (comptime panel_window.ABOVE_OVERLAYS_IS_SUPPORTED and @hasField(Settings, "above_overlays")) {
+        const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.window.above_overlays").indexed(index), ref.get("always_on_top"));
+        window.widgets.describeRow("Keeps the panel over the thumbnails and other panels where they overlap.");
+        try window.bind.toggle(context, ref, "above_overlays", "Above Thumbnails and Panels");
+        try group.close(context);
+    }
+    if (comptime @hasField(Settings, "click_through")) {
+        window.widgets.describeRow("Clicks reach the window beneath. A hotkey or the tray menu turns it back.");
+        try window.bind.toggle(context, ref, "click_through", "Click Through");
+    }
+    if (comptime @hasField(Settings, "map_only")) {
+        const group = try window.widgets.openGroup(context, .src(@src()), ref.get("click_through"));
+        window.widgets.describeRow("Draws just the map over the window beneath, until Click Through is paused.");
+        try window.bind.toggle(context, ref, "map_only", "Hide Background and Buttons");
+        try group.close(context);
+    }
+    if (comptime @hasField(Settings, "hide_when_no_characters")) {
+        window.widgets.describeRow("Comes back when one logs in.");
+        try window.bind.toggle(context, ref, "hide_when_no_characters", "Hide When No Characters Are Logged In");
+    }
+    window.widgets.describeRow("Comes back when you return to EVE.");
+    try window.bind.toggle(context, ref, "hide_when_no_eve_focus", "Hide When No EVE Focus");
+    const delay = try window.widgets.openGroup(context, ui.Key.str("knots.panel.window.delay").indexed(index), ref.get("hide_when_no_eve_focus"));
+    window.widgets.describeRow("So quick switches don't flicker.");
+    try window.bind.number(context, ref, "hide_debounce_ms", "Hide Delay", .{ .shows_seconds = true, .unit = "s" });
+    try delay.close(context);
+}
+
+/// A panel's font, size and weight, the font greyed out while the panel theme has its own; `hint`, in English, says what they're for.
+/// `ref`: as for visibility.
+pub fn fontRow(window: *Window, context: *ui.Frame, ref: anytype, hint: []const u8) !void {
+    const is_font_used = themeOf(window).fonts.panel_face == null;
+    window.widgets.describeRow(if (is_font_used) hint else "The EVE Theme draws in EVE's own font, so only the size and weight apply.");
+    try window.bind.fontRow(context, ref, "font_name", "font_size", "font_weight", is_font_used);
 }
 
 /// The visibility rows every panel shares, in one order, skipping any `ref`'s section lacks; for a panel sharing a section with others.

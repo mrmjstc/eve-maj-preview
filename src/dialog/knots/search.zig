@@ -64,6 +64,11 @@ pub const Search = struct {
         return self.isActive() and !self.is_indexed;
     }
 
+    /// Every page is being drawn for the index, so a page showing one of several parts draws them all.
+    pub fn isCapturing(self: *const Search) bool {
+        return self.capture_page != null;
+    }
+
     pub fn beginCapture(self: *Search, page: Page) void {
         self.capture_page = page;
         self.capture_column = 0;

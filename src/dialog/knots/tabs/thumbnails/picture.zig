@@ -1,10 +1,10 @@
 //! A thumbnail drawn in miniature for the previews: the game or blank fill behind it, its border and its texts' look; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const config = @import("../../../../config.zig");
+const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
 const pixel_buffer = @import("../../../../util/pixel_buffer.zig");
-const style = @import("../../style.zig");
+const style_mod = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const color_convert = @import("../../color_convert.zig");
 const chips = @import("chips.zig");
@@ -23,6 +23,13 @@ pub const Fill = union(enum) {
     live,
     /// Drawn opaque, since the real fill ignores alpha.
     blank: u32,
+};
+
+pub const Border = struct {
+    width: u8,
+    style: types.BorderStyle,
+    color: u32,
+    opacity: f32 = 1,
 };
 
 /// How much a thumbnail of `size` is shrunk to fit `room`; one that fits isn't enlarged.
@@ -50,49 +57,67 @@ pub fn open(window: *Window, context: *ui.Frame, key: ui.Key, stage_size: [2]f32
     return stage;
 }
 
-/// Drawn by the thumbnail's own border code at `thumbnail`'s real size, then scaled with the stage.
-pub fn border(context: *ui.Frame, key: ui.Key, thumbnail: *const config.Thumbnail, size: [2]i32, stage_size: [2]f32, border_color: u32) !void {
-    const width: usize = @intCast(@max(size[0], 1));
-    const height: usize = @intCast(@max(size[1], 1));
+/// The game, covering a stage of `stage_size`, centred and cropped by it.
+pub fn backdrop(window: *Window, context: *ui.Frame, key: ui.Key, stage_size: [2]f32, opacity: f32) !void {
+    const image_style = try context.arena().create(ui.Style);
+    const image_size = [2]f32{ @floatFromInt(window.images.size(.layout_preview)[0]), @floatFromInt(window.images.size(.layout_preview)[1]) };
+    const cover = @max(stage_size[0] / image_size[0], stage_size[1] / image_size[1]);
+    const size = [2]f32{ image_size[0] * cover, image_size[1] * cover };
+    image_style.* = .{
+        .position = .absolute,
+        .offset = .{ (stage_size[0] - size[0]) / 2, (stage_size[1] - size[1]) / 2 },
+        .width = .fixed(size[0]),
+        .height = .fixed(size[1]),
+        .opacity = opacity,
+    };
+    if (window.images.image(.layout_preview, key, image_style)) |image| try context.e(image);
+}
+
+/// Drawn by the thumbnails' own border code over the whole stage, its width scaled with it.
+pub fn border(context: *ui.Frame, key: ui.Key, look: Border, stage_size: [2]f32, scale: f32) !void {
+    const width: usize = @intFromFloat(@max(1, @round(stage_size[0])));
+    const height: usize = @intFromFloat(@max(1, @round(stage_size[1])));
     const pixels = try context.arena().alloc(u32, width * height);
     @memset(pixels, 0);
-    draw.drawBorder(.{ .pixels = pixels, .width = width, .height = height }, thumbnail.border_width, border_color, thumbnail.border_style);
+    const border_width: usize = @intFromFloat(@max(1, @round(@as(f32, @floatFromInt(look.width)) * scale)));
+    draw.drawBorder(.{ .pixels = pixels, .width = width, .height = height }, border_width, look.color, look.style);
 
-    const look = extern struct { width: u32, height: u32, border_width: u32, color: u32, style: u32 }{
+    const source = extern struct { width: u32, height: u32, border_width: u32, color: u32, style: u32 }{
         .width = @intCast(width),
         .height = @intCast(height),
-        .border_width = thumbnail.border_width,
-        .color = border_color,
-        .style = @backingInt(thumbnail.border_style),
+        .border_width = @intCast(border_width),
+        .color = look.color,
+        .style = @backingInt(look.style),
     };
     const image_style = try context.arena().create(ui.Style);
     image_style.* = .{
         .position = .absolute,
         .width = .fixed(stage_size[0]),
         .height = .fixed(stage_size[1]),
+        .opacity = look.opacity,
     };
     try context.e(Image{
         .key = key,
         .source = .{
             .pixels = .{
                 .data = std.mem.sliceAsBytes(pixels),
-                .width = look.width,
-                .height = look.height,
+                .width = source.width,
+                .height = source.height,
                 // 0xAARRGGBB words sit in memory as B, G, R, A.
                 .format = .bgra8_srgb,
                 .upload_policy = .versioned,
-                .version = std.hash.Wyhash.hash(0, std.mem.asBytes(&look)),
+                .version = std.hash.Wyhash.hash(0, std.mem.asBytes(&source)),
             },
         },
         .style = image_style,
     });
 }
 
-/// One of the thumbnail's texts, where and as `look` has it.
-pub fn text(context: *ui.Frame, key: ui.Key, look: chips.Look, content: []const u8, stage_size: [2]f32, scale: f32) !void {
+/// One of the thumbnail's texts, where and as `look` has it; `text_scale` can be more than `scale`, to stay readable in a small picture.
+pub fn text(context: *ui.Frame, key: ui.Key, look: chips.Look, content: []const u8, stage_size: [2]f32, scale: f32, text_scale: f32) !void {
     const arena = context.arena();
-    const text_style = try textStyle(arena, look, scale, color_convert.solid(look.color).color);
-    const padding = textPadding(scale);
+    const text_style = try textStyle(arena, look, text_scale, color_convert.fromArgb(look.color));
+    const padding = textPadding(text_scale);
     const size = [2]f32{
         try widgets.textWidth(context, content, text_style) + 2 * padding[0],
         try widgets.lineHeight(context, text_style) + 2 * padding[1],
@@ -116,8 +141,8 @@ pub fn textStyle(arena: std.mem.Allocator, look: chips.Look, scale: f32, color: 
     const text_style = try arena.create(ui.Style);
     text_style.* = .{
         .font = switch (look.font_weight) {
-            .regular, .italic => style.FONT_REGULAR,
-            .bold, .bold_italic => style.FONT_SEMIBOLD,
+            .regular, .italic => style_mod.FONT_REGULAR,
+            .bold, .bold_italic => style_mod.FONT_SEMIBOLD,
         },
         .font_size = .{ .px = @as(f32, @floatFromInt(look.font_size)) * scale },
         .foreground = .{ .color = color },
@@ -146,22 +171,6 @@ pub fn textRadius(look: chips.Look, position: [2]f32, size: [2]f32, stage_size: 
         if (free.contains(corner)) value.* = radius;
     }
     return .{ .radius = .{ .value = values } };
-}
-
-/// The game, covering the stage, centred and cropped by it.
-fn backdrop(window: *Window, context: *ui.Frame, key: ui.Key, stage_size: [2]f32, opacity: f32) !void {
-    const image_style = try context.arena().create(ui.Style);
-    const image_size = [2]f32{ @floatFromInt(window.images.size(.layout_preview)[0]), @floatFromInt(window.images.size(.layout_preview)[1]) };
-    const cover = @max(stage_size[0] / image_size[0], stage_size[1] / image_size[1]);
-    const size = [2]f32{ image_size[0] * cover, image_size[1] * cover };
-    image_style.* = .{
-        .position = .absolute,
-        .offset = .{ (stage_size[0] - size[0]) / 2, (stage_size[1] - size[1]) / 2 },
-        .width = .fixed(size[0]),
-        .height = .fixed(size[1]),
-        .opacity = opacity,
-    };
-    if (window.images.image(.layout_preview, key, image_style)) |image| try context.e(image);
 }
 
 fn scaleAlpha(argb: u32, alpha: f32) ui.Color {

@@ -9,7 +9,6 @@ const widgets = @import("../widgets.zig");
 const glyphs = @import("../glyphs.zig");
 const faces = @import("../faces.zig");
 const chatlog = @import("chatlog.zig");
-const client_list = @import("client_list.zig");
 const client_windows = @import("client_windows.zig");
 const hotkey_groups = @import("hotkey_groups.zig");
 const intel = @import("intel.zig");
@@ -108,8 +107,8 @@ const Feature = enum {
 
     fn home(self: Feature) widgets.Place {
         return switch (self) {
-            .thumbnails => .{ .page = .appearance },
-            .client_list => client_list.PLACE,
+            .thumbnails => .{ .page = .thumbnails },
+            .client_list => .{ .page = .client_list },
             .map => .{ .page = .map_panel },
             .intel => intel.PANEL_PLACE,
             .alerts => .{ .page = .notifications },
