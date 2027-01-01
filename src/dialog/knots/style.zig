@@ -221,6 +221,8 @@ pub const tab_note: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED
 /// The open tab's name and what it's for, over its settings and out of their scroll pane.
 pub const page_head: Style = .{ .width = .grow(), .height = .fixed(66), .direction = .row, .@"align" = .center, .gap = 14, .padding = .xy(PAGE_MARGIN, 0) };
 pub const page_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 1 };
+/// The tab's name, and the switch of the feature it's about.
+pub const page_title_row: Style = .{ .direction = .row, .@"align" = .center, .gap = 12 };
 pub const page_title: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xl, .foreground = .{ .color = TEXT } };
 /// A control at the right of the tab's name, after its label.
 pub const page_head_control: Style = .{ .direction = .row, .@"align" = .center, .gap = 10 };
@@ -717,6 +719,11 @@ pub const color_picker_swatch: Style = color_picker.with(.{
     .padding = .all(0),
     .justify = .center,
 });
+/// Several colours under one label, each with its caption.
+pub const swatch_lines: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
+pub const swatch_line: Style = .{ .direction = .row, .gap = 20 };
+/// A swatch over its caption.
+pub const swatch_cell: Style = .{ .direction = .column, .@"align" = .center, .gap = 3 };
 /// So a picker inside a prompt opens over it rather than under it.
 pub const color_popup: Style = .{ .layer = ABOVE_MODAL };
 /// So a dropdown inside a prompt opens over it rather than under it.
@@ -1244,8 +1251,6 @@ pub const bench_intro: Style = .{
 };
 /// The stage over the parts list and the selected part's settings.
 pub const bench: Style = .{ .width = .grow(), .direction = .column };
-/// The Appearance tab's previews above its scroll pane, side by side and inset like the cards under them.
-pub const pinned_previews: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = CARD_GAP, .padding = .init(0, PAGE_MARGIN, CARD_GAP, PAGE_MARGIN) };
 /// The parts list beside the selected part's settings; stretched, so the rule between them runs the bench's height.
 pub const bench_desk: Style = .{
     .width = .grow(),

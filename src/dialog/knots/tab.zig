@@ -57,8 +57,7 @@ pub const Tab = enum {
     thumbnails,
     client_list,
     placement,
-    map_panel,
-    map_colors,
+    map,
     intel,
     hotkeys,
     mouse,
@@ -77,9 +76,8 @@ pub const Tab = enum {
             .client_list => "Client List",
             .placement => "Placement",
             .notification_history => "Alert History",
-            .map_panel => "Map Options",
+            .map => "Map",
             .intel => "Intel",
-            .map_colors => "Map Colors",
             .hotkeys => "Hotkeys",
             .mouse => "Mouse",
             .notifications => "Alert Options",
@@ -102,7 +100,8 @@ pub const Tab = enum {
             .thumbnails => "A picture of each client, wherever you put it.",
             .client_list => "A compact panel of client names. Lighter on your PC than thumbnails.",
             .placement => "Where thumbnails go, and how panels line up.",
-            .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+            .map => "Your regions, with gates, kills and who's there.",
+            .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
         };
     }
 
@@ -118,7 +117,7 @@ pub const Tab = enum {
         return switch (self) {
             .characters, .hotkey_groups, .client_windows, .performance => .clients,
             .thumbnails, .client_list, .placement => .on_screen,
-            .map_panel, .map_colors, .intel => .map,
+            .map, .intel => .map,
             .hotkeys, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
             .overview, .general => .app,
@@ -135,9 +134,8 @@ pub const Tab = enum {
             .client_list => .list,
             .placement => .tiles,
             .notification_history => .clock,
-            .map_panel => .map,
+            .map => .map,
             .intel => .eye,
-            .map_colors => .droplet,
             .hotkeys => .keyboard,
             .mouse => .pointer,
             .notifications => .envelope,
@@ -171,8 +169,7 @@ pub const Page = enum {
     thumbnails,
     client_list,
     placement,
-    map_panel,
-    map_colors,
+    map,
     intel,
     hotkeys,
     mouse,
@@ -192,8 +189,7 @@ pub const Page = enum {
             .thumbnails => .thumbnails,
             .client_list => .client_list,
             .placement => .placement,
-            .map_panel => .map_panel,
-            .map_colors => .map_colors,
+            .map => .map,
             .intel => .intel,
             .hotkeys => .hotkeys,
             .mouse => .mouse,
@@ -212,7 +208,7 @@ pub const Page = enum {
             .about => "About",
             .client_windows => "Windows",
             .window_filters => "Window Filters",
-            .overview, .characters, .hotkey_groups, .performance, .thumbnails, .client_list, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
+            .overview, .characters, .hotkey_groups, .performance, .thumbnails, .client_list, .placement, .map, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
         };
     }
 
@@ -223,16 +219,16 @@ pub const Page = enum {
     /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
     pub fn isOneColumn(self: Page) bool {
         return switch (self) {
-            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement => false,
-            .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
+            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement, .map => false,
+            .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
         };
     }
 
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .event_alerts, .chat_alerts => true,
-            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .map_panel, .intel, .map_colors, .hotkeys, .mouse, .notifications, .performance => false,
+            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .event_alerts, .chat_alerts => true,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .intel, .hotkeys, .mouse, .notifications, .performance => false,
         };
     }
 
@@ -240,7 +236,7 @@ pub const Page = enum {
     fn firstMode(self: Page) Mode {
         return switch (self) {
             .overview, .app, .about, .characters, .thumbnails, .client_list, .hotkeys, .hotkey_groups => .simple,
-            .logs_and_prices, .client_windows, .performance, .placement, .map_panel, .intel, .map_colors, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => .standard,
+            .logs_and_prices, .client_windows, .performance, .placement, .map, .intel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => .standard,
             .window_filters => .advanced,
         };
     }

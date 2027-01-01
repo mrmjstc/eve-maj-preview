@@ -284,6 +284,16 @@ pub const Areas = struct {
         return .{ .body = body, .map = map, .search_box = search_box, .card_height = card_height, .right_column_width = right_column_width };
     }
 
+    /// The title card around a title of this size, before it's narrowed for what shares its row.
+    pub fn titleBox(self: Areas, title_width: i32, title_height: i32) Rect {
+        return .fromSized(.{
+            .left = self.body.left + CARD_MARGIN,
+            .top = self.body.top + CARD_MARGIN,
+            .width = title_width + CHEVRON_OFFSET + CHEVRON_SIZE + 2 * TITLE_PADDING_X,
+            .height = TITLE_PADDING_TOP + title_height + TITLE_PADDING_BOTTOM,
+        });
+    }
+
     pub fn mapControlBox(self: Areas, control: MapControl) Rect {
         const right = self.body.right - CARD_MARGIN;
         const size = self.card_height;
@@ -563,17 +573,11 @@ pub const Chrome = struct {
         const body = areas.body;
         const left = body.left + CARD_MARGIN;
         const top = body.top + CARD_MARGIN;
-        const title_content = text.title_width + CHEVRON_OFFSET + CHEVRON_SIZE;
-        const title_height = TITLE_PADDING_TOP + text.title_height + TITLE_PADDING_BOTTOM;
+        chrome.title = areas.titleBox(text.title_width, text.title_height);
+        const title_height = chrome.title.height();
         // The button is square, so as wide as the title is tall.
         const reset_room = if (text.shows_reset) CARD_GAP + title_height else 0;
-        const title_right = @min(left + title_content + 2 * TITLE_PADDING_X, areas.search_box.left - CARD_GAP - reset_room);
-        chrome.title = .{
-            .left = left,
-            .top = top,
-            .right = @max(left, title_right),
-            .bottom = top + title_height,
-        };
+        chrome.title.right = @max(left, @min(chrome.title.right, areas.search_box.left - CARD_GAP - reset_room));
         if (text.shows_reset) chrome.reset = .fromSized(.{ .left = chrome.title.right + CARD_GAP, .top = top, .width = title_height, .height = title_height });
 
         var metric_widths: [metric_segments.SEGMENT_ORDER.len]i32 = undefined;

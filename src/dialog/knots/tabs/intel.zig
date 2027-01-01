@@ -25,7 +25,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     }
     const has_own_window = ref.get("show") and !ref.get("attached");
     if (!is_map_shown and !has_own_window) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "The map is off, so intel has nowhere to show.", "Go to Map Options", .{ .page = .map_panel });
+        try window.widgets.noticeWithButton(context, .src(@src()), "The map is off, so intel has nowhere to show.", "Go to Map", .{ .page = .map });
     }
     try onTheMap(window, context, is_map_shown);
     try intelPanel(window, context, ref);

@@ -251,7 +251,7 @@ pub fn isFocusShown(map_settings: *const config_mod.MapPanel, focus: Focus) bool
     return switch (focus) {
         .layer => |layer| look.isLayerShown(map_settings, layer),
         .live_data => map_settings.live_stats,
-        .color, .alliance_colors, .active_client_color, .system_names, .neighboring_systems => true,
+        .color, .alliance_colors, .active_client_color, .system_names, .selection, .gates, .security, .activity, .neighboring_systems => true,
     };
 }
 
@@ -260,7 +260,10 @@ fn stagingOf(focus: Focus) Staging {
         .color => |color| colorStaging(color),
         .alliance_colors => .{ .metric = .sovereignty },
         .layer => |layer| .{ .layer = layer },
-        .active_client_color, .system_names, .live_data, .neighboring_systems => .nothing,
+        // Security leaves gates their own colours, where Sovereignty paints them for their holder.
+        .gates, .security => .{ .metric = .security },
+        .activity => .{ .metric = .npc_kills },
+        .active_client_color, .system_names, .selection, .live_data, .neighboring_systems => .nothing,
     };
 }
 

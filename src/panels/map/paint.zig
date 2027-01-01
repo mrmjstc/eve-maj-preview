@@ -396,6 +396,19 @@ pub const Painter = struct {
         }
     }
 
+    /// The title card in `box`; `accent` is set while it's lit.
+    pub fn drawTitle(self: *const Painter, canvas: pixel_buffer.Canvas, writer: *Writer, fonts: MapFonts, box: Rect, accent: ?u32) void {
+        const theme = writer.theme;
+        const title = titleText(self.state);
+        writer.select(fonts.heading_font);
+        look.drawTitleCard(canvas, theme, box, accent);
+        const x = box.left + look.TITLE_PADDING_X;
+        const y = look.centredTop(box, fonts.heading_height);
+        const room = box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - x;
+        look.drawChevron(canvas, theme, x + @min(writer.width(title.slice()), room) + look.CHEVRON_OFFSET, y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
+        _ = writer.drawFitted(title.slice(), x, y, theme.colors.title, room);
+    }
+
     /// The cards over the map: its title, Reset View, the metric, span and toggle bars, and the map controls.
     fn drawChrome(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, fonts: MapFonts) void {
         const chrome = &self.state.chrome;
@@ -403,19 +416,10 @@ pub const Painter = struct {
         const map_settings = &self.config.map_panel;
         const theme = writer.theme;
         const accent = theme.accentOr(self.config.accent_color);
-        const title = titleText(self.state);
-        writer.select(fonts.heading_font);
-        const title_width = writer.width(title.slice());
 
         const canvas = bitmap.canvas();
-        const title_box = chrome.title;
         const is_title_lit = hover == .title or self.state.is_picking_region;
-        look.drawTitleCard(canvas, theme, title_box, if (is_title_lit) accent else null);
-        const title_x = title_box.left + look.TITLE_PADDING_X;
-        const title_y = look.centredTop(title_box, fonts.heading_height);
-        const title_room = title_box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - title_x;
-        look.drawChevron(canvas, theme, title_x + @min(title_width, title_room) + look.CHEVRON_OFFSET, title_y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
-
+        self.drawTitle(canvas, writer, fonts, chrome.title, if (is_title_lit) accent else null);
         if (chrome.reset.width() > 0) look.drawResetButton(canvas, theme, chrome.reset, if (hover == .reset) accent else null);
 
         segmented.drawBar(canvas, theme, chrome.metric_bar);
@@ -439,8 +443,6 @@ pub const Painter = struct {
         const hovered_control: ?look.MapControl = if (hover == .map_control) hover.map_control else null;
         look.drawPinButton(canvas, theme, self.areas.mapControlBox(.always_on_top), if (map_settings.always_on_top) accent else null, if (hovered_control == .always_on_top) accent else null);
         look.drawZoomStack(canvas, theme, self.areas, hovered_control);
-
-        _ = writer.drawFitted(title.slice(), title_x, title_y, theme.colors.title, title_room);
 
         const name_height = fonts.chrome.name_height;
         for (metric_segments.SEGMENT_ORDER, chrome.metrics.values) |segment, box| {

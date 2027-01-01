@@ -107,8 +107,10 @@ pub const Preview = struct {
         return self.spreads.isWaiting();
     }
 
-    /// The panel at `size`, less its title bar, in premultiplied ARGB, borrowed until the next render; everything but `focus` is dimmed while there is one.
-    pub fn render(self: *Preview, io: std.Io, config: *const Config, focus: ?Focus, size: Size) !pixel_buffer.Canvas {
+    /// The panel at `size`, less its title bar and frame, in premultiplied ARGB; borrowed until the next render.
+    /// `staged`: what the sample is set up to show while there's no `focus`, e.g. a route.
+    /// `focus`: everything else is dimmed while there is one.
+    pub fn render(self: *Preview, io: std.Io, config: *const Config, staged_focus: ?Focus, focus: ?Focus, size: Size) !pixel_buffer.Canvas {
         self.spreads.pump(self.allocator);
         const theme = theme_mod.chosen(config.panel_theme);
         try self.fonts.ensure(self.allocator, theme, &config.map_panel);
@@ -130,7 +132,7 @@ pub const Preview = struct {
         };
         // A layer that's off is lit from a second render, over the map without it.
         const is_ghost = if (focus) |pointed| !sample_mod.isFocusShown(&config.map_panel, pointed) else false;
-        try self.sample.stage(self.allocator, self.state, &staged, if (is_ghost) null else focus);
+        try self.sample.stage(self.allocator, self.state, &staged, if (is_ghost) staged_focus else focus orelse staged_focus);
         self.arrange(io, &frame);
         var colors = theme.mapColors(&staged.map_panel.colors);
         self.drawMap(shown, &frame, &colors);
@@ -147,8 +149,19 @@ pub const Preview = struct {
                 highlight.apply(pixelsOf(shown), pixelsOf(lit), self.weights, background, if (is_ghost) GHOST_PERCENT else 100);
             }
         }
-        if (!frame.is_map_only) panel_chrome.finish(shown.canvas(), theme);
+        if (!frame.is_map_only) self.drawChrome(shown, &frame, &colors);
         return shown.canvas();
+    }
+
+    /// The title and the zoom buttons, which are all there's room for.
+    fn drawChrome(self: *Preview, bitmap: *const OverlayBitmap, frame: *const Frame, colors: *const MapColors) void {
+        const fonts = frame.fonts orelse return;
+        var writer: Writer = .init(bitmap, frame.theme);
+        writer.select(fonts.heading_font);
+        const title = paint.titleText(self.state);
+        const title_box = frame.areas.titleBox(writer.width(title.slice()), fonts.heading_height);
+        self.painter(frame, colors).drawTitle(bitmap.canvas(), &writer, fonts, title_box, null);
+        look.drawZoomStack(bitmap.canvas(), frame.theme, frame.areas, null);
     }
 
     /// Places the staged systems and their names, as the map's window does.
@@ -186,7 +199,16 @@ pub const Preview = struct {
         bitmap.fill(frame.background(colors));
         const scene = self.sample.scene(frame.config);
         sample_mod.addPilots(&self.state.marks, colors.client_color);
-        const painter: Painter = .{
+        const map_painter = self.painter(frame, colors);
+        const prepared = map_painter.prepare(scene);
+        self.state.pins = map_painter.clientPins(&prepared.paint);
+        var writer: Writer = .init(bitmap, frame.theme);
+        map_painter.drawBody(self.allocator, bitmap, &writer, scene, &prepared, frame.fonts, sample_mod.NOW_MS);
+    }
+
+    /// Borrows from `frame` and `colors`.
+    fn painter(self: *Preview, frame: *const Frame, colors: *const MapColors) Painter {
+        return .{
             .state = self.state,
             .config = frame.config,
             .colors = colors,
@@ -198,10 +220,6 @@ pub const Preview = struct {
             .label_sprites = &self.label_sprites,
             .mask = &self.mask,
         };
-        const prepared = painter.prepare(scene);
-        self.state.pins = painter.clientPins(&prepared.paint);
-        var writer: Writer = .init(bitmap, frame.theme);
-        painter.drawBody(self.allocator, bitmap, &writer, scene, &prepared, frame.fonts, sample_mod.NOW_MS);
     }
 
     /// Fills `weights` with where `focus` shows in `lit`, leaving `config` and `colors` swapped; false when nothing's to be dimmed for it.

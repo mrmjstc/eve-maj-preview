@@ -109,7 +109,7 @@ const Feature = enum {
         return switch (self) {
             .thumbnails => .{ .page = .thumbnails },
             .client_list => .{ .page = .client_list },
-            .map => .{ .page = .map_panel },
+            .map => .{ .page = .map },
             .intel => intel.PANEL_PLACE,
             .alerts => .{ .page = .notifications },
             .alert_history => .{ .page = .notification_history },

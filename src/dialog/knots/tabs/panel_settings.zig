@@ -26,15 +26,17 @@ pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
     try section.close(context);
 }
 
-/// The stage head's control for every panel's look; `panel` keys it apart from the other panels' tabs.
-pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel) !void {
+/// The stage head's control for every panel's look.
+/// `panel`: keys it apart from the other panels' tabs.
+/// `has_hint_room`: otherwise it leaves out what it applies to.
+pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel, has_hint_room: bool) !void {
     const key = ui.Key.str("knots.panel.theme").indexed(@backingInt(panel));
     const label = lang.text("Panel Theme");
     window.search.captureText(label);
     const text = Rect{ .key = key, .style = &style.preview_stage_setting };
     _ = try text.open(context);
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = label, .style = &style.preview_stage_label });
-    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = lang.text("Shared by every panel"), .style = &style.hint_plain });
+    if (has_hint_room) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = lang.text("Shared by every panel"), .style = &style.hint_plain });
     try text.close(context);
     var profile = window.session.profile();
     profile.index = @backingInt(panel);
@@ -48,6 +50,12 @@ pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel) !
 pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel) !void {
     const Settings = SettingsOf(@TypeOf(ref));
     const index = @backingInt(panel);
+    if (comptime @hasField(Settings, "height")) {
+        window.widgets.describeRow("Or drag its edges.");
+        const size = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.panel.window.size").indexed(index), "Size");
+        try window.bind.sizeBoxes(context, ref, "width", "height");
+        try size.close(context);
+    }
     window.widgets.describeRow("Lower lets you see through the panel.");
     try window.bind.slider(context, ref, "opacity", "Opacity", .{ .display = .percent_of_255 });
     window.widgets.describeRow("Opens where you last left it.");

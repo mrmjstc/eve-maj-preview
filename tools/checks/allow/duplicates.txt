@@ -16,9 +16,6 @@ dialog/knots/bind.zig const row = try self.widgets.openBinding(context, fieldKey
 # The name and confirm prompts end in the same Cancel row, each closing its own prompt.
 dialog/knots/profile_menu.zig const actions = Rect{ .key = .src(@src()), .style = &style.modal_actions };  # namePrompt/confirmPrompt
 
-# Each panel tab's Layout section opens with the size row, then its own settings.
-dialog/knots/tabs/map_panel.zig try window.bind.sizeBoxes(context, ref, "width", "height");  # layout
-
 # Each map test file finds its regions by name; a shared lookup would be public code only tests use.
 map/layout.zig fn regionNamed  # test helper
 map/overview.zig fn regionNamed  # test helper

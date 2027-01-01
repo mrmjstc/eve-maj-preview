@@ -243,9 +243,6 @@ const IMPORT = [_]Shape{
     line(&.{ .{ 4.5, 6.5 }, .{ 8, 10 }, .{ 11.5, 6.5 } }),
     line(&.{ .{ 2.5, 10.5 }, .{ 2.5, 13.5 }, .{ 13.5, 13.5 }, .{ 13.5, 10.5 } }),
 };
-const DROPLET = [_]Shape{
-    line(&([_]Point{.{ 8, 1.8 }} ++ arc(.{ 8, 9.8 }, 4.2, -32, 212) ++ [_]Point{.{ 8, 1.8 }})),
-};
 const PENCIL = [_]Shape{
     line(&.{ .{ 11, 2.5 }, .{ 13.5, 5 }, .{ 5, 13.5 }, .{ 2.5, 13.5 }, .{ 2.5, 11 }, .{ 11, 2.5 } }),
     line(&.{ .{ 9.5, 4 }, .{ 12, 6.5 } }),
@@ -382,7 +379,6 @@ pub const Glyph = enum {
     reset,
     refresh,
     import,
-    droplet,
     pencil,
     fill_rows_right_down,
     fill_rows_left_down,
@@ -515,7 +511,6 @@ fn shapesOf(glyph: Glyph) []const Shape {
         .reset => &RESET,
         .refresh => &REFRESH,
         .import => &IMPORT,
-        .droplet => &DROPLET,
         .pencil => &PENCIL,
         .fill_rows_right_down => &fillOrder(.{}),
         .fill_rows_left_down => &fillOrder(.{ .is_mirrored = true }),

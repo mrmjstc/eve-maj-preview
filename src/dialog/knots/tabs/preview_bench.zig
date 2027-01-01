@@ -75,14 +75,14 @@ pub const Bench = struct {
 
     /// The stage's head is open after `hint`, in English, for controls at its right end; the search finds their names here.
     pub fn open(window: *Window, context: *ui.Frame, key: ui.Key, hint: []const u8) !Bench {
-        const settings_width = std.math.clamp(window.widgets.pageWidth() - style.PREVIEW_MIN_WIDTH - style.PREVIEW_BENCH_GAP, style.INSPECTOR_MIN_WIDTH, style.INSPECTOR_WIDTH);
+        const settings_width = settingsWidth(window);
         const bench: Bench = .{
             .key = key,
             .outer = .{ .key = key, .style = &style.preview_bench },
             .side = .{ .key = key.indexed(1), .style = &style.preview_side },
             .stage = .{ .key = key.indexed(2), .style = &style.preview_stage },
             .row = .{ .key = key.indexed(3), .style = &style.preview_stage_head },
-            .side_width = window.widgets.pageWidth() - settings_width - style.PREVIEW_BENCH_GAP,
+            .side_width = sideWidth(window),
             .settings_width = settings_width,
         };
         _ = try bench.outer.open(context);
@@ -232,6 +232,11 @@ pub const GridRow = struct {
         return if (state.is_selected) &style.part_row_selected else if (state.is_lit) &style.part_row_lit else &style.part_row;
     }
 };
+
+/// How wide the stage and the grid under it are.
+pub fn sideWidth(window: *const Window) f32 {
+    return window.widgets.pageWidth() - settingsWidth(window) - style.PREVIEW_BENCH_GAP;
+}
 
 /// Which of a preview's parts is picked; `Kind` is the tab's enum of parts, whose `label` and `description` are in English.
 pub fn Picker(comptime Kind: type) type {
@@ -440,4 +445,8 @@ pub fn Picker(comptime Kind: type) type {
             return if (look.has_switch) ROW_SURROUND + SWITCH_ROOM else ROW_SURROUND;
         }
     };
+}
+
+fn settingsWidth(window: *const Window) f32 {
+    return std.math.clamp(window.widgets.pageWidth() - style.PREVIEW_MIN_WIDTH - style.PREVIEW_BENCH_GAP, style.INSPECTOR_MIN_WIDTH, style.INSPECTOR_WIDTH);
 }

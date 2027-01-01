@@ -19,7 +19,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const picker = &window.kept.client_list.picker;
     picker.follow(window, groups);
     var bench: preview_bench.Bench = try .open(window, context, .str("knots.client_list.bench"), "Click any part of the list to edit it.");
-    try panel_settings.themePicker(window, context, .list);
+    try panel_settings.themePicker(window, context, .list, true);
     try bench.openScene(context);
     try scene.show(window, context, &bench);
     try bench.closeStage(context, window.session.profile().target.display.view_mode.showsClientList());

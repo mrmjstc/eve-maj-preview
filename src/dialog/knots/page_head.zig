@@ -30,7 +30,11 @@ pub fn show(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !?
     _ = try head.open(context);
     const text = Rect{ .key = .src(@src()), .style = &style.page_head_text };
     _ = try text.open(context);
+    const title = Rect{ .key = .src(@src()), .style = &style.page_title_row };
+    _ = try title.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(tab.label()), .style = &style.page_title });
+    try masterSwitch(window, context, tab);
+    try title.close(context);
     const shown_description = description(window, tab);
     if (shown_description.len > 0) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(shown_description), .style = &style.page_description });
     try text.close(context);
@@ -61,8 +65,20 @@ fn description(window: *Window, tab: Tab) []const u8 {
             .nothing => nothing_shown,
         },
         .placement => if (view_mode.showsThumbnails()) tab.description() else "Thumbnails aren't shown, so only the panels have settings here.",
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => tab.description(),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => tab.description(),
     };
+}
+
+/// Beside the tab's name, for a tab about one feature that's simply on or off.
+fn masterSwitch(window: *Window, context: *ui.Frame, tab: Tab) !void {
+    const was_aligned = window.widgets.useAlignedRows(true);
+    defer _ = window.widgets.useAlignedRows(was_aligned);
+    const previous_name = window.widgets.useControlName(lang.text(tab.label()));
+    defer _ = window.widgets.useControlName(previous_name);
+    switch (tab) {
+        .map => try window.bind.toggle(context, window.session.profile().child("map_panel"), "show", ""),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .thumbnails, .client_list, .placement, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
+    }
 }
 
 /// The open tab's pages that are on offer; nothing for a lone one, which goes by the tab's name.
@@ -94,7 +110,7 @@ fn controls(window: *Window, context: *ui.Frame, mode: Mode, tab: Tab) !void {
         // On both tabs it chooses between, so either can be turned on from the other.
         .client_list => try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS),
         .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Thumbnails are placed", &PLACEMENT_MODE_LABELS),
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
     }
 }
 

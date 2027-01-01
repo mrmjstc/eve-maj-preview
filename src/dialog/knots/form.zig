@@ -33,10 +33,8 @@ const notifications = @import("tabs/notifications.zig");
 const event_alerts = @import("tabs/event_alerts.zig");
 const chat_alerts = @import("tabs/chat_alerts.zig");
 const notification_history = @import("tabs/notification_history.zig");
-const map_panel = @import("tabs/map_panel.zig");
+const map = @import("tabs/map.zig");
 const intel = @import("tabs/intel.zig");
-const map_colors = @import("tabs/map_colors.zig");
-const map_preview = @import("tabs/map_preview.zig");
 const client_list = @import("tabs/client_list.zig");
 const placement = @import("tabs/placement.zig");
 const window_mod = @import("window.zig");
@@ -142,10 +140,6 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     }
     const page = window.kept.form.page;
     if (try page_head.show(window, context, mode, page)) |picked| selectPage(window, context, picked);
-    // Outside the scroll pane, so the previews stay in sight while their settings scroll by; Simple Mode has no previews.
-    if (mode != .simple and !window.search.needsIndex()) {
-        if (page == .map_panel or page == .map_colors) try map_preview.showPinned(window, context);
-    }
     var fill: ?Rect = null;
     var scroll: ?widgets.ScrollPane = null;
     if (page.fills()) {
@@ -195,9 +189,8 @@ fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
         .thumbnails => try thumbnails.show(window, context),
         .client_list => try client_list.show(window, context),
         .placement => try placement.show(window, context),
-        .map_panel => try map_panel.show(window, context),
+        .map => try map.show(window, context),
         .intel => try intel.show(window, context),
-        .map_colors => try map_colors.show(window, context),
         .characters => try characters.show(window, context),
         .client_windows => try client_windows.show(window, context),
         .window_filters => try window_filters.show(window, context),
@@ -319,10 +312,10 @@ fn featureState(window: *Window, tab: Tab) ?bool {
     return switch (tab) {
         .thumbnails => profile.display.view_mode.showsThumbnails(),
         .client_list => profile.display.view_mode.showsClientList(),
-        .map_panel => profile.map_panel.show,
+        .map => profile.map_panel.show,
         .notifications => profile.notifications.enabled,
         .notification_history => profile.history_panel.show,
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .map_colors, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
     };
 }
 

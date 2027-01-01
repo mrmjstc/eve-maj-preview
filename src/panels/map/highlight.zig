@@ -23,6 +23,13 @@ pub const Focus = union(enum) {
     /// The active client's colour, which MapColors doesn't hold.
     active_client_color,
     system_names,
+    /// What marks the system or region clicked.
+    selection,
+    gates,
+    /// Every security level's colour.
+    security,
+    /// The colours of kills and jumps.
+    activity,
     layer: look.Layer,
     /// Every layer the map fetches from CCP and EVE-Scout.
     live_data,
@@ -34,9 +41,13 @@ pub fn swapColors(config: *Config, colors: *MapColors, focus: Focus) bool {
     switch (focus) {
         // Everything is drawn on it, so there's nothing to set apart.
         .color => |color| if (color == .background_color) return false else swapColor(colors, color),
-        .alliance_colors => for ([_]Color{ .alliance1_color, .alliance2_color, .alliance3_color, .alliance4_color, .alliance5_color, .alliance6_color, .alliance7_color, .alliance8_color, .alliance9_color, .alliance10_color }) |color| swapColor(colors, color),
+        .alliance_colors => swapEach(colors, &.{ .alliance1_color, .alliance2_color, .alliance3_color, .alliance4_color, .alliance5_color, .alliance6_color, .alliance7_color, .alliance8_color, .alliance9_color, .alliance10_color }),
         .active_client_color => config.map_panel.active_client_color = opposite(config.mapActiveColor()),
-        .system_names => for ([_]Color{ .system_name_color, .highlighted_name_color, .selected_name_color }) |color| swapColor(colors, color),
+        .system_names => swapEach(colors, &.{ .system_name_color, .highlighted_name_color, .selected_name_color }),
+        .selection => swapEach(colors, &.{ .selection_ring_color, .selected_system_color, .highlighted_gate_color }),
+        .gates => swapEach(colors, &.{ .local_gate_color, .constellation_gate_color, .region_gate_color }),
+        .security => swapEach(colors, &.{ .deepest_null_color, .security00_color, .security01_color, .security02_color, .security03_color, .security04_color, .security05_color, .security06_color, .security07_color, .security08_color, .security09_color, .security10_color }),
+        .activity => swapEach(colors, &.{ .quiet_color, .low_activity_color, .high_activity_color, .small_drop_color, .large_drop_color }),
         .layer => |layer| swapLayer(colors, layer),
         .live_data => for ([_]look.Layer{ .storms, .incursions, .sov_timers, .wormholes }) |layer| swapLayer(colors, layer),
         .neighboring_systems => return false,
@@ -70,7 +81,7 @@ pub fn apply(pixels: []u32, lit: []const u32, weights: []const u8, background: ?
 }
 
 fn swapLayer(colors: *MapColors, layer: look.Layer) void {
-    const layer_colors: []const Color = switch (layer) {
+    swapEach(colors, switch (layer) {
         .storms => &.{ .electric_storm_color, .exotic_storm_color, .gamma_storm_color, .plasma_storm_color },
         .incursions => &.{.incursion_color},
         .sov_timers => &.{.sov_timer_color},
@@ -79,8 +90,11 @@ fn swapLayer(colors: *MapColors, layer: look.Layer) void {
         .kills => &.{.kill_color},
         .intel => &.{ .intel_color, .clear_intel_color },
         .region_dividers => &.{.region_divider_color},
-    };
-    for (layer_colors) |color| swapColor(colors, color);
+    });
+}
+
+fn swapEach(colors: *MapColors, swapped: []const Color) void {
+    for (swapped) |color| swapColor(colors, color);
 }
 
 fn swapColor(colors: *MapColors, color: Color) void {
@@ -121,6 +135,7 @@ test "each focus swaps only the colours it stands for" {
         .{ .focus = .{ .color = .kill_color }, .swapped = &.{.kill_color} },
         .{ .focus = .{ .layer = .intel }, .swapped = &.{ .intel_color, .clear_intel_color } },
         .{ .focus = .system_names, .swapped = &.{ .system_name_color, .highlighted_name_color, .selected_name_color } },
+        .{ .focus = .gates, .swapped = &.{ .local_gate_color, .constellation_gate_color, .region_gate_color } },
         .{ .focus = .{ .color = .background_color }, .swapped = &.{} },
         .{ .focus = .neighboring_systems, .swapped = &.{} },
     };
