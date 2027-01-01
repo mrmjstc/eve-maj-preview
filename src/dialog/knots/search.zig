@@ -273,9 +273,9 @@ test "a column has matches only while one of its own sections does" {
 test "matching ignores case, also outside ASCII" {
     var search = try indexed("зВУК");
     defer search.deinit();
-    search.beginCapture(.notifications);
+    search.beginCapture(.event_alerts);
     search.captureSection(5);
     search.captureText("Звук оповещения");
     search.endIndex();
-    try testing.expectEqual(Page.notifications, search.firstMatchingPage());
+    try testing.expectEqual(Page.event_alerts, search.firstMatchingPage());
 }

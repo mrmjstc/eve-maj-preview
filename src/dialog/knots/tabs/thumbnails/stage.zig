@@ -1,7 +1,6 @@
 //! The Thumbnails tab's scene: the thumbnail of the client you're in, whose texts are dragged and clicked to edit, beside small ones in the other states; main thread only.
 const std = @import("std");
 const ui = @import("ui");
-const palette = @import("../../../../palette.zig");
 const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const color_mod = @import("../../../../util/color.zig");
@@ -177,7 +176,7 @@ fn mainPicture(window: *Window, context: *ui.Frame, layout: *const Layout, color
         var look = chips.look(window, part, thumbnail.thumbnail_opacity);
         switch (part) {
             .character_name => look.color = sampleNameColor(arena, thumbnail, look.color, chips.SAMPLE_NAME, colors),
-            .system_name => look.color = sampleSystemColor(arena, profile, look.color, chips.SAMPLE_SYSTEM, colors),
+            .system_name => look.color = picture.systemColor(arena, profile, look.color, chips.SAMPLE_SYSTEM, &colors.systems),
             .group_badge, .session_timer, .alert, .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .resource_usage, .ping => {},
         }
         if (parts.isOffered(window.session.global().target, .ofText(part))) {
@@ -223,7 +222,7 @@ fn examplePicture(window: *Window, context: *ui.Frame, example: Example, size: [
     }
     var system_look = chips.look(window, .system_name, thumbnail.thumbnail_opacity);
     if (system_look.is_shown and !window.session.global().get("simple_mode")) {
-        system_look.color = sampleSystemColor(arena, profile, system_look.color, example.systemName(), colors);
+        system_look.color = picture.systemColor(arena, profile, system_look.color, example.systemName(), &colors.systems);
         try picture.text(context, key.indexed(3), system_look, example.systemName(), size, scale, picture.readableScale(system_look, scale));
     }
     if (example == .alert) {
@@ -243,12 +242,7 @@ fn exampleBorder(profile: *const config.Config, example: Example) ?picture.Borde
     return switch (example) {
         .other => picture.inactiveBorder(thumbnail),
         .hovered => picture.hoveredBorder(thumbnail),
-        .alert => if (profile.notifications.enabled) .{
-            .width = thumbnail.border_width,
-            .style = thumbnail.border_style,
-            .color = profile.notifications.alertFor(.warp_scrambled).border_color orelse palette.ERROR,
-            .opacity = picture.overlayOpacity(thumbnail),
-        } else picture.inactiveBorder(thumbnail),
+        .alert => if (profile.notifications.enabled) picture.alertBorder(profile, profile.notifications.alertFor(.warp_scrambled).border_color) else picture.inactiveBorder(thumbnail),
     };
 }
 
@@ -256,12 +250,6 @@ fn exampleBorder(profile: *const config.Config, example: Example) ?picture.Borde
 fn sampleNameColor(arena: std.mem.Allocator, thumbnail: *const config.Thumbnail, color: u32, name: []const u8, colors: *SampleColors) u32 {
     if (!thumbnail.character_name_text.uses_unique_colors) return color;
     return (colors.names.colorFor(arena, name, &.{}) & 0x00FFFFFF) | (color & 0xFF000000);
-}
-
-/// System Colors first, as on the thumbnails; keeps `color`'s alpha.
-fn sampleSystemColor(arena: std.mem.Allocator, profile: *const config.Config, color: u32, name: []const u8, colors: *SampleColors) u32 {
-    const own = profile.findSystemColor(name) orelse if (profile.thumbnail.system_name_text.uses_unique_colors) colors.systems.colorFor(arena, name, &.{}) else return color;
-    return (own & 0x00FFFFFF) | (color & 0xFF000000);
 }
 
 /// One of the main picture's texts, dragged to move it or clicked to pick it; one that's off is skipped, or a ghost while it's picked.

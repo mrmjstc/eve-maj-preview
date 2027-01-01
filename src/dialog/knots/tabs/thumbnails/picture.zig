@@ -4,6 +4,7 @@ const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
+const color_mod = @import("../../../../util/color.zig");
 const pixel_buffer = @import("../../../../util/pixel_buffer.zig");
 const style_mod = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
@@ -32,6 +33,13 @@ pub const Fill = union(enum) {
 pub const Mark = union(enum) {
     exclusion: types.ExclusionOverlayStyle,
     check: types.CheckMarkOverlayStyle,
+};
+
+/// The start of a text drawn in its own colour, e.g. the system an intel alert names.
+pub const Lead = struct {
+    /// In bytes; 0 for none.
+    length: usize = 0,
+    color: u32,
 };
 
 pub const Border = struct {
@@ -67,6 +75,23 @@ pub fn inactiveBorder(thumbnail: *const config.Thumbnail) ?Border {
     };
 }
 
+/// Around a thumbnail with an alert that shows a border; `own_color` is the alert's, null for what it inherits.
+pub fn alertBorder(profile: *const config.Config, own_color: ?u32) Border {
+    const thumbnail = &profile.thumbnail;
+    const overrides = thumbnail.stateVisual(.alert);
+    return .{
+        .width = overrides.border_width orelse thumbnail.border_width,
+        .style = overrides.border_style orelse thumbnail.border_style,
+        .color = own_color orelse inheritedAlertColor(profile),
+        .opacity = overlayOpacity(thumbnail),
+    };
+}
+
+/// The border color of an alert without one of its own.
+pub fn inheritedAlertColor(profile: *const config.Config) u32 {
+    return profile.thumbnail.stateVisual(.alert).border_color orelse profile.focusedBorderColor();
+}
+
 /// Around the thumbnail under the mouse; null for none.
 pub fn hoveredBorder(thumbnail: *const config.Thumbnail) ?Border {
     if (!thumbnail.show_border_when_hovered) return inactiveBorder(thumbnail);
@@ -76,6 +101,13 @@ pub fn hoveredBorder(thumbnail: *const config.Thumbnail) ?Border {
         .color = thumbnail.hover_border_color,
         .opacity = overlayOpacity(thumbnail),
     };
+}
+
+/// System Colors first, as on the thumbnails; keeps `color`'s alpha.
+/// `unique_colors`: picks a color for a system without one, where the profile has each get its own.
+pub fn systemColor(arena: std.mem.Allocator, profile: *const config.Config, color: u32, name: []const u8, unique_colors: *color_mod.AutoColors) u32 {
+    const own = profile.findSystemColor(name) orelse if (profile.thumbnail.system_name_text.uses_unique_colors) unique_colors.colorFor(arena, name, &.{}) else return color;
+    return (own & 0x00FFFFFF) | (color & 0xFF000000);
 }
 
 /// A text's scale in a picture at `scale`, kept large enough to read.
@@ -152,25 +184,36 @@ pub fn mark(context: *ui.Frame, key: ui.Key, look: Mark, argb: u32, size: [2]f32
 
 /// One of the thumbnail's texts, where and as `look` has it; `text_scale` can be more than `scale`, to stay readable in a small picture.
 pub fn text(context: *ui.Frame, key: ui.Key, look: chips.Look, content: []const u8, stage_size: [2]f32, scale: f32, text_scale: f32) !void {
+    return ledText(context, key, look, .{ .color = look.color }, content, stage_size, scale, text_scale);
+}
+
+/// text whose first `lead.length` bytes have a colour of their own.
+pub fn ledText(context: *ui.Frame, key: ui.Key, look: chips.Look, lead: Lead, content: []const u8, stage_size: [2]f32, scale: f32, text_scale: f32) !void {
     const arena = context.arena();
     const text_style = try textStyle(arena, look, text_scale, color_convert.fromArgb(look.color));
     const padding = textPadding(text_scale);
+    var widest: f32 = 0;
+    var line_count: f32 = 0;
+    var lines = std.mem.splitScalar(u8, content, '\n');
+    while (lines.next()) |line| : (line_count += 1) widest = @max(widest, try widgets.textWidth(context, line, text_style));
     const size = [2]f32{
-        try widgets.textWidth(context, content, text_style) + 2 * padding[0],
-        try widgets.lineHeight(context, text_style) + 2 * padding[1],
+        widest + 2 * padding[0],
+        line_count * try widgets.lineHeight(context, text_style) + 2 * padding[1],
     };
     const position = textPosition(look, size, stage_size, scale);
     const box_style = try arena.create(ui.Style);
     box_style.* = .{
         .position = .absolute,
         .offset = position,
+        .direction = .row,
         .padding = .xy(padding[0], padding[1]),
         .radius = textRadius(look, position, size, stage_size, scale),
         .background = .{ .color = color_convert.fromArgb(look.background_color) },
     };
     const box = Rect{ .key = key, .style = box_style };
     _ = try box.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = content, .style = text_style });
+    if (lead.length > 0) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = content[0..lead.length], .style = try textStyle(arena, look, text_scale, color_convert.fromArgb(lead.color)) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = content[lead.length..], .style = text_style });
     try box.close(context);
 }
 

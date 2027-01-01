@@ -145,8 +145,6 @@ pub const section: Style = .{
     .radius = .md,
 };
 
-pub const fill_section: Style = section.with(.{ .height = .grow() });
-
 /// A section's heading and its card; widgets.openSection gives it the card's height.
 pub const section_block: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 /// The heading and description over the card, flush with its edge.
@@ -288,6 +286,8 @@ pub const COLUMN_GAP = 20;
 pub const MIN_COLUMN_WIDTH = 364;
 /// MIN_COLUMN_WIDTH for the column beside widgets.openUnevenColumns' picture, whose rows have only switches.
 pub const MIN_UNEVEN_COLUMN_WIDTH = 280;
+/// MIN_COLUMN_WIDTH for widgets.openNarrowColumns, whose rows have short labels and controls.
+pub const MIN_NARROW_COLUMN_WIDTH = 264;
 pub const page_columns: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = COLUMN_GAP };
 pub const page_columns_stacked: Style = page_columns.with(.{ .direction = .column, .gap = page_column.gap });
 pub const page_column: Style = .{ .width = .grow(), .direction = .column, .gap = 16 };
@@ -310,6 +310,8 @@ pub const card_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{
 /// A row's label over its hint.
 pub const row_text: Style = .{ .direction = .column };
 pub const row_hint: Style = hint.with(.{ .foreground = .{ .color = ROW_HINT_TEXT } });
+/// row_hint as wide as its words, among other things on its line.
+pub const row_hint_short: Style = .{ .font_size = .xs, .foreground = .{ .color = ROW_HINT_TEXT } };
 pub const row_hint_warning: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// Around a glyph before a row's label, set in from the row's hover fill and a little off the label.
 pub const row_glyph_box: Style = .{ .padding = .xy(4, 0) };
@@ -372,11 +374,9 @@ pub const roster_name: Style = .{ .width = .grow(), .wrap = true };
 pub const roster_name_selected: Style = roster_name.with(.{ .font = FONT_SEMIBOLD });
 /// A row's name while what it stands for is switched off.
 pub const roster_name_off: Style = roster_name.with(.{ .foreground = .{ .color = MUTED } });
-/// widgets.openEmptyState: centred in the space a list and its details would fill.
-pub const empty_state: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .justify = .center, .@"align" = .center, .gap = 8 };
-/// empty_state in a tab that fills its page, which leaves the right margin to what's in it.
-pub const empty_bench: Style = empty_state.with(.{ .padding = .init(0, PAGE_MARGIN, 0, 0) });
-pub const empty_state_actions: Style = .{ .direction = .row, .gap = 8, .padding = .init(8, 0, 0, 0) };
+/// widgets.openEmptyBench: centred in the space a list and its details would fill, leaving the page's right margin.
+pub const empty_bench: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .justify = .center, .@"align" = .center, .gap = 8, .padding = .init(0, PAGE_MARGIN, 0, 0) };
+pub const empty_bench_actions: Style = .{ .direction = .row, .gap = 8, .padding = .init(8, 0, 0, 0) };
 
 const OVERVIEW_STEP_SIZE = 26;
 /// A Get Started step's number in a ring, or its check once it's done.
@@ -474,8 +474,6 @@ pub const text_input: Style = .{
 /// A text box's or dropdown's width in an aligned row, fixed so a growing label can't squeeze it.
 const ALIGNED_CONTROL_WIDTH = 230;
 pub const text_input_aligned: Style = text_input.with(.{ .width = .fixed(ALIGNED_CONTROL_WIDTH) });
-/// A text box and the button after it, as wide as text_input_aligned so its left edge lines up with the boxes under it.
-pub const text_input_with_button: Style = .{ .width = .fixed(ALIGNED_CONTROL_WIDTH), .direction = .row, .@"align" = .center, .gap = 8 };
 /// A tooltip's trigger around a folder path's box, which takes the width its Browse button leaves.
 pub const path_trigger: Style = .{ .width = .grow() };
 /// A row label's tooltip, wider than knots' 260; on PANEL, as `.elevated` darkens inside a popover.
@@ -1056,7 +1054,7 @@ pub const group_veil: Style = .{
     .background = .{ .color = .{ .value = .{ PANEL.value[0], PANEL.value[1], PANEL.value[2], GROUP_VEIL_ALPHA } } },
     .radius = .none,
 };
-/// group_veil over subsections, whose gaps show the tab's background rather than a card.
+/// group_veil over whole cards, whose gaps show the tab's background.
 pub const group_veil_background: Style = group_veil.with(.{
     .background = .{ .color = .{ .value = .{ BACKGROUND.value[0], BACKGROUND.value[1], BACKGROUND.value[2], GROUP_VEIL_ALPHA } } },
 });
@@ -1461,39 +1459,11 @@ pub const MIN_HEAD_FIELDS_WIDTH = 560;
 /// widgets.openField's label over its control over its hint.
 pub const field: Style = .{ .width = .grow(), .direction = .column, .@"align" = .start, .gap = 4 };
 pub const field_label: Style = .{ .foreground = .{ .color = TEXT } };
-/// Subsections down a detail pane, spaced like a tab's sections.
-pub const subsection_scroll: ScrollPane = .{
-    .pane = &detail_scroll_pane,
-    .scrolling = &detail_scroll_pane,
-    .content = &subsection_column,
-};
-/// Subsections in a column that grows to fit them, for a section in a scrolling tab.
-pub const subsection_column: Style = .{ .width = .grow(), .direction = .column, .gap = SECTION_GAP };
-/// widgets.openSubsectionGroup's column, spaced like subsection_scroll.
-pub const subsection_group: Style = group.with(.{ .gap = SECTION_GAP });
 /// A roster row's small trailing text, e.g. a filter's Disabled.
 pub const roster_badge: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 /// Lighter, since MUTED is too faint on a selected row's fill.
 pub const roster_badge_selected: Style = roster_badge.with(.{ .foreground = .{ .color = HINT_TEXT } });
 pub const roster_badge_warning: Style = roster_badge.with(.{ .foreground = .{ .color = CAUTION } });
-/// A heading over a run of roster rows, its text lined up with theirs.
-pub const roster_category: Style = .{ .width = .grow(), .padding = .init(8, 6, 2, 6) };
-/// Before a Game Events row: filled while the event is enabled, a hollow ring while it's off.
-pub const event_dot_on: Style = .{
-    .width = .fixed(EVENT_DOT_SIZE),
-    .height = .fixed(EVENT_DOT_SIZE),
-    .radius = .{ .fixed = EVENT_DOT_SIZE / 2 },
-    .background = .accent,
-};
-pub const event_dot_off: Style = event_dot_on.with(.{
-    .background = .transparent,
-    .border_width = .all(1),
-    .border_color = .{ .color = BORDER_STRONG },
-});
-pub const EVENT_DOT_SIZE = 6;
-/// The square a roster row's trailing glyph is drawn in, e.g. an event's speech marker.
-pub const ROSTER_MARKER_SIZE = 10;
-pub const roster_marker: Style = .{ .width = .fixed(ROSTER_MARKER_SIZE), .height = .fixed(ROSTER_MARKER_SIZE) };
 pub const inline_label: Style = .{ .foreground = .{ .color = TEXT } };
 pub const select_fill: Style = select.with(.{ .width = .grow() });
 
@@ -1534,6 +1504,46 @@ pub const price_input: Style = text_input.with(.{
     .border_color = .transparent,
 });
 
+/// The alerts table's card, beside the selected alert's settings; its rows are inset like a card's.
+pub const alert_table: Style = card.with(.{ .height = .grow(), .overflow = .hidden });
+pub const ALERT_TABLE_WIDTH = 404;
+pub const ALERT_TABLE_MAX_WIDTH = 440;
+/// Each category's headings scroll with its rows.
+pub const alert_table_scroll: ScrollPane = .{
+    .pane = &table_rows.with(.{ .height = .grow() }),
+    .scrolling = &table_rows.with(.{ .height = .grow() }),
+    .content = table_scroll.content,
+};
+/// The chat rules' table over what the selected one listens for, which scroll together.
+pub const alert_rules_column: Style = .{ .height = .grow(), .direction = .column };
+pub const alert_rules_scroll: ScrollPane = .{
+    .pane = &table_rows.with(.{ .height = .grow() }),
+    .scrolling = &table_rows.with(.{ .height = .grow(), .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
+    .content = &page_column,
+};
+pub const alert_header: Style = table_header;
+/// Set apart from the rows of the category above it.
+pub const alert_header_next: Style = table_header.with(.{ .height = .fixed(38), .padding = .init(10, ROW_INSET, 0, ROW_INSET) });
+pub const alert_header_title: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT_SECONDARY } };
+/// Its name's button starts at the row's edge, so the name lines up with the heading over it.
+pub const alert_row: Style = table_row.with(.{ .padding = .init(0, ROW_INSET, 0, 0) });
+pub const ALERT_COLUMN_WIDTH = 60;
+/// A switch under its column's heading.
+pub const alert_cell: Style = .{ .width = .fixed(ALERT_COLUMN_WIDTH), .direction = .row, .justify = .center, .@"align" = .center };
+pub const alert_name_button: Style = roster_row.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
+pub const alert_name_button_selected: Style = roster_row_selected.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
+pub const alert_name: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
+pub const alert_name_selected: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const alert_name_off: Style = .{ .foreground = .{ .color = MUTED } };
+/// Beside the picture of the selected alert.
+pub const alert_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
+pub const alert_head_title: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
+pub const alert_head_name: Style = heading.with(.{ .width = .grow(), .wrap = true });
+/// A text box, after its state's name where the alert has two.
+pub const alert_text_line: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
+/// What a Sound File row holds besides the file's name: its insets, the Browse and × buttons and the gaps.
+pub const SOUND_FILE_MARGIN = 2 * ROW_INSET + 80 + CONTROL_HEIGHT + 2 * aligned_row.gap.?;
+
 /// The label of a row in Links You Can Use, one width so the links line up.
 pub const example_link_label: Style = .{ .width = .fixed(EXAMPLE_LINK_LABEL_WIDTH), .wrap = true, .foreground = .{ .color = TEXT } };
 pub const example_link: Style = .{ .width = .grow(), .foreground = .{ .color = MUTED } };
@@ -1543,19 +1553,10 @@ pub const EXAMPLE_LINK_MARGIN = EXAMPLE_LINK_LABEL_WIDTH + CONTROL_HEIGHT + 2 * 
 
 /// Several labelled controls on one line.
 pub const inline_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
-/// Small buttons that insert a {placeholder}, at the right edge like an aligned row's controls.
-pub const chip_row: Style = .{ .width = .grow(), .direction = .row, .justify = .end, .padding = .xy(ROW_INSET, 0) };
-/// As wide as a custom text box and its clear button, so the chips start under the box.
-pub const chip_box: Style = .{ .width = .fixed(CHIP_BOX_WIDTH), .direction = .row, .gap = 4 };
-pub const CHIP_BOX_WIDTH = CUSTOM_TEXT_WIDTH + binding_row.gap.? + CONTROL_HEIGHT;
-/// A short text box at an aligned row's right edge, beside a short label, e.g. a notification's custom text.
-pub const custom_text_input: Style = text_input.with(.{ .width = .fixed(CUSTOM_TEXT_WIDTH) });
-const CUSTOM_TEXT_WIDTH = 190;
+/// Small buttons that insert a {placeholder} into the text box above them.
+pub const chip_lines: Style = .{ .width = .grow(), .direction = .column, .gap = 4 };
+pub const chip_line: Style = .{ .direction = .row, .@"align" = .center, .gap = 4 };
 pub const placeholder_chip: Style = plain_button.with(.{ .height = .fixed(22), .padding = .xy(6, 0), .font_size = .xs });
-/// widgets.boxedText's box around path_text, clipping a long file name so the row's buttons stay in view.
-pub const path_box: Style = .{ .width = .{ .kind = .fit, .max = 110 }, .overflow = .hidden };
-pub const path_text: Style = .{ .foreground = .{ .color = TEXT } };
-pub const path_text_empty: Style = .{ .foreground = .{ .color = MUTED } };
 
 /// Laid over a typed hotkey's box in an aligned row: wide enough for a long combo.
 pub const hotkey_width_aligned: Style = .{ .width = .{ .kind = .fit, .min = 130 } };

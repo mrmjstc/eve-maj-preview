@@ -29,7 +29,7 @@ const status = @import("status.zig");
 const style = @import("style.zig");
 const color_convert = @import("color_convert.zig");
 const hotkey = @import("hotkey.zig");
-const event_alerts = @import("tabs/event_alerts.zig");
+const alert_subject = @import("tabs/alerts/subject.zig");
 const ore_prices = @import("../../activity/ore_prices.zig");
 const lang = @import("../../lang/lang.zig");
 const import_dialog = @import("import_dialog.zig");
@@ -773,16 +773,15 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
         .chatlog_dir => chatlog.set("chatlog_dir", picked.path),
         .gamelog_dir => chatlog.set("gamelog_dir", picked.path),
         .import_file => import_dialog.loadFile(window, picked.path),
-        .sound_file => |notification_type| useSound(event_alerts.typeRef(window, notification_type), picked.path),
+        .sound_file => |notification_type| useSound(window, .{ .event = notification_type }, picked.path),
         // The rule may have been removed while the picker was open.
-        .rule_sound_file => |index| if (index < window.session.profile().target.chat_alerts.items.len) {
-            useSound(window.session.profile().item("chat_alerts", index).child("alert"), picked.path);
-        },
+        .rule_sound_file => |index| if (index < window.session.profile().target.chat_alerts.items.len) useSound(window, .{ .rule = index }, picked.path),
     }
 }
 
 /// Picking a file means the sound is wanted.
-fn useSound(alert: session_mod.Ref(config.Alert), path: []const u8) void {
+fn useSound(window: *Window, subject: alert_subject.Subject, path: []const u8) void {
+    const alert = subject.alert(window);
     alert.set("sound_path", path);
     alert.set("sound_enabled", true);
 }

@@ -133,7 +133,7 @@ fn channels(window: *Window, context: *ui.Frame) !void {
         try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = if (rule.enabled) try reachText(context, rule.max_jumps) else lang.text("Off"), .style = &style.hint_plain });
         try row.close(context);
     }
-    try window.widgets.cardNote(context, .str("knots.intel.channels.note"), "Reports are read from the channels these alerts name, however far away their system is.", .toPage(.chat_alerts));
+    try window.widgets.cardNote(context, .str("knots.intel.channels.note"), "Reports are read from the channels these alerts name, however far away their system is.", .{ .label = "Chat Events", .place = .{ .page = .chat_alerts } });
 }
 
 /// How near a report has to be for its rule to alert too.

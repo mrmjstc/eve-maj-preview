@@ -254,23 +254,10 @@ pub const Columns = struct {
 
     pub fn close(self: Columns, context: *ui.Frame) !void {
         try self.column.close(context);
+        self.widgets.open.has_short_sliders = false;
         // The right column keeps its width.
         if (self.is_left_hidden) try context.e(Rect{ .key = self.row.key.indexed(3), .style = &style.page_column });
         try self.row.close(context);
-    }
-};
-
-/// What openSubsection returns; closing it leaves the section it's in open.
-pub const Subsection = struct {
-    /// Borrows the Widgets that opened it.
-    widgets: *Widgets,
-    block: Rect,
-    card: Rect,
-
-    pub fn close(self: Subsection, context: *ui.Frame) !void {
-        self.widgets.open.last_labelled_row = null;
-        try self.card.close(context);
-        try self.block.close(context);
     }
 };
 
@@ -285,7 +272,7 @@ pub const ScrollPane = struct {
     }
 };
 
-/// What openEmptyState returns; closing it ends its button row and itself.
+/// What openEmptyBench returns; closing it ends its button row and itself.
 pub const EmptyState = struct {
     state: Rect,
     actions: Rect,
@@ -538,6 +525,8 @@ const Open = struct {
     is_in_card: bool = false,
     /// The open section is one of openInspector's, whose narrower rows take shorter sliders.
     is_in_inspector: bool = false,
+    /// Between openNarrowColumns and its close, where a row's width leaves little room for a slider.
+    has_short_sliders: bool = false,
     /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
     section_row_count: usize = 0,
     /// The row just drawn, if it has a label, for a hintText after it to explain; else null.
@@ -662,6 +651,14 @@ pub const Widgets = struct {
     pub fn openColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
         const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
         return self.openSizedColumns(context, key, column_width >= style.MIN_COLUMN_WIDTH, &style.page_column);
+    }
+
+    /// openColumns for rows short enough to sit side by side in less room, e.g. beside a wide list; their sliders are shorter too.
+    pub fn openNarrowColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
+        const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
+        const are_side_by_side = column_width >= style.MIN_NARROW_COLUMN_WIDTH;
+        self.open.has_short_sliders = are_side_by_side and column_width < style.MIN_COLUMN_WIDTH;
+        return self.openSizedColumns(context, key, are_side_by_side, &style.page_column);
     }
 
     /// openColumns whose right column is `right_width` wide beside the left one, for a picture, and whose left one takes the rest.
@@ -878,12 +875,17 @@ pub const Widgets = struct {
 
     /// A list beside the selected item's details, filling the tab; the search finds both, bar the details' cards, under `title`.
     pub fn openBench(self: *Widgets, context: *ui.Frame, comptime title: []const u8) !Bench {
+        return self.openSizedBench(context, title, self.carried.roster_width);
+    }
+
+    /// openBench with a list `list_width` wide, which the caller draws itself instead of through openRoster.
+    pub fn openSizedBench(self: *Widgets, context: *ui.Frame, comptime title: []const u8, list_width: f32) !Bench {
         const key = sectionKey(title);
         // Shown even where the search doesn't match it, since the list picks whose cards are searched.
         _ = try self.captureSection(context, key, lang.text(title), "");
         const row = Rect{ .key = key, .style = &style.list_bench };
         _ = try row.open(context);
-        self.open.page_width -= self.carried.roster_width + style.LIST_BENCH_GAP;
+        self.open.page_width -= list_width + style.LIST_BENCH_GAP;
         return .{ .widgets = self, .row = row };
     }
 
@@ -920,13 +922,11 @@ pub const Widgets = struct {
         return .{ .widgets = self, .key = key, .card = card, .rows = try self.openScrollPane(context, key.indexed(1), style.roster_scroll) };
     }
 
-    /// Centred where the list and details would be: `title`, `message`, then the caller's buttons; the caller closes it.
-    pub fn openEmptyState(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, message: []const u8) !EmptyState {
-        return self.openCentred(context, key, &style.empty_state, title, message);
-    }
-
-    fn openCentred(self: *Widgets, context: *ui.Frame, key: ui.Key, state_style: *const ui.Style, title: []const u8, message: []const u8) !EmptyState {
-        const state = Rect{ .key = key, .style = state_style };
+    /// A message and a row for buttons in place of openBench, before its list has anything in it; the caller closes it.
+    pub fn openEmptyBench(self: *Widgets, context: *ui.Frame, comptime tab_title: []const u8, title: []const u8, message: []const u8) !EmptyState {
+        const key = sectionKey(tab_title);
+        _ = try self.captureSection(context, key, lang.text(tab_title), "");
+        const state = Rect{ .key = key, .style = &style.empty_bench };
         _ = try state.open(context);
         const shown_title = lang.text(title);
         const shown_message = lang.text(message);
@@ -934,45 +934,15 @@ pub const Widgets = struct {
         self.search.captureText(shown_message);
         try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown_title, .style = &style.heading });
         try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_message, .style = &style.muted_text });
-        const actions = Rect{ .key = key.indexed(3), .style = &style.empty_state_actions };
+        const actions = Rect{ .key = key.indexed(3), .style = &style.empty_bench_actions };
         _ = try actions.open(context);
         return .{ .state = state, .actions = actions };
-    }
-
-    /// openEmptyState in place of openBench, before its list has anything in it; the caller closes it.
-    pub fn openEmptyBench(self: *Widgets, context: *ui.Frame, comptime tab_title: []const u8, title: []const u8, message: []const u8) !EmptyState {
-        const key = sectionKey(tab_title);
-        _ = try self.captureSection(context, key, lang.text(tab_title), "");
-        return self.openCentred(context, key, &style.empty_bench, title, message);
     }
 
     /// Adds every open EVE client, for a row with no room for its name.
     pub fn addOpenClientsButton(self: *Widgets, context: *ui.Frame, key: ui.Key, button_style: *const ui.Style) !bool {
         self.search.captureText(lang.text(ADD_OPEN_CLIENTS));
         return namedIconButton(context, key, .import, ADD_OPEN_CLIENTS, button_style);
-    }
-
-    /// A card with its own heading inside an open section, which settings search counts it under; an empty `title` shows no heading.
-    pub fn openSubsection(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, hint: []const u8) !Subsection {
-        const block = Rect{ .key = key, .style = &style.section_block };
-        _ = try block.open(context);
-        if (title.len > 0) {
-            const intro = Rect{ .key = key.indexed(1), .style = &style.section_intro };
-            _ = try intro.open(context);
-            const shown_title = lang.text(title);
-            self.search.captureText(shown_title);
-            try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_title, .style = &style.heading });
-            if (hint.len > 0) {
-                self.search.captureText(lang.text(hint));
-                try boxedText(context, key.indexed(3), hint, &style.section_hint_box, &style.hint);
-            }
-            try intro.close(context);
-        }
-        const card = Rect{ .key = key.indexed(4), .style = &style.section };
-        _ = try card.open(context);
-        self.open.section_row_count = 0;
-        self.open.last_labelled_row = null;
-        return .{ .widgets = self, .block = block, .card = card };
     }
 
     /// Puts row labels left and controls at the right edge; returns the previous setting, for putting back.
@@ -1297,18 +1267,12 @@ pub const Widgets = struct {
         return openAnyGroup(context, key, if (self.open.is_in_card) &style.card_group else &style.group, is_enabled);
     }
 
-    /// openGroup around a run of subsections, spaced like them and veiled in the background's colour between their cards.
-    pub fn openSubsectionGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+    /// openGroup around all of a page's cards, for a tab with a switch beside its name.
+    pub fn openPageGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
         self.open.last_labelled_row = null;
-        var group = try openAnyGroup(context, key, &style.subsection_group, is_enabled);
+        var group = try openAnyGroup(context, key, if (self.open.is_in_filling_tab) &style.group_fill else &style.group, is_enabled);
         group.veil = &style.group_veil_background;
         return group;
-    }
-
-    /// Like openGroup, filling the rest of a filling tab's section.
-    pub fn openFillGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-        self.open.last_labelled_row = null;
-        return openAnyGroup(context, key, &style.group_fill, is_enabled);
     }
 
     /// The first click arms it and shows `confirm_label`; a second within two seconds returns true.
@@ -1343,11 +1307,6 @@ pub const Widgets = struct {
         const is_armed = self.pending.confirm_key == key.hash();
         try context.ui().setAccessibilityName(key.hash(), if (is_armed) try joinedName(context, name, lang.text("OK")) else name);
         return is_confirmed;
-    }
-
-    /// A list item's Remove button, which asks for a second click.
-    pub fn removeButton(self: *Widgets, context: *ui.Frame, key: ui.Key) !bool {
-        return self.confirmButton(context, key, "Remove", "Confirm", &style.plain_button, &style.confirm_button);
     }
 
     /// Text in the hint style that always shows, inset to start where rows' labels do.
@@ -1420,7 +1379,7 @@ pub const Widgets = struct {
 
     /// A slider's track beside other controls in an aligned row.
     pub fn fixedSlider(self: *const Widgets) *const ui.Style {
-        return if (self.open.is_in_inspector) &style.slider_box_inspector else &style.slider_box_aligned;
+        return if (self.open.is_in_inspector or self.open.has_short_sliders) &style.slider_box_inspector else &style.slider_box_aligned;
     }
 
     /// slider with its own track width, e.g. to leave room for more controls in its row.
@@ -1471,11 +1430,6 @@ pub const Widgets = struct {
     /// switchRow with a link before the switch, since a hint's tooltip can't hold one.
     pub fn switchRowWithLink(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, link_label: []const u8, is_checked: *bool) !LinkedSwitch {
         return self.linkedSwitchRow(context, key, label, .{ .link = lang.text(link_label) }, is_checked);
-    }
-
-    /// switchRow with a button before the switch, e.g. an alert's Test, greyed while `is_button_enabled` is false.
-    pub fn switchRowWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, button_label: []const u8, is_button_enabled: bool, is_checked: *bool) !LinkedSwitch {
-        return self.linkedSwitchRow(context, key, label, .{ .button = .{ .label = lang.text(button_label), .is_enabled = is_button_enabled } }, is_checked);
     }
 
     /// Whether the confirm button keyed `key` was clicked once and still waits for the second.

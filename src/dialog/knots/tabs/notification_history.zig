@@ -108,7 +108,7 @@ pub const State = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
     const are_alerts_on = profile.notifications.enabled;
-    if (!are_alerts_on) try window.widgets.noticeWithButton(context, .src(@src()), "Alert History requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .{ .page = .notifications });
+    if (!are_alerts_on) try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are switched off, so none show here.", "Go to Alerts", .{ .page = .event_alerts });
     const ref = window.session.profile().child("history_panel");
 
     const section = try window.widgets.openSection(context, "Alert History", "A panel of recent alerts. Click a part to edit it.", &style.bench_section);

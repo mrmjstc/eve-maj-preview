@@ -66,7 +66,7 @@ fn description(window: *Window, tab: Tab) []const u8 {
             .nothing => nothing_shown,
         },
         .placement => if (view_mode.showsThumbnails()) tab.description() else "Thumbnails aren't shown, so only the panels have settings here.",
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => tab.description(),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .hotkeys, .mouse, .alerts, .notification_history => tab.description(),
     };
 }
 
@@ -78,7 +78,8 @@ fn masterSwitch(window: *Window, context: *ui.Frame, tab: Tab) !void {
     defer _ = window.widgets.useControlName(previous_name);
     switch (tab) {
         .map => try window.bind.toggle(context, window.session.profile().child("map_panel"), "show", ""),
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .thumbnails, .client_list, .placement, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
+        .alerts => try window.bind.toggle(context, window.session.profile().child("notifications"), "enabled", ""),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .thumbnails, .client_list, .placement, .intel, .hotkeys, .mouse, .notification_history => {},
     }
 }
 
@@ -113,7 +114,7 @@ fn controls(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !v
         .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Thumbnails are placed", &PLACEMENT_MODE_LABELS),
         // Simple Mode has too few to filter.
         .hotkeys => if (mode != .simple) try hotkeys.filter(window, context, open_page),
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .mouse, .alerts, .notification_history => {},
     }
 }
 

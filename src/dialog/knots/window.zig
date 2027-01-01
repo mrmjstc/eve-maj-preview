@@ -18,6 +18,7 @@ const update_notice_mod = @import("update_notice.zig");
 const whats_new_mod = @import("whats_new.zig");
 const setup_mod = @import("setup.zig");
 const backups_mod = @import("backups.zig");
+const alert_head_mod = @import("tabs/alerts/head.zig");
 const characters_mod = @import("tabs/characters.zig");
 const chat_alerts_mod = @import("tabs/chat_alerts.zig");
 const list_parts_mod = @import("tabs/client_list/parts.zig");
@@ -44,6 +45,7 @@ const Host = host_mod.Host;
 /// What the window remembers from one opening to the next, e.g. the tab it was on; Host keeps it.
 pub const Kept = struct {
     form: form_mod.Kept = .{},
+    alert_head: alert_head_mod.Kept = .{},
     characters: characters_mod.Kept = .{},
     chat_alerts: chat_alerts_mod.Kept = .{},
     event_alerts: event_alerts_mod.Kept = .{},

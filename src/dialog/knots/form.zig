@@ -30,9 +30,9 @@ const characters = @import("tabs/characters.zig");
 const client_windows = @import("tabs/client_windows.zig");
 const window_filters = @import("tabs/window_filters.zig");
 const mouse = @import("tabs/mouse.zig");
-const notifications = @import("tabs/notifications.zig");
 const event_alerts = @import("tabs/event_alerts.zig");
 const chat_alerts = @import("tabs/chat_alerts.zig");
+const alert_options = @import("tabs/alert_options.zig");
 const notification_history = @import("tabs/notification_history.zig");
 const map = @import("tabs/map.zig");
 const intel = @import("tabs/intel.zig");
@@ -196,9 +196,9 @@ fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
         .client_windows => try client_windows.show(window, context),
         .window_filters => try window_filters.show(window, context),
         .mouse => try mouse.show(window, context),
-        .notifications => try notifications.show(window, context),
         .event_alerts => try event_alerts.show(window, context),
         .chat_alerts => try chat_alerts.show(window, context),
+        .alert_options => try alert_options.show(window, context),
         .notification_history => try notification_history.show(window, context),
         .performance => try performance.show(window, context),
         .hotkeys => try hotkeys.show(window, context),
@@ -315,9 +315,9 @@ fn featureState(window: *Window, tab: Tab) ?bool {
         .thumbnails => profile.display.view_mode.showsThumbnails(),
         .client_list => profile.display.view_mode.showsClientList(),
         .map => profile.map_panel.show,
-        .notifications => profile.notifications.enabled,
+        .alerts => profile.notifications.enabled,
         .notification_history => profile.history_panel.show,
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .intel, .hotkeys, .mouse, .event_alerts, .chat_alerts => null,
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .intel, .hotkeys, .mouse => null,
     };
 }
 

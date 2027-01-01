@@ -267,26 +267,6 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// `text` with its own box style, e.g. to share a left edge with the rows around it.
-    pub fn styledText(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, placeholder: []const u8, box_style: *const ui.Style) !void {
-        const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);
-        try self.styledTextBox(context, ref, field, placeholder, box_style);
-        try row.close(context);
-    }
-
-    /// A list item's name with its Remove button, together as wide as `text`'s box; returns whether Remove was confirmed.
-    pub fn textWithRemove(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, placeholder: []const u8) !bool {
-        const key = fieldKey(ref, field);
-        const row = try self.widgets.openBinding(context, key, label);
-        const controls = Rect{ .key = key.indexed(7), .style = &style.text_input_with_button };
-        _ = try controls.open(context);
-        try self.textBox(context, ref, field, placeholder);
-        const is_removed = try self.widgets.removeButton(context, key.indexed(8));
-        try controls.close(context);
-        try row.close(context);
-        return is_removed;
-    }
-
     /// Just the box, for a row with more in it, e.g. a Browse button.
     pub fn textBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8) !void {
         try self.styledTextBox(context, ref, field, placeholder, &style.text_input);
@@ -514,7 +494,7 @@ pub const Bind = struct {
     }
 
     /// Just the box, without its row; clearing it unsets an optional setting.
-    fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
+    pub fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
         try self.styledNumberBox(context, ref, field, options, &style.number_input);
     }
 

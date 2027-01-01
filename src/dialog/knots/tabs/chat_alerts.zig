@@ -1,21 +1,25 @@
-//! The configuration window's Chat Events tab: rules for which chat messages raise an alert; main thread only.
+//! The Alerts tab's Chat Events page: a table of rules for which chat messages raise an alert, beside the selected rule's settings; main thread only.
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
-const roster_mod = @import("../roster.zig");
 const selection = @import("../selection.zig");
+const cards = @import("alerts/cards.zig");
+const head = @import("alerts/head.zig");
+const subject_mod = @import("alerts/subject.zig");
+const table = @import("alerts/table.zig");
 const chatlog = @import("chatlog.zig");
-const event_alerts = @import("event_alerts.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
-const Rect = ui.component.Rect;
 const ProfileRef = session.Ref(config.Config);
+const Rect = ui.component.Rect;
+const RuleRef = subject_mod.RuleRef;
 const Window = window_mod.Window;
 
-const UNNAMED = "New Chat Alert";
+const TITLE = "Chat Events";
+const ADD_LABEL = "Add Chat Alert";
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
@@ -24,33 +28,24 @@ pub const Kept = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
-    const is_enabled = profile.target.notifications.enabled;
-    if (!is_enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events requires alerts switched on in the Alert Options tab.", "Go to Alert Options", .{ .page = .notifications });
-    } else if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .src(@src()), "Chat Events reads EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
+    if (!window.session.global().target.chatlog.enabled) {
+        try window.widgets.noticeWithButton(context, .str("knots.chat_alerts.logs"), "Chat Events reads EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
+    const options = try window.widgets.openPageGroup(context, .str("knots.chat_alerts.all"), profile.target.notifications.enabled);
     const rule_count = profile.target.chat_alerts.items.len;
-    const section = try window.widgets.openSection(context, "Chat Events", "Alert on messages in the chat channels you choose.", if (rule_count == 0) &style.fill_section else &style.card_columns);
-    const options = try window.widgets.openFillGroup(context, .src(@src()), is_enabled);
     if (rule_count == 0) {
         try emptyState(window, context, profile);
     } else {
         window.kept.chat_alerts.selected.clamp(rule_count);
-        const columns = Rect{ .key = .src(@src()), .style = &style.card_columns };
-        _ = try columns.open(context);
-        try roster(window, context, profile);
-        try detail(window, context, profile, window.kept.chat_alerts.selected.index);
-        try columns.close(context);
+        try rules(window, context, profile);
     }
     try options.close(context);
-    try section.close(context);
 }
 
-/// Instead of the list and details, until there's a rule.
+/// Instead of the table and settings, until there's a rule.
 fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const state = try window.widgets.openEmptyState(context, .str("knots.chat_alerts.empty"), "No chat alerts yet", "Get alerted to intel near your clients, or to words you choose.");
-    if (try widgets.glyphButton(context, .str("knots.chat_alerts.empty.add"), .add, "Add Chat Alert", &style.add_button, false)) addRule(window, profile);
+    const state = try window.widgets.openEmptyBench(context, TITLE, "No chat alerts yet", "Get alerted to intel near your clients, or to words you choose.");
+    if (try widgets.glyphButton(context, .str("knots.chat_alerts.empty.add"), .add, ADD_LABEL, &style.add_button, false)) addRule(window, profile);
     try state.close(context);
 }
 
@@ -59,86 +54,84 @@ fn addRule(window: *Window, profile: ProfileRef) void {
     window.kept.chat_alerts.selected.index = added.index;
 }
 
-fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
-    const list = try window.widgets.openRoster(context, .str("knots.chat_alerts.roster"));
-    for (profile.target.chat_alerts.items, 0..) |entry, index| {
-        var row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.chat_alerts.row").indexed(index), index == window.kept.chat_alerts.selected.index, null);
-        if (row.is_picked) window.kept.chat_alerts.selected.index = index;
-        try context.e(Rect{ .key = ui.Key.str("knots.chat_alerts.dot").indexed(index), .style = if (entry.enabled) &style.event_dot_on else &style.event_dot_off });
-        row.is_off = !entry.enabled;
-        try row.close(context, try rowName(window, context, profile, index), style.EVENT_DOT_SIZE, .{});
+fn rules(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
+    const table_width = try table.width(context);
+    var bench = try window.widgets.openSizedBench(context, TITLE, table_width);
+    const column = Rect{ .key = .str("knots.chat_alerts.column"), .style = try widgets.withWidth(context, &style.alert_rules_column, table_width) };
+    _ = try column.open(context);
+    const left = try window.widgets.openScrollPane(context, .str("knots.chat_alerts.left"), style.alert_rules_scroll);
+    const is_add_clicked = try ruleTable(window, context, profile);
+    // After the table, whose row clicks change it.
+    const selected_index = window.kept.chat_alerts.selected.index;
+    const is_removed = try whatItListensFor(window, context, subject_mod.ruleAt(window, selected_index));
+    try left.close(context);
+    try column.close(context);
+    try bench.openDetail(context);
+    try head.show(window, context, .{ .rule = selected_index });
+    try cards.show(window, context, "rules", .{ .rule = selected_index });
+    try bench.close(context);
+
+    if (is_removed) {
+        profile.remove("chat_alerts", selected_index);
+        window.kept.chat_alerts.selected.afterRemove(selected_index, profile.target.chat_alerts.items.len);
     }
-    if (try list.close(context, .{ .add_label = "Add Chat Alert" }) == .add) addRule(window, profile);
+    // Adding can move the list, so it comes after everything that reads it.
+    if (is_add_clicked) addRule(window, profile);
 }
 
-fn rowName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) ![]const u8 {
-    const name = try window.bind.liveText(context, profile.item("chat_alerts", index), "name");
-    return if (name.len > 0) name else lang.text(UNNAMED);
+/// Returns whether its add button was clicked.
+fn ruleTable(window: *Window, context: *ui.Frame, profile: ProfileRef) !bool {
+    const card = Rect{ .key = .str("knots.chat_alerts.table"), .style = &style.card };
+    _ = try card.open(context);
+    try table.header(context, .str("knots.chat_alerts.header"), "Chat Alert", true);
+    for (0..profile.target.chat_alerts.items.len) |index| {
+        const subject: subject_mod.Subject = .{ .rule = index };
+        const is_picked = try table.row(window, context, ui.Key.str("knots.chat_alerts.row").indexed(index), subject, try subject.name(window, context), index == window.kept.chat_alerts.selected.index);
+        if (is_picked) window.kept.chat_alerts.selected.index = index;
+    }
+    const foot = Rect{ .key = .str("knots.chat_alerts.foot"), .style = &style.item_add_row_divided };
+    _ = try foot.open(context);
+    const is_add_clicked = try widgets.glyphButton(context, .str("knots.chat_alerts.add"), .add, ADD_LABEL, &style.add_button, false);
+    try foot.close(context);
+    try card.close(context);
+    return is_add_clicked;
 }
 
-fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
-    const entry = profile.item("chat_alerts", index);
-    const alert = entry.child("alert");
-    const notification_type = entry.get("kind").notificationType();
-    var is_enabled: bool = entry.get("enabled");
-    const stack = try window.widgets.openScrollPane(context, .str("knots.chat_alerts.detail"), style.subsection_scroll);
+/// Which messages raise the alert; returns whether removing the rule was confirmed.
+fn whatItListensFor(window: *Window, context: *ui.Frame, rule: RuleRef) !bool {
+    const card = try window.widgets.openCard(context, "What It Listens For", .{});
+    const name = try window.widgets.openStackedBinding(context, ui.Key.str("knots.chat_alerts.name").indexed(rule.index), "Name");
+    try window.bind.textBox(context, rule, "name", "e.g. Home intel");
+    const subject: subject_mod.Subject = .{ .rule = rule.index };
+    const is_removed = try window.widgets.deleteButton(context, .str("knots.chat_alerts.remove"), try lang.format(context.arena(), "Remove {name}", .{ .name = try subject.name(window, context) }));
+    try name.close(context);
 
-    const rule = try window.widgets.openSubsection(context, .str("knots.chat_alerts.rule"), "", "");
-    const removed = try window.bind.textWithRemove(context, entry, "name", "Name", "e.g. Home intel");
-    const enabled = try window.widgets.switchRowWithButton(context, ui.Key.str("knots.chat_alerts.enabled").indexed(index), "Enabled", "\u{25B6} Test", is_enabled, &is_enabled);
-    if (enabled.is_flipped) entry.set("enabled", is_enabled);
-    if (enabled.is_action_clicked) event_alerts.testAlert(window, notification_type, alert.target.*);
-    try window.widgets.hintText(context, .src(@src()), "Turns this rule on or off.");
-    try rule.close(context);
-
-    const rest = try window.widgets.openSubsectionGroup(context, .src(@src()), is_enabled);
-    const matching = try window.widgets.openSubsection(context, .str("knots.chat_alerts.matching"), "Matching", "Which messages raise this alert.");
-    const kind_before = entry.get("kind");
-    try window.bind.segmented(context, entry, "kind", "Type", &.{ "Intel", "Keyword" });
-    if (entry.get("kind") != kind_before) alert.set("show_text", entry.get("kind").showsTextByDefault());
-    try window.widgets.hintText(context, .src(@src()), switch (entry.get("kind")) {
-        .intel => "Alerts when a message names a system near one of your clients, on the nearest client.",
-        .keyword => "Alerts when a message holds one of your words.",
+    const kind_before = rule.get("kind");
+    window.widgets.describeRow(switch (kind_before) {
+        .intel => "A message that names a system near one of your clients, alerted on the nearest one.",
+        .keyword => "A message that holds one of your words.",
     });
+    try window.bind.segmented(context, rule, "kind", "Type", &.{ "Intel", "Keyword" });
+    const kind = rule.get("kind");
+    if (kind != kind_before) rule.child("alert").set("show_text", kind.showsTextByDefault());
 
-    try window.bind.styledText(context, entry, "channels", "Channels", "e.g. *.imperium, Fleet", &style.custom_text_input);
-    try window.widgets.hintText(context, .src(@src()), "Separate channel names with commas. Wildcards: * any text, ? one character, # one digit. Only these channels are read.");
-
-    switch (entry.get("kind")) {
+    try listRow(window, context, rule, "channels", "Channels", "Only these are read. Separate with commas; * is any text, ? one character, # one digit.", "e.g. *.imperium, Fleet");
+    switch (kind) {
         .intel => {
-            try window.bind.number(context, entry, "max_jumps", "Max Jumps", .{ .unit = "jumps", .singular_unit = "jump" });
-            try window.widgets.hintText(context, .src(@src()), "How far a named system can be from a client; 0 means only the same system.");
+            window.widgets.describeRow("From the nearest client; 0 is the same system only.");
+            try window.bind.number(context, rule, "max_jumps", "Max Jumps", .{ .unit = "jumps", .singular_unit = "jump" });
         },
-        .keyword => {
-            try window.bind.styledText(context, entry, "keywords", "Keywords", "e.g. bubble, gate camp", &style.custom_text_input);
-            try window.widgets.hintText(context, .src(@src()), "Separate words or phrases with commas. Whole words only; case doesn't matter.");
-        },
+        .keyword => try listRow(window, context, rule, "keywords", "Keywords", "Words or phrases, separated by commas. Whole words only.", "e.g. bubble, gate camp"),
     }
+    try listRow(window, context, rule, "exclude", "Exclude", "A message holding any of these never alerts.", "e.g. clr, nv");
+    try card.close(context);
+    return is_removed;
+}
 
-    try window.bind.styledText(context, entry, "exclude", "Exclude", "e.g. clr, nv", &style.custom_text_input);
-    try window.widgets.hintText(context, .src(@src()), "A message holding any of these never alerts for this rule.");
-    try matching.close(context);
-
-    const timing = try window.widgets.openSubsection(context, .str("knots.chat_alerts.timing"), "Timing", "How long the alert shows, and how soon it can show again.");
-    // Game Events' Duration has the same key, and the search draws both tabs in one frame, so only the words are added.
-    if (window.search.needsIndex()) {
-        window.search.captureText(lang.text("Duration"));
-        window.search.captureText(lang.text("How long the alert shows; 0 keeps it until dismissed."));
-    } else {
-        try window.bind.number(context, alert, "duration_ms", "Duration", .{ .shows_seconds = true, .unit = "s" });
-        try window.widgets.hintText(context, .src(@src()), "How long the alert shows; 0 keeps it until dismissed.");
-    }
-    try window.bind.number(context, entry, "cooldown_ms", "Cooldown", .{ .shows_seconds = true, .unit = "s" });
-    try window.widgets.hintText(context, .src(@src()), "The same system or keyword stays quiet for this long.");
-    try timing.close(context);
-
-    // The search's index draws every tab in one frame, and Game Events' own alert settings already give it these words.
-    if (!window.search.needsIndex()) try event_alerts.alertSettings(window, context, alert, notification_type, .{ .rule_sound_file = index });
-    try rest.close(context);
-    try stack.close(context);
-
-    if (removed) {
-        profile.remove("chat_alerts", index);
-        window.kept.chat_alerts.selected.afterRemove(index, profile.target.chat_alerts.items.len);
-    }
+/// A text box under its label, for a comma-separated list; `label`, `hint` and `placeholder` are English.
+fn listRow(window: *Window, context: *ui.Frame, rule: RuleRef, comptime field: []const u8, label: []const u8, hint: []const u8, placeholder: []const u8) !void {
+    window.widgets.describeRow(hint);
+    const row = try window.widgets.openStackedBinding(context, ui.Key.str("knots.chat_alerts.list:" ++ field).indexed(rule.index), label);
+    try window.bind.textBox(context, rule, field, placeholder);
+    try row.close(context);
 }

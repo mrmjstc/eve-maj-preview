@@ -118,7 +118,7 @@ fn systemNames(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 
 fn alerts(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     if (!window.session.profile().target.notifications.enabled) {
-        try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.off"), "Alerts are switched off, so none show here.", "Go to Alerts", .{ .page = .notifications });
+        try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.off"), "Alerts are switched off, so none show here.", "Go to Alerts", .{ .page = .event_alerts });
     } else if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.logs"), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", chatlog.PLACE);
     }
@@ -126,7 +126,7 @@ fn alerts(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     try window.bind.rgb(context, list_view, "notification_color", "Text Color");
     window.widgets.describeRow("Used when the alert has none of its own. The default is a shade of its border.");
     try window.bind.optionalColor(context, list_view, "notification_chip_color", "Chip Color", list_look.pillFill(panel_settings.themeOf(window), palette.ERROR, null));
-    try window.widgets.cardNote(context, .str("knots.client_list.alerts.note"), "Which alerts you get is set on their own tab.", .toPage(.notifications));
+    try window.widgets.cardNote(context, .str("knots.client_list.alerts.note"), "Which alerts you get is set on their own tab.", .toPage(.event_alerts));
 }
 
 fn rateRows(window: *Window, context: *ui.Frame, list_view: ListRef, comptime stat: list_look.Stat) !void {

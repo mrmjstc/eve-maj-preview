@@ -111,7 +111,7 @@ const Feature = enum {
             .client_list => .{ .page = .client_list },
             .map => .{ .page = .map },
             .intel => intel.PANEL_PLACE,
-            .alerts => .{ .page = .notifications },
+            .alerts => .{ .page = .event_alerts },
             .alert_history => .{ .page = .notification_history },
             .log_monitoring => chatlog.PLACE,
             .auto_minimize => client_windows.AUTO_MINIMIZE_PLACE,
