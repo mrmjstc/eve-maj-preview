@@ -1,4 +1,4 @@
-//! Where KWin stacks the app's own topmost windows: in the app's order, over a fullscreen client, but under the taskbar.
+//! Where KWin stacks the panels and the settings window while they're topmost: in the app's order, over a fullscreen client, but under the taskbar.
 const std = @import("std");
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
@@ -9,11 +9,11 @@ const log = @import("../../log.zig");
 const Connection = connection_mod.Connection;
 const slog = log.Scoped("kwin_stack");
 
-/// Room for a thumbnails' window on each monitor, and far past the panels and the settings window.
-const MAX_STACKED = 8 + displays.MAX_MONITORS;
+/// Far past the panels and the settings window.
+const MAX_STACKED = 8;
 
 /// Bottom to top.
-pub const Rank = enum { map, panel, thumbnails, settings };
+pub const Rank = enum { map, panel, settings };
 
 const Stacked = struct {
     window: xlib.Window,
