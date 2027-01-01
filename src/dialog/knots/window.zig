@@ -79,6 +79,7 @@ pub const Window = struct {
     client_windows: client_windows_mod.State = .{},
     hotkeys: hotkeys_mod.State = .{},
     hotkey_groups: hotkey_groups_mod.State = .{},
+    placement: placement_mod.State = .{},
     map_preview: map_preview_mod.State = .{},
     mining: mining_mod.State = .{},
     notification_history: notification_history_mod.State = .{},

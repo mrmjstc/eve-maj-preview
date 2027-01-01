@@ -31,6 +31,8 @@ const NUMBER_LINE_HEIGHT = 16;
 const DETAIL_LINE_HEIGHT = 13;
 /// Between a box's sides and its name; less above and below in a box barely taller than the name.
 const NAME_INSET = 5;
+/// Between a box and the caption over or under it.
+const CAPTION_GAP = 2;
 /// Narrower than this, a cut name would be little more than its "...", so it's left out.
 const MIN_CUT_NAME_WIDTH = 30;
 
@@ -91,11 +93,16 @@ pub const ScreenMap = struct {
 
     /// Draws the monitors, shrunk to fit their section; boxes added afterwards go over them.
     pub fn init(context: *ui.Frame, key: ui.Key, size: Size) !ScreenMap {
+        return initIn(context, key, .{ try availableWidth(context, key), size.maxHeight() });
+    }
+
+    /// init filling as much of `room`, a width and a height, as the desktop's shape lets it.
+    pub fn initIn(context: *ui.Frame, key: ui.Key, room: [2]f32) !ScreenMap {
         const arena = context.arena();
         const desktop = monitors.desktopRect();
         var map: ScreenMap = .{
             .key = key,
-            .frame = .fit(desktop, try availableWidth(context, key), size.maxHeight()),
+            .frame = .fit(desktop, room[0], room[1]),
             .screen_boxes = &.{},
             .screen_sizes = &.{},
         };
@@ -143,12 +150,24 @@ pub const ScreenMap = struct {
         try self.addBox(arena, box, fill_color, line_color);
     }
 
-    /// A panel's window, dashed so it isn't mistaken for a thumbnail or a space.
-    pub fn addPanel(self: *ScreenMap, arena: std.mem.Allocator, box: Box) !void {
+    /// What's picked: two pixels in `color`, one of them outside `box`.
+    pub fn addOutline(self: *ScreenMap, arena: std.mem.Allocator, box: Box, color: [4]f32) !void {
+        const no_fill: [4]f32 = @splat(0);
+        try self.addBox(arena, box, no_fill, color);
+        try self.addBox(arena, .{ box[0] - 1, box[1] - 1, box[2] + 2, box[3] + 2 }, no_fill, color);
+    }
+
+    /// An empty place, e.g. of a thumbnail that isn't open.
+    pub fn addDashed(self: *ScreenMap, arena: std.mem.Allocator, box: Box, line_color: [4]f32) !void {
+        try widgets.addDashes(arena, &self.commands, box, line_color);
+    }
+
+    /// A panel's window, dashed in `line_color` so it isn't mistaken for a thumbnail or a space.
+    pub fn addPanel(self: *ScreenMap, arena: std.mem.Allocator, box: Box, line_color: [4]f32) !void {
         var fill_color = style.SURFACE.value;
         fill_color[3] = PANEL_FILL_ALPHA;
         try self.commands.append(arena, .{ .fill_rect = .{ .x = box[0], .y = box[1], .w = box[2], .h = box[3], .color = fill_color } });
-        try widgets.addDashes(arena, &self.commands, box, style.MUTED.value);
+        try self.addDashed(arena, box, line_color);
     }
 
     /// `text` in the top left of `box`, cut short to its width, or nothing if `box` is too small for it; borrows `text` for the frame.
@@ -166,12 +185,27 @@ pub const ScreenMap = struct {
         });
     }
 
+    /// addName just over `box`, whose own corner something else has; under it or inside where the preview ends first.
+    pub fn addCaption(self: *ScreenMap, context: *ui.Frame, box: Box, text: []const u8, text_style: *const ui.Style) !void {
+        const line_height = try widgets.lineHeight(context, text_style);
+        const below = box[1] + box[3] + CAPTION_GAP;
+        const top = if (box[1] >= line_height + CAPTION_GAP) box[1] - line_height - CAPTION_GAP else if (below + line_height <= self.frame.height) below else return self.addName(context, box, text, text_style);
+        const width = @min(try widgets.textWidth(context, text, text_style), self.frame.width);
+        try self.names.append(context.arena(), .{
+            .text = try widgets.fittedText(context, text, text_style, self.frame.width),
+            .text_style = text_style,
+            // A narrow box at the right edge has its caption end there instead.
+            .box = .{ @max(0, @min(box[0], self.frame.width - width)), top, width, line_height },
+        });
+    }
+
     /// The mouse on the preview while it's over it, else null; measured last frame.
-    pub fn mousePoint(self: *const ScreenMap, ui_state: *ui.UI) ?[2]f32 {
-        if (!ui_state.isHoveredWithin(self.key.hash())) return null;
-        const measured = ui_state.state.get(.measured, self.key.hash()) orelse return null;
+    pub fn mousePoint(self: *const ScreenMap, ui_state: *ui.UI) !?[2]f32 {
+        // Asked for every frame, as knots only measures what has this state.
+        const box = (try ui_state.state.getOrCreate(.measured, ui_state.allocator, self.key.hash())).box;
+        if (box.w() == 0 or !ui_state.isHoveredWithin(self.key.hash())) return null;
         const mouse = ui_state.input.mouse_pos;
-        return .{ @as(f32, @floatCast(mouse[0])) - measured.box.x(), @as(f32, @floatCast(mouse[1])) - measured.box.y() };
+        return .{ @as(f32, @floatCast(mouse[0])) - box.x(), @as(f32, @floatCast(mouse[1])) - box.y() };
     }
 
     /// Centred in its section; `is_interactive` lets the caller read clicks on `key`.

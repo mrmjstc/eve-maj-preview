@@ -329,6 +329,9 @@ const EVE_CARET_UP = [_]Shape{
     .{ .outline = &.{ .{ 8, 6.5 }, .{ 11.3, 9.6 }, .{ 4.7, 9.6 } } },
 };
 
+/// Which ways a thumbnail space fills, as a line through its rows or columns.
+const FillOrder = struct { runs_down: bool = false, is_mirrored: bool = false, is_flipped: bool = false };
+
 /// Ships come first, each drawn as its overview bracket.
 pub const Glyph = enum {
     titan,
@@ -381,6 +384,14 @@ pub const Glyph = enum {
     import,
     droplet,
     pencil,
+    fill_rows_right_down,
+    fill_rows_left_down,
+    fill_rows_right_up,
+    fill_rows_left_up,
+    fill_columns_down_right,
+    fill_columns_down_left,
+    fill_columns_up_right,
+    fill_columns_up_left,
     grip,
     check,
     info,
@@ -506,6 +517,14 @@ fn shapesOf(glyph: Glyph) []const Shape {
         .import => &IMPORT,
         .droplet => &DROPLET,
         .pencil => &PENCIL,
+        .fill_rows_right_down => &fillOrder(.{}),
+        .fill_rows_left_down => &fillOrder(.{ .is_mirrored = true }),
+        .fill_rows_right_up => &fillOrder(.{ .is_flipped = true }),
+        .fill_rows_left_up => &fillOrder(.{ .is_mirrored = true, .is_flipped = true }),
+        .fill_columns_down_right => &fillOrder(.{ .runs_down = true }),
+        .fill_columns_down_left => &fillOrder(.{ .runs_down = true, .is_mirrored = true }),
+        .fill_columns_up_right => &fillOrder(.{ .runs_down = true, .is_flipped = true }),
+        .fill_columns_up_left => &fillOrder(.{ .runs_down = true, .is_mirrored = true, .is_flipped = true }),
         .grip => &GRIP,
         .check => &CHECK,
         .info => &INFO,
@@ -541,6 +560,24 @@ fn dot(comptime center: Point, comptime radius: f32) Shape {
 
 fn box(left: f32, top: f32, right: f32, bottom: f32) Shape {
     return .{ .box = .{ .left = left, .top = top, .right = right, .bottom = bottom } };
+}
+
+/// Along the first row or column, back across to the next, and along that to an arrow.
+fn fillOrder(comptime order: FillOrder) [2]Shape {
+    const path = turned(order, .{ .{ 3, 4.5 }, .{ 12.5, 4.5 }, .{ 3.5, 11.5 }, .{ 13, 11.5 } });
+    const arrow = turned(order, .{ .{ 10.7, 9.2 }, .{ 13, 11.5 }, .{ 10.7, 13.8 } });
+    return .{ line(&path), line(&arrow) };
+}
+
+fn turned(comptime order: FillOrder, comptime points: anytype) [points.len]Point {
+    var result: [points.len]Point = points;
+    for (&result) |*point| {
+        const x, const y = point.*;
+        if (order.runs_down) point.* = .{ y, x };
+        if (order.is_mirrored) point[0] = GRID - point[0];
+        if (order.is_flipped) point[1] = GRID - point[1];
+    }
+    return result;
 }
 
 /// A hub and its rim, with six teeth out from the rim.

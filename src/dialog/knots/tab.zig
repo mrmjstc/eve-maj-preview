@@ -101,7 +101,8 @@ pub const Tab = enum {
             .performance => "Make several clients easier on this PC.",
             .thumbnails => "A picture of each client, wherever you put it.",
             .client_list => "A compact panel of client names. Lighter on your PC than thumbnails.",
-            .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+            .placement => "Where thumbnails go, and how panels line up.",
+            .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
         };
     }
 
@@ -222,16 +223,16 @@ pub const Page = enum {
     /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
     pub fn isOneColumn(self: Page) bool {
         return switch (self) {
-            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list => false,
-            .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
+            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement => false,
+            .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
         };
     }
 
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .event_alerts, .chat_alerts => true,
-            .overview, .app, .logs_and_prices, .about, .placement, .client_windows, .notification_history, .map_panel, .intel, .map_colors, .hotkeys, .mouse, .notifications, .performance => false,
+            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .event_alerts, .chat_alerts => true,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .map_panel, .intel, .map_colors, .hotkeys, .mouse, .notifications, .performance => false,
         };
     }
 

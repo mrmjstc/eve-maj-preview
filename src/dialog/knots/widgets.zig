@@ -440,9 +440,6 @@ pub const RosterFooter = struct {
 
 pub const RosterAction = enum { none, add, add_open_clients };
 
-/// What useDetailRows replaced.
-pub const RowSettings = struct { is_aligned: bool, label_style: *const ui.Style };
-
 pub const TextOptions = struct {
     is_grown: bool = false,
     /// False fades the text rather than hiding it, so a preview's text that's turned off can still be clicked to turn it back on.
@@ -540,8 +537,6 @@ pub const ReorderList = struct {
 const Modes = struct {
     /// Set by useAlignedRows: rows put their label left and their control at the right edge.
     is_aligned: bool = false,
-    /// Set by useDetailRows: the label column of unaligned rows.
-    label_style: *const ui.Style = &style.label,
     /// Set by openFieldGroup: its rows go undivided, with softer labels.
     is_in_field_group: bool = false,
     /// Set by useUndividedRows: rows that belong with the one above go without a divider.
@@ -591,10 +586,6 @@ const Carried = struct {
     row_hints: RowHints = .{},
     /// Last frame's row hints, which this frame's rows show as tooltips on their labels.
     row_hints_before: RowHints = .{},
-    /// Fits last frame's longest label word, so a long translated word doesn't break.
-    detail_column: f32 = style.DETAIL_LABEL_WIDTH,
-    /// What this frame's labels need, taking over at the next beginFrame.
-    detail_column_next: f32 = style.DETAIL_LABEL_WIDTH,
     /// Every master list's width this frame: wide enough for last frame's widest footer and row names.
     roster_width: f32 = style.ROSTER_WIDTH,
     roster_width_next: f32 = style.ROSTER_WIDTH,
@@ -650,7 +641,6 @@ pub const Widgets = struct {
         const previous = self.carried;
         self.carried = .{
             .row_hints_before = previous.row_hints,
-            .detail_column = previous.detail_column_next,
             .roster_width = previous.roster_width_next,
         };
     }
@@ -734,9 +724,10 @@ pub const Widgets = struct {
         return .{ .widgets = self, .block = block, .card = card, .picked = picked, .is_button_clicked = is_button_clicked };
     }
 
-    /// A preview part's settings in their own card, `width` wide, as one section of the search; `title` and `description` are English.
-    pub fn openInspector(self: *Widgets, context: *ui.Frame, key: ui.Key, title: []const u8, description: []const u8, width: f32) !Inspector {
-        const shown_title = lang.text(title);
+    /// A preview part's settings in their own card, `width` wide, as one section of the search.
+    /// `shown_title`: already translated, as it may be the user's own name for the part.
+    /// `description`: English.
+    pub fn openInspector(self: *Widgets, context: *ui.Frame, key: ui.Key, shown_title: []const u8, description: []const u8, width: f32) !Inspector {
         _ = try self.captureSection(context, key, shown_title, description);
         const card = Rect{ .key = key, .style = try withWidth(context, &style.inspector, width) };
         _ = try card.open(context);
@@ -866,21 +857,14 @@ pub const Widgets = struct {
 
     /// A label beside a column of aligned rows without dividers, e.g. a set of switches; the caller closes it.
     pub fn openFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
-        // Among aligned rows it's divided and labelled like a row; detail panes divide their groups and share their label column themselves.
-        const is_among_rows = self.modes.is_aligned;
-        if (is_among_rows and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
+        if (self.modes.is_aligned and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
         self.open.last_labelled_row = null;
         const row = Rect{ .key = key, .style = &style.field_group };
         _ = try row.open(context);
         const shown = lang.text(label);
         self.search.captureText(shown);
         // The group's label sits a row's inset in, so its column is that much narrower.
-        const label_width = if (is_among_rows) style.LABEL_WIDTH else blk: {
-            try self.fitDetailColumn(context, shown, style.ROW_INSET);
-            break :blk self.carried.detail_column;
-        };
-        const label_style = try withWidth(context, &style.field_group_label_text, label_width - style.ROW_INSET);
-        try boxedText(context, key.indexed(1), label, &style.field_group_label, label_style);
+        try boxedText(context, key.indexed(1), label, &style.field_group_label, &style.field_group_label_text);
         const column = Rect{ .key = key.indexed(2), .style = &style.field_group_column };
         _ = try column.open(context);
         const group: FieldGroup = .{ .widgets = self, .row = row, .column = column, .was_aligned = self.modes.is_aligned, .was_in_field_group = self.modes.is_in_field_group };
@@ -893,19 +877,6 @@ pub const Widgets = struct {
     pub fn separator(self: *Widgets, context: *ui.Frame, key: ui.Key) !void {
         self.open.last_labelled_row = null;
         try context.e(Rect{ .key = key, .style = &style.separator });
-    }
-
-    /// A master-detail pane's rows: a narrow label column, controls straight after; returns what it replaced, for restoreRows.
-    pub fn useDetailRows(self: *Widgets) RowSettings {
-        const previous: RowSettings = .{ .is_aligned = self.modes.is_aligned, .label_style = self.modes.label_style };
-        self.modes.is_aligned = false;
-        self.modes.label_style = &style.detail_label;
-        return previous;
-    }
-
-    pub fn restoreRows(self: *Widgets, previous: RowSettings) void {
-        self.modes.is_aligned = previous.is_aligned;
-        self.modes.label_style = previous.label_style;
     }
 
     /// Widens every master list, from the next frame, to fit `name` on one line with `lead` before it and `badge` after it, each a width or 0 for none.
@@ -1779,27 +1750,9 @@ pub const Widgets = struct {
         try column.close(context);
     }
 
-    /// Against the controls when aligned, else in the label column, which a detail pane widens.
+    /// Against the controls when aligned, else in the label column.
     fn rowLabelStyle(self: *Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
-        if (self.modes.is_aligned) return self.alignedLabelStyle(context, shown);
-        if (self.modes.label_style == &style.detail_label) return self.detailLabelStyle(context, shown);
-        return self.modes.label_style;
-    }
-
-    /// In the label column every detail row shares, widened to fit `shown`.
-    fn detailLabelStyle(self: *Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
-        try self.fitDetailColumn(context, shown, 0);
-        return withWidth(context, &style.detail_label, self.carried.detail_column);
-    }
-
-    /// Widens the detail label column, from the next frame, to `shown`'s longest word plus `inset`.
-    fn fitDetailColumn(self: *Widgets, context: *ui.Frame, shown: []const u8, inset: f32) !void {
-        var widest: f32 = 0;
-        var words = std.mem.tokenizeScalar(u8, shown, ' ');
-        while (words.next()) |word| widest = @max(widest, try textWidth(context, word, &style.detail_label));
-        const needed = @min(@ceil(widest) + inset, style.DETAIL_LABEL_MAX_WIDTH);
-        self.carried.detail_column_next = @max(self.carried.detail_column_next, needed);
-        if (needed > self.carried.detail_column) context.requestRedraw();
+        return if (self.modes.is_aligned) self.alignedLabelStyle(context, shown) else &style.label;
     }
 
     /// Widens every list, from the next frame, to fit `footer`'s buttons.

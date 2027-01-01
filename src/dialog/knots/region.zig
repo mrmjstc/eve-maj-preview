@@ -126,6 +126,13 @@ pub fn rect(session: *Session, space_id: u32) ?geometry.Rect {
     return spaces.rect(space.target);
 }
 
+/// Gives the space `new_rect`, in desktop pixels, as its region; whether it's switched on stays as it is.
+pub fn place(session: *Session, space_id: u32, new_rect: geometry.Rect) void {
+    const space = find(session, space_id) orelse return;
+    if (spaces.rect(space.target)) |current| if (std.meta.eql(current, new_rect)) return;
+    space.setFields(.{ .x = new_rect.left, .y = new_rect.top, .width = new_rect.width(), .height = new_rect.height() });
+}
+
 pub fn clear(session: *Session, space_id: u32) void {
     const space = find(session, space_id) orelse return;
     space.setFields(.{ .x = null, .y = null, .width = null, .height = null });

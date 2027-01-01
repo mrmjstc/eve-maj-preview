@@ -4,15 +4,6 @@ const wire = @import("../../config/wire.zig");
 
 /// Where a tag spelled as words isn't clear enough, keyed by "<enum name>.<saved tag>".
 const OVERRIDES: std.StaticStringMap([]const u8) = .initComptime(.{
-    // The fill direction as arrows: the way along a row (or column), then the way to the next.
-    .{ "RegionFitDirection.RowFirst_LTR_TTB", "Rows \u{2192} \u{2193}" },
-    .{ "RegionFitDirection.RowFirst_RTL_TTB", "Rows \u{2190} \u{2193}" },
-    .{ "RegionFitDirection.RowFirst_LTR_BTT", "Rows \u{2192} \u{2191}" },
-    .{ "RegionFitDirection.RowFirst_RTL_BTT", "Rows \u{2190} \u{2191}" },
-    .{ "RegionFitDirection.ColumnFirst_TTB_LTR", "Columns \u{2193} \u{2192}" },
-    .{ "RegionFitDirection.ColumnFirst_TTB_RTL", "Columns \u{2193} \u{2190}" },
-    .{ "RegionFitDirection.ColumnFirst_BTT_LTR", "Columns \u{2191} \u{2192}" },
-    .{ "RegionFitDirection.ColumnFirst_BTT_RTL", "Columns \u{2191} \u{2190}" },
     .{ "BorderStyle.DashDot", "Dash-Dot" },
     .{ "ExclusionOverlayStyle.X", "Cross" },
     .{ "HoverCursor.Default", "Default (Arrow)" },

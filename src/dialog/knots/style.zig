@@ -116,7 +116,7 @@ comptime {
     }
 }
 /// How far a section's text and controls sit in from its card's sides.
-const SECTION_EDGE = 12;
+pub const SECTION_EDGE = 12;
 /// Between sections: wider than a section's own gaps, so the space does the grouping.
 const SECTION_GAP = 18;
 /// Between two cards side by side, and a tab's notice and what's under it.
@@ -363,8 +363,6 @@ pub const empty_state: Style = .{ .width = .grow(), .height = .grow(), .directio
 /// empty_state in a tab that fills its page, which leaves the right margin to what's in it.
 pub const empty_bench: Style = empty_state.with(.{ .padding = .init(0, PAGE_MARGIN, 0, 0) });
 pub const empty_state_actions: Style = .{ .direction = .row, .gap = 8, .padding = .init(8, 0, 0, 0) };
-pub const roster_empty: Style = .{ .width = .grow(), .padding = .xy(8, 6) };
-pub const roster_empty_text: Style = .{ .width = .grow(), .wrap = true, .font_size = .xs, .foreground = .{ .color = MUTED } };
 
 const OVERVIEW_STEP_SIZE = 26;
 /// A Get Started step's number in a ring, or its check once it's done.
@@ -448,17 +446,12 @@ const detail_scroll_pane: Style = .{
     .overflow = .scroll_y,
 };
 
-/// Fits the longest detail label in English, e.g. Character Name; widgets widens it for a translation's longest word.
-pub const DETAIL_LABEL_WIDTH = 96;
-pub const DETAIL_LABEL_MAX_WIDTH = 150;
-/// A master-detail pane's label column, narrower than label to leave its controls room.
-pub const detail_label: Style = label.with(.{ .width = .fixed(DETAIL_LABEL_WIDTH) });
 /// widgets.openFieldGroup's row: its label stays at the top beside a taller column.
 pub const field_group: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = 8 };
 /// Drops the label to line up with the first control's text, and insets it like a row's own label.
 pub const field_group_label: Style = .{ .padding = .init(6, 0, 0, ROW_INSET) };
-/// Short of detail_label by its rows' inset, so a group's row labels line up with plain detail rows' controls.
-pub const field_group_label_text: Style = detail_label.with(.{ .width = .fixed(DETAIL_LABEL_WIDTH - ROW_INSET) });
+/// Short of label's column by its rows' inset, so a group's row labels line up with the controls around it.
+pub const field_group_label_text: Style = label.with(.{ .width = .fixed(LABEL_WIDTH - ROW_INSET) });
 pub const field_group_column: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
 
 pub const text_input: Style = .{
@@ -1090,6 +1083,10 @@ pub const monitor_detail_text: Style = .{ .font_size = .xs, .foreground = .{ .co
 /// A thumbnail space's name in its box on a screen preview; ScreenMap.show sets its offset.
 pub const space_name: Style = .{ .position = .absolute, .font_size = .sm, .foreground = .{ .color = TEXT } };
 pub const space_name_off: Style = space_name.with(.{ .foreground = .{ .color = HINT_TEXT } });
+/// Whose thumbnail a box is, in its corner.
+pub const spot_name: Style = space_name.with(.{ .font_size = .xs });
+/// spot_name for a character that isn't logged in.
+pub const spot_name_off: Style = spot_name.with(.{ .foreground = .{ .color = MUTED } });
 /// A panel's name in its dashed box, a step quieter than a space's.
 pub const panel_name: Style = space_name.with(.{ .font_size = .xs, .foreground = .{ .color = TEXT_SECONDARY } });
 
@@ -1174,6 +1171,17 @@ pub const preview_picture_button: Style = .{
 /// A preview's parts, in columns that share its width.
 pub const preview_parts: Style = section.with(.{ .direction = .row, .@"align" = .start, .gap = 6, .padding = .all(6) });
 pub const preview_part_column: Style = .{ .direction = .column };
+/// Rows that scroll past about six, as thumbnail spaces can run to many; the button under them stays put.
+pub const preview_part_scroll: ScrollPane = .{
+    .pane = &preview_part_pane,
+    .scrolling = &preview_part_pane.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
+    .content = &.{ .width = .grow(), .direction = .column },
+};
+const preview_part_pane: Style = .{ .width = .grow(), .height = .{ .kind = .fit, .max = 176 }, .direction = .column, .overflow = .scroll_y };
+pub const preview_part_foot: Style = .{ .padding = .init(7, 2, 2, 2) };
+/// Before a row's switch, or in its place, saying what's become of it.
+pub const part_row_note: Style = hint_plain;
+pub const part_row_note_warning: Style = part_row_note.with(.{ .foreground = .{ .color = CAUTION } });
 pub const preview_part_heading: Style = .{ .padding = .init(5, 8, 5, 8) };
 pub const preview_part_heading_text: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
 /// The picked part's settings, scrolling under its name.
@@ -1342,10 +1350,6 @@ pub const bench_inspector: Style = .{
     .padding = .init(10, SECTION_EDGE - ROW_INSET, 12, SECTION_EDGE - ROW_INSET),
 };
 
-pub const SPACE_DOT_SIZE = 10;
-/// Marks a thumbnail space in the roster, which sets its colour.
-pub const space_dot: Style = .{ .width = .fixed(SPACE_DOT_SIZE), .height = .fixed(SPACE_DOT_SIZE), .radius = .{ .fixed = SMALL_RADIUS } };
-pub const space_fixed_name_text: Style = .{ .foreground = .{ .color = TEXT } };
 /// Marks a built-in space, or a section shared by every profile; a radius of half its height makes it a pill.
 pub const outline_tag: Style = .{
     .padding = .xy(8, 2),
@@ -1354,14 +1358,17 @@ pub const outline_tag: Style = .{
     .radius = .{ .fixed = 9 },
 };
 /// A space's Holds grid of hotkey group pills; the dialog sets its rows.
-pub const group_chip_grid: Style = .{ .width = .grow(), .direction = .grid, .gap = 6 };
 pub const GROUP_CHIP_HEIGHT = 26;
+pub const group_chip_rows: Style = .{ .width = .grow(), .direction = .column, .gap = GROUP_CHIP_GAP };
+pub const group_chip_row: Style = .{ .direction = .row, .gap = GROUP_CHIP_GAP };
+pub const GROUP_CHIP_GAP = 6;
 /// A hotkey group's pill; a held one is outlined in the accent rather than filled, so it doesn't weigh like a selected button.
 pub const group_chip: Style = .{
-    .justify = .center,
+    .height = .fixed(GROUP_CHIP_HEIGHT),
+    .direction = .row,
     .@"align" = .center,
-    .padding = .xy(8, 0),
-    .overflow = .hidden,
+    .gap = 6,
+    .padding = .xy(10, 0),
     .background = .transparent,
     .border_width = .all(1),
     .border_color = .{ .color = BORDER },
@@ -1370,8 +1377,16 @@ pub const group_chip: Style = .{
     .active = &.{ .state_layer = 0 },
 };
 pub const group_chip_held: Style = group_chip.with(.{ .background = .{ .color = SURFACE_ALT }, .border_color = .accent });
+pub const group_chip_check: Style = .{ .width = .fixed(GROUP_CHIP_CHECK_SIZE), .height = .fixed(GROUP_CHIP_CHECK_SIZE) };
+pub const GROUP_CHIP_CHECK_SIZE = 12;
 pub const group_chip_label: Style = .{ .foreground = .{ .color = MUTED } };
 pub const group_chip_label_held: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+
+/// One of the eight ways a thumbnail space fills; they share their row's width.
+pub const fill_order: Style = icon_button;
+pub const fill_order_selected: Style = fill_order.with(.{ .background = .accent, .border_color = .accent, .hover = &.{ .state_layer = 0 } });
+pub const FILL_ORDER_GAP = 5;
+pub const fill_order_row: Style = .{ .direction = .row, .gap = FILL_ORDER_GAP };
 
 /// A text on the thumbnail preview, which sets its place, padding and background from the text's settings.
 pub const overlay_text: Style = .{
@@ -1431,8 +1446,6 @@ pub const subsection_scroll: ScrollPane = .{
 };
 /// Subsections in a column that grows to fit them, for a section in a scrolling tab.
 pub const subsection_column: Style = .{ .width = .grow(), .direction = .column, .gap = SECTION_GAP };
-/// card_columns in a scrolling tab, as tall as its subsections; short ones still leave the list room for six rows.
-pub const card_columns_fit: Style = card_columns.with(.{ .height = .{ .kind = .fit, .min = 230 } });
 /// widgets.openSubsectionGroup's column, spaced like subsection_scroll.
 pub const subsection_group: Style = group.with(.{ .gap = SECTION_GAP });
 /// A roster row's small trailing text, e.g. a filter's Disabled.

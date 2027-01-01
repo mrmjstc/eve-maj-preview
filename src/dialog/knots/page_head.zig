@@ -18,7 +18,9 @@ const Window = window_mod.Window;
 /// In types.ViewMode's order.
 const VIEW_MODE_LABELS = [_][]const u8{ "Thumbnails", "Client List", "Both", "None" };
 const VIEW_MODE_LABEL = "Show Clients As";
-/// A page narrower than this leaves out the label before Show Clients As, which its choices make clear.
+/// In types.PlacementMode's order.
+const PLACEMENT_MODE_LABELS = [_][]const u8{ "By Hand", "By Thumbnail Spaces" };
+/// A page narrower than this leaves out the label before the choice at its right end, which the choices make clear.
 const LABELLED_LEAST_WIDTH: f32 = 860;
 
 /// Returns the page picked.
@@ -58,7 +60,8 @@ fn description(window: *Window, tab: Tab) []const u8 {
             .thumbnails => "Off. Clients show as thumbnails only.",
             .nothing => nothing_shown,
         },
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => tab.description(),
+        .placement => if (view_mode.showsThumbnails()) tab.description() else "Thumbnails aren't shown, so only the panels have settings here.",
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => tab.description(),
     };
 }
 
@@ -86,22 +89,24 @@ fn controls(window: *Window, context: *ui.Frame, mode: Mode, tab: Tab) !void {
     switch (tab) {
         .thumbnails => {
             if (Page.placement.isOffered(mode) and try widgets.glyphButton(context, .src(@src()), .tiles, "Where They Go", &style.add_button, false)) window.widgets.requestPlace(context, .{ .page = .placement });
-            try viewModePicker(window, context);
+            try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS);
         },
-        .client_list => try viewModePicker(window, context),
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
+        // On both tabs it chooses between, so either can be turned on from the other.
+        .client_list => try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS),
+        .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Thumbnails are placed", &PLACEMENT_MODE_LABELS),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
     }
 }
 
-/// On both tabs it chooses between, so either can be turned on from the other.
-fn viewModePicker(window: *Window, context: *ui.Frame) !void {
+/// One of the profile's display settings as a choice; `label_text` and `options` are in English.
+fn modePicker(window: *Window, context: *ui.Frame, comptime field: []const u8, label_text: []const u8, comptime options: []const []const u8) !void {
     const display = window.session.profile().child("display");
     const group = Rect{ .key = .src(@src()), .style = &style.page_head_control };
     _ = try group.open(context);
-    const label = lang.text(VIEW_MODE_LABEL);
+    const label = lang.text(label_text);
     if (window.widgets.pageWidth() >= LABELLED_LEAST_WIDTH) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = label, .style = &style.page_head_label });
     const previous_name = window.widgets.useControlName(label);
-    try window.bind.segmentedBox(context, display, "view_mode", &VIEW_MODE_LABELS);
+    try window.bind.segmentedBox(context, display, field, options);
     _ = window.widgets.useControlName(previous_name);
     try group.close(context);
 }

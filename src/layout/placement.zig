@@ -57,6 +57,8 @@ pub const Screens = struct {
 /// The slots new thumbnails line up in, left to right and then down; physical pixels.
 const SpawnRow = struct {
     start: geometry.Point,
+    /// Where the settings put the start, which may be off the screen.
+    wanted: geometry.Point,
     size: geometry.Size,
     /// From one slot to the next, across and down.
     step: geometry.Size,
@@ -72,6 +74,21 @@ const SpawnRow = struct {
             .width = self.size.width,
             .height = self.size.height,
         });
+    }
+
+    /// The first slot none of `others` covers, or once they're all covered, the one covered least.
+    fn freeSlot(self: *const SpawnRow, others: []const ?geometry.Rect) geometry.Rect {
+        var least_covered = self.slotRect(0);
+        var least_area = coveredArea(least_covered, others);
+        var slot: i32 = 1;
+        while (least_area > 0 and slot < self.column_count * self.row_count) : (slot += 1) {
+            const rect = self.slotRect(slot);
+            const area = coveredArea(rect, others);
+            if (area >= least_area) continue;
+            least_covered = rect;
+            least_area = area;
+        }
+        return least_covered;
     }
 };
 
@@ -128,18 +145,15 @@ pub const Layout = struct {
     /// `others`: where the other thumbnails are; null for one that isn't placed yet.
     pub fn spawnRect(self: *const Layout, size: geometry.Size, others: []const ?geometry.Rect, monitor_bounds: ?geometry.Rect, scale: f32) geometry.Rect {
         const row = self.spawnRow(size, monitor_bounds, scale);
-        var least_covered = row.slotRect(0);
-        var least_area = coveredArea(least_covered, others);
-        var slot: i32 = 1;
-        while (least_area > 0 and slot < row.column_count * row.row_count) : (slot += 1) {
-            const rect = row.slotRect(slot);
-            const area = coveredArea(rect, others);
-            if (area >= least_area) continue;
-            least_covered = rect;
-            least_area = area;
-        }
-        slog.debug("Placing a thumbnail in the spawn row at ({}, {}), {} px of it covered", .{ least_covered.left, least_covered.top, least_area });
-        return least_covered;
+        if (!std.meta.eql(row.start, row.wanted)) slog.warn("New thumbnails would start off the screen at ({}, {}), starting them at ({}, {})", .{ row.wanted.x, row.wanted.y, row.start.x, row.start.y });
+        const rect = row.freeSlot(others);
+        slog.debug("Placing a thumbnail in the spawn row at ({}, {}), {} px of it covered", .{ rect.left, rect.top, coveredArea(rect, others) });
+        return rect;
+    }
+
+    /// spawnRect for a picture, which would fill the log as it's drawn every frame.
+    pub fn picturedSpawnRect(self: *const Layout, size: geometry.Size, others: []const ?geometry.Rect, monitor_bounds: ?geometry.Rect, scale: f32) geometry.Rect {
+        return self.spawnRow(size, monitor_bounds, scale).freeSlot(others);
     }
 
     fn spawnRow(self: *const Layout, size: geometry.Size, monitor_bounds: ?geometry.Rect, scale: f32) SpawnRow {
@@ -153,13 +167,13 @@ pub const Layout = struct {
         const clamp_margin = 50;
         const reach = bounds.inset(-clamp_margin);
         const start: geometry.Point = .{ .x = startOnScreen(wanted.x, size.width, reach.left, reach.right), .y = startOnScreen(wanted.y, size.height, reach.top, reach.bottom) };
-        if (!std.meta.eql(start, wanted)) slog.warn("New thumbnails would start off the screen at ({}, {}), starting them at ({}, {})", .{ wanted.x, wanted.y, start.x, start.y });
 
         const spacing = scalePixels(display.new_thumbnail_spacing, scale);
         const step: geometry.Size = .{ .width = @max(size.width + spacing, 1), .height = @max(size.height + spacing, 1) };
         const lowest_top = @max(reach.bottom - size.height, start.y);
         return .{
             .start = start,
+            .wanted = wanted,
             .size = size,
             .step = step,
             .column_count = @max(@divTrunc(bounds.right - start.x, step.width), 1),

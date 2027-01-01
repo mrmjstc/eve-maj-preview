@@ -41,6 +41,8 @@ pub const DragLimits = struct {
     others: []const Rect,
     bounds: Rect,
     min_length: i32,
+    /// Smaller than a pixel of a shrunken picture, SNAP_DISTANCE_PX wouldn't be felt there.
+    snap_distance: i32 = SNAP_DISTANCE_PX,
 };
 
 /// `value` moved onto the nearest edge within `distance`, else unchanged.
@@ -106,8 +108,8 @@ pub fn dragged(rect: Rect, handle: Handle, delta: Point, limits: DragLimits) Rec
     if (handle == .move) {
         var left = rect.left + delta.x;
         var top = rect.top + delta.y;
-        left += snapSpanOffset(left, left + rect.width(), .x, limits.others, bounds, SNAP_DISTANCE_PX);
-        top += snapSpanOffset(top, top + rect.height(), .y, limits.others, bounds, SNAP_DISTANCE_PX);
+        left += snapSpanOffset(left, left + rect.width(), .x, limits.others, bounds, limits.snap_distance);
+        top += snapSpanOffset(top, top + rect.height(), .y, limits.others, bounds, limits.snap_distance);
         return .fromSized(.{
             .left = std.math.clamp(left, bounds.left, bounds.right - rect.width()),
             .top = std.math.clamp(top, bounds.top, bounds.bottom - rect.height()),
@@ -119,10 +121,10 @@ pub fn dragged(rect: Rect, handle: Handle, delta: Point, limits: DragLimits) Rec
     const moves_right = handle == .right or handle == .top_right or handle == .bottom_right;
     const moves_top = handle == .top or handle == .top_left or handle == .top_right;
     const moves_bottom = handle == .bottom or handle == .bottom_left or handle == .bottom_right;
-    if (moves_left) result.left = std.math.clamp(snapEdge(rect.left + delta.x, .x, limits.others, bounds, SNAP_DISTANCE_PX), bounds.left, rect.right - limits.min_length);
-    if (moves_right) result.right = std.math.clamp(snapEdge(rect.right + delta.x, .x, limits.others, bounds, SNAP_DISTANCE_PX), rect.left + limits.min_length, bounds.right);
-    if (moves_top) result.top = std.math.clamp(snapEdge(rect.top + delta.y, .y, limits.others, bounds, SNAP_DISTANCE_PX), bounds.top, rect.bottom - limits.min_length);
-    if (moves_bottom) result.bottom = std.math.clamp(snapEdge(rect.bottom + delta.y, .y, limits.others, bounds, SNAP_DISTANCE_PX), rect.top + limits.min_length, bounds.bottom);
+    if (moves_left) result.left = std.math.clamp(snapEdge(rect.left + delta.x, .x, limits.others, bounds, limits.snap_distance), bounds.left, rect.right - limits.min_length);
+    if (moves_right) result.right = std.math.clamp(snapEdge(rect.right + delta.x, .x, limits.others, bounds, limits.snap_distance), rect.left + limits.min_length, bounds.right);
+    if (moves_top) result.top = std.math.clamp(snapEdge(rect.top + delta.y, .y, limits.others, bounds, limits.snap_distance), bounds.top, rect.bottom - limits.min_length);
+    if (moves_bottom) result.bottom = std.math.clamp(snapEdge(rect.bottom + delta.y, .y, limits.others, bounds, limits.snap_distance), rect.top + limits.min_length, bounds.bottom);
     return result;
 }
 
@@ -253,6 +255,12 @@ test "a press takes hold of the nearest corner or edge, or the whole region insi
 test "dragging a corner moves its two edges, and never past the opposite ones" {
     try testing.expectEqual(Rect{ .left = 150, .top = 120, .right = 500, .bottom = 400 }, dragged(REGION, .top_left, .{ .x = 50, .y = 20 }, LIMITS));
     try testing.expectEqual(Rect{ .left = 490, .top = 100, .right = 500, .bottom = 400 }, dragged(REGION, .left, .{ .x = 900, .y = 0 }, LIMITS));
+}
+
+test "an edge snaps from as far as the limits say" {
+    const limits: DragLimits = .{ .others = &.{}, .bounds = MONITOR, .min_length = 10, .snap_distance = 30 };
+    try testing.expectEqual(75, dragged(REGION, .left, .{ .x = -25, .y = 0 }, LIMITS).left);
+    try testing.expectEqual(0, dragged(REGION, .left, .{ .x = -75, .y = 0 }, limits).left);
 }
 
 test "moving a region keeps its size and stops at the monitor's edge" {

@@ -5,12 +5,14 @@ const palette = @import("../../../palette.zig");
 const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
+const glyphs = @import("../glyphs.zig");
 const panel_preview = @import("panel_preview.zig");
 const picture = @import("thumbnails/picture.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const Button = ui.component.Button;
+const Canvas = ui.component.Canvas;
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const Part = panel_preview.Part;
@@ -30,7 +32,11 @@ const ROW_SURROUND = blk: {
     const padding = style.part_row_button.padding.?;
     break :blk padding.left() + style.PART_DOT_SIZE + style.part_row_button.gap.? + padding.right() + style.part_row.padding.?.right();
 };
-const SWITCH_ROOM = style.part_row.gap.? + style.SWITCH_WIDTH;
+/// What a row's switch takes, the gap before it included.
+pub const SWITCH_ROOM = style.part_row.gap.? + style.SWITCH_WIDTH;
+
+/// A reorderable row's grip, and the gap after it.
+const GRIP_ROOM = style.DRAG_GRIP_SIZE + style.part_row_button.gap.?;
 
 /// A part's switch is drawn in the grid and, once it's picked, over its settings.
 pub const SwitchPlace = enum {
@@ -44,6 +50,14 @@ pub const SwitchPlace = enum {
             .settings => SETTINGS_INDEX - 1,
         };
     }
+};
+
+/// What the grid shows of a part.
+pub const Look = struct {
+    is_shown: bool = true,
+    has_switch: bool = false,
+    /// The dot's, e.g. the part's text colour.
+    color: u32 = palette.TEXT_SECONDARY,
 };
 
 /// The caller draws the stage and what's in it, then Picker.grid and Picker.inspect, and closes it.
@@ -120,6 +134,105 @@ pub const Bench = struct {
     }
 };
 
+/// The card under the stage, holding the parts in columns; for a tab whose rows aren't all a Picker's.
+pub const Grid = struct {
+    key: ui.Key,
+    /// The bench's preview side, which ends with the grid.
+    side: Rect,
+
+    pub fn open(context: *ui.Frame, bench: *const Bench, key: ui.Key) !Grid {
+        _ = try cardOf(key).open(context);
+        return .{ .key = key, .side = bench.side };
+    }
+
+    /// The caller draws the rows and closes it; `heading` is in English.
+    pub fn openColumn(self: Grid, context: *ui.Frame, index: usize, heading: []const u8, width: f32) !Rect {
+        const column = Rect{ .key = self.key.indexed(index), .style = try widgets.withWidth(context, &style.preview_part_column, width) };
+        _ = try column.open(context);
+        try widgets.boxedText(context, column.key.indexed(1), heading, &style.preview_part_heading, &style.preview_part_heading_text);
+        return column;
+    }
+
+    pub fn close(self: Grid, context: *ui.Frame) !void {
+        try cardOf(self.key).close(context);
+        try self.side.close(context);
+    }
+
+    /// What `column_count` columns have between them.
+    pub fn columnRoom(bench: *const Bench, column_count: usize) f32 {
+        const padding = comptime style.preview_parts.padding.?;
+        return bench.side_width - padding.left() - padding.right() - style.preview_parts.gap.? * @as(f32, @floatFromInt(column_count - 1));
+    }
+
+    fn cardOf(key: ui.Key) Rect {
+        return .{ .key = key, .style = &style.preview_parts };
+    }
+};
+
+/// One of the grid's rows: a dot and a name, clicked to pick it; what the caller draws before closing it goes at its right end.
+pub const GridRow = struct {
+    line: Rect,
+    /// The cursor is anywhere on it.
+    is_lit: bool,
+    is_clicked: bool,
+
+    pub const Options = struct {
+        /// Already translated.
+        name: []const u8,
+        look: Look,
+        is_selected: bool,
+        /// False grays the name, as the search doesn't match what the row picks.
+        is_found: bool = true,
+        /// The column's; with what follows the name, it decides where a long one is cut short.
+        width: f32,
+        /// What the caller draws after the name, the gap before it included.
+        end_width: f32 = 0,
+        /// Shows that the row can be dragged.
+        has_grip: bool = false,
+        /// While the row is being dragged, instead of its own look.
+        lifted_style: ?*const ui.Style = null,
+    };
+
+    pub fn open(context: *ui.Frame, key: ui.Key, options: Options) !GridRow {
+        const arena = context.arena();
+        const ui_state = context.ui();
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+        const mouse = ui_state.input.mouse_pos;
+        // Last frame's box, since knots only hovers the innermost element.
+        const is_lit = ui_state.acceptsInput(key.hash()) and widgets.measuredBox(ui_state, key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) });
+        const line = Rect{ .key = key, .style = options.lifted_style orelse lineStyle(.{ .is_selected = options.is_selected, .is_lit = is_lit }) };
+        // Interactive, so the cursor leaving the row redraws it unlit.
+        _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = line.style }, .{}, .{ .interactive = true });
+        const button = Button{ .key = nameKey(key), .style = &style.part_row_button };
+        const response = try button.openResponse(context);
+        try ui_state.setAccessibilityName(response.id, options.name);
+        if (response.hovered) ui_state.requestCursor(.pointer);
+        const dot = try arena.create(ui.Style);
+        dot.* = if (options.look.is_shown) style.part_dot.with(.{ .background = color_convert.solid(options.look.color) }) else style.part_dot_off;
+        try context.e(Rect{ .key = widgets.partKey(key, .dot), .style = dot });
+        if (options.has_grip) try context.e(Canvas{ .key = widgets.partKey(key, .grip), .commands = try glyphs.commands(arena, .grip, style.DRAG_GRIP_SIZE, style.MUTED.value), .style = &style.drag_grip });
+        const label_style = if (options.is_selected) &style.part_row_label_selected else if (options.look.is_shown and options.is_found) &style.part_row_label else &style.part_row_label_off;
+        const surround = ROW_SURROUND + options.end_width + if (options.has_grip) GRIP_ROOM else 0;
+        try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = try widgets.fittedText(context, options.name, label_style, options.width - surround), .style = label_style });
+        try button.close(context);
+        return .{ .line = line, .is_lit = is_lit, .is_clicked = response.clicked };
+    }
+
+    pub fn close(self: GridRow, context: *ui.Frame) !void {
+        try self.line.close(context);
+    }
+
+    /// The part of the row that picks it, and that a reorderable one is dragged by.
+    pub fn nameKey(key: ui.Key) ui.Key {
+        return key.indexed(1);
+    }
+
+    /// For a lifted row's style to build on.
+    pub fn lineStyle(state: struct { is_selected: bool, is_lit: bool }) *const ui.Style {
+        return if (state.is_selected) &style.part_row_selected else if (state.is_lit) &style.part_row_lit else &style.part_row;
+    }
+};
+
 /// Which of a preview's parts is picked; `Kind` is the tab's enum of parts, whose `label` and `description` are in English.
 pub fn Picker(comptime Kind: type) type {
     return struct {
@@ -139,14 +252,6 @@ pub fn Picker(comptime Kind: type) type {
             /// English.
             heading: []const u8,
             parts: []const Kind,
-        };
-
-        /// What the grid shows of a part.
-        pub const Look = struct {
-            is_shown: bool = true,
-            has_switch: bool = false,
-            /// The dot's, e.g. the part's text colour.
-            color: u32 = palette.TEXT_SECONDARY,
         };
 
         pub const Looks = std.EnumArray(Kind, Look);
@@ -242,25 +347,33 @@ pub fn Picker(comptime Kind: type) type {
 
         /// The parts under the stage, a column per group, each picked by its name and turned on by the switch `draw_switch` draws; ends the bench's preview side.
         pub fn grid(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: SwitchFn) !void {
-            const card = Rect{ .key = self.part_key.indexed(GRID_INDEX), .style = &style.preview_parts };
-            _ = try card.open(context);
+            const card: Grid = try .open(context, bench, self.part_key.indexed(GRID_INDEX));
             const widths = try columnWidths(context, bench, groups, looks);
             var lit_part: ?Kind = null;
-            for (groups, widths, 1..) |group, width, index| {
-                const column = Rect{ .key = card.key.indexed(GRID_INDEX + index), .style = try widgets.withWidth(context, &style.preview_part_column, width) };
-                _ = try column.open(context);
-                try widgets.boxedText(context, column.key.indexed(1), group.heading, &style.preview_part_heading, &style.preview_part_heading_text);
-                for (group.parts) |part| {
-                    if (try self.gridRow(window, context, part, looks.get(part), width, draw_switch)) lit_part = part;
-                }
-                try column.close(context);
+            for (groups, widths, GRID_INDEX..) |group, width, index| {
+                lit_part = try self.gridColumn(window, context, card, index, group, width, looks, draw_switch) orelse lit_part;
             }
             try card.close(context);
-            try bench.side.close(context);
-            if (lit_part != self.lit) {
-                self.lit = lit_part;
-                context.requestRedraw();
+            self.light(context, lit_part);
+        }
+
+        /// One of grid's columns, for a tab that draws the others itself; returns the part under the cursor.
+        /// `index`: unique in `card`, and clear of the parts' own numbers.
+        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, card: Grid, index: usize, group: Group, width: f32, looks: *const Looks, comptime draw_switch: SwitchFn) !?Kind {
+            const column = try card.openColumn(context, index, group.heading, width);
+            var lit_part: ?Kind = null;
+            for (group.parts) |part| {
+                if (try self.gridRow(window, context, part, looks.get(part), width, draw_switch)) lit_part = part;
             }
+            try column.close(context);
+            return lit_part;
+        }
+
+        /// Lights `part` on the stage from the next frame.
+        pub fn light(self: *Self, context: *ui.Frame, part: ?Kind) void {
+            if (part == self.lit) return;
+            self.lit = part;
+            context.requestRedraw();
         }
 
         /// The picked part's settings, which `draw_settings` draws; every part's while the search is being indexed, so it finds them all.
@@ -272,50 +385,32 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         fn partSettings(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, part: Kind, has_switch: bool, comptime draw_switch: SwitchFn, comptime draw_settings: fn (*Window, *ui.Frame, Kind) anyerror!void) !void {
-            var inspector = try window.widgets.openInspector(context, self.sectionOf(part), part.label(), part.description(), bench.settings_width);
+            var inspector = try window.widgets.openInspector(context, self.sectionOf(part), lang.text(part.label()), part.description(), bench.settings_width);
             if (has_switch) try namedSwitch(window, context, part, .settings, draw_switch);
             try inspector.openRows(context);
             try draw_settings(window, context, part);
             try inspector.close(context);
         }
 
-        /// Returns whether it's lit: the cursor is anywhere in last frame's box, since knots only hovers the innermost element.
+        /// Returns whether the cursor is on it.
         fn gridRow(self: *Self, window: *Window, context: *ui.Frame, part: Kind, look: Look, width: f32, comptime draw_switch: SwitchFn) !bool {
-            const arena = context.arena();
-            const ui_state = context.ui();
-            const key = self.part_key.indexed(GRID_INDEX).indexed(@backingInt(part));
-            const line_key = key.indexed(4);
-            _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, line_key.hash());
-            const mouse = ui_state.input.mouse_pos;
-            const is_lit = ui_state.acceptsInput(line_key.hash()) and widgets.measuredBox(ui_state, line_key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) });
-            const is_selected = self.selected == part;
-            const line_style = if (is_selected) &style.part_row_selected else if (is_lit) &style.part_row_lit else &style.part_row;
-            // Interactive, so the cursor leaving the row redraws it unlit.
-            _ = try ui_state.openStyled(line_key, .{ .base = &Rect.base.root, .user = line_style }, .{}, .{ .interactive = true });
-            const line = Rect{ .key = line_key, .style = line_style };
-            const button = Button{ .key = key, .style = &style.part_row_button };
-            const response = try button.openResponse(context);
-            const shown = lang.text(part.label());
-            try ui_state.setAccessibilityName(response.id, shown);
-            if (response.hovered) ui_state.requestCursor(.pointer);
-            const dot = try arena.create(ui.Style);
-            dot.* = if (look.is_shown) style.part_dot.with(.{ .background = color_convert.solid(look.color) }) else style.part_dot_off;
-            try context.e(Rect{ .key = widgets.partKey(key, .dot), .style = dot });
-            const is_found = window.search.sectionMatches(self.sectionOf(part).hash());
-            const label_style = if (is_selected) &style.part_row_label_selected else if (look.is_shown and is_found) &style.part_row_label else &style.part_row_label_off;
-            try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = try widgets.fittedText(context, shown, label_style, width - rowSurround(look)), .style = label_style });
-            try button.close(context);
+            const row: GridRow = try .open(context, self.part_key.indexed(GRID_INDEX).indexed(@backingInt(part)), .{
+                .name = lang.text(part.label()),
+                .look = look,
+                .is_selected = self.selected == part,
+                .is_found = window.search.sectionMatches(self.sectionOf(part).hash()),
+                .width = width,
+                .end_width = if (look.has_switch) SWITCH_ROOM else 0,
+            });
             if (look.has_switch) try namedSwitch(window, context, part, .grid, draw_switch);
-            try line.close(context);
-            if (response.clicked) self.select(context, part);
-            return is_lit;
+            try row.close(context);
+            if (row.is_clicked) self.select(context, part);
+            return row.is_lit;
         }
 
         /// An equal share each while every group's names fit one, else what its names need and a share of what's left over.
         fn columnWidths(context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks) ![]const f32 {
-            const padding = comptime style.preview_parts.padding.?;
-            const gaps = style.preview_parts.gap.? * @as(f32, @floatFromInt(groups.len - 1));
-            const room = bench.side_width - padding.left() - padding.right() - gaps;
+            const room = Grid.columnRoom(bench, groups.len);
             const share = room / @as(f32, @floatFromInt(groups.len));
             const widths = try context.arena().alloc(f32, groups.len);
             var total: f32 = 0;
