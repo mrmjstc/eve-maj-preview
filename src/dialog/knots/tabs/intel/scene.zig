@@ -265,7 +265,7 @@ fn cardDivider(context: *ui.Frame, key: ui.Key, look: *const Look) !void {
     inset_style.* = .{ .width = .grow(), .direction = .row, .padding = .xy(look.scaled(CARD_DIVIDER_INSET), 0) };
     const inset = Rect{ .key = key, .style = inset_style };
     _ = try inset.open(context);
-    try rule(context, key.indexed(1), look.theme.controls.divider);
+    try panel_preview.rule(context, key.indexed(1), .grow(), look.theme.controls.divider);
     try inset.close(context);
 }
 
@@ -474,29 +474,10 @@ fn windowRow(context: *ui.Frame, index: usize, row_height: i32, look: *const Loo
 fn heading(context: *ui.Frame, distance: Distance, list: *const List, look: *const Look, padding_x: i32, rule_color: u32) !void {
     const arena = context.arena();
     const key = HEADING_KEY.indexed(@backingInt(distance));
-    const heading_style = try arena.create(ui.Style);
-    heading_style.* = .{
-        .width = .grow(),
-        .height = .fixed(look.scaled(list_look.GROUP_HEADING_HEIGHT)),
-        .direction = .row,
-        .@"align" = .center,
-        .gap = look.scaled(list_look.GROUP_HEADING_GAP),
-        .padding = .xy(look.scaled(padding_x) - FRAME_BORDER, 0),
-    };
-    const line = Rect{ .key = key, .style = heading_style };
-    _ = try line.open(context);
+    const line: panel_preview.GroupHeading = try .open(context, key, look.theme, look.scale, look.scaled(padding_x) - FRAME_BORDER);
     const text_size = look.scaled(look.theme.fonts.small.size);
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = intel_groups.headingText(distance), .style = try widgets.textStyle(arena, intel_groups.headingColor(distance, look.theme), text_size, .{}) });
-    try rule(context, key.indexed(2), rule_color);
-    const count = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), list.placement.headings.get(distance).row_count);
-    try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count, .style = try widgets.textStyle(arena, look.theme.colors.muted, text_size, .{}) });
-    try line.close(context);
-}
-
-fn rule(context: *ui.Frame, key: ui.Key, argb: u32) !void {
-    const rule_style = try context.arena().create(ui.Style);
-    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(argb) };
-    try context.e(Rect{ .key = key, .style = rule_style });
+    try line.close(context, rule_color, list.placement.headings.get(distance).row_count);
 }
 
 /// Null for a report without repeats, or while they aren't merged.

@@ -193,10 +193,6 @@ const SPLIT_SQUARE = [_]Shape{
     line(&.{ .{ 2.5, 2.5 }, .{ 13.5, 2.5 }, .{ 13.5, 13.5 }, .{ 2.5, 13.5 }, .{ 2.5, 2.5 } }),
     line(&.{ .{ 8, 2.5 }, .{ 8, 13.5 } }),
 };
-const ENVELOPE = [_]Shape{
-    line(&.{ .{ 2, 3.5 }, .{ 14, 3.5 }, .{ 14, 12.5 }, .{ 2, 12.5 }, .{ 2, 3.5 } }),
-    line(&.{ .{ 2, 3.5 }, .{ 8, 8.5 }, .{ 14, 3.5 } }),
-};
 const TILES = [_]Shape{
     line(&.{ .{ 2.5, 2.5 }, .{ 6.5, 2.5 }, .{ 6.5, 6.5 }, .{ 2.5, 6.5 }, .{ 2.5, 2.5 } }),
     line(&.{ .{ 9.5, 2.5 }, .{ 13.5, 2.5 }, .{ 13.5, 6.5 }, .{ 9.5, 6.5 }, .{ 9.5, 2.5 } }),
@@ -368,7 +364,6 @@ pub const Glyph = enum {
     pointer,
     keyboard,
     split_square,
-    envelope,
     tiles,
     clock,
     add,
@@ -500,7 +495,6 @@ fn shapesOf(glyph: Glyph) []const Shape {
         .pointer => &POINTER,
         .keyboard => &KEYBOARD,
         .split_square => &SPLIT_SQUARE,
-        .envelope => &ENVELOPE,
         .tiles => &TILES,
         .clock => &CLOCK,
         .add => &ADD,

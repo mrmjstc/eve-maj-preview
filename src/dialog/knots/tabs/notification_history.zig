@@ -8,7 +8,6 @@ const scene = @import("notification_history/scene.zig");
 const settings = @import("notification_history/settings.zig");
 const window_mod = @import("../window.zig");
 
-const Part = parts.Part;
 const Window = window_mod.Window;
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
@@ -23,8 +22,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try scene.show(window, context, &bench);
     try bench.closeStage(context, are_alerts_on and profile.history_panel.show);
     const looks = partLooks(window);
-    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, partSwitch);
-    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, partSwitch, partSettings);
+    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch);
+    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch, settings.show);
     try bench.close(context);
 }
 
@@ -38,12 +37,4 @@ fn partLooks(window: *const Window) parts.Picker.Looks {
         .timestamps = .{ .is_shown = history_settings.show_timestamp, .has_switch = true },
         .merge_repeats = .{ .is_shown = history_settings.merge_enabled, .has_switch = true },
     });
-}
-
-fn partSwitch(window: *Window, context: *ui.Frame, part: Part, place: preview_bench.SwitchPlace) !void {
-    try settings.showSwitch(window, context, part, place.refIndex());
-}
-
-fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
-    try settings.show(window, context, part, parts.Picker.refIndex(part));
 }

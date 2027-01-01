@@ -135,16 +135,11 @@ fn sampleOf(kind: notification.Kind, field: TextField) notification.Notification
 /// The alert on a thumbnail of the profile's own size and look.
 fn samplePicture(window: *Window, context: *ui.Frame, key: ui.Key, alert: AlertRef, kind: notification.Kind) !void {
     const profile = window.session.profile().target;
-    const thumbnail = &profile.thumbnail;
-    const size = [2]f32{ @floatFromInt(@max(1, thumbnail.width)), @floatFromInt(@max(1, thumbnail.height)) };
-    const scale = picture.scaleToFit(size, PICTURE_ROOM);
-    const shown_size = [2]f32{ @round(size[0] * scale), @round(size[1] * scale) };
-    const stage = try picture.open(window, context, key, shown_size, picture.fillOf(thumbnail, profile.focusedBorderColor()), thumbnail.thumbnail_opacity);
-    const name_look = chips.look(window, .character_name, thumbnail.thumbnail_opacity);
-    if (name_look.is_shown) try picture.text(context, key.indexed(20), name_look, notification.SAMPLE_CHARACTER, shown_size, scale, picture.readableScale(name_look, scale));
-    if (thumbnail.show_text and alert.get("show_text")) try sampleText(window, context, key.indexed(21), alert, kind, shown_size, scale);
-    if (alert.get("show_border")) try picture.border(context, key.indexed(22), picture.alertBorder(profile, alert.get("border_color")), shown_size, scale);
-    try stage.close(context);
+    const stage = try picture.openSample(window, context, key, PICTURE_ROOM);
+    try picture.nameText(window, context, key.indexed(20), notification.SAMPLE_CHARACTER, stage.size, stage.scale);
+    if (profile.thumbnail.show_text and alert.get("show_text")) try sampleText(window, context, key.indexed(21), alert, kind, stage.size, stage.scale);
+    if (alert.get("show_border")) try picture.border(context, key.indexed(22), picture.alertBorder(profile, alert.get("border_color")), stage.size, stage.scale);
+    try stage.box.close(context);
 }
 
 fn sampleText(window: *Window, context: *ui.Frame, key: ui.Key, alert: AlertRef, kind: notification.Kind, stage_size: [2]f32, scale: f32) !void {
@@ -157,7 +152,7 @@ fn sampleText(window: *Window, context: *ui.Frame, key: ui.Key, alert: AlertRef,
     const sample = sampleOf(kind, field);
     const shown = try renderedText(arena, kind, typed, sample);
     var text_look = chips.look(window, .alert, profile.thumbnail.thumbnail_opacity);
-    if (alert.get("text_color")) |own_color| text_look.color = (own_color & 0x00FFFFFF) | (text_look.color & 0xFF000000);
+    if (alert.get("text_color")) |own_color| text_look.color = color.withRgb(text_look.color, own_color);
     var lead: picture.Lead = .{ .color = text_look.color };
     if (alert.get("color_system_name")) {
         if (notification.systemLeadLength(sample, shown)) |length| {

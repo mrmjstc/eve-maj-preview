@@ -3,6 +3,7 @@ const std = @import("std");
 const ui = @import("ui");
 const monitor_id = @import("../../../platform/monitor_id.zig");
 const geometry = @import("../../../util/geometry.zig");
+const strings = @import("../../../util/strings.zig");
 const config = @import("../../../config.zig");
 const scout = @import("../../../clients/scout.zig");
 const monitors = @import("../../../layout/monitors.zig");
@@ -78,9 +79,7 @@ pub fn handPlaced(window: *Window, arena: std.mem.Allocator) ![]const Spot {
         try spots.append(arena, .{
             .character_name = character.name,
             .rect = savedRect(profile, character.name, position),
-            .is_running = for (running_names) |name| {
-                if (std.mem.eql(u8, name, character.name)) break true;
-            } else false,
+            .is_running = strings.indexOfString(running_names, character.name) != null,
         });
     }
     const thumbnail_set = window.session.thumbnailSet() orelse return spots.items;

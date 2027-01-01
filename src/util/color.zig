@@ -96,6 +96,11 @@ pub fn withAlpha(rgb: u32, alpha: u8) u32 {
     return (@as(u32, alpha) << 24) | (rgb & 0x00FF_FFFF);
 }
 
+/// `rgb` with `color`'s alpha.
+pub fn withRgb(color: u32, rgb: u32) u32 {
+    return (color & 0xFF00_0000) | (rgb & 0x00FF_FFFF);
+}
+
 /// For transparent overlays, which are presented premultiplied; the result replaces the pixel under it rather than blending with it.
 pub fn premultiplyAlpha(color: u32) u32 {
     const alpha = (color >> 24) & 0xFF;
@@ -236,6 +241,10 @@ const testing = std.testing;
 
 test "withAlpha replaces only the alpha byte" {
     try testing.expectEqual(0x80345678, withAlpha(0x12345678, 0x80));
+}
+
+test "withRgb keeps the color's own alpha" {
+    try testing.expectEqual(0x8011_2233, withRgb(0x80AA_BBCC, 0xFF11_2233));
 }
 
 test "lighten mixes toward white and keeps alpha" {

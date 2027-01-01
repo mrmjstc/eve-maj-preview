@@ -6,6 +6,7 @@ const types = @import("../../../../config/types.zig");
 const thumbnail_config = @import("../../../../config/thumbnail.zig");
 const activity = @import("../../../../config/activity.zig");
 const stat_text = @import("../../../../activity/stat_text.zig");
+const color_mod = @import("../../../../util/color.zig");
 const session = @import("../../session.zig");
 const bind = @import("../../bind.zig");
 const position_pad = @import("../../position_pad.zig");
@@ -262,9 +263,9 @@ pub fn look(window: *Window, comptime part: Part, opacity: u8) Look {
         .offset_y = style_ref.get("offset_y"),
         .font_size = style_ref.get("font_size"),
         .font_weight = style_ref.get("font_weight"),
-        .color = withAlpha(color, if (fades) opacity else 255),
+        .color = color_mod.withAlpha(color, if (fades) opacity else 255),
         // A fading thumbnail's backgrounds are drawn opaque, then fade with the rest.
-        .background_color = if (fades) withAlpha(style_ref.get("bg_color"), opacity) else style_ref.get("bg_color"),
+        .background_color = if (fades) color_mod.withAlpha(style_ref.get("bg_color"), opacity) else style_ref.get("bg_color"),
         .background_corner_radius = style_ref.get("bg_corner_radius"),
         .is_shown = thumbnail.show_text and switch_ref.get(chip.show_field),
         .shows_trend = if (chip.trend_field) |field| ref.get(field) else false,
@@ -468,8 +469,4 @@ fn copyStyleToOthers(window: *Window, comptime source: Part) void {
             inline for (SYNCED_FIELDS) |field| to.set(field, from.get(field));
         }
     }
-}
-
-fn withAlpha(argb: u32, alpha: u8) u32 {
-    return (argb & 0x00FFFFFF) | (@as(u32, alpha) << 24);
 }

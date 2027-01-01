@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const fonts = @import("../../platform/fonts.zig");
+const color = @import("../../util/color.zig");
 const style = @import("style.zig");
 const widgets_mod = @import("widgets.zig");
 const color_convert = @import("color_convert.zig");
@@ -244,7 +245,7 @@ pub const Bind = struct {
     }
 
     /// A font's size and weight, after the row's own box for its name.
-    pub fn fontSizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
+    fn fontSizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
         defer self.widgets.useRowPart(null);
         self.widgets.useRowPart(lang.text("Size"));
         try self.unitNumberBox(context, ref, size_field, "px", .{});
@@ -252,20 +253,8 @@ pub const Bind = struct {
         try self.choiceBox(context, ref, weight_field);
     }
 
-    /// An optional text field is unset when left empty; its box drops under the label where it doesn't fit beside it.
-    pub fn text(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, placeholder: []const u8) !void {
-        const row = try self.widgets.openWrappingBinding(context, fieldKey(ref, field), label);
-        try self.styledTextBox(context, ref, field, placeholder, &style.text_input_fixed);
-        try row.close(context);
-    }
-
-    /// Just the box, for a row with more in it, e.g. a Browse button.
+    /// An optional text field is unset when left empty.
     pub fn textBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8) !void {
-        try self.styledTextBox(context, ref, field, placeholder, &style.text_input);
-    }
-
-    /// textBox with its own box style, e.g. a fixed width.
-    pub fn styledTextBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8, box_style: *const ui.Style) !void {
         const F = FieldOf(@TypeOf(ref), field);
         const edit: Edit = try .begin(self, context, boxKey(ref, field));
         if (edit.left_holding) |left| {
@@ -278,7 +267,7 @@ pub const Bind = struct {
         const current: []const u8 = if (F == ?[]const u8) ref.get(field) orelse "" else ref.get(field);
         try edit.follow(current);
         const typed_hash = textHash(edit.state.text.items);
-        try edit.draw(context, box_style, lang.text(placeholder));
+        try edit.draw(context, &style.text_input, lang.text(placeholder));
         // What shows the typed text above the box, e.g. liveText's list row, catches up on the next frame.
         if (textHash(edit.state.text.items) != typed_hash) context.requestRedraw();
     }
@@ -384,7 +373,7 @@ pub const Bind = struct {
     pub fn rgbBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         const argb: u32 = ref.get(field);
         const pick = try self.pickColor(context, ref, field) orelse return;
-        ref.set(field, (pick.argb & 0x00FFFFFF) | (argb & 0xFF000000));
+        ref.set(field, color.withRgb(argb, pick.argb));
     }
 
     /// An ARGB setting's opacity and color on one row; they drop under the label where they don't fit beside it.
@@ -477,7 +466,7 @@ pub const Bind = struct {
     }
 
     /// Opens the dropdown keyed `key` when its row's label was clicked; call before drawing it.
-    pub fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
+    fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
         if (!self.widgets.takeRowClick()) return;
         // Drawn every frame, so it has a state by the time its label can be clicked; making one here would skip its initial selection.
         const state = context.ui().state.get(.select_input, key.hash()) orelse return;
@@ -574,8 +563,7 @@ pub const Bind = struct {
     fn alphaControls(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, key: ui.Key, track_style: ?*const ui.Style) !void {
         const argb: u32 = ref.get(field);
         const changed = try self.sliderControls(context, key, @floatFromInt(argb >> 24), .{ .min = 0, .max = 255 }, .percent_of_255, track_style) orelse return;
-        const alpha: u32 = @intFromFloat(@round(changed));
-        ref.set(field, (argb & 0x00FFFFFF) | (alpha << 24));
+        ref.set(field, color.withAlpha(argb, @intFromFloat(@round(changed))));
     }
 
     /// The box takes `display`'s units; returns the new value if it or the slider changed it.

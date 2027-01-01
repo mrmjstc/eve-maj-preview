@@ -99,13 +99,12 @@ pub const Row = struct {
     }
 };
 
-/// Also for a row drawn without `Row`.
-pub fn nameStyle(row: struct { is_selected: bool, is_off: bool }) *const ui.Style {
-    if (row.is_selected) return &style.roster_name_selected;
-    return if (row.is_off) &style.roster_name_off else &style.roster_name;
-}
-
 /// What a dragged row's lifted style is built on.
 pub fn rowStyle(is_selected: bool) *const ui.Style {
     return if (is_selected) &style.roster_row_selected else &style.roster_row;
+}
+
+fn nameStyle(row: struct { is_selected: bool, is_off: bool }) *const ui.Style {
+    if (row.is_selected) return &style.roster_name_selected;
+    return if (row.is_off) &style.roster_name_off else &style.roster_name;
 }

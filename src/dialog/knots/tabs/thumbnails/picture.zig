@@ -49,6 +49,24 @@ pub const Border = struct {
     opacity: f32 = 1,
 };
 
+/// A thumbnail of the profile's own size and fill, shrunk to fit a picture.
+pub const Sample = struct {
+    /// The caller draws in it and closes it.
+    box: Rect,
+    size: [2]f32,
+    scale: f32,
+};
+
+/// At least a pixel each way, as the previews divide by it.
+pub fn sizeOf(width: i32, height: i32) [2]f32 {
+    return .{ @floatFromInt(@max(1, width)), @floatFromInt(@max(1, height)) };
+}
+
+/// In whole pixels.
+pub fn scaledSize(size: [2]f32, scale: f32) [2]f32 {
+    return .{ @round(size[0] * scale), @round(size[1] * scale) };
+}
+
 /// How much a thumbnail of `size` is shrunk to fit `room`; one that fits isn't enlarged.
 pub fn scaleToFit(size: [2]f32, room: [2]f32) f32 {
     return @min(1, @min(room[0] / size[0], room[1] / size[1]));
@@ -107,12 +125,28 @@ pub fn hoveredBorder(thumbnail: *const config.Thumbnail) ?Border {
 /// `unique_colors`: picks a color for a system without one, where the profile has each get its own.
 pub fn systemColor(arena: std.mem.Allocator, profile: *const config.Config, color: u32, name: []const u8, unique_colors: *color_mod.AutoColors) u32 {
     const own = profile.findSystemColor(name) orelse if (profile.thumbnail.system_name_text.uses_unique_colors) unique_colors.colorFor(arena, name, &.{}) else return color;
-    return (own & 0x00FFFFFF) | (color & 0xFF000000);
+    return color_mod.withRgb(color, own);
 }
 
 /// A text's scale in a picture at `scale`, kept large enough to read.
 pub fn readableScale(look: chips.Look, scale: f32) f32 {
     return @max(scale, LEAST_TEXT_SIZE / @as(f32, @floatFromInt(@max(look.font_size, 1))));
+}
+
+pub fn openSample(window: *Window, context: *ui.Frame, key: ui.Key, room: [2]f32) !Sample {
+    const profile = window.session.profile().target;
+    const thumbnail = &profile.thumbnail;
+    const real_size = sizeOf(thumbnail.width, thumbnail.height);
+    const scale = scaleToFit(real_size, room);
+    const size = scaledSize(real_size, scale);
+    const box = try open(window, context, key, size, fillOf(thumbnail, profile.focusedBorderColor()), thumbnail.thumbnail_opacity);
+    return .{ .box = box, .size = size, .scale = scale };
+}
+
+/// The character's name, if the profile's thumbnails show it.
+pub fn nameText(window: *Window, context: *ui.Frame, key: ui.Key, name: []const u8, stage_size: [2]f32, scale: f32) !void {
+    const look = chips.look(window, .character_name, window.session.profile().target.thumbnail.thumbnail_opacity);
+    if (look.is_shown) try text(context, key, look, name, stage_size, scale, readableScale(look, scale));
 }
 
 /// The thumbnail's own box at `stage_size`, filled; the caller draws the texts and border over it and closes it.
@@ -255,8 +289,7 @@ pub fn textRadius(look: chips.Look, position: [2]f32, size: [2]f32, stage_size: 
 
 fn scaleAlpha(argb: u32, alpha: f32) ui.Color {
     const base = @as(f32, @floatFromInt(argb >> 24)) / 255.0;
-    const combined: u32 = @intFromFloat(@round(base * alpha * 255.0));
-    return color_convert.fromArgb((argb & 0x00FFFFFF) | (combined << 24));
+    return color_convert.fromArgb(color_mod.withAlpha(argb, @intFromFloat(@round(base * alpha * 255.0))));
 }
 
 /// See-through, with `scale` of its pixels to one of `size`; lives in the frame's arena.

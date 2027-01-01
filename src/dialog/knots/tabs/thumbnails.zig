@@ -57,15 +57,14 @@ fn partLooks(window: *Window) parts.Picker.Looks {
     return looks;
 }
 
-fn partSwitch(window: *Window, context: *ui.Frame, part: Part, place: preview_bench.SwitchPlace) !void {
+fn partSwitch(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !void {
     switch (part.text() orelse return) {
-        inline else => |text_part| try chips.showSwitch(window, context, text_part, place.refIndex()),
+        inline else => |text_part| try chips.showSwitch(window, context, text_part, ref_index),
     }
 }
 
-fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
+fn partSettings(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !void {
     const thumbnail = window.session.profile().child("thumbnail");
-    const ref_index = parts.Picker.refIndex(part);
     switch (part) {
         .size => try size.show(window, context, thumbnail),
         .picture => try settings.picture(window, context, thumbnail),

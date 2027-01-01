@@ -1085,14 +1085,6 @@ pub const Widgets = struct {
     }
 
     /// Unset inherits `fallback`, shown struck through; Reset unsets it.
-    pub fn optionalColor(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, current: ?u32, fallback: u32) !?ColorChange {
-        const row = try self.openBinding(context, key, label);
-        const change = try self.optionalColorBox(context, key, current, fallback);
-        try row.close(context);
-        return change;
-    }
-
-    /// Just optionalColor's picker, for a row with more in it.
     pub fn optionalColorBox(self: *const Widgets, context: *ui.Frame, key: ui.Key, current: ?u32, fallback: u32) !?ColorChange {
         const picker_key = optionalPickerKey(key);
         var change: ?ColorChange = null;
@@ -1227,21 +1219,14 @@ pub const Widgets = struct {
         return is_confirmed;
     }
 
-    /// A warning above a tab's sections, e.g. that it needs another setting turned on.
-    pub fn notice(self: *const Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        const inset = try self.openNoticeInset(context, key);
-        try boxedText(context, key, content, &style.notice, &style.notice_text);
-        if (inset) |opened| try opened.close(context);
-    }
-
-    /// notice for what's as it should be but still holds something back, without the caution colour.
+    /// Above a tab's sections, for what's as it should be but still holds something back, so without the caution colour.
     pub fn note(self: *const Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
         const inset = try self.openNoticeInset(context, key);
         try boxedText(context, key, content, &style.note, &style.note_text);
         if (inset) |opened| try opened.close(context);
     }
 
-    /// notice with a button that opens `target`, which turns on what the notice says is off.
+    /// A warning above a tab's sections that something is off; its button opens `target`, which turns it on.
     pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: Place) !void {
         const inset = try self.openNoticeInset(context, key);
         const box = Rect{ .key = key, .style = &style.notice_with_button };

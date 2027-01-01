@@ -6,13 +6,13 @@ const chips = @import("chips.zig");
 
 const INITIAL_PICKER: Picker = .{ .part_key = .str("knots.thumbnails.part"), .selected = .character_name };
 pub const SYSTEM_COLORS_PLACE: widgets.Place = .{ .page = .thumbnails, .section = INITIAL_PICKER.sectionOf(.system_colors) };
-pub const GROUPS = [_]Picker.Group{
+const GROUPS = [_]Picker.Group{
     .{ .heading = "THUMBNAIL", .parts = &.{ .size, .picture, .borders, .visibility, .system_colors } },
     .{ .heading = "TEXTS", .parts = &.{ .character_name, .system_name, .group_badge, .session_timer, .alert } },
     .{ .heading = "RATES AND PC", .parts = &.{ .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .resource_usage, .ping } },
 };
 /// Simple Mode's, which has no Placement tab to lock thumbnails on.
-pub const SIMPLE_GROUPS = [_]Picker.Group{
+const SIMPLE_GROUPS = [_]Picker.Group{
     .{ .heading = "THUMBNAIL", .parts = &.{ .size, .picture, .borders, .visibility, .placement } },
     .{ .heading = "TEXTS", .parts = &.{.character_name} },
 };

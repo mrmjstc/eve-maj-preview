@@ -4,7 +4,6 @@ const geometry = @import("../../../../util/geometry.zig");
 const zoom = @import("../../../../layout/zoom.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
-const chips = @import("../thumbnails/chips.zig");
 const picture = @import("../thumbnails/picture.zig");
 const window_mod = @import("../../window.zig");
 
@@ -41,9 +40,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 fn thumbnails(window: *Window, context: *ui.Frame, room: [2]f32) !void {
     const profile = window.session.profile().target;
     const thumbnail = &profile.thumbnail;
-    const size = [2]f32{ @floatFromInt(@max(1, thumbnail.width)), @floatFromInt(@max(1, thumbnail.height)) };
+    const size = picture.sizeOf(thumbnail.width, thumbnail.height);
     const scale = smallScale(size, @as(f32, @floatFromInt(profile.interaction.hover_zoom_percent)) / 100, room);
-    const small = [2]f32{ @round(size[0] * scale), @round(size[1] * scale) };
+    const small = picture.scaledSize(size, scale);
     const top = @round((room[1] - small[1]) / 2);
     const lefts = [_]f32{ 2 * MARGIN, @round((room[0] - small[0]) / 2), room[0] - 2 * MARGIN - small[0] };
     for (lefts, SAMPLE_NAMES, 0..) |left, name, index| {
@@ -77,8 +76,7 @@ fn placed(window: *Window, context: *ui.Frame, key: ui.Key, box: [4]f32, name: [
     const holder = Rect{ .key = key, .style = holder_style };
     _ = try holder.open(context);
     const stage = try picture.open(window, context, key.indexed(1), size, picture.fillOf(thumbnail, window.session.profile().target.focusedBorderColor()), thumbnail.thumbnail_opacity);
-    const name_look = chips.look(window, .character_name, thumbnail.thumbnail_opacity);
-    if (name_look.is_shown) try picture.text(context, key.indexed(2), name_look, name, size, scale, picture.readableScale(name_look, scale));
+    try picture.nameText(window, context, key.indexed(2), name, size, scale);
     if (border) |look| try picture.border(context, key.indexed(3), look, size, scale);
     try stage.close(context);
     try holder.close(context);

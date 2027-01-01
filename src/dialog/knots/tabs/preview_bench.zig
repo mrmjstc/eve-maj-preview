@@ -39,12 +39,12 @@ pub const SWITCH_ROOM = style.part_row.gap.? + style.SWITCH_WIDTH;
 const GRIP_ROOM = style.DRAG_GRIP_SIZE + style.part_row_button.gap.?;
 
 /// A part's switch is drawn in the grid and, once it's picked, over its settings.
-pub const SwitchPlace = enum {
+const SwitchPlace = enum {
     grid,
     settings,
 
     /// What the switch's Ref is indexed by, so the two don't share a key.
-    pub fn refIndex(self: SwitchPlace) usize {
+    fn refIndex(self: SwitchPlace) usize {
         return switch (self) {
             .grid => SETTINGS_INDEX - 2,
             .settings => SETTINGS_INDEX - 1,
@@ -261,7 +261,8 @@ pub fn Picker(comptime Kind: type) type {
 
         pub const Looks = std.EnumArray(Kind, Look);
 
-        const SwitchFn = fn (*Window, *ui.Frame, Kind, SwitchPlace) anyerror!void;
+        /// Draws a part's switch or its settings, which index their Refs by the number it's given.
+        const PartFn = fn (*Window, *ui.Frame, Kind, usize) anyerror!void;
 
         /// Call before drawing: turns to the part a link leads to or the search found, and off one no longer offered.
         pub fn follow(self: *Self, window: *const Window, groups: []const Group) void {
@@ -346,7 +347,7 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         /// What the part's settings rows index their Refs by.
-        pub fn refIndex(part: Kind) usize {
+        fn refIndex(part: Kind) usize {
             return SETTINGS_INDEX + @as(usize, @backingInt(part));
         }
 
@@ -357,7 +358,7 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         /// The parts under the stage, a column per group, each picked by its name and turned on by the switch `draw_switch` draws; ends the bench's preview side.
-        pub fn grid(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: SwitchFn) !void {
+        pub fn grid(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: PartFn) !void {
             const card: Grid = try .open(context, bench, self.part_key.indexed(GRID_INDEX));
             const widths = try columnWidths(context, bench, groups, looks);
             var lit_part: ?Kind = null;
@@ -370,7 +371,7 @@ pub fn Picker(comptime Kind: type) type {
 
         /// One of grid's columns, for a tab that draws the others itself; returns the part under the cursor.
         /// `index`: unique in `card`, and clear of the parts' own numbers.
-        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, card: Grid, index: usize, group: Group, width: f32, looks: *const Looks, comptime draw_switch: SwitchFn) !?Kind {
+        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, card: Grid, index: usize, group: Group, width: f32, looks: *const Looks, comptime draw_switch: PartFn) !?Kind {
             const column = try card.openColumn(context, index, group.heading, width);
             var lit_part: ?Kind = null;
             for (group.parts) |part| {
@@ -388,23 +389,23 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         /// The picked part's settings, which `draw_settings` draws; every part's while the search is being indexed, so it finds them all.
-        pub fn inspect(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: SwitchFn, comptime draw_settings: fn (*Window, *ui.Frame, Kind) anyerror!void) !void {
+        pub fn inspect(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: PartFn, comptime draw_settings: PartFn) !void {
             if (!window.search.isCapturing()) return self.partSettings(window, context, bench, self.selected, looks.get(self.selected).has_switch, draw_switch, draw_settings);
             for (groups) |group| {
                 for (group.parts) |part| try self.partSettings(window, context, bench, part, looks.get(part).has_switch, draw_switch, draw_settings);
             }
         }
 
-        fn partSettings(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, part: Kind, has_switch: bool, comptime draw_switch: SwitchFn, comptime draw_settings: fn (*Window, *ui.Frame, Kind) anyerror!void) !void {
+        fn partSettings(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, part: Kind, has_switch: bool, comptime draw_switch: PartFn, comptime draw_settings: PartFn) !void {
             var inspector = try window.widgets.openInspector(context, self.sectionOf(part), lang.text(part.label()), part.description(), bench.settings_width);
             if (has_switch) try namedSwitch(window, context, part, .settings, draw_switch);
             try inspector.openRows(context);
-            try draw_settings(window, context, part);
+            try draw_settings(window, context, part, refIndex(part));
             try inspector.close(context);
         }
 
         /// Returns whether the cursor is on it.
-        fn gridRow(self: *Self, window: *Window, context: *ui.Frame, part: Kind, look: Look, width: f32, comptime draw_switch: SwitchFn) !bool {
+        fn gridRow(self: *Self, window: *Window, context: *ui.Frame, part: Kind, look: Look, width: f32, comptime draw_switch: PartFn) !bool {
             const row: GridRow = try .open(context, self.part_key.indexed(GRID_INDEX).indexed(@backingInt(part)), .{
                 .name = lang.text(part.label()),
                 .look = look,
@@ -441,9 +442,9 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         /// The switch named after its part, for screen readers and UI tests.
-        fn namedSwitch(window: *Window, context: *ui.Frame, part: Kind, place: SwitchPlace, comptime draw_switch: SwitchFn) !void {
+        fn namedSwitch(window: *Window, context: *ui.Frame, part: Kind, place: SwitchPlace, comptime draw_switch: PartFn) !void {
             const previous_name = window.widgets.useControlName(lang.text(part.label()));
-            try draw_switch(window, context, part, place);
+            try draw_switch(window, context, part, place.refIndex());
             _ = window.widgets.useControlName(previous_name);
         }
 

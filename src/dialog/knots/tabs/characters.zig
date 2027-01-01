@@ -4,6 +4,7 @@ const ui = @import("ui");
 const config = @import("../../../config.zig");
 const ranges = @import("../../../config/ranges.zig");
 const look = @import("../../../thumbnail/look.zig");
+const color = @import("../../../util/color.zig");
 const session = @import("../session.zig");
 const bind = @import("../bind.zig");
 const faces = @import("../faces.zig");
@@ -216,9 +217,9 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
     const profile = window.session.profile().target;
     const inherited = &profile.thumbnail;
     const own_size: config.CharacterThumbnailSize = character.get("thumbnail_size") orelse .{};
-    const size = [2]f32{ @floatFromInt(@max(1, own_size.width orelse inherited.width)), @floatFromInt(@max(1, own_size.height orelse inherited.height)) };
+    const size = picture.sizeOf(own_size.width orelse inherited.width, own_size.height orelse inherited.height);
     const scale = picture.scaleToFit(size, style.PREVIEW_STRIP_ROOM);
-    const stage_size = [2]f32{ @round(size[0] * scale), @round(size[1] * scale) };
+    const stage_size = picture.scaledSize(size, scale);
     const borders: config.CharacterBorderColors = character.get("border_colors") orelse .{};
     const is_live = character.get("preview").showsLive(inherited.show_live_preview);
 
@@ -241,7 +242,7 @@ fn preview(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
 fn previewTexts(window: *Window, context: *ui.Frame, character: CharacterRef, key: ui.Key, thumbnail_opacity: u8, stage_size: [2]f32, scale: f32) !void {
     var name_look = chips.look(window, .character_name, thumbnail_opacity);
     if (name_look.is_shown) {
-        if (character.get("name_color")) |own_color| name_look.color = (own_color & 0x00FFFFFF) | (name_look.color & 0xFF000000);
+        if (character.get("name_color")) |own_color| name_look.color = color.withRgb(name_look.color, own_color);
         const display_name = try window.bind.liveText(context, character, "display_name");
         const shown_name = if (display_name.len > 0) display_name else try rosterName(window, context, character.index);
         try picture.text(context, key.indexed(3), name_look, shown_name, stage_size, scale, scale);

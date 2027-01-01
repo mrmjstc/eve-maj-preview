@@ -476,7 +476,7 @@ pub const modal_hint_box: Style = .{ .width = .grow() };
 /// A hint that always shows, warning that a setting won't take effect.
 pub const hint_warning: Style = hint.with(.{ .foreground = .{ .color = CAUTION } });
 
-/// A warning in CAUTION, whatever the accent: widgets.boxedText's outline, around notice_text.
+/// A warning's outline in CAUTION, whatever the accent, around notice_text.
 pub const notice: Style = .{
     .width = .grow(),
     .padding = .xy(10, 6),
@@ -1020,7 +1020,6 @@ pub const confirm_button: Style = plain_button.with(.{
 pub const button_text: Style = .{ .foreground = .{ .color = TEXT } };
 /// Across a colour popup, for its Reset.
 pub const full_width_button: Style = plain_button.with(.{ .width = .grow() });
-pub const list: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 /// What an empty list says, growing to push a button after it to the right edge.
 pub const empty_list_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = MUTED } };
 

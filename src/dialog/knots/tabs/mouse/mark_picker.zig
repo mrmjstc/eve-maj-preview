@@ -6,7 +6,6 @@ const config = @import("../../../../config.zig");
 const labels = @import("../../labels.zig");
 const style = @import("../../style.zig");
 const color_convert = @import("../../color_convert.zig");
-const chips = @import("../thumbnails/chips.zig");
 const picture = @import("../thumbnails/picture.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -40,17 +39,12 @@ pub fn rows(window: *Window, context: *ui.Frame, comptime kind: std.meta.Tag(Mar
 
 /// A thumbnail with the mark on it, as the profile draws one.
 fn sample(window: *Window, context: *ui.Frame, key: ui.Key, mark: Mark, color: u32) !void {
-    const profile = window.session.profile().target;
-    const thumbnail = &profile.thumbnail;
-    const size = [2]f32{ @floatFromInt(@max(1, thumbnail.width)), @floatFromInt(@max(1, thumbnail.height)) };
-    const scale = picture.scaleToFit(size, SAMPLE_ROOM);
-    const shown_size = [2]f32{ @round(size[0] * scale), @round(size[1] * scale) };
-    const stage = try picture.open(window, context, key, shown_size, picture.fillOf(thumbnail, profile.focusedBorderColor()), thumbnail.thumbnail_opacity);
-    try picture.mark(context, key.indexed(2), mark, color, shown_size, .{ .position = .absolute, .opacity = picture.overlayOpacity(thumbnail) });
-    const name_look = chips.look(window, .character_name, thumbnail.thumbnail_opacity);
-    if (name_look.is_shown) try picture.text(context, key.indexed(3), name_look, SAMPLE_NAME, shown_size, scale, picture.readableScale(name_look, scale));
-    if (picture.inactiveBorder(thumbnail)) |look| try picture.border(context, key.indexed(4), look, shown_size, scale);
-    try stage.close(context);
+    const thumbnail = &window.session.profile().target.thumbnail;
+    const stage = try picture.openSample(window, context, key, SAMPLE_ROOM);
+    try picture.mark(context, key.indexed(2), mark, color, stage.size, .{ .position = .absolute, .opacity = picture.overlayOpacity(thumbnail) });
+    try picture.nameText(window, context, key.indexed(3), SAMPLE_NAME, stage.size, stage.scale);
+    if (picture.inactiveBorder(thumbnail)) |look| try picture.border(context, key.indexed(4), look, stage.size, stage.scale);
+    try stage.box.close(context);
 }
 
 fn tiles(window: *Window, context: *ui.Frame, key: ui.Key, comptime kind: std.meta.Tag(Mark), comptime field: []const u8, thumbnail: ThumbnailRef) !void {

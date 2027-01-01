@@ -11,7 +11,6 @@ const scene = @import("client_list/scene.zig");
 const settings = @import("client_list/settings.zig");
 const window_mod = @import("../window.zig");
 
-const Part = parts.Part;
 const Window = window_mod.Window;
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
@@ -24,8 +23,8 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try scene.show(window, context, &bench);
     try bench.closeStage(context, window.session.profile().target.display.view_mode.showsClientList());
     const looks = partLooks(window);
-    try picker.grid(window, context, &bench, groups, &looks, partSwitch);
-    try picker.inspect(window, context, &bench, groups, &looks, partSwitch, partSettings);
+    try picker.grid(window, context, &bench, groups, &looks, settings.showSwitch);
+    try picker.inspect(window, context, &bench, groups, &looks, settings.showSwitch, settings.show);
     try bench.close(context);
 }
 
@@ -46,12 +45,4 @@ fn partLooks(window: *const Window) parts.Picker.Looks {
     }
     looks.set(.totals, .{ .is_shown = list_settings.show_totals, .has_switch = true });
     return looks;
-}
-
-fn partSwitch(window: *Window, context: *ui.Frame, part: Part, place: preview_bench.SwitchPlace) !void {
-    try settings.showSwitch(window, context, part, place.refIndex());
-}
-
-fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
-    try settings.show(window, context, part, parts.Picker.refIndex(part));
 }

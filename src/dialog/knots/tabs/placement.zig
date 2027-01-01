@@ -67,9 +67,9 @@ fn spacesGrid(window: *Window, context: *ui.Frame, bench: *const preview_bench.B
 }
 
 /// None of the parts is switched on and off; a space's switch is drawn with its row.
-fn noSwitch(_: *Window, _: *ui.Frame, _: Part, _: preview_bench.SwitchPlace) !void {}
+fn noSwitch(_: *Window, _: *ui.Frame, _: Part, _: usize) !void {}
 
-fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
+fn partSettings(window: *Window, context: *ui.Frame, part: Part, _: usize) !void {
     switch (part) {
         .dragging => try settings.dragging(window, context),
         .snapping => try settings.snapping(window, context),

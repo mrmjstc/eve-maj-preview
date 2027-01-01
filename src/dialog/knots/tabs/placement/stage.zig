@@ -31,8 +31,8 @@ const Spot = desktop_picture.Spot;
 const Window = window_mod.Window;
 
 const MAP_KEY: ui.Key = .str("knots.placement.screen");
-/// How faded a switched-off space is, in the list and on the picture alike.
-pub const DISABLED_SPACE_ALPHA = 0.35;
+/// How faded a switched-off space is on the picture.
+const DISABLED_SPACE_ALPHA = 0.35;
 /// The next thumbnails shown lining up from the Start Position.
 const NEW_SPOT_COUNT = 3;
 /// A dragged edge catches another this near, in the picture's pixels.

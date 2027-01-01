@@ -169,17 +169,7 @@ fn readsLogs(window: *const Window) bool {
 fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const usize, look: *const Look) !void {
     const arena = context.arena();
     const first = SAMPLES[rows[0]];
-    const heading_style = try arena.create(ui.Style);
-    heading_style.* = .{
-        .width = .grow(),
-        .height = .fixed(look.scaled(list_look.GROUP_HEADING_HEIGHT)),
-        .direction = .row,
-        .@"align" = .center,
-        .gap = look.scaled(list_look.GROUP_HEADING_GAP),
-        .padding = .xy(look.scaled(look.theme.padding_x), 0),
-    };
-    const heading = Rect{ .key = key, .style = heading_style };
-    _ = try heading.open(context);
+    const heading: panel_preview.GroupHeading = try .open(context, key, look.theme, look.scale, look.scaled(look.theme.padding_x));
     const text_size = look.scaled(look.theme.fonts.small.size);
     const title = if (first.system.len == 0) list_look.NO_SYSTEM_TEXT else std.ascii.upperString(try arena.alloc(u8, first.system.len), first.system);
     const title_color = if (first.system.len == 0) look.theme.colors.muted else look.system_colors[rows[0]];
@@ -198,13 +188,7 @@ fn groupHeading(window: *Window, context: *ui.Frame, key: ui.Key, rows: []const 
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = security_text, .style = try widgets.textStyle(arena, security.securityTextColor(&security.EVE_COLORS, first.security_tenths), text_size, .{}) });
     }
     if (part) |open| try open.close(context) else try title_group.close(context);
-
-    const rule_style = try arena.create(ui.Style);
-    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(look.theme.colors.divider) };
-    try context.e(Rect{ .key = key.indexed(4), .style = rule_style });
-    const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), rows.len);
-    try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = count_text, .style = try widgets.textStyle(arena, look.theme.colors.muted, text_size, .{}) });
-    try heading.close(context);
+    try heading.close(context, look.theme.colors.divider, rows.len);
 }
 
 /// A rule over the sample rates added up, as the part that edits the totals line.

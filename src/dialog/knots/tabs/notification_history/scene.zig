@@ -466,8 +466,6 @@ fn earlier(context: *ui.Frame, look: *const Look) !void {
     const divider = Rect{ .key = .src(@src()), .style = divider_style };
     _ = try divider.open(context);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = history_look.EARLIER_TEXT, .style = try widgets.textStyle(arena, look.theme.colors.muted, look.chip_size, .{}) });
-    const rule_style = try arena.create(ui.Style);
-    rule_style.* = .{ .width = .grow(), .height = .fixed(1), .background = color_convert.solid(look.theme.colors.divider) };
-    try context.e(Rect{ .key = .src(@src()), .style = rule_style });
+    try panel_preview.rule(context, .src(@src()), .grow(), look.theme.colors.divider);
     try divider.close(context);
 }

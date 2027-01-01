@@ -8,7 +8,6 @@ const settings = @import("intel/settings.zig");
 const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 
-const Part = parts.Part;
 const Window = window_mod.Window;
 
 /// Where the Intel Panel is switched on.
@@ -23,13 +22,13 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.openScene(context);
     try scene.show(window, context, &bench);
     try bench.closeStage(context, canShow(window));
-    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, partSwitch);
+    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch);
     if (picker.lit) |lit| switch (lit) {
         .marked_systems => window.intel_preview.point(.{ .color = .intel_color }),
         .cleared_systems => window.intel_preview.point(.{ .color = .clear_intel_color }),
         .window, .reports, .pilots_and_peek, .channels => {},
     };
-    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, partSwitch, partSettings);
+    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch, settings.show);
     try bench.close(context);
     window.intel_preview.settle(context);
 }
@@ -55,12 +54,4 @@ fn partLooks(window: *const Window) parts.Picker.Looks {
         .pilots_and_peek = .{ .is_shown = has_panel },
         .channels = .{},
     });
-}
-
-fn partSwitch(window: *Window, context: *ui.Frame, part: Part, place: preview_bench.SwitchPlace) !void {
-    try settings.showSwitch(window, context, part, place.refIndex());
-}
-
-fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
-    try settings.show(window, context, part, parts.Picker.refIndex(part));
 }

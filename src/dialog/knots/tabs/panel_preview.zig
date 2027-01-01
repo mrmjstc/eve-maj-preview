@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const palette = @import("../../../palette.zig");
+const list_look = @import("../../../panels/list_look.zig");
 const theme_mod = @import("../../../panels/theme.zig");
 const activity = @import("../../../config/activity.zig");
 const stat_text = @import("../../../activity/stat_text.zig");
@@ -112,6 +113,38 @@ pub const HeaderLook = struct {
     scale: f32,
 };
 
+/// The line over a group's rows; the caller draws the group's name between open and close.
+pub const GroupHeading = struct {
+    line: Rect,
+    theme: *const Theme,
+    scale: f32,
+
+    pub fn open(context: *ui.Frame, key: ui.Key, theme: *const Theme, scale: f32, padding_x: f32) !GroupHeading {
+        const line_style = try context.arena().create(ui.Style);
+        line_style.* = .{
+            .width = .grow(),
+            .height = .fixed(scaled(scale, list_look.GROUP_HEADING_HEIGHT)),
+            .direction = .row,
+            .@"align" = .center,
+            .gap = scaled(scale, list_look.GROUP_HEADING_GAP),
+            .padding = .xy(padding_x, 0),
+        };
+        const line = Rect{ .key = key, .style = line_style };
+        _ = try line.open(context);
+        return .{ .line = line, .theme = theme, .scale = scale };
+    }
+
+    /// Ends the line with a rule and how many rows are under it.
+    pub fn close(self: GroupHeading, context: *ui.Frame, rule_color: u32, row_count: usize) !void {
+        const arena = context.arena();
+        try rule(context, self.line.key.indexed(20), .grow(), rule_color);
+        const count_text = list_look.countText(try arena.create([list_look.COUNT_TEXT_MAX]u8), row_count);
+        const count_style = try widgets.textStyle(arena, self.theme.colors.muted, scaled(self.scale, self.theme.fonts.small.size), .{});
+        try context.e(Text{ .selectable = false, .key = self.line.key.indexed(21), .content = count_text, .style = count_style });
+        try self.line.close(context);
+    }
+};
+
 /// `pixels` real pixels at `scale`.
 pub fn scaled(scale: f32, pixels: i32) f32 {
     return @as(f32, @floatFromInt(pixels)) * scale;
@@ -130,6 +163,13 @@ pub fn frameStyle(arena: std.mem.Allocator, theme: *const Theme, scale: f32, opa
         .overflow = .hidden,
     });
     return frame;
+}
+
+/// A hairline, a pixel high at any scale.
+pub fn rule(context: *ui.Frame, key: ui.Key, width: Sizing, argb: u32) !void {
+    const rule_style = try context.arena().create(ui.Style);
+    rule_style.* = .{ .width = width, .height = .fixed(1), .background = color_convert.solid(argb) };
+    try context.e(Rect{ .key = key, .style = rule_style });
 }
 
 /// One of the shared glyphs in a `side`-pixel square, as the panels draw it.
@@ -203,19 +243,13 @@ pub fn headerBar(context: *ui.Frame, key: ui.Key, look: HeaderLook) !void {
     const title_width = @ceil(try widgets.textWidth(context, look.title, title_style));
     const divider = Rect{ .key = key.indexed(9), .style = &HEADER_DIVIDER };
     _ = try divider.open(context);
-    try dividerRun(context, key.indexed(10), .fixed(padding_x), theme.colors.divider);
-    try dividerRun(context, key.indexed(11), .fixed(title_width), theme.header.underline orelse theme.colors.divider);
-    try dividerRun(context, key.indexed(12), .grow(), theme.colors.divider);
+    try rule(context, key.indexed(10), .fixed(padding_x), theme.colors.divider);
+    try rule(context, key.indexed(11), .fixed(title_width), theme.header.underline orelse theme.colors.divider);
+    try rule(context, key.indexed(12), .grow(), theme.colors.divider);
     try divider.close(context);
     try bar.close(context);
 }
 
 fn headerGlyph(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, look: HeaderLook) !void {
     try panelGlyph(context, key, glyph, scaled(look.scale, glyphs.ICON_SIZE), look.theme.header.glyph);
-}
-
-fn dividerRun(context: *ui.Frame, key: ui.Key, width: Sizing, argb: u32) !void {
-    const run_style = try context.arena().create(ui.Style);
-    run_style.* = .{ .width = width, .height = .fixed(1), .background = color_convert.solid(argb) };
-    try context.e(Rect{ .key = key, .style = run_style });
 }

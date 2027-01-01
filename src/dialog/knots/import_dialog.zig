@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const importer = @import("../../config/import/importer.zig");
+const strings = @import("../../util/strings.zig");
 const lang = @import("../../lang/lang.zig");
 const profiles = @import("profiles.zig");
 const style = @import("style.zig");
@@ -263,21 +264,14 @@ fn sectionIndices(arena: std.mem.Allocator, sections: []const Section, filter: F
         if (!section.is_available) continue;
         const is_shown = switch (filter) {
             .all => true,
-            .ids => |ids| isListed(ids, section.id),
+            .ids => |ids| strings.indexOfString(ids, section.id) != null,
             .ungrouped => for (MAJ_GROUPS) |group| {
-                if (isListed(group.ids, section.id)) break false;
+                if (strings.indexOfString(group.ids, section.id) != null) break false;
             } else true,
         };
         if (is_shown) try indices.append(arena, index);
     }
     return indices.items;
-}
-
-fn isListed(ids: []const []const u8, id: []const u8) bool {
-    for (ids) |listed| {
-        if (std.mem.eql(u8, listed, id)) return true;
-    }
-    return false;
 }
 
 /// A checkbox over its sections, ticked while all of them are; draws nothing when the file has none.

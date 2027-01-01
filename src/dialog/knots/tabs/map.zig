@@ -31,9 +31,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const staged = if (looks.get(picker.selected).is_shown) picker.selected.focus() else null;
     try window.map_preview.show(window, context, &bench, .{ .config = &shown, .staged = staged });
     try bench.closeStage(context, window.session.profile().target.map_panel.show);
-    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, partSwitch);
+    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch);
     if (picker.lit) |lit| if (lit.focus()) |focus| window.map_preview.point(focus);
-    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, partSwitch, partSettings);
+    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch, settings.show);
     try bench.close(context);
     window.map_preview.settle(context);
 }
@@ -84,12 +84,4 @@ fn layerColor(shown_colors: *const config.MapColors, layer: look.Layer) ?u32 {
         .intel => shown_colors.intel_color,
         .region_dividers => null,
     };
-}
-
-fn partSwitch(window: *Window, context: *ui.Frame, part: Part, place: preview_bench.SwitchPlace) !void {
-    try settings.showSwitch(window, context, part, place.refIndex());
-}
-
-fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
-    try settings.show(window, context, part, parts.Picker.refIndex(part));
 }

@@ -111,7 +111,7 @@ pub fn show(window: *Window, context: *ui.Frame, room: [2]f32) !void {
     const thumbnail = &profile.thumbnail;
     const examples = offeredExamples(window);
     const caption_height = try widgets.lineHeight(context, &style.preview_caption) + style.preview_captioned.gap.?;
-    const size = [2]f32{ @floatFromInt(@max(thumbnail.width, 1)), @floatFromInt(@max(thumbnail.height, 1)) };
+    const size = picture.sizeOf(thumbnail.width, thumbnail.height);
     const layout = fit(size, .{ room[0] - 2 * preview_bench.SCENE_MARGIN, room[1] - 2 * preview_bench.SCENE_MARGIN }, caption_height, examples.len);
     if (layout.main[0] < 1 or layout.main[1] < 1) return;
 
@@ -139,16 +139,12 @@ fn fit(size: [2]f32, room: [2]f32, caption_height: f32, example_count: usize) La
     const count: f32 = @floatFromInt(example_count);
     const example_room = (room[1] - style.preview_examples.gap.? * (count - 1)) / count - caption_height;
     const example_scale = @min(EXAMPLE_WIDTH / size[0], example_room / size[1]);
-    const example = scaledSize(size, example_scale);
+    const example = picture.scaledSize(size, example_scale);
     const beside = room[0] - example[0] - style.preview_pictures.gap.?;
     const has_examples = example[0] >= EXAMPLE_LEAST_WIDTH and beside >= MAIN_LEAST_WIDTH;
     const main_room = [2]f32{ if (has_examples) beside else room[0], room[1] - caption_height };
     const scale = @min(preview_bench.MAX_ENLARGEMENT, @min(main_room[0] / size[0], main_room[1] / size[1]));
-    return .{ .main = scaledSize(size, scale), .scale = scale, .example = if (has_examples) example else null, .example_scale = example_scale };
-}
-
-fn scaledSize(size: [2]f32, scale: f32) [2]f32 {
-    return .{ @round(size[0] * scale), @round(size[1] * scale) };
+    return .{ .main = picture.scaledSize(size, scale), .scale = scale, .example = if (has_examples) example else null, .example_scale = example_scale };
 }
 
 fn mainPicture(window: *Window, context: *ui.Frame, layout: *const Layout, colors: *SampleColors) !void {
@@ -227,7 +223,7 @@ fn examplePicture(window: *Window, context: *ui.Frame, example: Example, size: [
     }
     if (example == .alert) {
         var alert_look = chips.look(window, .alert, thumbnail.thumbnail_opacity);
-        if (profile.notifications.alertFor(.warp_scrambled).text_color) |own_color| alert_look.color = (own_color & 0x00FFFFFF) | (alert_look.color & 0xFF000000);
+        if (profile.notifications.alertFor(.warp_scrambled).text_color) |own_color| alert_look.color = color_mod.withRgb(alert_look.color, own_color);
         if (alert_look.is_shown) try picture.text(context, key.indexed(4), alert_look, lang.text("Warp Scrambled"), size, scale, picture.readableScale(alert_look, scale));
     }
     if (exampleBorder(profile, example)) |look| try picture.border(context, key.indexed(5), look, size, scale);
@@ -249,7 +245,7 @@ fn exampleBorder(profile: *const config.Config, example: Example) ?picture.Borde
 /// `color`, unless names have their own; keeps its alpha.
 fn sampleNameColor(arena: std.mem.Allocator, thumbnail: *const config.Thumbnail, color: u32, name: []const u8, colors: *SampleColors) u32 {
     if (!thumbnail.character_name_text.uses_unique_colors) return color;
-    return (colors.names.colorFor(arena, name, &.{}) & 0x00FFFFFF) | (color & 0xFF000000);
+    return color_mod.withRgb(color, colors.names.colorFor(arena, name, &.{}));
 }
 
 /// One of the main picture's texts, dragged to move it or clicked to pick it; one that's off is skipped, or a ghost while it's picked.
