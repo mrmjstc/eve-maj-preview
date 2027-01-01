@@ -88,6 +88,8 @@ fn autoHide(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: P
         try window.bind.toggle(context, ref, "hide_when_no_characters", "Hide When No Characters Are Logged In");
         try window.widgets.hintText(context, ui.Key.str("knots.panel.characters.hint").indexed(index), "The panel comes back when a character logs in.");
     }
+    try window.bind.toggle(context, ref, "hide_when_one_client", "Hide When Only One Client Is Running");
+    try window.widgets.hintText(context, ui.Key.str("knots.panel.one_client.hint").indexed(index), "Comes back when a second one opens.");
     try window.bind.toggle(context, ref, "hide_when_no_eve_focus", "Hide When No EVE Focus");
     try window.widgets.hintText(context, ui.Key.str("knots.panel.focus.hint").indexed(index), "The panel comes back when you return to EVE.");
     const delay = try window.widgets.openGroup(context, ui.Key.str("knots.panel.delay").indexed(index), ref.get("hide_when_no_eve_focus"));

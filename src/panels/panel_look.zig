@@ -10,6 +10,7 @@ pub const Kind = enum { history, intel, map };
 /// What a panel's auto-hide watches, read once a tick.
 pub const Presence = struct {
     any_character_logged_in: bool,
+    has_several_clients: bool,
     is_eve_focused: bool,
 };
 
@@ -17,6 +18,8 @@ pub const Presence = struct {
 pub const Visibility = struct {
     /// Shows the panel with no character logged in, once forced or just taken out of the map; cleared when the last character logs out.
     is_forced_visible: bool = false,
+    /// Set with is_forced_visible: shows the panel with only one client running, until a second has opened.
+    is_one_client_forced: bool = false,
     /// Set by force(): shows the panel while EVE is unfocused, until EVE next has focus.
     is_focus_forced: bool = false,
     /// Last tick's any-character-logged-in, to catch the logout that clears is_forced_visible.
@@ -27,6 +30,8 @@ pub const Visibility = struct {
     pub const Conditions = struct {
         hides_without_characters: bool,
         any_character_logged_in: bool,
+        hides_with_one_client: bool = false,
+        has_several_clients: bool = false,
         hides_without_focus: bool = false,
         hide_delay_ms: u32 = 0,
         now_ms: u64 = 0,
@@ -34,17 +39,20 @@ pub const Visibility = struct {
 
     pub fn allows(self: Visibility, conditions: Conditions) bool {
         if (conditions.hides_without_characters and !conditions.any_character_logged_in and !self.is_forced_visible) return false;
+        if (conditions.hides_with_one_client and !conditions.has_several_clients and !self.is_one_client_forced) return false;
         if (!conditions.hides_without_focus or self.is_focus_forced) return true;
         const lost_ms = self.focus_lost_ms orelse return true;
         return conditions.now_ms -| lost_ms < conditions.hide_delay_ms;
     }
 
-    /// `allows` for a wanted panel; `settings` is its section, which has show, hidden, hide_when_no_characters, hide_when_no_eve_focus and hide_debounce_ms.
-    pub fn allowsFor(self: Visibility, settings: anytype, any_character_logged_in: bool, now_ms: u64) bool {
+    /// `allows` for a wanted panel; `settings` is its section, which has show, hidden, hide_debounce_ms and the hide_when_* settings.
+    pub fn allowsFor(self: Visibility, settings: anytype, presence: Presence, now_ms: u64) bool {
         // A panel can be hidden or turned off some time before its window is torn down.
         return isWanted(settings) and self.allows(.{
             .hides_without_characters = settings.hide_when_no_characters,
-            .any_character_logged_in = any_character_logged_in,
+            .any_character_logged_in = presence.any_character_logged_in,
+            .hides_with_one_client = settings.hide_when_one_client,
+            .has_several_clients = presence.has_several_clients,
             .hides_without_focus = settings.hide_when_no_eve_focus,
             .hide_delay_ms = settings.hide_debounce_ms,
             .now_ms = now_ms,
@@ -53,12 +61,19 @@ pub const Visibility = struct {
 
     /// The user asked for the panel, so it shows past whatever would hide it, even a hide delay already running.
     pub fn force(self: *Visibility) void {
-        self.is_forced_visible = true;
+        self.forceWithoutClients();
         self.is_focus_forced = true;
+    }
+
+    /// Shows the panel however few clients or characters there are; losing focus still hides it.
+    pub fn forceWithoutClients(self: *Visibility) void {
+        self.is_forced_visible = true;
+        self.is_one_client_forced = true;
     }
 
     pub fn release(self: *Visibility) void {
         self.is_forced_visible = false;
+        self.is_one_client_forced = false;
         self.is_focus_forced = false;
     }
 
@@ -66,6 +81,7 @@ pub const Visibility = struct {
     pub fn note(self: *Visibility, presence: Presence, now_ms: u64) void {
         if (self.had_characters and !presence.any_character_logged_in) self.is_forced_visible = false;
         self.had_characters = presence.any_character_logged_in;
+        if (presence.has_several_clients) self.is_one_client_forced = false;
         if (presence.is_eve_focused) {
             self.focus_lost_ms = null;
             self.is_focus_forced = false;
@@ -130,6 +146,11 @@ fn settingsHash(value: anytype) u64 {
     return hasher.final();
 }
 
+/// EVE in focus, with a character logged in on each client.
+fn playing(has_several_clients: bool) Presence {
+    return .{ .any_character_logged_in = true, .has_several_clients = has_several_clients, .is_eve_focused = true };
+}
+
 const HashSample = struct {
     name: []const u8 = "Jita",
     other_name: []const u8 = "",
@@ -150,46 +171,46 @@ test "a hidden panel shows while a character is logged in or the tray forces it"
 
 test "the last character logging out ends the tray's override" {
     var visibility: Visibility = .{ .is_forced_visible = true };
-    visibility.note(.{ .any_character_logged_in = false, .is_eve_focused = true }, 0);
+    visibility.note(.{ .any_character_logged_in = false, .has_several_clients = false, .is_eve_focused = true }, 0);
     try testing.expect(visibility.is_forced_visible);
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = true }, 0);
-    visibility.note(.{ .any_character_logged_in = false, .is_eve_focused = true }, 0);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = true }, 0);
+    visibility.note(.{ .any_character_logged_in = false, .has_several_clients = false, .is_eve_focused = true }, 0);
     try testing.expect(!visibility.is_forced_visible);
 }
 
 test "losing focus hides a panel once the delay has passed, and regaining it shows it" {
     var visibility: Visibility = .{};
-    const lost: Presence = .{ .any_character_logged_in = true, .is_eve_focused = false };
+    const lost: Presence = .{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = false };
     visibility.note(lost, 1000);
     visibility.note(lost, 1400);
     try testing.expect(visibility.allows(focusHideAt(1400)));
     try testing.expect(!visibility.allows(focusHideAt(1500)));
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = true }, 1600);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = true }, 1600);
     try testing.expect(visibility.allows(focusHideAt(1600)));
 }
 
 test "a quick switch restarts the delay" {
     var visibility: Visibility = .{};
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1000);
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = true }, 1200);
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1400);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = false }, 1000);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = true }, 1200);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = false }, 1400);
     try testing.expect(visibility.allows(focusHideAt(1600)));
 }
 
 test "focus doesn't hide a panel with the setting off" {
     var visibility: Visibility = .{};
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1000);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = false }, 1000);
     try testing.expect(visibility.allows(.{ .hides_without_characters = false, .any_character_logged_in = true, .now_ms = 9000 }));
 }
 
 test "forcing a panel keeps it up until EVE next has focus, then auto-hide resumes" {
     var visibility: Visibility = .{};
-    const lost: Presence = .{ .any_character_logged_in = true, .is_eve_focused = false };
+    const lost: Presence = .{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = false };
     visibility.note(lost, 1000);
     visibility.force();
     visibility.note(lost, 9000);
     try testing.expect(visibility.allows(focusHideAt(9000)));
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = true }, 9100);
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = true }, 9100);
     visibility.note(lost, 9200);
     try testing.expect(!visibility.allows(focusHideAt(9800)));
 }
@@ -198,20 +219,42 @@ test "a panel turned off or hidden by the user stays hidden, even one the tray h
     var visibility: Visibility = .{};
     visibility.force();
     var settings: panels.MapPanel = .{ .show = false };
-    try testing.expect(!visibility.allowsFor(&settings, true, 0));
+    try testing.expect(!visibility.allowsFor(&settings, playing(true), 0));
     settings.show = true;
-    try testing.expect(visibility.allowsFor(&settings, true, 0));
+    try testing.expect(visibility.allowsFor(&settings, playing(true), 0));
     settings.hidden = true;
-    try testing.expect(!visibility.allowsFor(&settings, true, 0));
+    try testing.expect(!visibility.allowsFor(&settings, playing(true), 0));
 }
 
 test "allowsFor reads the auto-hide settings of a panel's section" {
     var visibility: Visibility = .{};
     const settings: panels.HistoryPanel = .{ .show = true, .hide_when_no_characters = true, .hide_when_no_eve_focus = true, .hide_debounce_ms = 500 };
-    try testing.expect(!visibility.allowsFor(&settings, false, 0));
-    visibility.note(.{ .any_character_logged_in = true, .is_eve_focused = false }, 1000);
-    try testing.expect(visibility.allowsFor(&settings, true, 1400));
-    try testing.expect(!visibility.allowsFor(&settings, true, 1500));
+    const logged_out: Presence = .{ .any_character_logged_in = false, .has_several_clients = true, .is_eve_focused = true };
+    try testing.expect(!visibility.allowsFor(&settings, logged_out, 0));
+    visibility.note(.{ .any_character_logged_in = true, .has_several_clients = false, .is_eve_focused = false }, 1000);
+    try testing.expect(visibility.allowsFor(&settings, playing(true), 1400));
+    try testing.expect(!visibility.allowsFor(&settings, playing(true), 1500));
+}
+
+test "a panel hidden with one client running shows once a second opens" {
+    const visibility: Visibility = .{};
+    var settings: panels.MapPanel = .{ .show = true, .hide_when_one_client = true };
+    try testing.expect(!visibility.allowsFor(&settings, playing(false), 0));
+    try testing.expect(visibility.allowsFor(&settings, playing(true), 0));
+    settings.hide_when_one_client = false;
+    try testing.expect(visibility.allowsFor(&settings, playing(false), 0));
+}
+
+test "forcing a panel shows it with one client running, through a logout, until a second has opened" {
+    var visibility: Visibility = .{};
+    const settings: panels.MapPanel = .{ .show = true, .hide_when_one_client = true };
+    visibility.force();
+    visibility.note(playing(false), 0);
+    visibility.note(.{ .any_character_logged_in = false, .has_several_clients = false, .is_eve_focused = true }, 0);
+    visibility.note(playing(false), 0);
+    try testing.expect(visibility.allowsFor(&settings, playing(false), 0));
+    visibility.note(playing(true), 0);
+    try testing.expect(!visibility.allowsFor(&settings, playing(false), 0));
 }
 
 test "relativeTime rounds down to minutes, then hours" {

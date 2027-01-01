@@ -71,6 +71,8 @@ pub const ThumbnailSet = struct {
     visibility: state.VisibilityState = .visible,
     /// The client list's, which hides by its own settings but which the user hides and shows together with the thumbnails.
     list_visibility: state.VisibilityState = .visible,
+    /// The user showed both by hand with one client running, so hide_when_one_client waits until a second has opened.
+    is_one_client_forced: bool = false,
     /// The monitors the thumbnails were last placed on; only followScreens changes it after init.
     followed_screens: placement.Screens,
     /// The thumbnail repairLivePreviews last checked; only it writes it.
@@ -322,10 +324,8 @@ pub const ThumbnailSet = struct {
         thumbnail.replaceText(self.allocator, .group_badge_label, new_label);
     }
 
-    /// Reconciles focus, then marks thumbnails dirty whose session timer moved on.
+    /// Reconciles focus and the client count, then marks thumbnails dirty whose session timer moved on.
     fn updateThumbnailStates(self: *ThumbnailSet) void {
-        if (self.thumbnails.items.len == 0) return;
-
         self.reconcileThumbnailStates();
 
         const now: clock.Ticks = .now();
@@ -348,10 +348,11 @@ pub const ThumbnailSet = struct {
         return (self.view_mode.showsThumbnails() and self.visibility.isVisible()) or (self.view_mode.showsClientList() and self.isListShown());
     }
 
-    /// As a new set starts: shown, unless the auto-hide hides it while EVE is out of focus; a hide the user chose is forgotten.
+    /// As a new set starts: shown, unless the auto-hide hides it; what the user hid or showed by hand is forgotten.
     pub fn resetVisibility(self: *ThumbnailSet) void {
         const is_eve_focused = self.isEveWindowForeground();
-        self.visibility = state.VisibilityState.visible.afterAutoHide(self.focusHide(is_eve_focused));
+        self.is_one_client_forced = false;
+        self.visibility = state.VisibilityState.visible.afterAutoHide(self.autoHide(&self.config.thumbnail, is_eve_focused));
         self.list_visibility = .visible;
         self.applyListAutoVisibility(is_eve_focused);
         for (self.thumbnails.items) |*thumbnail| thumbnail.setVisibility(self.visibility);
@@ -359,7 +360,8 @@ pub const ThumbnailSet = struct {
 
     /// Hides the thumbnails and the client list, or shows both once neither is shown; hiding by hand persists through focus changes.
     pub fn toggleVisibility(self: *ThumbnailSet) void {
-        self.visibility = if (self.isAnyShown()) .hidden_manual else .visible;
+        self.is_one_client_forced = !self.isAnyShown();
+        self.visibility = if (self.is_one_client_forced) .visible else .hidden_manual;
         self.list_visibility = self.visibility;
         slog.info("Toggling the visibility of the thumbnails and client list: {}", .{self.visibility});
 
@@ -376,25 +378,31 @@ pub const ThumbnailSet = struct {
 
         // Checked again, since the setting or focus may have changed while the timer ran.
         const is_eve_focused = self.isEveWindowForeground();
-        self.visibility = self.visibility.afterAutoHide(self.focusHide(is_eve_focused));
+        self.visibility = self.visibility.afterAutoHide(self.autoHide(&self.config.thumbnail, is_eve_focused));
         for (self.thumbnails.items) |*thumbnail| {
             if (self.applyAutoVisibility(thumbnail, is_eve_focused)) self.renderHeld(thumbnail, "auto-hide");
         }
         self.applyHeldShows();
     }
 
-    fn focusHide(self: *const ThumbnailSet, is_eve_focused: bool) state.FocusHide {
-        return .{ .is_enabled = self.config.thumbnail.hide_when_no_eve_focus, .is_eve_focused = is_eve_focused };
+    /// `settings`: the section with hide_when_no_eve_focus and hide_when_one_client.
+    fn autoHide(self: *const ThumbnailSet, settings: anytype, is_eve_focused: bool) state.AutoHide {
+        return .{
+            .hides_without_focus = settings.hide_when_no_eve_focus,
+            .is_eve_focused = is_eve_focused,
+            .hides_with_one_client = settings.hide_when_one_client and !self.is_one_client_forced,
+            .has_several_clients = self.roster.hasSeveralClients(),
+        };
     }
 
     /// The list takes it up on its next render.
     pub fn applyListAutoVisibility(self: *ThumbnailSet, is_eve_focused: bool) void {
-        self.list_visibility = self.list_visibility.afterAutoHide(.{ .is_enabled = self.config.list_view.hide_when_no_eve_focus, .is_eve_focused = is_eve_focused });
+        self.list_visibility = self.list_visibility.afterAutoHide(self.autoHide(&self.config.list_view, is_eve_focused));
     }
 
     /// Returns whether it changed.
     pub fn applyAutoVisibility(self: *const ThumbnailSet, thumbnail: *ThumbnailWindow, is_eve_focused: bool) bool {
-        const target = thumbnail.visibility_state.afterAutoHide(self.focusHide(is_eve_focused));
+        const target = thumbnail.visibility_state.afterAutoHide(self.autoHide(&self.config.thumbnail, is_eve_focused));
         if (thumbnail.visibility_state == target) return false;
         thumbnail.setVisibility(target);
         return true;
@@ -422,21 +430,24 @@ pub const ThumbnailSet = struct {
         self.applyHeldShows();
     }
 
-    /// Takes up the roster's active window: redraws the thumbnails it left and reached, and shows any, and the client list, hidden while EVE had no focus.
+    /// Takes up the roster's active window and client count: redraws the thumbnails focus left and reached, and auto-hides or shows them and the client list.
     pub fn reconcileThumbnailStates(self: *ThumbnailSet) void {
         const old_active = self.drawn_active;
         const active = self.roster.active;
         self.drawn_active = active;
         const active_changed = old_active != active;
         const is_eve_focused = if (active) |focused| self.roster.contains(focused) else false;
-        if (is_eve_focused) {
-            self.visibility = self.visibility.afterAutoHide(self.focusHide(true));
-            self.applyListAutoVisibility(true);
-        }
+        if (self.roster.hasSeveralClients()) self.is_one_client_forced = false;
+        const thumbnail_hide = self.autoHide(&self.config.thumbnail, is_eve_focused);
+        self.visibility = self.visibility.afterTick(thumbnail_hide);
+        self.list_visibility = self.list_visibility.afterTick(self.autoHide(&self.config.list_view, is_eve_focused));
 
         for (self.thumbnails.items) |*thumbnail| {
-            // Losing focus hides only after the debounce timer, so only regaining it applies here.
-            if (is_eve_focused and self.applyAutoVisibility(thumbnail, true)) thumbnail.needs_render = true;
+            const target = thumbnail.visibility_state.afterTick(thumbnail_hide);
+            if (thumbnail.visibility_state != target) {
+                thumbnail.setVisibility(target);
+                thumbnail.needs_render = true;
+            }
 
             if (active_changed and (thumbnail.source_window == old_active or thumbnail.source_window == active)) {
                 thumbnail.needs_render = true;
@@ -732,7 +743,7 @@ pub const ThumbnailSet = struct {
             .system_name = strings.system_name,
             .cached_group_badge_label = strings.group_badge_label,
             .show_hold = if (thumbnail_windows.DRAWS_WHILE_HIDDEN) .held else .none,
-            .visibility_state = self.visibility.afterAutoHide(self.focusHide(self.isEveWindowForeground())),
+            .visibility_state = self.visibility.afterAutoHide(self.autoHide(&self.config.thumbnail, self.isEveWindowForeground())),
         };
         thumbnail.refreshConfigCache(self.config, self.auto_colors);
         return thumbnail;

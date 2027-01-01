@@ -269,6 +269,8 @@ fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, is_s
     try window.bind.toggle(context, thumbnail, "active_thumbnail_hidden", "Hide Active Thumbnail");
     try window.widgets.hintText(context, .src(@src()), "Hides the thumbnail of the client you're in.");
     if (is_simple_mode) return section.close(context);
+    try window.bind.toggle(context, thumbnail, "hide_when_one_client", "Hide When Only One Client Is Running");
+    try window.widgets.hintText(context, .src(@src()), "Comes back when a second one opens.");
     try window.bind.toggle(context, thumbnail, "hide_when_no_eve_focus", "Hide When No EVE Focus");
     try window.widgets.hintText(context, .src(@src()), "Thumbnails come back when you return to EVE.");
     const delay = try window.widgets.openGroup(context, .src(@src()), thumbnail.get("hide_when_no_eve_focus"));

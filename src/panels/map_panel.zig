@@ -120,8 +120,8 @@ pub const MapPanel = struct {
     }
 
     /// Accounts for map_panel.hidden, the panel's auto-hide settings and the tray-toggle override.
-    pub fn isVisible(self: *const MapPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        return self.window != null and self.visibility.allowsFor(&config.map_panel, any_character_logged_in, clock.Ticks.now().ms);
+    pub fn isVisible(self: *const MapPanel, config: *const config_mod.Config, presence: panel_look.Presence) bool {
+        return self.window != null and self.visibility.allowsFor(&config.map_panel, presence, clock.Ticks.now().ms);
     }
 
     /// Selects and ripples `system` for an Intel Panel row, opening its region if needed; brings up a hidden map, but not one turned off.
@@ -147,15 +147,15 @@ pub const MapPanel = struct {
     }
 
     /// Keyed on isVisible(), not the window: a visible map hides, and any other is turned on and shown past its auto-hide.
-    pub fn toggle(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        const is_visible = self.isVisible(&context.store.live, any_character_logged_in);
+    pub fn toggle(self: *MapPanel, context: panel_host.Context, presence: panel_look.Presence) void {
+        const is_visible = self.isVisible(&context.store.live, presence);
         panel_lifecycle.toggle(self, context, is_visible);
         if (!is_visible) self.redraw();
     }
 
     /// Turns the map on if needed, shows it past its auto-hide and brings it forward; does nothing in Simple Mode.
-    pub fn open(self: *MapPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        if (self.isVisible(&context.store.live, any_character_logged_in)) {
+    pub fn open(self: *MapPanel, context: panel_host.Context, presence: panel_look.Presence) void {
+        if (self.isVisible(&context.store.live, presence)) {
             self.visibility.force();
         } else {
             panel_lifecycle.show(self, context);
@@ -232,7 +232,7 @@ pub const MapPanel = struct {
         self.pump(allocator);
 
         const window = if (self.window) |*w| w else return;
-        if (!self.isVisible(config, presence.any_character_logged_in)) {
+        if (!self.isVisible(config, presence)) {
             self.hideWindow();
             return;
         }

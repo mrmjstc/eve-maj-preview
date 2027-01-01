@@ -14,6 +14,7 @@
 - Click Through for the Map, Intel and Alert History panels, with a hotkey and tray item to pause it, and Hide Background and Buttons to draw just the map over the game
 - Windows taskbar: open the Map, Intel Panel, Alert History or settings from the app's right-click menu, and Block Taskbar Peek, on by default, stops client previews hiding the thumbnails
 - Mining rate: a green ▲ while it climbs, a green = while it's steady and a red ▼ while a laser is idle, in place of a circle per laser; the Client List can show it in ISK, per hour or per minute
+- Hide When Only One Client Is Running: a setting each for the thumbnails, Client List, Map, Intel Panel and Alert History
 - Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
 - Settings window: Ctrl+F searches the settings of every tab
 - Linux: Preview Frame Rate limits how often thumbnails update, 30 fps by default, for less CPU use

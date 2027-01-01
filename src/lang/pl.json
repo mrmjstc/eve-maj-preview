@@ -527,6 +527,8 @@
   "When off, texts stay solid while the thumbnail fades.": "Wyłączone: teksty pozostają pełne, gdy miniatura blednie.",
   "Hide Active Thumbnail": "Ukryj aktywną miniaturę",
   "Hides the thumbnail of the client you're in.": "Ukrywa miniaturę klienta, w którym jesteś.",
+  "Hide When Only One Client Is Running": "Ukryj, gdy działa tylko jeden klient",
+  "Comes back when a second one opens.": "Wraca, gdy uruchomi się drugi.",
   "Hide When No EVE Focus": "Ukryj bez fokusu EVE",
   "Thumbnails come back when you return to EVE.": "Miniatury wracają, gdy wrócisz do EVE.",
   "Hide Delay": "Opóźnienie ukrywania",

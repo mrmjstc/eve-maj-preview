@@ -233,6 +233,7 @@ pub const Thumbnail = struct {
     thumbnail_opacity: u8 = 255,
     apply_opacity_to_overlay_texts: bool = true,
     active_thumbnail_hidden: bool = false,
+    hide_when_one_client: bool = false,
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
 

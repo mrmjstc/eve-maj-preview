@@ -71,6 +71,7 @@ pub const ListView = struct {
     bounty_update_interval_ms: u32 = 1000,
     /// A line under the rows adding up their shown rates.
     show_totals: bool = false,
+    hide_when_one_client: bool = false,
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
 
@@ -114,6 +115,7 @@ pub const HistoryPanel = struct {
     remember_position: bool = true,
     always_on_top: bool = true,
     hide_when_no_characters: bool = true,
+    hide_when_one_client: bool = false,
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
@@ -171,6 +173,7 @@ pub const MapPanel = struct {
     lock_position: bool = false,
     remember_position: bool = true,
     hide_when_no_characters: bool = false,
+    hide_when_one_client: bool = false,
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
@@ -317,6 +320,7 @@ pub const IntelPanel = struct {
     /// While detached; inside the map it follows map_panel.always_on_top.
     always_on_top: bool = true,
     hide_when_no_characters: bool = false,
+    hide_when_one_client: bool = false,
     hide_when_no_eve_focus: bool = false,
     hide_debounce_ms: u32 = 500,
     opacity: u8 = 255,
