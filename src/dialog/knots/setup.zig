@@ -261,7 +261,7 @@ fn tryIt(window: *Window, context: *ui.Frame) !void {
 
 fn members(window: *Window, context: *ui.Frame, draft: *Draft) !void {
     if (draft.characters.items.len == 0) {
-        try modalText(context, .src(@src()), "No characters in this group yet. Add one below, or every open client with Add Open Clients.");
+        try modalText(context, .src(@src()), "No characters yet. Add one below, or every open client with Add Open Clients.");
         return;
     }
     var removed_index: ?usize = null;

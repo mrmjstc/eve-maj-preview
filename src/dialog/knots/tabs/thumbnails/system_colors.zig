@@ -27,7 +27,7 @@ pub fn show(window: *Window, context: *ui.Frame, pane: ui.Key) !void {
     _ = try add_row.open(context);
     if (try widgets.glyphButton(context, .str("knots.system_color.add"), .add, "Add System Color", &style.add_button, false)) try addEntry(window, context, profile, pane);
     try add_row.close(context);
-    try window.widgets.cardNote(context, .str("knots.system_color.note"), "Separate names with commas. * is any text, ? one character, # one digit, so J###### is every wormhole. Exact names win. Used on thumbnails and in the Client List.", null);
+    try window.widgets.cardNote(context, .str("knots.system_color.note"), "Separate with commas. * is any text, ? one character, # one digit.", null);
     if (removed_index) |index| profile.remove("system_colors", index);
 }
 

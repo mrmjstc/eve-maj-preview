@@ -73,7 +73,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     }
     const action = try list.close(context, .{
         .add_label = "Add Window Filter",
-        .note = "Gives other apps a thumbnail too, matched by window class or executable.",
+        .note = "Gives other apps thumbnails too.",
     });
     if (action == .add) addFilter(window, profile);
 }
@@ -172,8 +172,8 @@ fn carryRename(profile: ProfileRef, old_name: []const u8, new_name: []const u8) 
     for (0..profile.target.hotkey_groups.items.len) |group_index| {
         const group = profile.item("hotkey_groups", group_index);
         const members = group.target.characters.items;
-        const old_index = for (members, 0..) |member, at| {
-            if (std.mem.eql(u8, member, old_name)) break at;
+        const old_index = for (members, 0..) |member, member_index| {
+            if (std.mem.eql(u8, member, old_name)) break member_index;
         } else continue;
         const is_already_member = for (members) |member| {
             if (std.mem.eql(u8, member, new_name)) break true;

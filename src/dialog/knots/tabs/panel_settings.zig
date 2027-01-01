@@ -45,7 +45,7 @@ pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
         try window.bind.sizeBoxes(context, ref, "width", "height");
         try size.close(context);
     }
-    window.widgets.describeRow("Lower lets you see through the panel.");
+    window.widgets.describeRow("Lower is more see-through.");
     try window.bind.slider(context, ref, "opacity", "Opacity", .{ .display = .percent_of_255 });
     window.widgets.describeRow("Opens where you last left it.");
     try window.bind.toggle(context, ref, "remember_position", "Remember Position");
@@ -57,17 +57,17 @@ pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
     try window.bind.toggle(context, ref, "always_on_top", "Always on Top");
     if (comptime panel_window.ABOVE_OVERLAYS_IS_SUPPORTED and @hasField(Settings, "above_overlays")) {
         const group = try widgets.openGroup(context, ui.Key.str("knots.panel.window.above_overlays").indexed(index), ref.get("always_on_top"));
-        window.widgets.describeRow("Keeps the panel over the thumbnails and other panels where they overlap.");
+        window.widgets.describeRow("Keeps the panel over thumbnails and other panels.");
         try window.bind.toggle(context, ref, "above_overlays", "Above Thumbnails and Panels");
         try group.close(context);
     }
     if (comptime @hasField(Settings, "click_through")) {
-        window.widgets.describeRow("Clicks reach the window beneath. A hotkey or the tray menu turns it back.");
+        window.widgets.describeRow("Clicks go to what's behind. A hotkey or the tray pauses it.");
         try window.bind.toggle(context, ref, "click_through", "Click Through");
     }
     if (comptime @hasField(Settings, "map_only")) {
         const group = try widgets.openGroup(context, .src(@src()), ref.get("click_through"));
-        window.widgets.describeRow("Draws just the map over the window beneath, until Click Through is paused.");
+        window.widgets.describeRow("Draws only the map, until Click Through is paused.");
         try window.bind.toggle(context, ref, "map_only", "Hide Background and Buttons");
         try group.close(context);
     }
@@ -89,7 +89,7 @@ pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
 /// `ref`: as for windowRows.
 pub fn fontRow(window: *Window, context: *ui.Frame, ref: anytype, hint: []const u8) !void {
     const is_font_used = themeOf(window).fonts.panel_face == null;
-    window.widgets.describeRow(if (is_font_used) hint else "The EVE Theme draws in EVE's own font, so only the size and weight apply.");
+    window.widgets.describeRow(if (is_font_used) hint else "The EVE Theme has its own font; only size and weight apply.");
     try window.bind.fontRow(context, ref, "font_name", "font_size", "font_weight", is_font_used);
 }
 

@@ -20,7 +20,7 @@ const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
-const FILE_HINT = "Select an old EVE-X Preview (.json), EVE-O Preview (.json), or EVE-APM Preview (.ini) file, or an EVE-Maj Preview profile (.json) \u{2014} format is detected automatically.";
+const FILE_HINT = "An EVE-X, EVE-O or EVE-Maj Preview .json file, or an EVE-APM .ini file.";
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const NEW_NAME_KEY: ui.Key = .str("knots.import.new_name");
 

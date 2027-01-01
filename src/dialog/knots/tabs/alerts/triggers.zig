@@ -28,11 +28,11 @@ pub fn show(window: *Window, context: *ui.Frame, event: notification.Kind) !void
             try window.bind.number(context, profile.child("mining"), "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
         },
         .stopped_shooting => {
-            window.widgets.describeRow("Without a shot, once shooting has lasted 15 s. Misses and drones count.");
+            window.widgets.describeRow("Without a shot, after 15 s of shooting.");
             try window.bind.number(context, profile.child("combat"), "stopped_alert_window_seconds", "Silence Window", .{ .unit = "s" });
         },
         .damage => {
-            window.widgets.describeRow("For Taking Damage and Attacked by Player, separated by commas. The damage still counts.");
+            window.widgets.describeRow("Shared by Taking Damage and Attacked by Player.");
             const weapons = try window.widgets.openStackedBinding(context, .str("knots.alerts.weapons"), "Exclude Weapons");
             try window.bind.textBox(context, profile.child("combat"), "damage_alert_excluded_weapons", "e.g. Smartbomb, Warp Scrambler");
             try weapons.close(context);

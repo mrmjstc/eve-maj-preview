@@ -38,7 +38,7 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         .timestamps => try window.widgets.cardNote(context, .str("knots.notification_history.timestamps"), "Shows how long ago each row came in, like \"5m ago\".", null),
         .merge_repeats => {
             const merge = try widgets.openGroup(context, .str("knots.notification_history.merge"), history.get("merge_enabled"));
-            window.widgets.describeRow("Repeats this close together share a row with a count; click it to expand.");
+            window.widgets.describeRow("Repeats in this time share a row. Click it to expand.");
             try window.bind.number(context, history, "merge_window_sec", "Merge Window", .{ .unit = "s" });
             try merge.close(context);
         },
@@ -53,7 +53,7 @@ fn categories(window: *Window, context: *ui.Frame, history: HistoryRef) !void {
         try window.bind.toggle(context, history, "show_" ++ @tagName(category), names.ofCategory(category));
     }
     try filters.close(context);
-    try window.widgets.cardNote(context, .str("knots.notification_history.categories.note"), "Clicking a chip on the panel switches its category too. With the chips off, every category shows.", null);
+    try window.widgets.cardNote(context, .str("knots.notification_history.categories.note"), "The panel's chips switch these too. Without chips, all show.", null);
 }
 
 fn historyRef(window: *Window, ref_index: usize) HistoryRef {

@@ -108,14 +108,14 @@ fn whatItListensFor(window: *Window, context: *ui.Frame, rule: RuleRef) !bool {
 
     const kind_before = rule.get("kind");
     window.widgets.describeRow(switch (kind_before) {
-        .intel => "A message that names a system near one of your clients, alerted on the nearest one.",
+        .intel => "A message naming a system near your clients.",
         .keyword => "A message that holds one of your words.",
     });
     try window.bind.segmented(context, rule, "kind", "Type", &.{ "Intel", "Keyword" });
     const kind = rule.get("kind");
     if (kind != kind_before) rule.child("alert").set("show_text", kind.showsTextByDefault());
 
-    try listRow(window, context, rule, "channels", "Channels", "Only these are read. Separate with commas; * is any text, ? one character, # one digit.", "e.g. *.imperium, Fleet");
+    try listRow(window, context, rule, "channels", "Channels", "Separate with commas. * is any text, ? one character, # one digit.", "e.g. *.imperium, Fleet");
     switch (kind) {
         .intel => {
             window.widgets.describeRow("From the nearest client; 0 is the same system only.");

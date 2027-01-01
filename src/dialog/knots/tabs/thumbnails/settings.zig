@@ -22,7 +22,7 @@ const BorderFields = struct {
 
 pub fn picture(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
     const was_live = thumbnail.get("show_live_preview");
-    window.widgets.describeRow("Off shows a plain fill, which is lighter on your PC. Zoom on Hover then does nothing.");
+    window.widgets.describeRow("Off is lighter on your PC, but stops Zoom on Hover.");
     try window.bind.toggle(context, thumbnail, "show_live_preview", "Live Picture");
     if (window.session.global().get("simple_mode")) {
         // Simple Mode has no Blank Color, so a blank thumbnail takes the dimmed border.
@@ -30,7 +30,7 @@ pub fn picture(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
         return;
     }
     if (live_preview.FRAME_RATE_IS_SUPPORTED) {
-        window.widgets.describeRow("How often thumbnails and the hover zoom update; lower is lighter on your PC.");
+        window.widgets.describeRow("Lower is lighter on your PC.");
         try window.bind.number(context, thumbnail, "preview_frame_rate", "Preview Frame Rate", .{ .unit = "fps" });
     }
     // Never greyed out, as a character can have a plain fill while Live Picture is on.
@@ -38,7 +38,7 @@ pub fn picture(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
     window.widgets.describeRow("A dark shade of each character's focused border.");
     try window.bind.toggle(context, thumbnail, "blank_dims_border", "Use Dimmed Border Color");
     const color = try widgets.openGroup(context, .str("knots.thumbnails.fill.color"), !thumbnail.get("blank_dims_border"));
-    window.widgets.describeRow("Used when the switch above is off. Characters can choose their own.");
+    window.widgets.describeRow("Used while the switch above is off.");
     try window.bind.rgb(context, thumbnail, "blank_thumbnail_color", "Blank Color");
     try color.close(context);
 }
@@ -76,7 +76,7 @@ pub fn borders(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
 
 pub fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
     const is_simple_mode = window.session.global().get("simple_mode");
-    window.widgets.describeRow("Lower lets you see through thumbnails.");
+    window.widgets.describeRow("Lower is more see-through.");
     try window.bind.slider(context, thumbnail, "thumbnail_opacity", "Opacity", .{ .display = .percent_of_255 });
     if (!is_simple_mode) {
         window.widgets.describeRow("When off, texts stay solid while the thumbnail fades.");
@@ -101,7 +101,7 @@ pub fn placement(window: *Window, context: *ui.Frame, ref_index: usize) !void {
     interaction.index = ref_index;
     // Click Through already stops dragging, as on Placement.
     const lock = try widgets.openGroup(context, .str("knots.thumbnails.lock"), !interaction.get("click_through"));
-    window.widgets.describeRow("Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.");
+    window.widgets.describeRow("Unlocked, right-drag moves one; hold Ctrl to move all.");
     try window.bind.invertedToggle(context, interaction, "enable_dragging", "Lock Thumbnail Positions");
     try lock.close(context);
 }

@@ -48,7 +48,7 @@ pub fn logsNotice(window: *Window, context: *ui.Frame, key: ui.Key) !void {
 
 fn timing(window: *Window, context: *ui.Frame, ref: NotificationRef) !void {
     const card = try window.widgets.openCard(context, "Timing", .{});
-    window.widgets.describeRow("Holds back alerts for a character you just clicked, where Suppress After Click is on.");
+    window.widgets.describeRow("Skips alerts for a character you just clicked, if Suppress After Click is on.");
     try window.bind.number(context, ref, "suppress_click_duration_ms", "Suppress After Click For", .{ .shows_seconds = true, .unit = "s" });
     window.widgets.describeRow("How long after an alert the Alerted Characters keys still reach a character.");
     try window.bind.number(context, ref, "notified_cycle_retention_seconds", "Keep in Alerted Characters For", .{ .unit = "s" });

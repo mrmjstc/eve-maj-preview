@@ -42,8 +42,8 @@ const RegionLayout = enum {
     fn hint(self: RegionLayout) []const u8 {
         return switch (self) {
             .apart => "Regions shown together are kept well apart.",
-            .compact => "Regions fit into each other's empty space, so they're drawn larger with shorter lines between them.",
-            .spread_out => "Systems are spaced evenly, with fewer gates crossing and more room for names. They no longer sit where EVE's map has them.",
+            .compact => "Regions fit together closely, so they're drawn larger.",
+            .spread_out => "Evenly spaced, so names fit, but not laid out like EVE's map.",
         };
     }
 };
@@ -80,7 +80,7 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         .navigation => try navigation(window, context, map),
         .background_names => try colors.backgroundAndNames(window, context, map_colors),
         .live_data => try widgets.cardText(context, .str("knots.map.live_data"), &.{
-            "Kills, jumps and sovereignty come from CCP and cover the last hour. With an Eve Stars token, the bar beside the metrics also sums the last 24 hours or 7 days.",
+            "Covers the last hour. An Eve Stars token adds 24h and 7d.",
             "Storms, Incursions, Sov Timers and Thera & Turnur need it on.",
         }),
         .your_characters => try colors.yourCharacters(window, context, map, map_colors),
@@ -96,11 +96,11 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         },
         .sov_timers => {
             try liveDataNotice(window, context, map, part);
-            try window.map_preview.colorRow(window, context, map_colors, "sov_timer_color", "Color", "The square on a contested system, its countdown and its constellation's zone.");
+            try window.map_preview.colorRow(window, context, map_colors, "sov_timer_color", "Color", "The square, the countdown and the constellation's zone.");
         },
         .wormholes => {
             try liveDataNotice(window, context, map, part);
-            try window.map_preview.colorRow(window, context, map_colors, "wormhole_color", "Color", "The dashed lines marking a wormhole to either, and the ring around Turnur.");
+            try window.map_preview.colorRow(window, context, map_colors, "wormhole_color", "Color", "The dashed lines to either, and the ring around Turnur.");
         },
         .ansiblex => {
             try eveStarsNotice(window, context, part);
@@ -109,13 +109,13 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         },
         .kills => try kills(window, context, map, map_colors),
         .intel => try intel(window, context),
-        .region_dividers => try window.map_preview.colorRow(window, context, map_colors, "region_divider_color", "Color", "The lines Region Dividers draws between regions shown together."),
+        .region_dividers => try window.map_preview.colorRow(window, context, map_colors, "region_divider_color", "Color", "The lines between regions shown together."),
         .eve_stars => try eveStars(window, context),
         .routes => try routes(window, context, map, map_colors),
         .jump_range => {
-            try window.map_preview.colorRow(window, context, map_colors, "jump_range_color", "Jump Range", "Systems a ship can jump to, and the ring around the one it jumps from.");
+            try window.map_preview.colorRow(window, context, map_colors, "jump_range_color", "Jump Range", "Systems in range, and the ring around the starting one.");
             try window.map_preview.colorRow(window, context, map_colors, "out_of_range_color", "Out of Jump Range", "Systems the ship can't reach.");
-            try window.widgets.cardNote(context, .str("knots.map.range.note"), "Right-click a system on the map and pick Jump Range to choose a ship.", null);
+            try window.widgets.cardNote(context, .str("knots.map.range.note"), "Right-click a system and pick Jump Range to choose a ship.", null);
         },
     }
 }
@@ -128,7 +128,7 @@ fn fetchedSwitch(window: *Window, context: *ui.Frame, map: MapRef, comptime fiel
 }
 
 fn layout(window: *Window, context: *ui.Frame, map: MapRef) !void {
-    try panel_settings.fontRow(window, context, map, "For the systems' names. Those that don't fit show when you hover their system.");
+    try panel_settings.fontRow(window, context, map, "For system names. Hover a system to see one that doesn't fit.");
     window.map_preview.lightRow(window, .system_names);
     const current: RegionLayout = .current(map);
     window.widgets.describeRow(current.hint());
@@ -136,18 +136,18 @@ fn layout(window: *Window, context: *ui.Frame, map: MapRef) !void {
     const picked = try window.widgets.segmented(context, .str("knots.map.region_layout.ways"), &.{ "Apart", "Compact", "Spread Out" }, @backingInt(current));
     if (picked) |index| std.enums.values(RegionLayout)[index].save(map);
     try row.close(context);
-    window.widgets.describeRow("Also shows systems this many jumps into the next regions; 0 shows none.");
+    window.widgets.describeRow("How far into the next regions the map shows.");
     try window.bind.number(context, map, "border_jumps", "Neighboring Systems", .{ .unit = "jumps", .singular_unit = "jump" });
     window.map_preview.lightRow(window, .neighboring_systems);
-    try window.widgets.cardNote(context, .str("knots.map.border.note"), "Shift+click a gate leading out of the map to show 5 jumps past that border alone. Shift+click it again to hide them.", null);
+    try window.widgets.cardNote(context, .str("knots.map.border.note"), "Shift+click a gate leading off the map to toggle 5 jumps past it.", null);
 }
 
 fn navigation(window: *Window, context: *ui.Frame, map: MapRef) !void {
-    window.widgets.describeRow("Opens a client's region when you switch to it, or when it jumps into another.");
+    window.widgets.describeRow("Opens a client's region when you switch to it or it jumps.");
     try window.bind.toggle(context, map, "follow_active", "Follow Active Client");
-    window.widgets.describeRow("Scrolling out past the whole region opens the New Eden map. Off, only the map's title and the zoom-out button open it.");
+    window.widgets.describeRow("Scroll out past the region to open the New Eden map.");
     try window.bind.toggle(context, map, "wheel_opens_new_eden", "Scroll Out to New Eden");
-    try window.widgets.cardNote(context, .str("knots.map.regions.note"), "Pick regions with the map's Regions button, or click a gate leading out of the map.", null);
+    try window.widgets.cardNote(context, .str("knots.map.regions.note"), "Pick regions with the Regions button, or click a gate to one.", null);
 }
 
 fn storms(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRef) !void {
@@ -169,42 +169,42 @@ fn kills(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRef
 
 fn intel(window: *Window, context: *ui.Frame) !void {
     if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .str("knots.map.intel.logs"), "Intel comes from EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
+        try window.widgets.noticeWithButton(context, .str("knots.map.intel.logs"), "Needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
-    try window.widgets.cardNote(context, .str("knots.map.intel.note"), "How long intel stays, its colors and the panel that lists it are on their own tab.", .toPage(.intel));
+    try window.widgets.cardNote(context, .str("knots.map.intel.note"), "Intel's colors, timing and panel are on their own tab.", .toPage(.intel));
 }
 
 fn eveStars(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     const group = try widgets.openGroup(context, .str("knots.map.eve_stars"), global.get("evestars_enabled"));
-    window.widgets.describeRow("Make one on the Eve Stars site, under Pilot then API. It's kept on this PC, outside your profiles.");
+    window.widgets.describeRow("Make one under Pilot, then API. Kept on this PC for all profiles.");
     const row = try window.widgets.openStackedBinding(context, .str("knots.map.token"), "API Token");
     try window.bind.textBox(context, global, "evestars_token", "evestars_...");
     const is_clicked = try widgets.glyphButton(context, .str("knots.map.token.get"), .open_window, "Get a Token", &style.add_button, false);
     if (is_clicked) shell.openUrl(evestars.SITE_URL) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ evestars.SITE_URL, err });
     try row.close(context);
-    try window.widgets.cardNote(context, .str("knots.map.token.note"), "Then right-click a system on the map, or a report in the Intel Panel, to set it as a group's or character's destination.", null);
+    try window.widgets.cardNote(context, .str("knots.map.token.note"), "Then right-click a system or intel report to set a destination.", null);
     try group.close(context);
 }
 
 fn routes(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRef) !void {
     try eveStarsNotice(window, context, .routes);
     const group = try widgets.openGroup(context, .str("knots.map.routes"), window.session.global().get("evestars_enabled"));
-    window.widgets.describeRow("Keep this the same as the game's autopilot setting, or a client may route differently between waypoints.");
+    window.widgets.describeRow("Match the game's autopilot setting, or clients may fly differently.");
     const preference = try window.widgets.openWrappingBinding(context, .str("knots.map.route_preference"), "Route Preference");
     try window.bind.segmentedBox(context, map, "route_preference", &.{ "Shorter", "Safer", "Less Secure" });
     try preference.close(context);
-    window.widgets.describeRow("Your Eve Stars account's gates. Keep the game's Ansiblex setting the same.");
+    window.widgets.describeRow("Your Eve Stars gates. Match the game's Ansiblex setting.");
     try window.bind.toggle(context, map, "route_ansiblex", "Use Ansiblex Gates");
     const zones = try widgets.openGroup(context, .str("knots.map.zones"), map.get("route_ansiblex"));
-    window.widgets.describeRow("Zone 1 is within 5 ly of the gate's capital, each next one 5 ly further.");
+    window.widgets.describeRow("Each is 5 ly further from the capital.");
     try window.bind.toggleSegments(context, map, &ZONE_FIELDS, "Avoid Zones", &.{ "1", "2", "3", "4", "5" });
     try zones.close(context);
-    window.widgets.describeRow("Flies the planned route whatever the game's autopilot settings, but takes a little longer to send.");
+    window.widgets.describeRow("Ignores the game's autopilot setting, but is slower to send.");
     try window.bind.toggle(context, map, "route_every_waypoint", "Every System as Waypoint");
     try group.close(context);
     try window.map_preview.colorRow(window, context, map_colors, "route_color", "Planned Routes", "The line under the gates of a route planned with Eve Stars.");
-    try window.map_preview.colorRow(window, context, map_colors, "avoided_color", "Avoided Systems", "The cross on systems your routes avoid. Right-click a system on the map to add or remove it.");
+    try window.map_preview.colorRow(window, context, map_colors, "avoided_color", "Avoided Systems", "Marked with a cross. Right-click a system to avoid it.");
 }
 
 fn liveDataNotice(window: *Window, context: *ui.Frame, map: MapRef, part: Part) !void {

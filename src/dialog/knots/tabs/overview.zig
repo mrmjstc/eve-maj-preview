@@ -146,9 +146,9 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 fn gettingStarted(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
     const steps = [_]Step{
-        .{ .title = "Turn On Log Monitoring", .hint = "Shows each character's system, and alerts you to fleet invites, damage and more. It only reads files on this PC.", .target = .log_monitoring, .is_done = window.session.global().target.chatlog.enabled },
-        .{ .title = "Make a Hotkey Group", .hint = "List the characters you play together and give them one key, so each press brings the next one forward.", .target = .hotkey_group, .is_done = hasCyclingGroup(profile) },
-        .{ .title = "Place Your Thumbnails", .hint = "Drag each one where you want it, or draw an area and have them arranged for you.", .target = .placement, .is_done = setup.isPlaced(profile) },
+        .{ .title = "Turn On Log Monitoring", .hint = "Shows systems, and alerts you to damage and more. Only reads files on this PC.", .target = .log_monitoring, .is_done = window.session.global().target.chatlog.enabled },
+        .{ .title = "Make a Hotkey Group", .hint = "Give characters you play together one key that steps through them.", .target = .hotkey_group, .is_done = hasCyclingGroup(profile) },
+        .{ .title = "Place Your Thumbnails", .hint = "Drag each one into place, or draw an area to have them arranged.", .target = .placement, .is_done = setup.isPlaced(profile) },
     };
     const card = try window.widgets.openCard(context, "Get Started", .{ .hint = "Three steps to switching with one key." });
     for (steps, 0..) |step, index| try stepRow(window, context, step, index);
@@ -192,7 +192,7 @@ fn stepRow(window: *Window, context: *ui.Frame, step: Step, index: usize) !void 
 
 fn comingFromAnotherTool(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "Coming From Another Tool?", .{});
-    window.widgets.describeRow("From EVE-O Preview, EVE-X Preview, EVE-APM or an EVE-Maj profile. You choose what to bring.");
+    window.widgets.describeRow("From EVE-O, EVE-X, EVE-APM or another EVE-Maj profile.");
     const row = try window.widgets.openBinding(context, .src(@src()), "Import Your Settings");
     const is_clicked = try widgets.glyphButton(context, .src(@src()), .import, "Import Settings", &style.add_button, false);
     try row.close(context);

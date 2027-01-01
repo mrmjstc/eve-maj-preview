@@ -28,7 +28,7 @@ const PANEL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_toggle_intel_panel", .hint = "Shows or hides it." } },
     .{ .binding = .{ .field = "hotkey_toggle_notification_history", .hint = "Shows or hides it." } },
     .{ .binding = .{ .field = "hotkey_clear_notification_history", .hint = "Empties it." } },
-    .{ .binding = .{ .field = "hotkey_toggle_panel_click_through", .hint = "Lets you use the panels set to Click Through, then lets clicks through them again." } },
+    .{ .binding = .{ .field = "hotkey_toggle_panel_click_through", .hint = "Lets you click panels set to Click Through, until you press it again." } },
 };
 const THUMBNAIL_ROWS = [_]Row{
     .{ .binding = .{ .field = "hotkey_toggle_dragging", .hint = "Lets you move thumbnails with the mouse." } },

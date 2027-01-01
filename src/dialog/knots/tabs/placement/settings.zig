@@ -12,7 +12,7 @@ pub fn dragging(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     const interaction = profile.child("interaction");
     const group = try widgets.openGroup(context, .str("knots.placement.dragging"), !interaction.get("click_through"));
-    window.widgets.describeRow("Right-drag moves one thumbnail, Ctrl+right-drag moves them all.");
+    window.widgets.describeRow("Right-drag moves one thumbnail; hold Ctrl to move all.");
     try window.bind.toggle(context, interaction, "enable_dragging", "Enable Dragging");
     try group.close(context);
     window.widgets.describeRow("When off, thumbnails always start at the Start Position.");
@@ -37,7 +37,7 @@ pub fn snapping(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, ref, "panel_edges", "Panel Edges");
     window.widgets.describeRow("Includes characters that aren't logged in.");
     try window.bind.toggle(context, ref, "ghost_positions", "Other Characters' Saved Positions");
-    window.widgets.describeRow("How close a thumbnail gets before it snaps into place.");
+    window.widgets.describeRow("How close a thumbnail gets before it snaps.");
     try window.bind.number(context, ref, "threshold", "Snap Distance", .{ .unit = "px" });
     try group.close(context);
     window.widgets.describeRow("Shows where your other characters' thumbnails go.");
@@ -47,7 +47,7 @@ pub fn snapping(window: *Window, context: *ui.Frame) !void {
 
 pub fn newThumbnails(window: *Window, context: *ui.Frame) !void {
     const display = window.session.profile().child("display");
-    window.widgets.describeRow("Characters with no saved position line up from here, left to right.");
+    window.widgets.describeRow("New thumbnails line up from here.");
     const start = try window.widgets.openWrappingBinding(context, .str("knots.placement.start"), "Start Position");
     window.widgets.useRowPart("X");
     try window.bind.unitNumberBox(context, display, "start_x", "x", .{});
@@ -55,7 +55,7 @@ pub fn newThumbnails(window: *Window, context: *ui.Frame) !void {
     try window.bind.unitNumberBox(context, display, "start_y", "y", .{});
     window.widgets.useRowPart(null);
     try start.close(context);
-    window.widgets.describeRow("The gap between thumbnails lined up from the Start Position.");
+    window.widgets.describeRow("The gap between new thumbnails.");
     try window.bind.number(context, display, "new_thumbnail_spacing", "Spacing", .{ .unit = "px" });
 }
 
@@ -72,7 +72,7 @@ pub fn panelSnapping(window: *Window, context: *ui.Frame) !void {
         window.widgets.describeRow("Panels stick to thumbnails' edges.");
         try window.bind.toggle(context, ref, "thumbnail_edges", "Thumbnail Edges");
     }
-    window.widgets.describeRow("How close a panel gets before it snaps into place.");
+    window.widgets.describeRow("How close a panel gets before it snaps.");
     try window.bind.number(context, ref, "threshold", "Snap Distance", .{ .unit = "px" });
     try group.close(context);
 }

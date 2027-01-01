@@ -93,7 +93,7 @@ fn when(window: *Window, context: *ui.Frame, subject: Subject, alert: AlertRef) 
             try window.bind.number(context, alert, "throttle_ms", "Cooldown", .{ .shows_seconds = true, .unit = "s" });
         },
         .rule => |index| {
-            window.widgets.describeRow("The same system or keyword stays quiet this long.");
+            window.widgets.describeRow("For each system or keyword.");
             try window.bind.number(context, subject_mod.ruleAt(window, index), "cooldown_ms", "Cooldown", .{ .shows_seconds = true, .unit = "s" });
         },
     }

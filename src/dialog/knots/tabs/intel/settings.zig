@@ -43,7 +43,7 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
     colors.index = MAP_INDEX_OFFSET + ref_index;
     switch (part) {
         .marked_systems => {
-            window.widgets.describeRow("New intel is a large circle, which shrinks over this time and then goes.");
+            window.widgets.describeRow("The circle shrinks over this time, then disappears.");
             try window.bind.number(context, window.session.profile().child("intel"), "shrink_sec", "Keep Intel For", .{ .unit = "s" });
             window.intel_preview.lightRow(window, .{ .layer = .intel });
             try window.intel_preview.colorRow(window, context, colors, "intel_color", "Color", "The circle on a system named in an intel channel.");
@@ -52,9 +52,9 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         .window => try panelWindow(window, context, panel),
         .reports => try reports(window, context, panel),
         .pilots_and_peek => {
-            window.widgets.describeRow("Asks CCP which names in a report are pilots, so its right-click menu can open them on zKillboard. Leaves out your own characters.");
+            window.widgets.describeRow("Looks up names with CCP, to open pilots on zKillboard.");
             try window.bind.toggle(context, panel, "look_up_pilots", "Look Up Pilots");
-            window.widgets.describeRow("Rest the mouse on a report to see its region on the map until you move off it.");
+            window.widgets.describeRow("Hovering a report shows its region on the map.");
             try window.bind.toggle(context, panel, "peek_on_hover", "Peek on Hover");
         },
         .channels => try channels(window, context),
@@ -66,10 +66,10 @@ fn notice(window: *Window, context: *ui.Frame, part: Part) !void {
     const profile = window.session.profile().target;
     const key = ui.Key.str("knots.intel.notice").indexed(@backingInt(part));
     if (!window.session.global().target.chatlog.enabled) {
-        return window.widgets.noticeWithButton(context, key, "Intel comes from EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
+        return window.widgets.noticeWithButton(context, key, "Needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
     if (!hasIntelRule(profile)) {
-        return window.widgets.noticeWithButton(context, key, "Intel needs a chat event of the Intel type, which names your intel channels.", "Go to Chat Events", .{ .page = .chat_alerts });
+        return window.widgets.noticeWithButton(context, key, "Needs an Intel chat event.", "Go to Chat Events", .{ .page = .chat_alerts });
     }
     const needs_map = switch (part) {
         .marked_systems, .cleared_systems => true,
@@ -105,7 +105,7 @@ fn panelWindow(window: *Window, context: *ui.Frame, panel: PanelRef) !void {
 }
 
 fn reports(window: *Window, context: *ui.Frame, panel: PanelRef) !void {
-    window.widgets.describeRow("A heading for each distance from your nearest character, nearest first.");
+    window.widgets.describeRow("Groups them by distance from your nearest character.");
     try window.bind.toggle(context, panel, "group_by_jumps", "Group by Jumps");
     window.widgets.describeRow("As on thumbnails: System Colors first, then unique colors.");
     try window.bind.toggle(context, panel, "color_system_names", "Color System Names");
@@ -133,7 +133,7 @@ fn channels(window: *Window, context: *ui.Frame) !void {
         try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = if (rule.enabled) try reachText(context, rule.max_jumps) else lang.text("Off"), .style = &style.hint_plain });
         try row.close(context);
     }
-    try window.widgets.cardNote(context, .str("knots.intel.channels.note"), "Reports are read from the channels these alerts name, however far away their system is.", .{ .label = "Chat Events", .place = .{ .page = .chat_alerts } });
+    try window.widgets.cardNote(context, .str("knots.intel.channels.note"), "Reports from these alerts' channels show at any distance.", .{ .label = "Chat Events", .place = .{ .page = .chat_alerts } });
 }
 
 /// How near a report has to be for its rule to alert too.

@@ -24,7 +24,7 @@ fn clicks(window: *Window, context: *ui.Frame) !void {
     window.widgets.describeRow("Clicks go through thumbnails and the Client List to what's behind.");
     try window.bind.toggle(context, interaction, "click_through", "Click Through");
     const group = try widgets.openGroup(context, .str("knots.mouse.clicks"), !interaction.get("click_through"));
-    window.widgets.describeRow("Mouse Up waits until you let go, so sliding off first cancels the click.");
+    window.widgets.describeRow("Mouse Up acts when you let go; slide off to cancel.");
     try window.bind.segmented(context, interaction, "click_trigger", "Click Trigger", &.{ "Mouse Down", "Mouse Up" });
     window.widgets.describeRow("The pointer over thumbnails and the Client List.");
     try window.bind.choice(context, interaction, "hover_cursor", "Hover Cursor");

@@ -164,7 +164,7 @@ fn howKeysWork(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, profile_hotkeys, "require_eve_focus", "Require EVE Focus");
     window.widgets.describeRow("When off, holding a key fires it once.");
     try window.bind.toggle(context, profile_hotkeys, "allow_hotkey_auto_repeat", "Repeat Hotkey While Held");
-    window.widgets.describeRow("A hotkey on 1 won't fire on Alt+1, so Alt+1 still reaches the game.");
+    window.widgets.describeRow("A hotkey on 1 won't fire when you press Alt+1.");
     try window.bind.toggle(context, profile_hotkeys, "exact_hotkey_modifiers", "Match Modifiers Exactly");
     const own_keys = [_]widgets.NoteLink{ .toPage(.characters), .toPage(.hotkey_groups) };
     try window.widgets.cardNoteWithLinks(context, .str("knots.hotkeys.elsewhere"), "Characters and groups have keys of their own.", &own_keys);

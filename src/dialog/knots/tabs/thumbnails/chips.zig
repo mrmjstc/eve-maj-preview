@@ -18,9 +18,10 @@ const panel_preview = @import("../panel_preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
-pub const TextPlacement = thumbnail_config.TextPlacement;
 const Button = ui.component.Button;
 const Window = window_mod.Window;
+
+pub const TextPlacement = thumbnail_config.TextPlacement;
 
 /// What All Texts sets on every text.
 const SHARED_FIELDS = [_][]const u8{ "font_name", "font_size", "font_weight", "bg_color", "bg_corner_radius" };
@@ -29,8 +30,8 @@ const SHARED_SOURCE: Part = .character_name;
 const UPDATE_INTERVAL: Row = .{ .number = .{ .field = "update_interval_ms", .label = "Update Interval", .unit = "s", .shows_seconds = true, .hint = "How often the number changes.", .tracks = true } };
 const RATE_WINDOW: Row = .{ .number = .{ .field = "window_seconds", .label = "Averaging Window", .unit = "s", .hint = "The rate is averaged over this time.", .tracks = true } };
 const PERIODS = [_][]const u8{ "Minute", "Hour" };
-const NEEDS_LOGS = "Requires Log Monitoring to be enabled.";
-const ALERTS_NEED_LOGS = "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.";
+const NEEDS_LOGS = "Needs Log Monitoring.";
+const ALERTS_NEED_LOGS = "Most need Log Monitoring.";
 
 pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     .character_name = .{

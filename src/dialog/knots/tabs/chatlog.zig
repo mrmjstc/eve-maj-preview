@@ -42,7 +42,7 @@ fn monitoring(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
         .placeholder = "C:\\Users\\...\\Chatlogs",
         .target = .chatlog_dir,
         .title = "Select Chatlog Folder",
-        .hint = "Usually Documents\\EVE\\logs\\Chatlogs. In EVE, turn on Esc > Chat Channel Settings > Log chat to file.",
+        .hint = "Usually Documents\\EVE\\logs\\Chatlogs. Turn on Log chat to file in EVE's chat settings.",
     });
     try directory(window, context, chatlog, .{
         .field = "gamelog_dir",

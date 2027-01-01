@@ -98,7 +98,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     const action = try list.close(context, .{
         .add_label = "Add a Character by Name",
         .has_open_clients = true,
-        .note = "Added as they log in. The order here is used by the Client List and the Logged-In Clients keys.",
+        .note = "Added as they log in. Sets the order in the Client List and when cycling.",
     });
 
     if (window.widgets.reorderFinish(context, ROW_KEY, characters.len)) |moved| {
@@ -166,7 +166,7 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character:
     const name_field = try window.widgets.openField(context, .str("knots.character.name"), "Character Name", "Matched to the client's window.");
     try window.bind.textBox(context, character, "name", "Character Name");
     try name_field.close(context);
-    const display_field = try window.widgets.openField(context, .str("knots.character.display_name"), "Display Name", "Shown on the thumbnail and spoken aloud.");
+    const display_field = try window.widgets.openField(context, .str("knots.character.display_name"), "Display Name", "Shown on the thumbnail and spoken.");
     try window.bind.textBox(context, character, "display_name", "Same as character name");
     try display_field.close(context);
     try window.hotkey.describeRow(context, &.{character.get("hotkey")}, "");
@@ -196,7 +196,7 @@ fn thumbnail(window: *Window, context: *ui.Frame, character: CharacterRef, is_si
     const card = try window.widgets.openCard(context, "Thumbnail", .{ .hint = "Only for this character." });
     try preview(window, context, character);
     // Simple Mode has no thumbnail spaces.
-    window.widgets.describeRow(if (is_simple_mode) "Blank follows Thumbnails." else "Blank follows Thumbnails. Thumbnail spaces set their own.");
+    window.widgets.describeRow(if (is_simple_mode) "Blank follows Thumbnails." else "Thumbnail spaces ignore it.");
     try thumbnailSize(window, context, character);
     try opacity(window, context, character);
     try pictureChoice(window, context, character);
@@ -380,8 +380,8 @@ fn placeText(arena: std.mem.Allocator, character: CharacterRef) ![]const u8 {
 
 /// What the saved position is for, or how to save one, in `arena`.
 fn placeHint(arena: std.mem.Allocator, character: CharacterRef) ![]const u8 {
-    if (character.get("window_position") == null) return lang.text("Open this client, put its window where you want it, then save.");
-    const size = character.get("window_size") orelse return lang.text("Where this client's window goes when it opens.");
+    if (character.get("window_position") == null) return lang.text("Place its window, then save it.");
+    const size = character.get("window_size") orelse return lang.text("Where its window opens.");
     return lang.format(arena, "{width} \u{00D7} {height}, where this client's window goes when it opens.", .{ .width = size.width, .height = size.height });
 }
 

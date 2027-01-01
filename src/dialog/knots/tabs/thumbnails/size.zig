@@ -55,14 +55,14 @@ pub fn show(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void 
     }
     try window.bind.sizeBoxes(context, thumbnail, "width", "height");
     try row.close(context);
-    if (!window.session.global().get("simple_mode")) try window.widgets.cardNote(context, .str("knots.thumbnails.size.note"), "Characters can have their own size, and Thumbnail Spaces can shrink or grow thumbnails to fit.", .toPage(.placement));
+    if (!window.session.global().get("simple_mode")) try window.widgets.cardNote(context, .str("knots.thumbnails.size.note"), "Characters and Thumbnail Spaces can set their own sizes.", .toPage(.placement));
 }
 
 /// Picking a ratio keeps the width and fits the height to it; Custom leaves the size as typed.
 fn aspectRatio(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
     const labels = try context.arena().alloc([]const u8, RATIOS.len);
     for (RATIOS, labels) |ratio, *label| label.* = lang.text(ratio.label);
-    window.widgets.describeRow("Match EVE copies the shape of an open client.");
+    window.widgets.describeRow("Match EVE copies your client.");
     const row = try window.widgets.openBinding(context, .str("knots.thumbnails.ratio"), "Aspect Ratio");
     const picked = try window.bind.optionBox(context, .str("knots.thumbnails.ratio.options"), labels, currentRatio(thumbnail.get("width"), thumbnail.get("height")), try widgets.rowSelect(context, labels));
     try row.close(context);

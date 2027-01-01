@@ -395,7 +395,7 @@ fn namePrompt(window: *Window, context: *ui.Frame) !void {
 
     switch (prompt) {
         .new => {
-            const start_row = try window.widgets.openField(context, .src(@src()), "Start from", "Defaults starts fresh; a copy takes every setting from the current profile.");
+            const start_row = try window.widgets.openField(context, .src(@src()), "Start from", "Start fresh, or copy every setting from the current profile.");
             const copy_label = try lang.format(arena, "Copy of '{name}'", .{ .name = profiles.displayName(window.session.profile().target.profile_name) });
             if (try window.widgets.segmented(context, .src(@src()), &.{ "Defaults", copy_label }, @backingInt(window.profile_menu.start_from))) |index| {
                 changeStartFrom(window, std.enums.values(StartFrom)[index]);

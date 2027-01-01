@@ -70,12 +70,12 @@ pub fn palettePicker(window: *Window, context: *ui.Frame, has_room: bool) !void 
 pub fn backgroundAndNames(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     try window.map_preview.colorRow(window, context, ref, "background_color", "Background", "Also the dark edge around names, markers and lines.");
     try window.map_preview.colorRow(window, context, ref, "grid_dot_color", "Grid Dots", "The faint dots behind the map.");
-    try window.map_preview.colorRow(window, context, ref, "system_name_color", "System Names", "Systems with nothing happening in them, and region names on the New Eden map.");
-    try window.map_preview.colorRow(window, context, ref, "highlighted_name_color", "Highlighted System Names", "Systems under the mouse, with a client or intel in them, or in jump range.");
+    try window.map_preview.colorRow(window, context, ref, "system_name_color", "System Names", "Quiet systems, and region names on the New Eden map.");
+    try window.map_preview.colorRow(window, context, ref, "highlighted_name_color", "Highlighted System Names", "Systems you hover, in jump range, or with a client or intel.");
     try window.map_preview.colorRow(window, context, ref, "selected_name_color", "Selected System Name", "The system you clicked.");
     try window.map_preview.colorRow(window, context, ref, "region_name_color", "Region Names", "The large names behind a region's systems.");
-    try window.widgets.cardNote(context, .str("knots.map.palette.note"), "The palette above the map fills in every color at once. Red-Green suits deuteranopia and protanopia, and Blue-Yellow tritanopia. Alliance logos, NPC factions and your characters keep their own colors.", null);
-    if (panel_settings.themeOf(window).replaces_defaults) try window.widgets.cardNote(context, .str("knots.map.theme.note"), "With the EVE Theme, the map's gray and white parts take EVE's shades until you change them here.", null);
+    try window.widgets.cardNote(context, .str("knots.map.palette.note"), "The palette above the map fills in every color at once.", null);
+    if (panel_settings.themeOf(window).replaces_defaults) try window.widgets.cardNote(context, .str("knots.map.theme.note"), "The EVE Theme sets the grays and whites you haven't changed.", null);
 }
 
 pub fn yourCharacters(window: *Window, context: *ui.Frame, map: MapRef, ref: ColorsRef) !void {
@@ -87,7 +87,7 @@ pub fn yourCharacters(window: *Window, context: *ui.Frame, map: MapRef, ref: Col
 }
 
 pub fn selection(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
-    try window.map_preview.colorRow(window, context, ref, "selection_ring_color", "Selection Ring", "The ring around the selected system or region, and the one under the mouse.");
+    try window.map_preview.colorRow(window, context, ref, "selection_ring_color", "Selection Ring", "The ring around the system or region you click or hover.");
     try window.map_preview.colorRow(window, context, ref, "selected_system_color", "Selection Disc", "The disc behind the system you clicked.");
     try window.map_preview.colorRow(window, context, ref, "highlighted_gate_color", "Highlighted Gates", "Gates of the selected system and the one under the mouse.");
     try window.map_preview.colorRow(window, context, ref, "ping_color", "Locate Ripple", "Points out a system you pick from the search or a list.");
@@ -117,10 +117,10 @@ pub fn activity(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
 }
 
 pub fn sovereignty(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
-    window.widgets.describeRow("Alliances normally take a color from their logo, or one picked for them if they have none. Those with a gray logo take these in order, the largest on the map first.");
+    window.widgets.describeRow("Given in order, starting with the largest alliance on the map.");
     try swatchRow(window, context, ref, .str("knots.map.alliances"), "Alliances Without a Logo Color", &ALLIANCES, .alliance_colors);
     try window.map_preview.colorRow(window, context, ref, "other_holder_color", "Other Holders", "Alliances left over once those ten colors are used.");
-    try window.map_preview.colorRow(window, context, ref, "low_adm_color", "Low ADM", "The weakest sov hubs, at ADM 1.0. Levels in between blend the two colors.");
+    try window.map_preview.colorRow(window, context, ref, "low_adm_color", "Low ADM", "The weakest sov hubs, at ADM 1.0.");
     try window.map_preview.colorRow(window, context, ref, "high_adm_color", "High ADM", "The strongest sov hubs, at ADM 6.0.");
 }
 

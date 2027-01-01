@@ -13,7 +13,7 @@ const Window = window_mod.Window;
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile().target;
     const are_alerts_on = profile.notifications.enabled;
-    if (!are_alerts_on) try window.widgets.noticeWithButton(context, .str("knots.notification_history.alerts_off"), "Alerts are switched off, so none show here.", "Go to Alerts", .{ .page = .event_alerts });
+    if (!are_alerts_on) try window.widgets.noticeWithButton(context, .str("knots.notification_history.alerts_off"), "Alerts are switched off.", "Go to Alerts", .{ .page = .event_alerts });
     const picker = &window.kept.notification_history.picker;
     picker.follow(window, &parts.GROUPS);
     var bench: preview_bench.Bench = try .open(window, context, .str("knots.notification_history.bench"), "Click any part to edit it, or a chip to hide its category.");

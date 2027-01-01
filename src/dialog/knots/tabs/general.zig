@@ -94,7 +94,7 @@ fn appLog(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
     window.widgets.describeRow("Use Debug when reporting a problem.");
     try window.bind.choice(context, global, "log_level", "Log Level");
-    window.widgets.describeRow("Writes characters as codes like Pilot-3FA9C1 and leaves out your folders, so a log is safe to share.");
+    window.widgets.describeRow("Writes names as codes like Pilot-3FA9C1 and leaves out folders, so it's safe to share.");
     try window.bind.toggle(context, global, "hide_names_in_logs", "Hide Names in Logs");
     try card.close(context);
 }
@@ -102,7 +102,7 @@ fn appLog(window: *Window, context: *ui.Frame) !void {
 fn streaming(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "Streaming", .{ .hint = "Keeps your characters off a stream or recording." });
     const global = window.session.global();
-    window.widgets.describeRow("Shows Pilot 1, Pilot 2 and so on everywhere but this window, alerts and speech included.");
+    window.widgets.describeRow("Shows Pilot 1, Pilot 2 and so on everywhere but this window, even in spoken alerts.");
     try window.bind.toggle(context, global, "hide_character_names", "Hide Character Names");
     if (screen_capture.IS_SUPPORTED) {
         window.widgets.describeRow("Screenshots, recordings and streams leave out the app's windows, this one included.");

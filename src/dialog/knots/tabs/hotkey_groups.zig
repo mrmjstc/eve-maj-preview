@@ -32,7 +32,7 @@ const CYCLE_KEYS = [_]GroupKey{
 };
 /// Left out in Simple Mode.
 const ACTION_KEYS = [_]GroupKey{
-    .{ .field = "assign_key", .label = "Assign Group", .hint = "Hover a thumbnail and press it to add or remove that character." },
+    .{ .field = "assign_key", .label = "Assign Group", .hint = "Adds or removes the character under the mouse." },
     .{ .field = "minimize_key", .label = "Minimize Group", .hint = "Minimizes every open client in this group." },
     .{ .field = "close_key", .label = "Close Group", .hint = "Closes every open client in this group." },
 };
@@ -116,7 +116,7 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     }
     if (!window.session.global().get("simple_mode")) {
         const shared = try list.openShared(context, "Every group");
-        window.widgets.describeRow("Coming back to a group starts from its first character.");
+        window.widgets.describeRow("Coming back starts from the top.");
         try window.bind.toggle(context, profile.child("hotkeys"), "reset_group_index_on_non_group_focus", "Start Over When Leaving");
         try shared.close(context);
     }
@@ -213,7 +213,7 @@ fn behavior(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     try window.bind.toggle(context, group, "include_not_logged_in", "Include Logged-Out Clients");
     window.widgets.describeRow("The cycle doesn't wrap round.");
     try window.bind.toggle(context, group, "stop_at_ends", "Stop at First/Last Character");
-    window.widgets.describeRow("Cycles through one system before moving to the next. Needs Log Monitoring.");
+    window.widgets.describeRow("Finishes one system before the next. Needs Log Monitoring.");
     try window.bind.toggle(context, group, "same_system_first", "Same System First");
     window.widgets.describeRow("Changes made with Assign Group are undone on restart.");
     try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");

@@ -72,7 +72,7 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
 }
 
 fn layout(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
-    window.widgets.describeRow("Custom is the Characters tab's order. Found is the order clients were found.");
+    window.widgets.describeRow("Custom is set on Characters. Found is the order they were found.");
     if (list_view.get("order") == .configured_characters) {
         if (try window.bind.segmentedWithLink(context, list_view, "order", "Order", &ORDER_LABELS, "Edit Order \u{203A}")) window.widgets.requestPlace(context, .{ .page = .characters });
     } else {
@@ -119,13 +119,13 @@ fn systemNames(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 
 fn alerts(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     if (!window.session.profile().target.notifications.enabled) {
-        try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.off"), "Alerts are switched off, so none show here.", "Go to Alerts", .{ .page = .event_alerts });
+        try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.off"), "Alerts are switched off.", "Go to Alerts", .{ .page = .event_alerts });
     } else if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.logs"), "Without Log Monitoring, only alerts for your own actions, like Profile Switch, are shown.", "Go to Log Monitoring", chatlog.PLACE);
+        try window.widgets.noticeWithButton(context, .str("knots.client_list.alerts.logs"), "Most need Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
     window.widgets.describeRow("Used when the alert has no color of its own.");
     try window.bind.rgb(context, list_view, "notification_color", "Text Color");
-    window.widgets.describeRow("Used when the alert has none of its own. The default is a shade of its border.");
+    window.widgets.describeRow("Used when the alert has no chip color of its own.");
     try window.bind.optionalColor(context, list_view, "notification_chip_color", "Chip Color", list_look.pillFill(panel_settings.themeOf(window), palette.ERROR, null));
     try window.widgets.cardNote(context, .str("knots.client_list.alerts.note"), "Which alerts you get is set on their own tab.", .toPage(.event_alerts));
 }
@@ -167,7 +167,7 @@ fn miningRows(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
 fn logsNotice(window: *Window, context: *ui.Frame, part: Part) !void {
     if (window.session.global().target.chatlog.enabled) return;
     const key = ui.Key.str("knots.client_list.logs").indexed(@backingInt(part));
-    try window.widgets.noticeWithButton(context, key, "Requires Log Monitoring to be enabled.", "Go to Log Monitoring", chatlog.PLACE);
+    try window.widgets.noticeWithButton(context, key, "Needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
 }
 
 fn rateFields(stat: list_look.Stat) RateFields {

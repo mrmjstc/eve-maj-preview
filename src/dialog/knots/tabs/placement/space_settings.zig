@@ -102,7 +102,7 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     }
     try fillOrderRow(window, context, space, room);
     if (held != .login_screen) {
-        window.widgets.describeRow("The Characters list's order, or this space's groups in order.");
+        window.widgets.describeRow("Whose order they follow.");
         try window.bind.segmented(context, space, "order", "Order By", &.{ "Characters", "Hotkey Groups" });
     }
     window.widgets.describeRow("The gap between thumbnails in this space.");
@@ -180,7 +180,7 @@ fn holdsRow(window: *Window, context: *ui.Frame, profile: ProfileRef, space: Spa
     const row = try window.widgets.openStackedBinding(context, .str("knots.placement.holds"), "Holds");
     const clicked = try chipRows(window, context, chips.items, space, room);
     try row.close(context);
-    if (profile.target.hotkey_groups.items.len == 0) try window.widgets.cardNote(context, .str("knots.placement.holds.none"), "No hotkey groups yet: add some in the Hotkey Groups tab to put their characters in this space.", .toPage(.hotkey_groups));
+    if (profile.target.hotkey_groups.items.len == 0) try window.widgets.cardNote(context, .str("knots.placement.holds.none"), "Add hotkey groups to put their characters in this space.", .toPage(.hotkey_groups));
 
     const name = switch ((clicked orelse return).group) {
         .named => |name| name,
