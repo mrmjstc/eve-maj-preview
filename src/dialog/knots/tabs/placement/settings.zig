@@ -2,6 +2,7 @@
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const session = @import("../../session.zig");
+const widgets = @import("../../widgets.zig");
 const window_mod = @import("../../window.zig");
 
 const InteractionRef = session.Ref(config.Interaction);
@@ -10,7 +11,7 @@ const Window = window_mod.Window;
 pub fn dragging(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     const interaction = profile.child("interaction");
-    const group = try window.widgets.openGroup(context, .str("knots.placement.dragging"), !interaction.get("click_through"));
+    const group = try widgets.openGroup(context, .str("knots.placement.dragging"), !interaction.get("click_through"));
     window.widgets.describeRow("Right-drag moves one thumbnail, Ctrl+right-drag moves them all.");
     try window.bind.toggle(context, interaction, "enable_dragging", "Enable Dragging");
     try group.close(context);
@@ -24,10 +25,10 @@ pub fn snapping(window: *Window, context: *ui.Frame) !void {
     const can_drag = canDrag(profile.child("interaction"));
     if (!can_drag) try window.widgets.note(context, .str("knots.placement.snapping.off"), "Thumbnails can't be dragged now, so nothing snaps.");
     const ref = profile.child("snapping");
-    const rows = try window.widgets.openGroup(context, .str("knots.placement.snapping"), can_drag);
+    const rows = try widgets.openGroup(context, .str("knots.placement.snapping"), can_drag);
     window.widgets.describeRow("Turns all the snapping below on or off.");
     try window.bind.toggle(context, ref, "enabled", "Snap While Dragging");
-    const group = try window.widgets.openGroup(context, .str("knots.placement.snapping.to"), ref.get("enabled"));
+    const group = try widgets.openGroup(context, .str("knots.placement.snapping.to"), ref.get("enabled"));
     window.widgets.describeRow("Thumbnails stick to the edges of your monitors.");
     try window.bind.toggle(context, ref, "screen_edges", "Screen Edges");
     window.widgets.describeRow("Thumbnails stick to each other's edges.");
@@ -62,7 +63,7 @@ pub fn panelSnapping(window: *Window, context: *ui.Frame) !void {
     const ref = window.session.profile().child("panel_snapping");
     window.widgets.describeRow("Turns all the snapping below on or off.");
     try window.bind.toggle(context, ref, "enabled", "Snap While Dragging");
-    const group = try window.widgets.openGroup(context, .str("knots.placement.panels.to"), ref.get("enabled"));
+    const group = try widgets.openGroup(context, .str("knots.placement.panels.to"), ref.get("enabled"));
     window.widgets.describeRow("Panels stick to the edges of your monitors.");
     try window.bind.toggle(context, ref, "screen_edges", "Screen Edges");
     window.widgets.describeRow("Panels stick to each other's edges.");

@@ -10,6 +10,7 @@ const mining = @import("../mining.zig");
 const panel_settings = @import("../panel_settings.zig");
 const thumbnail_parts = @import("../thumbnails/parts.zig");
 const parts = @import("parts.zig");
+const widgets = @import("../../widgets.zig");
 const window_mod = @import("../../window.zig");
 
 const ListRef = session.Ref(config.ListView);
@@ -40,10 +41,10 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, part: Part, ref_index: us
     const list_view = listRef(window, ref_index);
     switch (part) {
         .window, .layout, .active_client, .character_names => {},
-        .system_names => try window.bind.toggle(context, list_view, "show_system_name", ""),
-        .alerts => try window.bind.toggle(context, list_view, "show_notifications", ""),
-        .totals => try window.bind.toggle(context, list_view, "show_totals", ""),
-        inline .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate => |known| try window.bind.toggle(context, list_view, comptime rateFields(known.rate().?).show_field, ""),
+        .system_names => try window.bind.switchBox(context, list_view, "show_system_name"),
+        .alerts => try window.bind.switchBox(context, list_view, "show_notifications"),
+        .totals => try window.bind.switchBox(context, list_view, "show_totals"),
+        inline .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate => |known| try window.bind.switchBox(context, list_view, comptime rateFields(known.rate().?).show_field),
     }
 }
 
@@ -97,7 +98,7 @@ fn activeClient(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     window.widgets.describeRow("Each character's mark gets its own color.");
     try window.bind.toggle(context, list_view, "use_unique_active_colors", "Unique Colors");
     if (window.session.global().get("simple_mode")) return;
-    const color = try window.widgets.openGroup(context, .str("knots.client_list.active_color"), !list_view.get("use_unique_active_colors"));
+    const color = try widgets.openGroup(context, .str("knots.client_list.active_color"), !list_view.get("use_unique_active_colors"));
     window.widgets.describeRow("Used while unique colors are off.");
     try window.bind.optionalColor(context, list_view, "active_color", "Active Color", window.session.profile().target.accent_color);
     try color.close(context);
@@ -109,7 +110,7 @@ fn systemNames(window: *Window, context: *ui.Frame, list_view: ListRef) !void {
     try window.bind.toggle(context, list_view, "show_system_security", "Show Security Status");
     window.widgets.describeRow("Each system gets its own; System Colors wins.");
     try window.bind.toggle(context, list_view, "use_unique_system_colors", "Unique Colors");
-    const color = try window.widgets.openGroup(context, .str("knots.client_list.system_color"), !list_view.get("use_unique_system_colors"));
+    const color = try widgets.openGroup(context, .str("knots.client_list.system_color"), !list_view.get("use_unique_system_colors"));
     window.widgets.describeRow("Used while unique colors are off.");
     try window.bind.rgb(context, list_view, "system_name_color", "Text Color");
     try color.close(context);

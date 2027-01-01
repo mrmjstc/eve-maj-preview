@@ -11,7 +11,6 @@ const log = @import("../../../log.zig");
 
 const Button = ui.component.Button;
 const Text = ui.component.Text;
-const SelectInput = ui.component.SelectInput;
 const Window = window_mod.Window;
 const slog = log.Scoped("dialog_knots");
 
@@ -76,7 +75,7 @@ fn autoMinimize(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, AUTO_MINIMIZE_TITLE, .{});
     window.widgets.describeRow("Minimizes clients that have been in the background for a while.");
     try window.bind.toggle(context, ref, "enabled", "Enable Auto-Minimize");
-    const options = try window.widgets.openGroup(context, .src(@src()), ref.get("enabled"));
+    const options = try widgets.openGroup(context, .src(@src()), ref.get("enabled"));
     window.widgets.describeRow("How long a client waits in the background first.");
     try window.bind.number(context, ref, "delay_ms", "Delay", .{ .shows_seconds = true, .unit = "s" });
     window.widgets.describeRow("Never minimizes the client you were just in.");
@@ -176,21 +175,8 @@ fn sourceSelect(window: *Window, context: *ui.Frame) !?[]const u8 {
         try context.e(Text{ .selectable = false, .key = key, .content = lang.text("No open EVE clients"), .style = &style.empty_list_text });
         return null;
     }
-    const values = try context.arena().alloc(u32, sources.names.len);
-    for (values, 0..) |*value, index| value.* = @intCast(index);
-    widgets.syncSelect(context, key, sources.selected_index);
-    const response = try context.interact(SelectInput(u32){
-        .key = key,
-        .labels = sources.names,
-        .values = values,
-        .initial_selected = sources.selected_index,
-        .style = &style.select_fill,
-        .parts = .{ .popup = &style.select_popup },
-    });
-    if (response.selected) |selected| sources.selected_index = selected.value;
-    const source = sources.selectedName() orelse return null;
-    try window.widgets.nameSelect(context, key, source);
-    return source;
+    if (try window.bind.optionBox(context, key, sources.names, sources.selected_index, &style.select_fill)) |picked| sources.selected_index = @intCast(picked);
+    return sources.selectedName();
 }
 
 /// Keeps the picked client selected when it's still open.

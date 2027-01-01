@@ -73,7 +73,7 @@ fn titleLine(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject,
     const previous_name = window.widgets.useControlName(name);
     defer _ = window.widgets.useControlName(previous_name);
     var is_on = subject.isOn(window);
-    if (try window.widgets.checkbox(context, key.indexed(22), "", &is_on)) subject.setOn(window, is_on);
+    if (try window.widgets.toggleSwitch(context, key.indexed(22), &is_on)) subject.setOn(window, is_on);
     try line.close(context);
 }
 

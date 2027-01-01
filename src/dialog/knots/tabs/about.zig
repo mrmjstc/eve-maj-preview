@@ -58,7 +58,7 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     try text.close(context);
     try lockup.close(context);
     // Nothing above it divides the first row from the logo.
-    try window.widgets.separator(context, .src(@src()));
+    try context.e(Rect{ .key = .src(@src()), .style = &style.separator });
 }
 
 /// A row whose button opens a GitHub page.

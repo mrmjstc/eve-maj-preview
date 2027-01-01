@@ -312,7 +312,7 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, comptime part: Part, ref_
     const chip = comptime CHIPS.get(part);
     var switch_ref = switchRef(window, chip);
     switch_ref.index = ref_index;
-    try window.bind.toggle(context, switch_ref, chip.show_field, "");
+    try window.bind.switchBox(context, switch_ref, chip.show_field);
 }
 
 /// The one setting of a text that Simple Mode offers.
@@ -351,7 +351,7 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part, re
                 try window.bind.number(context, if (comptime number.tracks) tracking_ref else ref, number.field, number.label, .{ .unit = number.unit, .shows_seconds = number.shows_seconds });
             },
             .segmented => |segmented| {
-                const group: ?widgets.Group = if (segmented.needs_field) |field| try window.widgets.openGroup(context, .str("knots.chip.group:" ++ chip.label ++ ":" ++ segmented.field), ref.get(field)) else null;
+                const group: ?widgets.Group = if (segmented.needs_field) |field| try widgets.openGroup(context, .str("knots.chip.group:" ++ chip.label ++ ":" ++ segmented.field), ref.get(field)) else null;
                 try window.bind.segmented(context, if (comptime segmented.tracks) tracking_ref else ref, segmented.field, segmented.label, segmented.options);
                 if (group) |opened| try opened.close(context);
             },
@@ -375,12 +375,12 @@ fn styleRows(window: *Window, context: *ui.Frame, comptime part: Part, ref_index
 
     if (chip.unique_field != null) window.widgets.describeRow("Used while unique colors are off.");
     const is_color_used = if (chip.unique_field) |field| !refFor(window, chip.section).get(field) else true;
-    const color_group = try window.widgets.openGroup(context, .str("knots.chip.color_group:" ++ chip.label), is_color_used);
+    const color_group = try widgets.openGroup(context, .str("knots.chip.color_group:" ++ chip.label), is_color_used);
     try window.bind.rgb(context, switch_ref, "color", "Text Color");
     try color_group.close(context);
 
     window.widgets.describeRow("Font and background below change for every text.");
-    if (try window.widgets.checkbox(context, .str("knots.chip.sync:" ++ chip.label), "Same for All Texts", &window.kept.chips.should_sync_styling)) {
+    if (try window.widgets.switchRow(context, .str("knots.chip.sync:" ++ chip.label), "Same for All Texts", &window.kept.chips.should_sync_styling)) {
         if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, part);
     }
 

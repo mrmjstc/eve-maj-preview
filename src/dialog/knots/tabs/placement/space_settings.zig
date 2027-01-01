@@ -76,7 +76,7 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     var inspector = try window.widgets.openInspector(context, kept.picker.sectionOf(.space), name, description, bench.settings_width);
     if (held == null or has_region) {
         const previous_name = window.widgets.useControlName(name);
-        try window.bind.toggle(context, space, "enabled", "");
+        try window.bind.switchBox(context, space, "enabled");
         _ = window.widgets.useControlName(previous_name);
     }
     try inspector.openRows(context);

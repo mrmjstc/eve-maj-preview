@@ -72,14 +72,13 @@ fn description(window: *Window, tab: Tab) []const u8 {
 
 /// Beside the tab's name, for a tab about one feature that's simply on or off.
 fn masterSwitch(window: *Window, context: *ui.Frame, tab: Tab) !void {
-    const was_aligned = window.widgets.useAlignedRows(true);
-    defer _ = window.widgets.useAlignedRows(was_aligned);
     const previous_name = window.widgets.useControlName(lang.text(tab.label()));
     defer _ = window.widgets.useControlName(previous_name);
     switch (tab) {
-        .map => try window.bind.toggle(context, window.session.profile().child("map_panel"), "show", ""),
-        .alerts => try window.bind.toggle(context, window.session.profile().child("notifications"), "enabled", ""),
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .thumbnails, .client_list, .placement, .intel, .hotkeys, .mouse, .notification_history => {},
+        .map => try window.bind.switchBox(context, window.session.profile().child("map_panel"), "show"),
+        .alerts => try window.bind.switchBox(context, window.session.profile().child("notifications"), "enabled"),
+        .notification_history => try window.bind.switchBox(context, window.session.profile().child("history_panel"), "show"),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .thumbnails, .client_list, .placement, .intel, .hotkeys, .mouse => {},
     }
 }
 

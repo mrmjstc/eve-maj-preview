@@ -328,7 +328,7 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         pub fn stateOf(self: *const Self, part: Kind, is_shown: bool) Part.State {
-            return .{ .is_shown = is_shown, .is_selected = self.selected == part, .is_lit = self.lit == part, .shows_off = false, .is_offered = self.offers(part) };
+            return .{ .is_shown = is_shown, .is_selected = self.selected == part, .is_lit = self.lit == part, .is_offered = self.offers(part) };
         }
 
         /// State.contentOpacity for `part`.

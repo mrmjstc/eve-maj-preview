@@ -21,16 +21,19 @@ const Tooltip = ui.component.Tooltip;
 const Dialog = ui.component.Dialog;
 const slog = log.Scoped("dialog_knots");
 
-/// Most row tooltips a frame holds; past this a row's hint is dropped.
-const MAX_ROW_HINTS = 128;
-/// A row's tooltip around its label is keyed as the row's own key indexed by this.
-const ROW_TOOLTIP_INDEX = 12;
 /// Kept between a menu and the window's edges.
 const POPOVER_MARGIN: f32 = 8;
 /// Between a menu and the button it opens from.
 const MENU_GAP: f32 = 4;
 /// accentChoices keys each preset as its own key indexed past this, clear of its other parts.
 const ACCENT_PRESET_INDEX = 10;
+/// The swatch, its popup and the popup's Reset button, as every colour setting draws them.
+pub const COLOR_PARTS: ColorPicker.Parts = .{
+    .swatch = &style.color_swatch,
+    .popup = &style.color_popup,
+    .reset = &style.full_width_button,
+    .reset_label = &style.button_text,
+};
 /// Movement under this is a click, not a drag; matches knots' own click slop (press_drag_threshold_sq).
 pub const DRAG_THRESHOLD = 8;
 /// The label of crossButton, and of a hotkey combo's own remove badge.
@@ -38,8 +41,6 @@ pub const CROSS = "\u{00D7}";
 const ADD_OPEN_CLIENTS = "Add Open Clients";
 /// How long a confirm button waits for its second click.
 const CONFIRM_TIMEOUT_MS = 2000;
-/// A row's divider wrapper is keyed as the row's own key indexed by this.
-const ROW_DIVIDER_INDEX = 10;
 /// openWrappingBinding's controls are keyed as the row's own key indexed by this.
 const ROW_CONTROLS_INDEX = 13;
 /// How many scroll panes can be waiting to scroll to their end at once, e.g. a roster and the tab it's on.
@@ -127,28 +128,6 @@ const BindingRow = struct {
     label_style: *const ui.Style,
 };
 
-/// Hints by the hash of the row they explain; searched linearly, since a tab has only a few dozen.
-const RowHints = struct {
-    rows: [MAX_ROW_HINTS]u64 = undefined,
-    /// English, translated when drawn; borrows the caller's string literal.
-    contents: [MAX_ROW_HINTS][]const u8 = undefined,
-    count: usize = 0,
-
-    /// False once full.
-    fn append(self: *RowHints, row: u64, content: []const u8) bool {
-        if (self.count == MAX_ROW_HINTS) return false;
-        self.rows[self.count] = row;
-        self.contents[self.count] = content;
-        self.count += 1;
-        return true;
-    }
-
-    fn find(self: *const RowHints, row: u64) ?[]const u8 {
-        const index = std.mem.findScalar(u64, self.rows[0..self.count], row) orelse return null;
-        return self.contents[index];
-    }
-};
-
 /// A disabled group's controls are inert; closing it veils them so they read as off.
 pub const Group = struct {
     key: ui.Key,
@@ -170,7 +149,7 @@ pub const Group = struct {
                 .width = .fixed(measured.box.w()),
                 .height = .fixed(measured.box.h()),
             });
-            // Not a button, so hovering still reaches the labels' tooltips under it.
+            // Not a button, so hovering still reaches the tooltips under it.
             try context.e(Rect{ .key = self.key.indexed(1), .style = veil });
         }
         try self.rect.close(context);
@@ -182,8 +161,6 @@ pub const Row = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
     rect: Rect,
-    /// Holds the divider above the row, so the row's highlight doesn't take in the gap.
-    divider: ?Rect,
     /// The row's own space, e.g. its label, was clicked rather than a control in it.
     is_clicked: bool,
     /// openWrappingBinding's box around the controls, measured to choose their line.
@@ -205,16 +182,12 @@ pub const Row = struct {
         if (self.controls) |controls| try controls.close(context);
         if (self.hint_below.len > 0) try context.e(Text{ .selectable = false, .key = partKey(self.rect.key, .detail), .content = self.hint_below, .style = self.hint_below_style });
         try self.rect.close(context);
-        if (self.divider) |divider| try divider.close(context);
     }
 };
 
-pub const LinkedSwitch = struct { is_flipped: bool, is_action_clicked: bool };
+pub const LinkedSwitch = struct { is_flipped: bool, is_link_clicked: bool };
 
-/// What a switch row shows before its switch, its text already translated.
-const SwitchAction = union(enum) { none, link: []const u8, button: struct { label: []const u8, is_enabled: bool } };
-
-/// What openSection returns; the caller closes it.
+/// What openCard returns.
 pub const Section = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
@@ -227,8 +200,6 @@ pub const Section = struct {
 
     pub fn close(self: Section, context: *ui.Frame) !void {
         self.widgets.open.section = null;
-        self.widgets.open.is_in_card = false;
-        self.widgets.open.last_labelled_row = null;
         try self.card.close(context);
         try self.block.close(context);
     }
@@ -272,6 +243,9 @@ pub const ScrollPane = struct {
     }
 };
 
+/// Set by markRow.
+const RowGlyph = struct { glyph: glyphs.Glyph, color: ui.Color };
+
 /// What openEmptyBench returns; closing it ends its button row and itself.
 pub const EmptyState = struct {
     state: Rect,
@@ -314,16 +288,13 @@ pub const Inspector = struct {
         try self.head.close(context);
         self.rows = try self.widgets.openScrollPane(context, inspectorRowsKey(self.card.key), style.inspector_scroll);
         self.widgets.startSection(self.card.key.hash());
-        self.widgets.open.is_in_card = true;
         self.widgets.open.is_in_inspector = true;
     }
 
     pub fn close(self: Inspector, context: *ui.Frame) !void {
         const open = &self.widgets.open;
         open.section = null;
-        open.is_in_card = false;
         open.is_in_inspector = false;
-        open.last_labelled_row = null;
         if (self.rows) |rows| try rows.close(context);
         try self.card.close(context);
     }
@@ -352,7 +323,6 @@ pub const Roster = struct {
         const shown = lang.text(label);
         self.widgets.search.captureText(shown);
         try boxedText(context, block.key.indexed(1), label, &style.roster_shared_label, &style.row_hint);
-        self.widgets.open.is_in_card = true;
         return .{ .widgets = self.widgets, .block = block };
     }
 
@@ -396,7 +366,6 @@ pub const RosterShared = struct {
     block: Rect,
 
     pub fn close(self: RosterShared, context: *ui.Frame) !void {
-        self.widgets.open.is_in_card = false;
         try self.block.close(context);
     }
 };
@@ -442,8 +411,8 @@ pub const SliderRange = struct { min: f32, max: f32, step: f32 = 1 };
 /// A finished drag: the item at `from_index` now goes before the one that was at `before_index`.
 pub const Move = struct { from_index: usize, before_index: usize };
 
-/// A settings row is inset for its hover highlight; a modal's or a field sits flush with what's around it.
-const RowLook = enum { settings, flush };
+/// A card's row is inset for its hover highlight; a modal's or a field sits flush with what's around it.
+const RowLook = enum { card, flush };
 
 /// A row being dragged, drawn under the cursor with a gap where it would land.
 const Lifted = struct {
@@ -508,8 +477,6 @@ pub const ReorderList = struct {
 
 /// How the rows drawn next look, set by the use*Rows calls, each of which the caller puts back.
 const Modes = struct {
-    /// Set by useAlignedRows: rows put their label left and their control at the right edge.
-    is_aligned: bool = false,
     /// Set by useUndividedRows: rows that belong with the one above go without a divider.
     is_undivided: bool = false,
     /// Set by useRowGroup: what rows put before their label in their controls' names; borrowed for the frame.
@@ -521,16 +488,12 @@ const Open = struct {
     /// Set by openFillingTab, whose content leaves its right margin to each section and notice.
     is_in_filling_tab: bool = false,
     section: ?u64 = null,
-    /// The open section is one of openCard's, whose rows touch and show their hints under their labels.
-    is_in_card: bool = false,
     /// The open section is one of openInspector's, whose narrower rows take shorter sliders.
     is_in_inspector: bool = false,
     /// Between openNarrowColumns and its close, where a row's width leaves little room for a slider.
     has_short_sliders: bool = false,
-    /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
+    /// Settings rows drawn so far in the open section; every one after the first gets a divider above it.
     section_row_count: usize = 0,
-    /// The row just drawn, if it has a label, for a hintText after it to explain; else null.
-    last_labelled_row: ?ui.Key = null,
     /// Settings rows opened and not yet closed; never above 1, since the fields below hold one row's state.
     row_depth: usize = 0,
     /// Whether the settings row being drawn is lit; see isRowLit.
@@ -552,17 +515,13 @@ const Open = struct {
     /// Set by splitRowRoom: how many equal parts controlsRoom divides the row's room into.
     row_room_shares: usize = 1,
     /// Set by markRow for the card row opened next.
-    row_glyph: ?glyphs.Glyph = null,
+    row_glyph: ?RowGlyph = null,
     /// Set by usePageWidth, for openColumns.
     page_width: f32 = 0,
 };
 
 /// Measured by one frame for the next, which beginFrame hands over.
 const Carried = struct {
-    /// This frame's row hints, registered after their rows are drawn.
-    row_hints: RowHints = .{},
-    /// Last frame's row hints, which this frame's rows show as tooltips on their labels.
-    row_hints_before: RowHints = .{},
     /// Every master list's width this frame: wide enough for last frame's widest footer and row names.
     roster_width: f32 = style.ROSTER_WIDTH,
     roster_width_next: f32 = style.ROSTER_WIDTH,
@@ -614,12 +573,8 @@ pub const Widgets = struct {
     pub fn beginFrame(self: *Widgets) void {
         self.modes = .{};
         self.open = .{};
-        // Copied first: the literal is built in self.carried itself, so its defaults could land before these reads.
-        const previous = self.carried;
-        self.carried = .{
-            .row_hints_before = previous.row_hints,
-            .roster_width = previous.roster_width_next,
-        };
+        self.carried.roster_width = self.carried.roster_width_next;
+        self.carried.roster_width_next = style.ROSTER_WIDTH;
     }
 
     /// How wide the open tab is inside its margins; call before drawing it.
@@ -717,7 +672,6 @@ pub const Widgets = struct {
         const card = Rect{ .key = .str("knots.card:" ++ name), .style = &style.card };
         _ = try card.open(context);
         self.startSection(key.hash());
-        self.open.is_in_card = true;
         return .{ .widgets = self, .block = block, .card = card, .picked = picked, .is_button_clicked = is_button_clicked };
     }
 
@@ -787,18 +741,8 @@ pub const Widgets = struct {
     }
 
     /// Puts `glyph` before the label of the card row opened next.
-    pub fn markRow(self: *Widgets, glyph: glyphs.Glyph) void {
-        self.open.row_glyph = glyph;
-    }
-
-    /// A card under its heading and intro hint; the caller closes it.
-    pub fn openSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, .profile, null);
-    }
-
-    /// openSection for a title another section shares, keyed by `name`.
-    pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
-        return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
+    pub fn markRow(self: *Widgets, glyph: glyphs.Glyph, color: ui.Color) void {
+        self.open.row_glyph = .{ .glyph = glyph, .color = color };
     }
 
     /// A label-then-controls row; the caller adds the controls and closes it.
@@ -808,40 +752,39 @@ pub const Widgets = struct {
 
     /// openBinding with `shown` already translated, or the user's own name for it.
     pub fn openNamedBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, shown: []const u8) !Row {
-        const row = try self.openSettingsRow(context, key, if (self.modes.is_aligned) &style.aligned_row else &style.binding_row, .settings);
+        const row = try self.openSettingsRow(context, key, &style.settings_row, .card);
         self.search.captureText(shown);
-        const label_style = try self.rowLabelStyle(context, shown);
+        const label_style = try rowLabelStyle(context, shown);
         const room = measuredBox(context.ui(), key).w() - 2 * style.ROW_INSET;
         self.open.binding_row = if (room > 0) .{ .room = room, .label = shown, .label_style = label_style } else null;
-        try self.rowLabel(context, key, key.indexed(1), shown, label_style);
+        try self.rowLabel(context, key, shown, label_style);
         return row;
     }
 
-    /// openBinding whose controls drop under the label when they don't fit beside it; aligned rows only, elsewhere it's openBinding.
+    /// openBinding whose controls drop under the label when they don't fit beside it.
     pub fn openWrappingBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
         return self.openNamedWrappingBinding(context, key, lang.text(label));
     }
 
     /// openWrappingBinding with `shown` already translated, or the user's own name for it.
     pub fn openNamedWrappingBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, shown: []const u8) !Row {
-        if (!self.modes.is_aligned) return self.openNamedBinding(context, key, shown);
         const ui_state = context.ui();
         const controls_key = key.indexed(ROW_CONTROLS_INDEX);
         // Unmeasured, the controls stay beside the label for a frame, then move if they don't fit.
         if (ui_state.state.get(.measured, controls_key.hash()) == null) context.requestRedraw();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, controls_key.hash());
-        const label_style = try alignedLabelStyle(context, shown);
+        const label_style = try rowLabelStyle(context, shown);
         // The controls fit their content on either line, so last frame's width can't flip the choice back.
         const controls_width = measuredBox(ui_state, controls_key).w();
         const room = measuredBox(ui_state, key).w() - 2 * style.ROW_INSET;
         const word_width = if (label_style.width) |width| width.min else 0;
         const label_width = if (self.open.row_hint.len > 0) @max(word_width, ROW_HINT_MIN_WIDTH) else word_width;
-        const wraps = controls_width > 0 and room > 0 and label_width + style.aligned_row.gap.? + controls_width > room;
-        var row = try self.openSettingsRow(context, key, if (wraps) &style.aligned_row_wrapped else &style.aligned_row, .settings);
+        const wraps = controls_width > 0 and room > 0 and label_width + style.settings_row.gap.? + controls_width > room;
+        var row = try self.openSettingsRow(context, key, if (wraps) &style.settings_row_wrapped else &style.settings_row, .card);
         // Wrapped, the controls have the row to themselves.
         self.open.binding_row = if (room > 0) .{ .room = room, .label = if (wraps) null else shown, .label_style = label_style } else null;
         self.search.captureText(shown);
-        try self.rowLabel(context, key, key.indexed(1), shown, label_style);
+        try self.rowLabel(context, key, shown, label_style);
         const controls = Rect{ .key = controls_key, .style = &style.row_controls };
         _ = try controls.open(context);
         row.controls = controls;
@@ -850,20 +793,14 @@ pub const Widgets = struct {
 
     /// openBinding whose controls are always under the label, sharing the row's whole width, e.g. a folder's path and its Browse button.
     pub fn openStackedBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-        var row = try self.openSettingsRow(context, key, &style.stacked_row, .settings);
+        var row = try self.openSettingsRow(context, key, &style.stacked_row, .card);
         const shown = lang.text(label);
         self.search.captureText(shown);
-        try self.rowLabel(context, key, key.indexed(1), shown, &style.label_aligned);
+        try self.rowLabel(context, key, shown, &style.label);
         const controls = Rect{ .key = key.indexed(ROW_CONTROLS_INDEX), .style = &style.stacked_controls };
         _ = try controls.open(context);
         row.controls = controls;
         return row;
-    }
-
-    /// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
-    pub fn separator(self: *Widgets, context: *ui.Frame, key: ui.Key) !void {
-        self.open.last_labelled_row = null;
-        try context.e(Rect{ .key = key, .style = &style.separator });
     }
 
     /// Widens every master list, from the next frame, to fit `name` on one line with `lead` before it and `badge` after it, each a width or 0 for none.
@@ -897,14 +834,13 @@ pub const Widgets = struct {
         return fields;
     }
 
-    /// A label over its control over `hint`, or what warnRow said, e.g. a name among the fields over a list item's cards; the caller adds the control and closes it.
+    /// A label over its control over `hint`, or over what warnRow said; the caller adds the control and closes it.
     pub fn openField(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, hint: []const u8) !Row {
         var row = try self.openSettingsRow(context, key, &style.field, .flush);
         const shown = lang.text(label);
         self.search.captureText(shown);
         const room = measuredBox(context.ui(), key).w();
         self.open.binding_row = if (room > 0) .{ .room = room, .label = null, .label_style = &style.field_label } else null;
-        try self.rowLabel(context, key, key.indexed(1), shown, &style.field_label);
         row.hint_below = lang.text(hint);
         self.search.captureText(row.hint_below);
         if (self.open.row_hint.len > 0) {
@@ -912,6 +848,8 @@ pub const Widgets = struct {
             row.hint_below_style = &style.row_hint_warning;
             self.open.row_hint = "";
         }
+        // After its hint is taken, which would otherwise show beside the label.
+        try self.rowLabel(context, key, shown, &style.field_label);
         return row;
     }
 
@@ -945,27 +883,11 @@ pub const Widgets = struct {
         return namedIconButton(context, key, .import, ADD_OPEN_CLIENTS, button_style);
     }
 
-    /// Puts row labels left and controls at the right edge; returns the previous setting, for putting back.
-    pub fn useAlignedRows(self: *Widgets, is_aligned: bool) bool {
-        const previous = self.modes.is_aligned;
-        self.modes.is_aligned = is_aligned;
-        return previous;
-    }
-
-    pub fn isAligned(self: *const Widgets) bool {
-        return self.modes.is_aligned;
-    }
-
     /// Drops the dividers above the rows drawn next, e.g. a hotkey's own switches under it; returns the previous setting, for putting back.
     pub fn useUndividedRows(self: *Widgets, is_undivided: bool) bool {
         const previous = self.modes.is_undivided;
         self.modes.is_undivided = is_undivided;
         return previous;
-    }
-
-    /// Leaves the next row without a divider above it, e.g. at the top of a pane with no heading.
-    pub fn restartRows(self: *Widgets) void {
-        self.open.section_row_count = 0;
     }
 
     /// Whether the settings row being drawn is under the mouse, for controls that show more of themselves while it is.
@@ -1029,15 +951,10 @@ pub const Widgets = struct {
         return self.open.is_row_click_pending;
     }
 
-    /// The width laid over a hotkey box in these rows, like slider's track; null keeps it growing.
-    pub fn hotkeyWidth(self: *const Widgets) ?*const ui.Style {
-        return if (self.modes.is_aligned) &style.hotkey_width_aligned else null;
-    }
-
     /// The width the open binding row's controls have beside its label on one line, or under it once wrapped; null outside one or before it's measured.
     pub fn controlsRoom(self: *const Widgets, context: *ui.Frame) !?f32 {
         const row = self.open.binding_row orelse return null;
-        const room = if (row.label) |label| row.room - try labelWidth(context, label, row.label_style) - style.aligned_row.gap.? else row.room;
+        const room = if (row.label) |label| row.room - try labelWidth(context, label, row.label_style) - style.settings_row.gap.? else row.room;
         const shares: f32 = @floatFromInt(self.open.row_room_shares);
         return (room - style.row_controls.gap.? * (shares - 1)) / shares;
     }
@@ -1047,14 +964,14 @@ pub const Widgets = struct {
         self.open.row_room_shares = count;
     }
 
-    /// The caller's own cells, spaced and divided like aligned rows; the caller closes it.
+    /// The caller's own cells, spaced and divided like other settings rows; the caller closes it.
     pub fn openRow(self: *Widgets, context: *ui.Frame, key: ui.Key) !Row {
-        return self.openSettingsRow(context, key, &style.aligned_row, .settings);
+        return self.openSettingsRow(context, key, &style.settings_row, .card);
     }
 
     /// openRow for a modal, flush with its text and buttons; the caller closes it.
     pub fn openModalFieldRow(self: *Widgets, context: *ui.Frame, key: ui.Key) !Row {
-        return self.openSettingsRow(context, key, &style.aligned_row, .flush);
+        return self.openSettingsRow(context, key, &style.settings_row, .flush);
     }
 
     /// Scrolls the pane keyed `key`, e.g. TAB_CONTENT_KEY, to its end from the next frame, once what was added there is drawn.
@@ -1155,8 +1072,16 @@ pub const Widgets = struct {
     /// `label` left, the caller's controls right; the caller closes it.
     pub fn openModalRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
         const row = try self.openModalFieldRow(context, key);
-        try self.rowLabel(context, key, key.indexed(1), lang.text(label), &style.label_aligned);
+        try self.rowLabel(context, key, lang.text(label), &style.label);
         return row;
+    }
+
+    /// switchRow for a modal, flush with its text and buttons.
+    pub fn modalSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !void {
+        const row = try self.openModalRow(context, key, label);
+        const is_flipped = try self.toggleSwitch(context, key.indexed(4), is_checked);
+        try row.close(context);
+        if (row.is_clicked and !is_flipped) is_checked.* = !is_checked.*;
     }
 
     /// Unset inherits `fallback`, shown struck through; Reset unsets it.
@@ -1176,9 +1101,9 @@ pub const Widgets = struct {
         if ((try context.interact(ColorPicker{
             .key = picker_key,
             .value = &value,
-            .style = if (self.modes.is_aligned) &style.color_picker_swatch else &style.color_picker,
-            .parts = colorParts(self.modes.is_aligned),
-            .show_hex = !self.modes.is_aligned,
+            .style = &style.color_picker,
+            .parts = COLOR_PARTS,
+            .show_hex = false,
             .show_alpha = false,
             .is_unset = current == null,
             .reset = &is_reset,
@@ -1261,16 +1186,9 @@ pub const Widgets = struct {
         return .{ .from_index = finished.from_index, .before_index = finished.insert_index };
     }
 
-    /// A run of settings that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
-    pub fn openGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-        self.open.last_labelled_row = null;
-        return openAnyGroup(context, key, if (self.open.is_in_card) &style.card_group else &style.group, is_enabled);
-    }
-
     /// openGroup around all of a page's cards, for a tab with a switch beside its name.
-    pub fn openPageGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-        self.open.last_labelled_row = null;
-        var group = try openAnyGroup(context, key, if (self.open.is_in_filling_tab) &style.group_fill else &style.group, is_enabled);
+    pub fn openPageGroup(self: *const Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+        var group = try openAnyGroup(context, key, if (self.open.is_in_filling_tab) &style.page_group_fill else &style.page_group, is_enabled);
         group.veil = &style.group_veil_background;
         return group;
     }
@@ -1309,32 +1227,15 @@ pub const Widgets = struct {
         return is_confirmed;
     }
 
-    /// Text in the hint style that always shows, inset to start where rows' labels do.
-    pub fn paragraph(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        self.open.last_labelled_row = null;
-        self.search.captureText(lang.text(content));
-        try boxedText(context, key, content, &style.hint_box, &style.hint);
-    }
-
-    /// On the previous row's label, else a paragraph; `content` must outlive the frame.
-    pub fn hintText(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        const row = self.open.last_labelled_row orelse return self.paragraph(context, key, content);
-        self.search.captureText(lang.text(content));
-        const row_id = row.hash();
-        if (!self.carried.row_hints.append(row_id, content)) return;
-        // Registered after its row was drawn, so the tooltip shows from the next frame.
-        if (self.carried.row_hints_before.find(row_id) == null) context.requestRedraw();
-    }
-
     /// A warning above a tab's sections, e.g. that it needs another setting turned on.
-    pub fn notice(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+    pub fn notice(self: *const Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
         const inset = try self.openNoticeInset(context, key);
         try boxedText(context, key, content, &style.notice, &style.notice_text);
         if (inset) |opened| try opened.close(context);
     }
 
     /// notice for what's as it should be but still holds something back, without the caution colour.
-    pub fn note(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
+    pub fn note(self: *const Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
         const inset = try self.openNoticeInset(context, key);
         try boxedText(context, key, content, &style.note, &style.note_text);
         if (inset) |opened| try opened.close(context);
@@ -1366,20 +1267,18 @@ pub const Widgets = struct {
 
     pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
         self.search.captureText(lang.text(content));
-        try boxedText(context, key, content, if (self.open.is_in_card) &style.card_subheading_box else &style.subheading_box, &style.subheading);
+        try boxedText(context, key, content, &style.subheading_box, &style.subheading);
         self.open.section_row_count = 0;
-        self.open.last_labelled_row = null;
     }
 
     /// Returns whether the user moved it this frame.
     pub fn slider(self: *const Widgets, context: *ui.Frame, key: ui.Key, value: *f32, range: SliderRange) !bool {
-        const track_style = if (self.modes.is_aligned) self.fixedSlider() else &style.slider_box;
-        return self.sizedSlider(context, key, value, range, track_style);
+        return self.sizedSlider(context, key, value, range, self.fixedSlider());
     }
 
-    /// A slider's track beside other controls in an aligned row.
+    /// A slider's track beside other controls.
     pub fn fixedSlider(self: *const Widgets) *const ui.Style {
-        return if (self.open.is_in_inspector or self.open.has_short_sliders) &style.slider_box_inspector else &style.slider_box_aligned;
+        return if (self.open.is_in_inspector or self.open.has_short_sliders) &style.slider_box_inspector else &style.slider_box;
     }
 
     /// slider with its own track width, e.g. to leave room for more controls in its row.
@@ -1399,37 +1298,45 @@ pub const Widgets = struct {
         return response.changed;
     }
 
-    /// Returns whether the user toggled it this frame.
+    /// For a list to pick from, where a setting would have a switch; returns whether the user ticked or cleared it this frame.
     pub fn checkbox(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
         const shown = lang.text(label);
         self.search.captureText(shown);
-        if (!self.modes.is_aligned) return (try context.interact(Checkbox{
+        return (try context.interact(Checkbox{
             .key = key,
             .checked = is_checked,
             .label = shown,
             .style = &style.checkbox,
             .parts = .{ .box = &style.checkbox_box, .label = &style.checkbox_label },
         })).changed;
-        if (shown.len == 0) return self.toggleSwitch(context, key, is_checked);
+    }
 
-        const row = try self.openRow(context, key.indexed(9));
-        try self.rowLabel(context, key.indexed(9), key.indexed(8), shown, try alignedLabelStyle(context, shown));
-        const is_flipped = try self.toggleSwitch(context, key, is_checked);
-        try row.close(context);
-        if (is_flipped) return true;
-        if (!row.is_clicked) return false;
+    /// knots has no switch: a pill button with a sliding knob; returns whether it flipped.
+    pub fn toggleSwitch(self: *const Widgets, context: *ui.Frame, key: ui.Key, is_checked: *bool) !bool {
+        // knots never animates layout, so the knob is pushed along by a spacer whose width is eased here.
+        const position = context.ui().anim(key.hash(), "knob", if (is_checked.*) 1 else 0, .{ .duration_ms = style.SWITCH_ANIMATION_MS });
+        const spacer = try context.arena().create(ui.Style);
+        spacer.* = .{ .width = .fixed(position * style.SWITCH_TRAVEL) };
+        const button = Button{ .key = key, .style = &style.switch_track };
+        const response = try button.openResponse(context);
+        try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = try self.controlName(context) orelse "", .state = .{ .checked = is_checked.* } });
+        try context.e(Rect{ .key = partKey(key, .spacer), .style = spacer });
+        try context.e(Rect{ .key = partKey(key, .knob), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
+        try button.close(context);
+        if (!response.clicked) return false;
         is_checked.* = !is_checked.*;
+        context.requestRedraw();
         return true;
     }
 
     /// A click anywhere on the row flips the switch; returns whether it flipped.
     pub fn switchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
-        return (try self.linkedSwitchRow(context, key, label, .none, is_checked)).is_flipped;
+        return (try self.linkedSwitchRow(context, key, label, null, is_checked)).is_flipped;
     }
 
-    /// switchRow with a link before the switch, since a hint's tooltip can't hold one.
+    /// switchRow with a link before the switch.
     pub fn switchRowWithLink(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, link_label: []const u8, is_checked: *bool) !LinkedSwitch {
-        return self.linkedSwitchRow(context, key, label, .{ .link = lang.text(link_label) }, is_checked);
+        return self.linkedSwitchRow(context, key, label, lang.text(link_label), is_checked);
     }
 
     /// Whether the confirm button keyed `key` was clicked once and still waits for the second.
@@ -1457,8 +1364,7 @@ pub const Widgets = struct {
     }
 
     /// Keeps a notice in line with the rows or cards around it, where the page or settings column itself leaves no margin; the caller closes it.
-    fn openNoticeInset(self: *Widgets, context: *ui.Frame, key: ui.Key) !?Rect {
-        self.open.last_labelled_row = null;
+    fn openNoticeInset(self: *const Widgets, context: *ui.Frame, key: ui.Key) !?Rect {
         const inset_style = if (self.open.is_in_inspector) &style.inspector_notice_inset else if (self.open.is_in_filling_tab) &style.fill_tab_inset else return null;
         const inset = Rect{ .key = key.indexed(3), .style = inset_style };
         _ = try inset.open(context);
@@ -1480,41 +1386,6 @@ pub const Widgets = struct {
     fn startSection(self: *Widgets, id: u64) void {
         self.open.section = id;
         self.open.section_row_count = 0;
-        self.open.last_labelled_row = null;
-    }
-
-    fn openScopedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
-        const key = sectionKey(name);
-        const id = key.hash();
-        const shown_title = lang.text(title);
-        const is_hidden = try self.captureSection(context, key, shown_title, hint);
-        // card_columns' detail pane keeps the filling tab's right margin itself, so only its heading needs keeping in.
-        const is_edge_columns = self.open.is_in_filling_tab and section_style == &style.card_columns;
-        const is_inset = self.open.is_in_filling_tab and !is_edge_columns;
-        const block_style = try context.arena().create(ui.Style);
-        block_style.* = style.section_block.with(.{ .height = section_style.height, .padding = if (is_inset) style.fill_tab_inset.padding else null });
-        const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else block_style };
-        _ = try block.open(context);
-
-        const intro = Rect{ .key = .str("knots.intro:" ++ name), .style = if (is_edge_columns) &style.section_intro_inset else &style.section_intro };
-        _ = try intro.open(context);
-        const title_row = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
-        _ = try title_row.open(context);
-        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = try self.headingStyle(context, id) });
-        try scopeTag(context, name, scope);
-        var picked: ?usize = null;
-        if (picker) |shown_picker| {
-            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
-            picked = try self.headingPicker(context, name, shown_picker, &style.heading_picker_holder);
-        }
-        try title_row.close(context);
-        if (hint.len > 0) try boxedText(context, .str("knots.hint:" ++ name), hint, &style.section_hint_box, &style.hint);
-        try intro.close(context);
-
-        const card = Rect{ .key = .str("knots.card:" ++ name), .style = section_style };
-        _ = try card.open(context);
-        self.startSection(id);
-        return .{ .widgets = self, .block = block, .card = card, .picked = picked };
     }
 
     /// The picker at the right of the heading of the section opened by `name`; returns the option clicked.
@@ -1573,24 +1444,16 @@ pub const Widgets = struct {
         return flashing;
     }
 
-    fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, action: SwitchAction, is_checked: *bool) !LinkedSwitch {
+    /// `shown_link`: already translated, null for none.
+    fn linkedSwitchRow(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, shown_link: ?[]const u8, is_checked: *bool) !LinkedSwitch {
         const row = try self.openBinding(context, key, label);
-        // An aligned row's label already takes the spare width, which the two would share.
-        if (!self.modes.is_aligned) try context.e(Rect{ .key = key.indexed(3), .style = &style.spacer });
-        const is_action_clicked = switch (action) {
-            .none => false,
-            .link => |text| blk: {
-                const is_clicked = try link(context, key.indexed(5), text);
-                try context.ui().setAccessibilityName(key.indexed(5).hash(), try self.rowAction(context, text));
-                break :blk is_clicked;
-            },
-            .button => |button| (try context.interact(Button{ .key = key.indexed(5), .label = button.label, .disabled = !button.is_enabled, .style = &style.plain_button })).clicked,
-        };
+        const is_link_clicked = if (shown_link) |text| try link(context, key.indexed(5), text) else false;
+        if (shown_link) |text| try context.ui().setAccessibilityName(key.indexed(5).hash(), try self.rowAction(context, text));
         const is_flipped = try self.toggleSwitch(context, key.indexed(4), is_checked);
         try row.close(context);
-        if (is_flipped or is_action_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_action_clicked = is_action_clicked };
+        if (is_flipped or is_link_clicked or !row.is_clicked) return .{ .is_flipped = is_flipped, .is_link_clicked = is_link_clicked };
         is_checked.* = !is_checked.*;
-        return .{ .is_flipped = true, .is_action_clicked = false };
+        return .{ .is_flipped = true, .is_link_clicked = false };
     }
 
     fn sizedSegmented(self: *Widgets, context: *ui.Frame, key: ui.Key, options: []const []const u8, selected: usize, sizing: SegmentSizing) !?usize {
@@ -1623,24 +1486,6 @@ pub const Widgets = struct {
         })).clicked;
     }
 
-    /// knots has no switch: a pill button with a sliding knob; returns whether it flipped.
-    fn toggleSwitch(self: *const Widgets, context: *ui.Frame, key: ui.Key, is_checked: *bool) !bool {
-        // knots never animates layout, so the knob is pushed along by a spacer whose width is eased here.
-        const position = context.ui().anim(key.hash(), "knob", if (is_checked.*) 1 else 0, .{ .duration_ms = style.SWITCH_ANIMATION_MS });
-        const spacer = try context.arena().create(ui.Style);
-        spacer.* = .{ .width = .fixed(position * style.SWITCH_TRAVEL) };
-        const button = Button{ .key = key, .style = &style.switch_track };
-        const response = try button.openResponse(context);
-        try context.ui().setAccessibility(response.id, .{ .role = .checkbox, .name = try self.controlName(context) orelse "", .state = .{ .checked = is_checked.* } });
-        try context.e(Rect{ .key = partKey(key, .spacer), .style = spacer });
-        try context.e(Rect{ .key = partKey(key, .knob), .style = if (is_checked.*) &style.switch_knob_on else &style.switch_knob_off });
-        try button.close(context);
-        if (!response.clicked) return false;
-        is_checked.* = !is_checked.*;
-        context.requestRedraw();
-        return true;
-    }
-
     /// The settings row's label, then the part of the row being drawn; null outside a labelled row.
     fn controlName(self: *const Widgets, context: *ui.Frame) !?[]const u8 {
         const label = self.open.row_label orelse return null;
@@ -1660,33 +1505,14 @@ pub const Widgets = struct {
         };
     }
 
-    /// Inside a tooltip when last frame gave the row a hint.
-    fn rowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, label_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
-        self.open.last_labelled_row = row_key;
+    /// markRow's glyph, then the label over describeRow's hint.
+    fn rowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
         self.open.row_label = if (self.modes.row_group) |group| try joinedName(context, group, shown) else shown;
-        const label = Text{ .selectable = false, .key = label_key, .content = shown, .style = label_style };
-        if (self.open.is_in_card) return self.cardRowLabel(context, row_key, label);
-        const hint = self.carried.row_hints_before.find(row_key.hash()) orelse return context.e(label);
-        // Sized like the label, so a label that grows still pushes the row's controls to its end.
-        const trigger = try context.arena().create(ui.Style);
-        trigger.* = .{ .width = label_style.width };
-        const tip = Tooltip{ .key = row_key.indexed(ROW_TOOLTIP_INDEX), .content = lang.text(hint), .style = trigger, .align_start = true, .parts = .{ .popup = &style.row_tooltip } };
-        // A disabled row still explains itself, so its label takes hover though the rest of the row is inert.
-        const ui_state = context.ui();
-        const inert_depth = ui_state.inert_depth;
-        ui_state.inert_depth = 0;
-        _ = try tip.open(context);
-        ui_state.inert_depth = inert_depth;
-        try context.e(label);
-        try tip.close(context);
-    }
-
-    /// markRow's glyph, then `label` over describeRow's hint.
-    fn cardRowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, label: Text) !void {
-        if (self.open.row_glyph) |glyph| {
+        const label = Text{ .selectable = false, .key = row_key.indexed(1), .content = shown, .style = label_style };
+        if (self.open.row_glyph) |mark| {
             const box = Rect{ .key = partKey(row_key, .badge), .style = &style.row_glyph_box };
             _ = try box.open(context);
-            try context.e(Canvas{ .key = partKey(row_key, .glyph), .commands = try glyphs.commands(context.arena(), glyph, glyphs.ICON_SIZE, style.MUTED.value), .style = &style.row_glyph });
+            try context.e(Canvas{ .key = partKey(row_key, .glyph), .commands = try glyphs.commands(context.arena(), mark.glyph, glyphs.ICON_SIZE, mark.color.value), .style = &style.row_glyph });
             try box.close(context);
             self.open.row_glyph = null;
         }
@@ -1695,17 +1521,12 @@ pub const Widgets = struct {
         self.open.row_hint = "";
         // Sized like the label, so it still pushes the row's controls to the end.
         const column_style = try context.arena().create(ui.Style);
-        column_style.* = style.row_text.with(.{ .width = label.style.width });
+        column_style.* = style.row_text.with(.{ .width = label_style.width });
         const column = Rect{ .key = partKey(row_key, .column), .style = column_style };
         _ = try column.open(context);
         try context.e(label);
         try context.e(Text{ .selectable = false, .key = partKey(row_key, .detail), .content = hint, .style = if (self.open.is_row_hint_warning) &style.row_hint_warning else &style.row_hint });
         try column.close(context);
-    }
-
-    /// Against the controls when aligned, else in the label column.
-    fn rowLabelStyle(self: *Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
-        return if (self.modes.is_aligned) alignedLabelStyle(context, shown) else &style.label;
     }
 
     /// Widens every list, from the next frame, to fit `footer`'s buttons.
@@ -1727,8 +1548,8 @@ pub const Widgets = struct {
     }
 
     /// Grows against the row's controls but never below `shown`'s longest word, so a crowded row wraps its label between words rather than inside one.
-    fn alignedLabelStyle(context: *ui.Frame, shown: []const u8) !*const ui.Style {
-        const base = &style.label_aligned;
+    fn rowLabelStyle(context: *ui.Frame, shown: []const u8) !*const ui.Style {
+        const base = &style.label;
         var widest: f32 = 0;
         var words = std.mem.tokenizeScalar(u8, shown, ' ');
         while (words.next()) |word| widest = @max(widest, try textWidth(context, word, base));
@@ -1753,13 +1574,7 @@ pub const Widgets = struct {
     fn openSettingsRow(self: *Widgets, context: *ui.Frame, key: ui.Key, row_style: *const ui.Style, look: RowLook) !Row {
         if (self.open.row_depth > 0) self.reportMisuse("a settings row was opened inside another");
         self.open.row_depth += 1;
-        const is_card_row = self.open.is_in_card and look == .settings;
-        const has_divider = self.modes.is_aligned and self.nextRowHasDivider();
-        const divider: ?Rect = if (has_divider and !is_card_row) Rect{ .key = key.indexed(ROW_DIVIDER_INDEX), .style = &style.row_divider } else null;
-        if (divider) |rect| _ = try rect.open(context);
-
-        // A row without a label leaves nothing for a hint after it to sit on.
-        self.open.last_labelled_row = null;
+        const has_divider = self.nextRowHasDivider();
         const ui_state = context.ui();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
         // Rows in a disabled group are inert, so they don't light up or take label clicks.
@@ -1770,19 +1585,16 @@ pub const Widgets = struct {
         const lit_style = try context.arena().create(ui.Style);
         const fill: ui.Color.Input = if (is_lit) .{ .color = style.ROW_HOVER } else .transparent;
         lit_style.* = switch (look) {
-            .settings => if (is_card_row)
-                row_style.with(style.card_row).with(.{ .background = fill, .border_width = .edges(if (has_divider) 1 else 0, 0, 0, 0) })
-            else
-                row_style.with(.{ .padding = .xy(style.ROW_INSET, 0), .radius = .sm, .background = fill }),
+            .card => row_style.with(style.card_row).with(.{ .background = fill, .border_width = .edges(if (has_divider) 1 else 0, 0, 0, 0) }),
             .flush => row_style.*,
         };
         // Interactive, so the cursor moving onto another row redraws, and a click on the label lands on the row.
         _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = lit_style }, .{}, .{ .interactive = true });
-        const is_clicked = is_live and (ui_state.leftClicked(key.hash(), .exact) or ui_state.leftClicked(key.indexed(ROW_TOOLTIP_INDEX).hash(), .exact));
+        const is_clicked = is_live and ui_state.leftClicked(key.hash(), .exact);
         self.open.is_row_click_pending = is_clicked;
         // The control that takes the click changes after it has drawn, e.g. a dropdown opening.
         if (is_clicked) context.requestRedraw();
-        return .{ .widgets = self, .rect = .{ .key = key, .style = lit_style }, .divider = divider, .is_clicked = is_clicked };
+        return .{ .widgets = self, .rect = .{ .key = key, .style = lit_style }, .is_clicked = is_clicked };
     }
 };
 
@@ -1791,7 +1603,7 @@ pub fn inspectorRowsKey(key: ui.Key) ui.Key {
     return key.indexed(5);
 }
 
-/// The key of the section opened by `name`, its title unless opened with openNamedSection.
+/// The key of the card opened by `name`, its title unless opened with openNamedCard.
 pub fn sectionKey(comptime name: []const u8) ui.Key {
     return .str("knots.section:" ++ name);
 }
@@ -2025,14 +1837,9 @@ pub fn isPresetAccent(argb: u32) bool {
     return presetIndex(argb) != null;
 }
 
-/// The swatch, its popup and the popup's Reset button, as every colour setting draws them.
-pub fn colorParts(is_aligned: bool) ColorPicker.Parts {
-    return .{
-        .swatch = if (is_aligned) &style.color_swatch_fill else &style.color_swatch,
-        .popup = &style.color_popup,
-        .reset = &style.full_width_button,
-        .reset_label = &style.button_text,
-    };
+/// A run of a card's rows that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
+pub fn openGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
+    return openAnyGroup(context, key, &style.group, is_enabled);
 }
 
 /// Like openGroup, for controls side by side inside one row.

@@ -1,4 +1,4 @@
-//! The Alerts tab's list: a table with a row for each alert, whose name picks it, and a switch for each way it can reach you; main thread only.
+//! The Alerts tab's list: a table with a row for each alert, whose name picks it, and a checkbox for each way it can reach you; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const style = @import("../../style.zig");
@@ -67,7 +67,7 @@ pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, n
     return is_picked;
 }
 
-/// Returns whether its switch flipped.
+/// Returns whether its checkbox was clicked.
 fn cell(window: *Window, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
     window.widgets.useRowPart(lang.text(label));
     defer window.widgets.useRowPart(null);

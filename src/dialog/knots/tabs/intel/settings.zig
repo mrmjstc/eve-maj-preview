@@ -24,15 +24,15 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, part: Part, ref_index: us
     const map = mapRef(window, ref_index);
     switch (part) {
         .reports, .pilots_and_peek, .channels => {},
-        .marked_systems => try window.bind.toggle(context, map, "show_intel", ""),
+        .marked_systems => try window.bind.switchBox(context, map, "show_intel"),
         .cleared_systems => {
             const group = try widgets.openInlineGroup(context, ui.Key.str("knots.intel.clear_switch").indexed(ref_index), map.get("show_intel"));
             var intel = window.session.profile().child("intel");
             intel.index = ref_index;
-            try window.bind.toggle(context, intel, "show_clear", "");
+            try window.bind.switchBox(context, intel, "show_clear");
             try group.close(context);
         },
-        .window => try window.bind.toggle(context, panelRef(window, ref_index), "show", ""),
+        .window => try window.bind.switchBox(context, panelRef(window, ref_index), "show"),
     }
 }
 
@@ -99,7 +99,7 @@ fn panelWindow(window: *Window, context: *ui.Frame, panel: PanelRef) !void {
     const picked = try window.widgets.segmented(context, .str("knots.intel.place.ways"), &.{ "Inside the Map", "In Its Own Window" }, if (is_attached) 0 else 1);
     if (picked) |index| panel.set("attached", index == 0);
     try row.close(context);
-    const own_window = try window.widgets.openGroup(context, .str("knots.intel.own_window"), !is_attached);
+    const own_window = try widgets.openGroup(context, .str("knots.intel.own_window"), !is_attached);
     try panel_settings.windowRows(window, context, panel, .intel);
     try own_window.close(context);
 }
@@ -113,12 +113,12 @@ fn reports(window: *Window, context: *ui.Frame, panel: PanelRef) !void {
     try window.bind.toggle(context, panel, "show_timestamp", "Show Timestamps");
     window.widgets.describeRow("Repeats share a row, with a count.");
     try window.bind.toggle(context, panel, "merge_enabled", "Merge Repeats");
-    const merge = try window.widgets.openGroup(context, .str("knots.intel.merge"), panel.get("merge_enabled"));
+    const merge = try widgets.openGroup(context, .str("knots.intel.merge"), panel.get("merge_enabled"));
     window.widgets.describeRow("How close together they have to be.");
     try window.bind.number(context, panel, "merge_window_sec", "Merge Window", .{ .unit = "s" });
     try merge.close(context);
     const is_attached = panel.get("attached");
-    const font = try window.widgets.openGroup(context, .str("knots.intel.font"), !is_attached);
+    const font = try widgets.openGroup(context, .str("knots.intel.font"), !is_attached);
     try panel_settings.fontRow(window, context, panel, if (is_attached) "Only for its own window. Inside the map, reports use the map's font." else "Used for every row's text.");
     try font.close(context);
 }

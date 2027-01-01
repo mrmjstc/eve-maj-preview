@@ -559,13 +559,13 @@ fn box(left: f32, top: f32, right: f32, bottom: f32) Shape {
 
 /// Along the first row or column, back across to the next, and along that to an arrow.
 fn fillOrder(comptime order: FillOrder) [2]Shape {
-    const path = turned(order, .{ .{ 3, 4.5 }, .{ 12.5, 4.5 }, .{ 3.5, 11.5 }, .{ 13, 11.5 } });
-    const arrow = turned(order, .{ .{ 10.7, 9.2 }, .{ 13, 11.5 }, .{ 10.7, 13.8 } });
+    const path = turned(order, &.{ .{ 3, 4.5 }, .{ 12.5, 4.5 }, .{ 3.5, 11.5 }, .{ 13, 11.5 } });
+    const arrow = turned(order, &.{ .{ 10.7, 9.2 }, .{ 13, 11.5 }, .{ 10.7, 13.8 } });
     return .{ line(&path), line(&arrow) };
 }
 
-fn turned(comptime order: FillOrder, comptime points: anytype) [points.len]Point {
-    var result: [points.len]Point = points;
+fn turned(comptime order: FillOrder, comptime points: []const Point) [points.len]Point {
+    var result = points[0..points.len].*;
     for (&result) |*point| {
         const x, const y = point.*;
         if (order.runs_down) point.* = .{ y, x };

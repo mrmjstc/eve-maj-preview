@@ -5,6 +5,7 @@ const session = @import("../session.zig");
 const style = @import("../style.zig");
 const chatlog = @import("chatlog.zig");
 const lang = @import("../../../lang/lang.zig");
+const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 const log = @import("../../../log.zig");
 
@@ -58,7 +59,7 @@ fn speech(window: *Window, context: *ui.Frame, ref: NotificationRef) !void {
     const card = try window.widgets.openCard(context, "Spoken Alerts", .{ .hint = "For alerts with Speak on." });
     window.widgets.describeRow("So you know which character an alert is about.");
     try window.bind.toggle(context, ref, "tts_speak_character_name", "Say the Character's Name First");
-    const display_name = try window.widgets.openGroup(context, .str("knots.alert_options.display_name"), ref.get("tts_speak_character_name"));
+    const display_name = try widgets.openGroup(context, .str("knots.alert_options.display_name"), ref.get("tts_speak_character_name"));
     window.widgets.describeRow("The one set on Characters, in place of the character's name.");
     try window.bind.toggle(context, ref, "tts_use_display_name", "Say the Display Name");
     try display_name.close(context);

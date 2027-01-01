@@ -53,19 +53,19 @@ pub fn showSwitch(window: *Window, context: *ui.Frame, part: Part, ref_index: us
     const map = mapRef(window, ref_index);
     switch (part) {
         .window, .layout, .navigation, .background_names, .your_characters, .selection, .gates, .security, .activity, .sovereignty, .routes, .jump_range => {},
-        .live_data => try window.bind.toggle(context, map, "live_stats", ""),
+        .live_data => try window.bind.switchBox(context, map, "live_stats"),
         .storms => try fetchedSwitch(window, context, map, "show_storms", map.get("live_stats")),
         .incursions => try fetchedSwitch(window, context, map, "show_incursions", map.get("live_stats")),
         .sov_timers => try fetchedSwitch(window, context, map, "show_sov_timers", map.get("live_stats")),
         .wormholes => try fetchedSwitch(window, context, map, "show_wormholes", map.get("live_stats")),
         .ansiblex => try fetchedSwitch(window, context, map, "show_ansiblex", window.session.global().get("evestars_enabled")),
-        .kills => try window.bind.toggle(context, map, "show_kills", ""),
-        .intel => try window.bind.toggle(context, map, "show_intel", ""),
-        .region_dividers => try window.bind.toggle(context, map, "show_region_dividers", ""),
+        .kills => try window.bind.switchBox(context, map, "show_kills"),
+        .intel => try window.bind.switchBox(context, map, "show_intel"),
+        .region_dividers => try window.bind.switchBox(context, map, "show_region_dividers"),
         .eve_stars => {
             var global = window.session.global();
             global.index = ref_index;
-            try window.bind.toggle(context, global, "evestars_enabled", "");
+            try window.bind.switchBox(context, global, "evestars_enabled");
         },
     }
 }
@@ -123,7 +123,7 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
 /// A layer's switch, grayed while what it's fetched by is off.
 fn fetchedSwitch(window: *Window, context: *ui.Frame, map: MapRef, comptime field: []const u8, is_fetched: bool) !void {
     const group = try widgets.openInlineGroup(context, ui.Key.str("knots.map.switch:" ++ field).indexed(map.index), is_fetched);
-    try window.bind.toggle(context, map, field, "");
+    try window.bind.switchBox(context, map, field);
     try group.close(context);
 }
 
@@ -176,7 +176,7 @@ fn intel(window: *Window, context: *ui.Frame) !void {
 
 fn eveStars(window: *Window, context: *ui.Frame) !void {
     const global = window.session.global();
-    const group = try window.widgets.openGroup(context, .str("knots.map.eve_stars"), global.get("evestars_enabled"));
+    const group = try widgets.openGroup(context, .str("knots.map.eve_stars"), global.get("evestars_enabled"));
     window.widgets.describeRow("Make one on the Eve Stars site, under Pilot then API. It's kept on this PC, outside your profiles.");
     const row = try window.widgets.openStackedBinding(context, .str("knots.map.token"), "API Token");
     try window.bind.textBox(context, global, "evestars_token", "evestars_...");
@@ -189,14 +189,14 @@ fn eveStars(window: *Window, context: *ui.Frame) !void {
 
 fn routes(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRef) !void {
     try eveStarsNotice(window, context, .routes);
-    const group = try window.widgets.openGroup(context, .str("knots.map.routes"), window.session.global().get("evestars_enabled"));
+    const group = try widgets.openGroup(context, .str("knots.map.routes"), window.session.global().get("evestars_enabled"));
     window.widgets.describeRow("Keep this the same as the game's autopilot setting, or a client may route differently between waypoints.");
     const preference = try window.widgets.openWrappingBinding(context, .str("knots.map.route_preference"), "Route Preference");
     try window.bind.segmentedBox(context, map, "route_preference", &.{ "Shorter", "Safer", "Less Secure" });
     try preference.close(context);
     window.widgets.describeRow("Your Eve Stars account's gates. Keep the game's Ansiblex setting the same.");
     try window.bind.toggle(context, map, "route_ansiblex", "Use Ansiblex Gates");
-    const zones = try window.widgets.openGroup(context, .str("knots.map.zones"), map.get("route_ansiblex"));
+    const zones = try widgets.openGroup(context, .str("knots.map.zones"), map.get("route_ansiblex"));
     window.widgets.describeRow("Zone 1 is within 5 ly of the gate's capital, each next one 5 ly further.");
     try window.bind.toggleSegments(context, map, &ZONE_FIELDS, "Avoid Zones", &.{ "1", "2", "3", "4", "5" });
     try zones.close(context);

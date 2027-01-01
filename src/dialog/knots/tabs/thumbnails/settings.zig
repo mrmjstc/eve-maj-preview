@@ -37,7 +37,7 @@ pub fn picture(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
     try window.widgets.subheading(context, .str("knots.thumbnails.fill"), "Plain Fill");
     window.widgets.describeRow("A dark shade of each character's focused border.");
     try window.bind.toggle(context, thumbnail, "blank_dims_border", "Use Dimmed Border Color");
-    const color = try window.widgets.openGroup(context, .str("knots.thumbnails.fill.color"), !thumbnail.get("blank_dims_border"));
+    const color = try widgets.openGroup(context, .str("knots.thumbnails.fill.color"), !thumbnail.get("blank_dims_border"));
     window.widgets.describeRow("Used when the switch above is off. Characters can choose their own.");
     try window.bind.rgb(context, thumbnail, "blank_thumbnail_color", "Blank Color");
     try color.close(context);
@@ -52,7 +52,7 @@ pub fn borders(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
         .style_field = "border_style",
         .color_field = "border_color",
     }, thumbnail.get("use_unique_character_border_colors"));
-    const unique = try window.widgets.openGroup(context, .str("knots.border.unique"), thumbnail.get("show_border_when_focused"));
+    const unique = try widgets.openGroup(context, .str("knots.border.unique"), thumbnail.get("show_border_when_focused"));
     window.widgets.describeRow("Each character's focused border gets its own color.");
     try window.bind.toggle(context, thumbnail, "use_unique_character_border_colors", "Unique Character Colors");
     try unique.close(context);
@@ -87,7 +87,7 @@ pub fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) 
     if (is_simple_mode) return;
     window.widgets.describeRow("Comes back when you return to EVE.");
     try window.bind.toggle(context, thumbnail, "hide_when_no_eve_focus", "Hide When No EVE Focus");
-    const delay = try window.widgets.openGroup(context, .str("knots.thumbnails.hide_delay"), thumbnail.get("hide_when_no_eve_focus"));
+    const delay = try widgets.openGroup(context, .str("knots.thumbnails.hide_delay"), thumbnail.get("hide_when_no_eve_focus"));
     window.widgets.describeRow("So quick switches don't flicker.");
     try window.bind.number(context, thumbnail, "hide_debounce_ms", "Hide Delay", .{ .shows_seconds = true, .unit = "s" });
     try delay.close(context);
@@ -98,7 +98,7 @@ pub fn placement(window: *Window, context: *ui.Frame, ref_index: usize) !void {
     var interaction = window.session.profile().child("interaction");
     interaction.index = ref_index;
     // Click Through already stops dragging, as on Placement.
-    const lock = try window.widgets.openGroup(context, .str("knots.thumbnails.lock"), !interaction.get("click_through"));
+    const lock = try widgets.openGroup(context, .str("knots.thumbnails.lock"), !interaction.get("click_through"));
     window.widgets.describeRow("Unlocked, right-drag moves a thumbnail and Ctrl+right-drag moves them all.");
     try window.bind.invertedToggle(context, interaction, "enable_dragging", "Lock Thumbnail Positions");
     try lock.close(context);
@@ -109,7 +109,7 @@ fn borderRows(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef, comp
     window.widgets.describeRow(fields.hint);
     try window.bind.toggle(context, thumbnail, fields.show_field, fields.label);
 
-    const group = try window.widgets.openGroup(context, .str("knots.border.group:" ++ fields.label), thumbnail.get(fields.show_field));
+    const group = try widgets.openGroup(context, .str("knots.border.group:" ++ fields.label), thumbnail.get(fields.show_field));
     const was_undivided = window.widgets.useUndividedRows(true);
     const previous_group = window.widgets.useRowGroup(lang.text(fields.label));
     const row = try window.widgets.openBinding(context, .str("knots.border.row:" ++ fields.label), "Line");

@@ -1,4 +1,4 @@
-//! The configuration window's sidebar tabs, the categories heading them, their pages and the Simple | Standard | Advanced modes picking what they show.
+//! The configuration window's tabs, their categories and pages, and the modes that pick which of them show.
 const std = @import("std");
 const config = @import("../../config.zig");
 const glyphs = @import("glyphs.zig");
@@ -84,7 +84,7 @@ pub const Tab = enum {
         };
     }
 
-    /// Under the tab's name at the top of its pages; empty for one whose pages are isOneColumn, as their sections describe themselves.
+    /// Under the tab's name at the top of its pages.
     pub fn description(self: Tab) []const u8 {
         return switch (self) {
             .overview => "What's on, and what needs your attention.",
@@ -101,7 +101,7 @@ pub const Tab = enum {
             .hotkeys => "Keys that work anywhere, not just in this window.",
             .mouse => "What clicking and hovering over a thumbnail does.",
             .alerts => "Tells you what just happened to a character you're not looking at.",
-            .notification_history => "",
+            .notification_history => "A panel of the alerts you've had.",
         };
     }
 
@@ -218,19 +218,11 @@ pub const Page = enum {
         return @backingInt(mode) >= @backingInt(self.firstMode());
     }
 
-    /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
-    pub fn isOneColumn(self: Page) bool {
-        return switch (self) {
-            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement, .map, .intel, .hotkeys, .app_hotkeys, .mouse, .event_alerts, .chat_alerts, .alert_options => false,
-            .notification_history => true,
-        };
-    }
-
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .intel, .event_alerts, .chat_alerts => true,
-            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .hotkeys, .app_hotkeys, .mouse, .alert_options, .performance => false,
+            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .intel, .event_alerts, .chat_alerts, .notification_history => true,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .hotkeys, .app_hotkeys, .mouse, .alert_options, .performance => false,
         };
     }
 

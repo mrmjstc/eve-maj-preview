@@ -2,6 +2,7 @@
 const ui = @import("ui");
 const notification = @import("../../../../notifications/notification.zig");
 const lang = @import("../../../../lang/lang.zig");
+const widgets = @import("../../widgets.zig");
 const window_mod = @import("../../window.zig");
 
 const Window = window_mod.Window;
@@ -57,7 +58,7 @@ fn travel(window: *Window, context: *ui.Frame) !void {
     const settings = window.session.profile().child("travel");
     window.widgets.describeRow("Watches for characters left behind on a jump.");
     try window.bind.toggle(context, settings, "enabled", "Travel Mode");
-    const options = try window.widgets.openGroup(context, .str("knots.alerts.travel"), settings.get("enabled"));
+    const options = try widgets.openGroup(context, .str("knots.alerts.travel"), settings.get("enabled"));
     window.widgets.describeRow("How long one can fall behind.");
     try window.bind.number(context, settings, "window_seconds", "Catch-Up Window", .{ .unit = "s" });
     window.widgets.describeRow("How much of it must jump together.");

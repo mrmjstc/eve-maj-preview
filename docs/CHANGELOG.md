@@ -16,6 +16,7 @@
 - Mining rate: a green ▲ while it climbs, a green = while it's steady and a red ▼ while a laser is idle, in place of a circle per laser; the Client List can show it in ISK, per hour or per minute
 - Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
 - Settings window: Ctrl+F searches the settings of every tab
+- Settings window: the Hotkeys tab shows the keys in use on a keyboard, and thumbnail spaces can be dragged and resized on the Placement tab's picture
 - Linux: Preview Frame Rate limits how often thumbnails update, 30 fps by default, for less CPU use
 - A one-time notification on a new install that the app is still running in the system tray
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
@@ -26,7 +27,7 @@
 - Map: Sov colors are easier to tell apart, each picked to suit the alliance's logo but unlike the others', and alliances with no logo no longer share one color
 - Map: gates leaving a constellation or region are dashed, Ansiblex gates are solid arcs, and picking a system already in view no longer moves the map
 - Hiding the Intel Panel or Alert History no longer turns it off in the settings
-- Settings window: Map & Intel is now three tabs, Map Options, Intel and Map Colors; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For
+- Settings window: Map & Intel is now two tabs, Map and Intel; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: links go straight to the section they name, Save is dimmed until something changes, and the Placement tab's map is larger and names each thumbnail space
 - Hotkeys: keys and mouse buttons have short names in the app's language, such as PgUp, Num 4 and Mouse 4, and Notified Characters is now Alerted Characters

@@ -3,6 +3,7 @@ const ui = @import("ui");
 const position_pad = @import("../position_pad.zig");
 const mark_picker = @import("mouse/mark_picker.zig");
 const zoom_picture = @import("mouse/zoom_picture.zig");
+const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 
 const Window = window_mod.Window;
@@ -22,7 +23,7 @@ fn clicks(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "Clicks", .{});
     window.widgets.describeRow("Clicks go through thumbnails and the Client List to what's behind.");
     try window.bind.toggle(context, interaction, "click_through", "Click Through");
-    const group = try window.widgets.openGroup(context, .str("knots.mouse.clicks"), !interaction.get("click_through"));
+    const group = try widgets.openGroup(context, .str("knots.mouse.clicks"), !interaction.get("click_through"));
     window.widgets.describeRow("Mouse Up waits until you let go, so sliding off first cancels the click.");
     try window.bind.segmented(context, interaction, "click_trigger", "Click Trigger", &.{ "Mouse Down", "Mouse Up" });
     window.widgets.describeRow("The pointer over thumbnails and the Client List.");
@@ -35,11 +36,11 @@ fn hoverZoom(window: *Window, context: *ui.Frame) !void {
     const interaction = window.session.profile().child("interaction");
     const card = try window.widgets.openCard(context, "Zoom", .{});
     // A thumbnail that clicks go through doesn't see the mouse either.
-    const reacting = try window.widgets.openGroup(context, .str("knots.mouse.zoom"), !interaction.get("click_through"));
+    const reacting = try widgets.openGroup(context, .str("knots.mouse.zoom"), !interaction.get("click_through"));
     window.widgets.describeRow("A bigger copy of the thumbnail under the mouse.");
     try window.bind.toggle(context, interaction, "hover_zoom_enabled", "Zoom on Hover");
     try zoom_picture.show(window, context);
-    const zooming = try window.widgets.openGroup(context, .str("knots.mouse.zoom.look"), interaction.get("hover_zoom_enabled"));
+    const zooming = try widgets.openGroup(context, .str("knots.mouse.zoom.look"), interaction.get("hover_zoom_enabled"));
     window.widgets.describeRow("Shrinks to fit if it would go off the monitor.");
     try window.bind.slider(context, interaction, "hover_zoom_percent", "Zoom Size", .{ .step = 10, .display = .percent });
     window.widgets.describeRow("The part of the thumbnail that stays put as it grows.");
@@ -70,7 +71,7 @@ fn checkMarks(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "Check Marks", .{});
     window.widgets.describeRow("Ctrl+click a thumbnail to mark its character, for anything you like.");
     try window.bind.toggle(context, settings, "enable_ctrl_click_check", "Ctrl+Click to Check");
-    const group = try window.widgets.openGroup(context, .str("knots.mouse.check_marks"), settings.get("enable_ctrl_click_check"));
+    const group = try widgets.openGroup(context, .str("knots.mouse.check_marks"), settings.get("enable_ctrl_click_check"));
     window.widgets.describeRow("So does closing its client.");
     try window.bind.toggle(context, settings, "logout_clears_check_mark", "Logging Out Clears Check Mark");
     if (window.session.showsThumbnails()) try mark_picker.rows(window, context, .check, "check_mark_overlay_style", "check_mark_overlay_color", "Drawn over a checked thumbnail.");

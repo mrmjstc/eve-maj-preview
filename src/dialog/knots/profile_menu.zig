@@ -373,14 +373,13 @@ fn namePrompt(window: *Window, context: *ui.Frame) !void {
     };
     const dialog = try widgets.openModal(context, .src(@src()), &window.profile_menu.is_name_open, &style.modal, title);
 
-    const name_row = try window.widgets.openModalRow(context, .src(@src()), "Name");
+    const name_row = try window.widgets.openField(context, .src(@src()), "Name", "Use " ++ profiles.NAME_RULES ++ ".");
     if (window.profile_menu.should_focus_name) {
         try widgets.focusTextInput(context, NAME_INPUT_KEY, window.profile_menu.name_text.items.len);
         window.profile_menu.should_focus_name = false;
     }
-    try context.e(TextInput{ .key = NAME_INPUT_KEY, .buf = &window.profile_menu.name_text, .allocator = window.allocator, .placeholder = lang.text("Profile name"), .style = &style.text_input_aligned });
+    try context.e(TextInput{ .key = NAME_INPUT_KEY, .buf = &window.profile_menu.name_text, .allocator = window.allocator, .placeholder = lang.text("Profile name"), .style = &style.text_input });
     try name_row.close(context);
-    try window.widgets.hintText(context, .src(@src()), "Use " ++ profiles.NAME_RULES ++ ".");
     const typed = std.mem.trim(u8, window.profile_menu.name_text.items, " ");
     // A restore may go over an existing profile, which is backed up first.
     const replaced = if (prompt == .restore) profiles.existingProfile(window, arena, typed) else null;
@@ -396,24 +395,22 @@ fn namePrompt(window: *Window, context: *ui.Frame) !void {
 
     switch (prompt) {
         .new => {
-            const start_row = try window.widgets.openModalRow(context, .src(@src()), "Start from");
+            const start_row = try window.widgets.openField(context, .src(@src()), "Start from", "Defaults starts fresh; a copy takes every setting from the current profile.");
             const copy_label = try lang.format(arena, "Copy of '{name}'", .{ .name = profiles.displayName(window.session.profile().target.profile_name) });
             if (try window.widgets.segmented(context, .src(@src()), &.{ "Defaults", copy_label }, @backingInt(window.profile_menu.start_from))) |index| {
                 changeStartFrom(window, std.enums.values(StartFrom)[index]);
                 context.requestRedraw();
             }
             try start_row.close(context);
-            try window.widgets.hintText(context, .src(@src()), "Defaults starts fresh; a copy takes every setting from the current profile.");
         },
         .rename, .restore => {},
     }
 
     // A rename keeps the profile's colour, which its own settings already hold.
     if (prompt != .rename) {
-        const color_row = try window.widgets.openModalRow(context, .src(@src()), "Color");
+        const color_row = try window.widgets.openField(context, .src(@src()), "Color", "Marks it in the profile menu and tints this window.");
         try widgets.accentChoices(context, .src(@src()), &window.profile_menu.name_color, &window.profile_menu.is_custom_accent);
         try color_row.close(context);
-        try window.widgets.hintText(context, .src(@src()), "Marks it in the profile menu and tints this window.");
     }
 
     const actions = Rect{ .key = .src(@src()), .style = &style.modal_actions };

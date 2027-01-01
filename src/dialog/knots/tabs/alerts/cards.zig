@@ -43,7 +43,7 @@ pub fn show(window: *Window, context: *ui.Frame, comptime page_name: []const u8,
 fn whatYouSee(window: *Window, context: *ui.Frame, alert: AlertRef, kind: notification.Kind) !void {
     window.widgets.describeRow("On thumbnails and in the Client List.");
     try window.bind.toggle(context, alert, "show_text", "Show Text");
-    const shown_text = try window.widgets.openGroup(context, ui.Key.str("knots.alerts.text").indexed(alert.index), alert.get("show_text"));
+    const shown_text = try widgets.openGroup(context, ui.Key.str("knots.alerts.text").indexed(alert.index), alert.get("show_text"));
     try textColors(window, context, alert);
     if (kind == .chat_intel) {
         window.widgets.describeRow("The same color as on thumbnails.");
@@ -56,11 +56,11 @@ fn whatYouSee(window: *Window, context: *ui.Frame, alert: AlertRef, kind: notifi
     window.widgets.useRowPart(lang.text("Color"));
     try window.bind.optionalColorBox(context, alert, "border_color", picture.inheritedAlertColor(window.session.profile().target));
     window.widgets.useRowPart(null);
-    try window.bind.toggle(context, alert, "show_border", "");
+    try window.bind.switchBox(context, alert, "show_border");
     const is_label_clicked = border.is_clicked;
     try border.close(context);
     if (is_label_clicked) alert.set("show_border", !alert.get("show_border"));
-    const border_look = try window.widgets.openGroup(context, ui.Key.str("knots.alerts.border_look").indexed(alert.index), alert.get("show_border"));
+    const border_look = try widgets.openGroup(context, ui.Key.str("knots.alerts.border_look").indexed(alert.index), alert.get("show_border"));
     window.widgets.describeRow("Makes the border blink.");
     try window.bind.toggle(context, alert, "flash_border", "Flash Border");
     try border_look.close(context);
@@ -110,7 +110,7 @@ fn whatYouHear(window: *Window, context: *ui.Frame, subject: Subject, alert: Ale
     if (try window.bind.toggleWithLink(context, alert, "tts_enabled", "Speak Aloud", "Voice \u{203A}")) window.widgets.requestPlace(context, .{ .page = .alert_options });
     window.widgets.describeRow("A WAV or MP3 file.");
     try window.bind.toggle(context, alert, "sound_enabled", "Play Custom Sound");
-    const custom = try window.widgets.openGroup(context, ui.Key.str("knots.alerts.sound").indexed(alert.index), alert.get("sound_enabled"));
+    const custom = try widgets.openGroup(context, ui.Key.str("knots.alerts.sound").indexed(alert.index), alert.get("sound_enabled"));
     try soundFile(window, context, subject, alert);
     try window.bind.slider(context, alert, "sound_volume", "Volume", .{ .display = .percent });
     try custom.close(context);

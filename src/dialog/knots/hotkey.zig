@@ -162,7 +162,7 @@ pub const Recorder = struct {
     }
 
     /// Each combo as key caps joined by "or", each removable on its own, then + to add one, plus a typing button in Advanced Mode.
-    /// `ref`: self.session.Ref's get, set and index.
+    /// `ref`: session.Ref's get, set and index.
     pub fn field(self: *Recorder, context: *ui.Frame, ref: anytype, comptime field_name: []const u8) !void {
         // Typed by the setting's struct, so a character's and a group's hotkey at the same index differ.
         const key = ui.Key.str("knots.hotkey:" ++ @typeName(@TypeOf(ref)) ++ "." ++ field_name).indexed(ref.index);
@@ -184,14 +184,11 @@ pub const Recorder = struct {
         if (self.widgets.takeRowClick() and !self.isRecordingField(id) and self.manualEditFor(id) == null and current.count < key_list.MAX_KEYS) self.startRecording(context, id, null);
 
         const is_row_lit = self.widgets.isRowLit();
-        const width = self.widgets.hotkeyWidth();
-        // knots offsets an end-justified row before growing its children, so the typing box, which grows in a detail pane, keeps a start-justified row.
-        const row_style = if (width != null) &style.hotkey_row_fit else if (self.manualEditFor(id) != null) &style.hotkey_row_typing else &style.hotkey_row;
         const keycaps = if (try self.needsCompact(context, current)) &style.keycaps_compact else &style.keycaps;
-        const row = Rect{ .key = key.indexed(1), .style = try withGap(context, row_style, keycaps.size.combo_gap) };
+        const row = Rect{ .key = key.indexed(1), .style = try withGap(context, &style.hotkey_row, keycaps.size.combo_gap) };
         _ = try row.open(context);
         if (self.manualEditFor(id)) |edit| {
-            try self.manualBox(context, edit, ref, field_name, key, width);
+            try self.manualBox(context, edit, ref, field_name, key);
         } else {
             var removed: ?usize = null;
             const shows_remove = is_row_lit or hasComboFocus(context, key, current.count);
@@ -355,8 +352,8 @@ pub const Recorder = struct {
         return is_clicked;
     }
 
-    /// `ref` has self.session.Ref's get and set for `field_name`.
-    fn manualBox(self: *Recorder, context: *ui.Frame, edit: *ManualEdit, ref: anytype, comptime field_name: []const u8, key: ui.Key, width: ?*const ui.Style) !void {
+    /// `ref` has session.Ref's get and set for `field_name`.
+    fn manualBox(self: *Recorder, context: *ui.Frame, edit: *ManualEdit, ref: anytype, comptime field_name: []const u8, key: ui.Key) !void {
         const box_key = key.indexed(5);
         const is_focused = context.ui().focused(box_key.hash());
         // Enter, or leaving the box, applies what was typed.
@@ -367,7 +364,7 @@ pub const Recorder = struct {
         }
         edit.was_focused = is_focused;
         const drawn_hash = std.hash.Wyhash.hash(0, edit.text.items);
-        try context.e(TextInput{ .key = box_key, .buf = &edit.text, .allocator = self.allocator, .style = try sized(context, &style.text_input, width) });
+        try context.e(TextInput{ .key = box_key, .buf = &edit.text, .allocator = self.allocator, .style = &style.hotkey_input });
         if (std.hash.Wyhash.hash(0, edit.text.items) != drawn_hash) edit.is_changed = true;
         try self.widgets.nameControl(context, box_key);
     }
@@ -717,13 +714,6 @@ fn withGap(context: *ui.Frame, base: *const ui.Style, gap: f32) !*const ui.Style
     const gapped = try context.arena().create(ui.Style);
     gapped.* = base.with(.{ .gap = gap });
     return gapped;
-}
-
-fn sized(context: *ui.Frame, base: *const ui.Style, width: ?*const ui.Style) !*const ui.Style {
-    const over = width orelse return base;
-    const box_style = try context.arena().create(ui.Style);
-    box_style.* = base.with(over.*);
-    return box_style;
 }
 
 fn modifierFlag(virtual_key: u32) ?u32 {

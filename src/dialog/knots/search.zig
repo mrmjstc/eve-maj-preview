@@ -84,7 +84,7 @@ pub const Search = struct {
         self.is_indexed = true;
     }
 
-    /// From widgets.openSection while the index is built: what's captured next belongs to this section.
+    /// From widgets.captureSection while the index is built: what's captured next belongs to this section.
     pub fn captureSection(self: *Search, id: u64) void {
         const page = self.capture_page orelse return;
         self.entries.append(self.allocator, .{ .page = page, .id = id, .column = self.capture_column }) catch |err| {

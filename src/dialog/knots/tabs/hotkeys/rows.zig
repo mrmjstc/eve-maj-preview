@@ -45,6 +45,7 @@ pub fn isSet(ref: anytype, comptime field: []const u8) bool {
     return !ref.get(field).isEmpty();
 }
 
+/// `ref`: as in isSet, for each of `fields`.
 fn isShown(window: *const Window, ref: anytype, comptime fields: []const []const u8) bool {
     if (!window.hotkeys.is_set_only) return true;
     inline for (fields) |field| {
@@ -53,6 +54,7 @@ fn isShown(window: *const Window, ref: anytype, comptime fields: []const []const
     return false;
 }
 
+/// `ref`: a session.Ref, whose `field` is a KeyList.
 fn binding(window: *Window, context: *ui.Frame, ref: anytype, comptime field: []const u8, comptime hint: []const u8) !void {
     const label = comptime labels.hotkeyLabel(field);
     comptime std.debug.assert(label.half == .none);
@@ -71,6 +73,7 @@ fn pairHead(context: *ui.Frame, key: ui.Key) !void {
     try head.close(context);
 }
 
+/// `ref`: a session.Ref, whose `previous` and `next` are `config.KeyList`s.
 fn pair(window: *Window, context: *ui.Frame, ref: anytype, comptime previous: []const u8, comptime next: []const u8, comptime hint: []const u8) !void {
     const label = comptime labels.hotkeyLabel(previous);
     comptime std.debug.assert(label.half == .back and labels.hotkeyLabel(next).half == .forward and std.mem.eql(u8, label.text, labels.hotkeyLabel(next).text));

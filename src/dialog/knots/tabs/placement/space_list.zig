@@ -74,7 +74,7 @@ const List = struct {
         if (has_switch) {
             ref.index += SWITCH_INDEX;
             const previous_name = window.widgets.useControlName(name);
-            try window.bind.toggle(context, ref, "enabled", "");
+            try window.bind.switchBox(context, ref, "enabled");
             _ = window.widgets.useControlName(previous_name);
         }
         try grid_row.close(context);

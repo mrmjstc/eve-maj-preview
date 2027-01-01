@@ -336,7 +336,7 @@ fn isAddAsked(window: *Window, context: *ui.Frame, box_key: ui.Key, label: []con
 /// A row's name, cut short where it's too long, with a word in place of none.
 fn shownName(context: *ui.Frame, name: []const u8) ![]const u8 {
     if (name.len == 0) return lang.text("Not set");
-    return widgets.fittedText(context, name, &style.label_aligned, NAME_MAX_WIDTH);
+    return widgets.fittedText(context, name, &style.label, NAME_MAX_WIDTH);
 }
 
 /// "https://evemaps.dotlan.net/" reads "evemaps.dotlan.net".

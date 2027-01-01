@@ -149,8 +149,6 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         state.is_open = window.import_dialog.summary == null;
     }
     if (!state.is_open) return;
-    const was_aligned = window.widgets.useAlignedRows(true);
-    defer _ = window.widgets.useAlignedRows(was_aligned);
     const dialog = try widgets.openModal(context, MODAL_KEY, &state.is_open, try modalStyle(context), lang.text(state.step.title()));
     const scroll = try window.widgets.openModalScroll(context, MODAL_KEY, .str("knots.setup.scroll"), ACTIONS_KEY);
     switch (state.step) {
@@ -199,14 +197,14 @@ fn welcome(window: *Window, context: *ui.Frame) !void {
 fn logMonitoring(window: *Window, context: *ui.Frame) !void {
     const draft = &window.setup.draft;
     try modalText(context, .src(@src()), "Reads EVE's chat and game logs to show each character's system, and to alert you to things like fleet invites and incoming damage. It only reads files on this PC.");
-    _ = try window.widgets.checkbox(context, .src(@src()), "Enable Log Monitoring", &draft.is_log_monitoring_on);
+    try window.widgets.modalSwitchRow(context, .src(@src()), "Enable Log Monitoring", &draft.is_log_monitoring_on);
     if (!draft.is_log_monitoring_on) return;
     try modalText(context, .src(@src()), "Show on thumbnails:");
-    _ = try window.widgets.checkbox(context, .src(@src()), "System Name", &draft.shows_system_name);
-    _ = try window.widgets.checkbox(context, .src(@src()), "Incoming DPS", &draft.shows_incoming_dps);
-    _ = try window.widgets.checkbox(context, .src(@src()), "Outgoing DPS", &draft.shows_outgoing_dps);
-    _ = try window.widgets.checkbox(context, .src(@src()), "Mining Rate", &draft.shows_mining);
-    _ = try window.widgets.checkbox(context, .src(@src()), "Bounty Rate", &draft.shows_bounty);
+    try window.widgets.modalSwitchRow(context, .src(@src()), "System Name", &draft.shows_system_name);
+    try window.widgets.modalSwitchRow(context, .src(@src()), "Incoming DPS", &draft.shows_incoming_dps);
+    try window.widgets.modalSwitchRow(context, .src(@src()), "Outgoing DPS", &draft.shows_outgoing_dps);
+    try window.widgets.modalSwitchRow(context, .src(@src()), "Mining Rate", &draft.shows_mining);
+    try window.widgets.modalSwitchRow(context, .src(@src()), "Bounty Rate", &draft.shows_bounty);
 }
 
 fn hotkeyGroup(window: *Window, context: *ui.Frame) !void {
@@ -214,7 +212,7 @@ fn hotkeyGroup(window: *Window, context: *ui.Frame) !void {
     try modalText(context, .src(@src()), "List the characters to cycle through, then press the key that switches to the next one.");
     const name_row = try window.widgets.openModalRow(context, .src(@src()), "Group Name");
     const placeholder = try lang.format(context.arena(), hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = window.session.profile().target.hotkey_groups.items.len + 1 });
-    try context.e(TextInput{ .key = NAME_KEY, .buf = &draft.name, .allocator = window.allocator, .style = &style.text_input_aligned, .placeholder = placeholder });
+    try context.e(TextInput{ .key = NAME_KEY, .buf = &draft.name, .allocator = window.allocator, .style = &style.text_input_fixed, .placeholder = placeholder });
     try name_row.close(context);
     const keys: DraftKeys = .{ .draft = draft };
     inline for (.{

@@ -1,4 +1,4 @@
-//! Form controls: those given a `ref`, a session.Ref, read and write one setting, and the rest return what was typed; main thread only.
+//! Form controls that read and write one setting, given as a session.Ref `ref`, or return what was typed; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const fonts = @import("../../platform/fonts.zig");
@@ -16,8 +16,6 @@ const ColorPicker = ui.component.ColorPicker;
 const SelectInput = ui.component.SelectInput;
 const slog = log.Scoped("dialog_knots");
 
-/// Leaves room on the font's row for its size and weight.
-const FONT_SELECT_MAX_WIDTH: f32 = 140;
 /// The font dropdowns offer these: the bundled faces, then distinct ones every Windows 10 and 11 ships; a font set by hand in the profile is offered too.
 const FONT_OPTIONS = [_][]const u8{
     fonts.UI_FACE,
@@ -151,7 +149,13 @@ pub const Bind = struct {
 
     pub fn toggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         var is_checked: bool = ref.get(field);
-        if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, is_checked);
+        if (try self.widgets.switchRow(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, is_checked);
+    }
+
+    /// Just toggle's switch, for a row or heading with more in it.
+    pub fn switchBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
+        var is_checked: bool = ref.get(field);
+        if (try self.widgets.toggleSwitch(context, fieldKey(ref, field), &is_checked)) ref.set(field, is_checked);
     }
 
     /// toggle with a link before its switch; returns whether the link was clicked.
@@ -159,26 +163,20 @@ pub const Bind = struct {
         var is_checked: bool = ref.get(field);
         const clicked = try self.widgets.switchRowWithLink(context, fieldKey(ref, field), label, link_label, &is_checked);
         if (clicked.is_flipped) ref.set(field, is_checked);
-        return clicked.is_action_clicked;
+        return clicked.is_link_clicked;
     }
 
     /// For a setting named for what it turns off, e.g. disable_update_checks: on while the setting is false.
     pub fn invertedToggle(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         var is_checked: bool = !ref.get(field);
-        if (try self.widgets.checkbox(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, !is_checked);
+        if (try self.widgets.switchRow(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, !is_checked);
     }
 
-    /// In aligned rows the unit sits inside the box.
     pub fn number(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, options: NumberOptions) !void {
         const key = fieldKey(ref, field);
         const row = try self.widgets.openBinding(context, key, label);
         if (options.unit) |unit| {
-            if (self.widgets.isAligned()) {
-                try self.unitNumberBox(context, ref, field, unit, options);
-            } else {
-                try self.numberBox(context, ref, field, options);
-                try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shownUnit(ref, field, unit, options), .style = &style.unit_text });
-            }
+            try self.unitNumberBox(context, ref, field, unit, options);
         } else {
             try self.numberBox(context, ref, field, options);
         }
@@ -217,12 +215,6 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// FONT_OPTIONS, plus the current font if set by hand; size and weight sit beside it.
-    pub fn fontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
-        const names = try fontNames(context, ref.get(field));
-        try self.styledFontBox(context, ref, field, try widgets_mod.cappedSelect(context, names, FONT_SELECT_MAX_WIDTH));
-    }
-
     fn styledFontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, select_style: *const ui.Style) !void {
         const current: []const u8 = ref.get(field);
         const names = try fontNames(context, current);
@@ -251,7 +243,7 @@ pub const Bind = struct {
         return if (selected.value == selected_index) null else selected.value;
     }
 
-    /// fontBoxes' last two, for a row that draws its own fontBox.
+    /// A font's size and weight, after the row's own box for its name.
     pub fn fontSizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
         defer self.widgets.useRowPart(null);
         self.widgets.useRowPart(lang.text("Size"));
@@ -263,7 +255,7 @@ pub const Bind = struct {
     /// An optional text field is unset when left empty; its box drops under the label where it doesn't fit beside it.
     pub fn text(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, placeholder: []const u8) !void {
         const row = try self.widgets.openWrappingBinding(context, fieldKey(ref, field), label);
-        try self.styledTextBox(context, ref, field, placeholder, if (self.widgets.isAligned()) &style.text_input_aligned else &style.text_input);
+        try self.styledTextBox(context, ref, field, placeholder, &style.text_input_fixed);
         try row.close(context);
     }
 
@@ -272,7 +264,7 @@ pub const Bind = struct {
         try self.styledTextBox(context, ref, field, placeholder, &style.text_input);
     }
 
-    /// textBox with its own box style, e.g. a fixed width in an aligned row.
+    /// textBox with its own box style, e.g. a fixed width.
     pub fn styledTextBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8, box_style: *const ui.Style) !void {
         const F = FieldOf(@TypeOf(ref), field);
         const edit: Edit = try .begin(self, context, boxKey(ref, field));
@@ -302,7 +294,7 @@ pub const Bind = struct {
     pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, unit: []const u8) !Typed {
         const shown_unit = lang.text(unit);
         const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), key, shown_unit, style.UNIT_FIELD_NUMBER_ROOM);
-        const typed = try self.optionalValueBox(context, key, value, placeholder, &style.unit_field_input);
+        const typed = try self.optionalValueBox(context, key, value, placeholder);
         try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = shown_unit, .style = &style.unit_text });
         try field_rect.close(context);
         return typed;
@@ -345,7 +337,7 @@ pub const Bind = struct {
         }
         const items: []const []const u8 = ref.get(field).items;
         try edit.follow(try std.mem.join(arena, ", ", items));
-        try edit.draw(context, if (self.widgets.isAligned()) &style.text_input_aligned else &style.text_input, lang.text(placeholder));
+        try edit.draw(context, &style.text_input_fixed, lang.text(placeholder));
     }
 
     pub fn slider(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, options: SliderOptions) !void {
@@ -356,17 +348,16 @@ pub const Bind = struct {
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
         const row = try self.widgets.openBinding(context, key, label);
-        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null, &style.unit_field_input)) |value| {
+        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null)) |value| {
             ref.set(field, numberFrom(F, value));
         }
         try row.close(context);
     }
 
-    /// In aligned rows it's a bare swatch that always saves an opaque colour; Reset restores the default as it is.
+    /// A swatch that always saves an opaque colour; Reset restores the default as it is.
     pub fn colorBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
-        const opaque_mask: u32 = if (self.widgets.isAligned()) 0xFF000000 else 0;
-        const pick = try self.pickColor(context, ref, field, ref.get(field) | opaque_mask, !self.widgets.isAligned()) orelse return;
-        ref.set(field, if (pick.is_reset) pick.argb else pick.argb | opaque_mask);
+        const pick = try self.pickColor(context, ref, field) orelse return;
+        ref.set(field, if (pick.is_reset) pick.argb else pick.argb | 0xFF000000);
     }
 
     /// An optional colour setting, shown as `fallback` while unset; resetting it clears it.
@@ -392,7 +383,7 @@ pub const Bind = struct {
     /// Just rgb's picker, for a row with more in it, e.g. a font.
     pub fn rgbBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         const argb: u32 = ref.get(field);
-        const pick = try self.pickColor(context, ref, field, argb | 0xFF000000, false) orelse return;
+        const pick = try self.pickColor(context, ref, field) orelse return;
         ref.set(field, (pick.argb & 0x00FFFFFF) | (argb & 0xFF000000));
     }
 
@@ -414,7 +405,7 @@ pub const Bind = struct {
         if (value) |own| {
             if (try widgets_mod.quietIconButton(context, widgets_mod.partKey(key, .wrapped), .reset, try self.widgets.rowAction(context, lang.text("Reset")), false)) typed = .cleared;
             const percent = @round(@as(f64, @floatFromInt(own)) / 255.0 * 100.0);
-            if (try self.unitValueBox(context, key, percent, "%", &style.unit_field_input)) |left| {
+            if (try self.unitValueBox(context, key, percent, "%")) |left| {
                 typed = .{ .value = numberFrom(i32, std.math.clamp(left / 100.0 * 255.0, range.min, range.max)) };
             }
         } else {
@@ -499,7 +490,7 @@ pub const Bind = struct {
     }
 
     /// For an optional number that isn't one setting, e.g. half a size override; empty is unset.
-    fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, box_style: *const ui.Style) !Typed {
+    fn optionalValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8) !Typed {
         const edit: Edit = try .begin(self, context, key);
         var typed: Typed = .unchanged;
         if (edit.left_holding) |left| {
@@ -518,7 +509,7 @@ pub const Bind = struct {
             .value => |number_typed| number_typed,
         };
         try edit.follow(if (shown) |figure| try context.arena().print("{d}", .{figure}) else "");
-        try edit.draw(context, box_style, lang.text(placeholder));
+        try edit.draw(context, &style.unit_field_input, lang.text(placeholder));
         return typed;
     }
 
@@ -547,18 +538,18 @@ pub const Bind = struct {
     }
 
     /// For a value that isn't one setting, e.g. a slider's "85 %"; returns it on blur.
-    fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8, box_style: *const ui.Style) !?f64 {
+    fn unitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: f64, unit: []const u8) !?f64 {
         const box_key = key.indexed(VALUE_BOX_INDEX);
         const field_rect = try openUnitField(context, key.indexed(UNIT_FRAME_INDEX), box_key, unit, style.UNIT_FIELD_NUMBER_ROOM);
-        const typed = try self.valueBox(context, box_key, try context.arena().print("{d}", .{value}), box_style);
+        const typed = try self.valueBox(context, box_key, try context.arena().print("{d}", .{value}), &style.unit_field_input);
         if (unit.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(VALUE_UNIT_INDEX), .content = unit, .style = &style.unit_text });
         try field_rect.close(context);
         return typed;
     }
 
-    /// The swatch for an ARGB setting showing `shown`; offers Reset only when `field` has a default.
-    fn pickColor(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, shown: u32, shows_alpha: bool) !?Pick {
-        const is_aligned = self.widgets.isAligned();
+    /// An ARGB setting's swatch, drawn opaque; offers Reset only when `field` has a default.
+    fn pickColor(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !?Pick {
+        const shown: u32 = ref.get(field) | 0xFF000000;
         const default = defaultOf(@TypeOf(ref), field);
         var value = color_convert.fromArgb(shown);
         var is_reset = false;
@@ -566,10 +557,10 @@ pub const Bind = struct {
         const is_changed = (try context.interact(ColorPicker{
             .key = picker_key,
             .value = &value,
-            .style = if (is_aligned) &style.color_picker_swatch else &style.color_picker,
-            .parts = widgets_mod.colorParts(is_aligned),
-            .show_hex = !is_aligned,
-            .show_alpha = shows_alpha,
+            .style = &style.color_picker,
+            .parts = widgets_mod.COLOR_PARTS,
+            .show_hex = false,
+            .show_alpha = false,
             .reset = if (default != null) &is_reset else null,
             .reset_label = lang.text("Reset"),
         })).changed;
@@ -582,13 +573,13 @@ pub const Bind = struct {
     /// An ARGB setting's alpha slider and % box, keeping its RGB, in a row the caller opened with `key`; a null `track_style` is the row's usual width.
     fn alphaControls(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, key: ui.Key, track_style: ?*const ui.Style) !void {
         const argb: u32 = ref.get(field);
-        const changed = try self.sliderControls(context, key, @floatFromInt(argb >> 24), .{ .min = 0, .max = 255 }, .percent_of_255, track_style, &style.unit_field_input) orelse return;
+        const changed = try self.sliderControls(context, key, @floatFromInt(argb >> 24), .{ .min = 0, .max = 255 }, .percent_of_255, track_style) orelse return;
         const alpha: u32 = @intFromFloat(@round(changed));
         ref.set(field, (argb & 0x00FFFFFF) | (alpha << 24));
     }
 
-    /// The box takes `display`'s units and `box_style`'s look, in the caller's row; returns the new value if either changed it.
-    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style, box_style: *const ui.Style) !?f64 {
+    /// The box takes `display`'s units; returns the new value if it or the slider changed it.
+    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style) !?f64 {
         var slider_value = value;
         var changed: ?f64 = null;
         const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(BOX_INDEX), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(BOX_INDEX), &slider_value, range);
@@ -601,7 +592,7 @@ pub const Bind = struct {
             .value => "",
             .percent, .percent_of_255 => "%",
         };
-        const value_typed = try self.unitValueBox(context, key, shown, unit, box_style) orelse return changed;
+        const value_typed = try self.unitValueBox(context, key, shown, unit) orelse return changed;
         const raw: f64 = switch (display) {
             .value, .percent => value_typed,
             .percent_of_255 => value_typed / 100.0 * 255.0,

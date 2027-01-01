@@ -181,7 +181,7 @@ fn fileStep(window: *Window, context: *ui.Frame) !void {
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(FILE_HINT), .style = &style.modal_text });
     const row = try window.widgets.openModalFieldRow(context, .src(@src()));
     const has_file = window.import_dialog.file_name.len > 0;
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = if (has_file) window.import_dialog.file_name else lang.text("No file chosen"), .style = if (has_file) &style.label_aligned else &style.import_file_none });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = if (has_file) window.import_dialog.file_name else lang.text("No file chosen"), .style = if (has_file) &style.label else &style.import_file_none });
     if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Browse"), .style = &style.plain_button })).clicked) window.host.browseImportFile();
     try row.close(context);
     if (window.import_dialog.file_status.len > 0) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(window.import_dialog.file_status), .style = &style.hint });
@@ -205,7 +205,7 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
         }
     }
 
-    const target_row = try window.widgets.openModalRow(context, .src(@src()), "Import into");
+    const target_row = try window.widgets.openField(context, .src(@src()), "Import into", "New Profile leaves your current settings untouched.");
     const running = try context.arena().print("'{s}'", .{profiles.displayName(window.session.profile().target.profile_name)});
     if (try window.widgets.segmented(context, .src(@src()), &.{ running, "New Profile" }, @intFromBool(window.import_dialog.imports_into_new))) |index| {
         window.import_dialog.imports_into_new = index == 1;
@@ -213,21 +213,18 @@ fn optionsStep(window: *Window, context: *ui.Frame, analysis: *Analysis) !void {
         context.requestRedraw();
     }
     try target_row.close(context);
-    try window.widgets.hintText(context, .src(@src()), "New Profile leaves your current settings untouched.");
     if (window.import_dialog.imports_into_new) {
-        const name_row = try window.widgets.openModalRow(context, .src(@src()), "Name");
+        const name_row = try window.widgets.openField(context, .src(@src()), "Name", "Use " ++ profiles.NAME_RULES ++ ".");
         if (window.import_dialog.should_focus_name) {
             try widgets.focusTextInput(context, NEW_NAME_KEY, window.import_dialog.new_name.items.len);
             window.import_dialog.should_focus_name = false;
         }
-        try context.e(TextInput{ .key = NEW_NAME_KEY, .buf = &window.import_dialog.new_name, .allocator = window.allocator, .style = &style.text_input_aligned, .placeholder = lang.text("Profile name") });
+        try context.e(TextInput{ .key = NEW_NAME_KEY, .buf = &window.import_dialog.new_name, .allocator = window.allocator, .style = &style.text_input, .placeholder = lang.text("Profile name") });
         try name_row.close(context);
-        try window.widgets.hintText(context, .src(@src()), "Use " ++ profiles.NAME_RULES ++ ".");
         if (profiles.nameProblem(window, context.arena(), newName(window))) |message| try widgets.boxedText(context, .src(@src()), message, &style.modal_hint_box, &style.field_error);
-        const color_row = try window.widgets.openModalRow(context, .src(@src()), "Color");
+        const color_row = try window.widgets.openField(context, .src(@src()), "Color", "Marks it in the profile menu and tints this window.");
         try widgets.accentChoices(context, .src(@src()), &window.import_dialog.new_accent, &window.import_dialog.is_new_accent_custom);
         try color_row.close(context);
-        try window.widgets.hintText(context, .src(@src()), "Marks it in the profile menu and tints this window.");
     }
 
     try sectionsHeading(context, analysis.sections);

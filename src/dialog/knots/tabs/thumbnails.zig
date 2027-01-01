@@ -39,7 +39,7 @@ fn textSwitch(window: *Window, context: *ui.Frame) !void {
     window.search.captureText(label);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = label, .style = &style.preview_stage_label });
     const previous_name = window.widgets.useControlName(label);
-    try window.bind.toggle(context, window.session.profile().child("thumbnail"), "show_text", "");
+    try window.bind.switchBox(context, window.session.profile().child("thumbnail"), "show_text");
     _ = window.widgets.useControlName(previous_name);
 }
 

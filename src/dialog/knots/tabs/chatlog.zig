@@ -35,7 +35,7 @@ fn monitoring(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
     const card = try window.widgets.openCard(context, SECTION_TITLE, .{});
     window.widgets.describeRow("Shows each client's system, and finds alerts and DPS, mining and bounty rates.");
     try window.bind.toggle(context, chatlog, "enabled", "Enable Log Monitoring");
-    const options = try window.widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
+    const options = try widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
     try directory(window, context, chatlog, .{
         .field = "chatlog_dir",
         .label = "Chatlog Folder",
@@ -82,7 +82,7 @@ fn directory(window: *Window, context: *ui.Frame, chatlog: ChatlogRef, comptime 
 
 fn polling(window: *Window, context: *ui.Frame, chatlog: ChatlogRef) !void {
     const card = try window.widgets.openCard(context, "Polling", .{ .hint = "How often the logs are read." });
-    const options = try window.widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
+    const options = try widgets.openGroup(context, .src(@src()), chatlog.get("enabled"));
     window.widgets.describeRow("How often logs are checked for new lines.");
     try window.bind.number(context, chatlog, "poll_interval_ms", "Poll Interval", .{ .shows_seconds = true, .unit = "s" });
     window.widgets.describeRow("Checks with nothing new before a quiet log is checked less often.");

@@ -57,7 +57,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     for (window.backups.backups, 0..) |backup, index| {
         const row = try window.widgets.openModalFieldRow(context, ROW_KEY.indexed(index));
         const parsed = config.parseBackupName(backup);
-        try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(1), .content = parsed.name, .style = &style.label_aligned });
+        try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(1), .content = parsed.name, .style = &style.label });
         const saved_at = if (parsed.saved_at_seconds) |seconds| try savedAt(arena, seconds) else "";
         if (saved_at.len > 0) try context.e(Text{ .selectable = false, .key = ROW_KEY.indexed(index).indexed(4), .content = saved_at, .style = &style.muted_text });
         // Several backups can share a profile's name, so their buttons are told apart by the time as well.

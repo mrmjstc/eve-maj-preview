@@ -5,7 +5,6 @@ const session = @import("../../session.zig");
 const config = @import("../../../../config.zig");
 const labels = @import("../../labels.zig");
 const style = @import("../../style.zig");
-const widgets = @import("../../widgets.zig");
 const color_convert = @import("../../color_convert.zig");
 const chips = @import("../thumbnails/chips.zig");
 const picture = @import("../thumbnails/picture.zig");
@@ -15,6 +14,7 @@ const window_mod = @import("../../window.zig");
 const Button = ui.component.Button;
 const Mark = picture.Mark;
 const Rect = ui.component.Rect;
+const Text = ui.component.Text;
 const ThumbnailRef = session.Ref(config.Thumbnail);
 const Window = window_mod.Window;
 
@@ -89,7 +89,7 @@ fn tile(window: *Window, context: *ui.Frame, key: ui.Key, mark: Mark, name: []co
     const response = try button.openResponse(context);
     try context.ui().setAccessibilityName(response.id, try window.widgets.rowAction(context, shown));
     if (is_none) {
-        try widgets.boxedShownText(context, key.indexed(1), shown, &style.mark_tile_name_box, if (is_selected) &style.segment_label_selected else &style.segment_label);
+        try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = if (is_selected) &style.segment_label_selected else &style.segment_label });
     } else {
         const ink = color_convert.toArgb(if (is_selected) style.INK_DARK else style.TEXT_SECONDARY);
         try picture.mark(context, key.indexed(1), mark, ink, TILE_MARK_SIZE, .{});

@@ -1,4 +1,4 @@
-//! The configuration window's frame: categorised tab sidebar with the Simple | Standard | Advanced switch and the profile button at its foot, the open tab's name and pages over the page that's open, the Save footer and the unsaved-changes prompts; main thread only.
+//! The configuration window's frame: its sidebar, the open page, the Save footer and the unsaved-changes prompts; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const style = @import("style.zig");
@@ -146,7 +146,7 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
     if (page.fills()) {
         fill = try window.widgets.openFillingTab(context, widgets.TAB_CONTENT_KEY);
     } else {
-        scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, if (page.isOneColumn()) style.one_column_scroll else style.page_scroll);
+        scroll = try window.widgets.openScrollPane(context, widgets.TAB_CONTENT_KEY, style.page_scroll);
     }
     if (window.search.needsIndex()) try indexPages(window, context, mode) else try showPage(window, context, page);
     if (scroll) |pane| try pane.close(context);
@@ -180,8 +180,6 @@ pub fn frame(window: *Window, context: *ui.Frame) !void {
 }
 
 fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
-    const was_aligned = window.widgets.useAlignedRows(true);
-    defer _ = window.widgets.useAlignedRows(was_aligned);
     switch (page) {
         .overview => try overview.show(window, context),
         .app => try general.show(window, context),

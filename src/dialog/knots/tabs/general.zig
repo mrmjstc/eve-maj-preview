@@ -58,7 +58,7 @@ fn updates(window: *Window, context: *ui.Frame) !void {
     try versionRow(window, context);
     window.widgets.describeRow("Looks online for a new version at startup.");
     try window.bind.invertedToggle(context, global, "disable_update_checks", "Check for Updates");
-    const update_options = try window.widgets.openGroup(context, .src(@src()), !global.get("disable_update_checks"));
+    const update_options = try widgets.openGroup(context, .src(@src()), !global.get("disable_update_checks"));
     window.widgets.describeRow("Installs a new version at startup, then restarts.");
     try window.bind.toggle(context, global, "auto_update", "Auto-Update");
     window.widgets.describeRow("Dev adds test builds, which may have bugs.");

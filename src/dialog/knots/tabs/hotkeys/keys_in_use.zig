@@ -101,7 +101,7 @@ fn showKey(window: *Window, context: *ui.Frame, key_id: ui.Key, key: *const keyb
         place.* = place.with(look.*);
         return widgets.boxedShownText(context, key_id, name, place, text_style);
     };
-    const tip = Tooltip{ .key = key_id, .content = taken.shown, .style = place, .parts = .{ .popup = &style.row_tooltip } };
+    const tip = Tooltip{ .key = key_id, .content = taken.shown, .style = place, .parts = .{ .popup = &style.keyboard_tooltip } };
     _ = try tip.open(context);
     const box_style = try arena.create(ui.Style);
     box_style.* = size.with(look.*);
