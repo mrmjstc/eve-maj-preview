@@ -7,6 +7,7 @@ const handles = @import("platform/x11/handles.zig");
 const event_loop = @import("platform/linux/event_loop.zig");
 const mailbox = @import("platform/mailbox.zig");
 const xlib = @import("platform/x11/xlib.zig");
+const window_icon = @import("platform/x11/window_icon.zig");
 const window_manager = @import("platform/x11/window_manager.zig");
 const kwin_stack = @import("platform/x11/kwin_stack.zig");
 const thumbnail_stage = @import("platform/x11/thumbnail_stage.zig");
@@ -24,6 +25,7 @@ const dialog_window = @import("platform/x11/dialog_window.zig");
 const foreground_watch = @import("platform/x11/foreground_watch.zig");
 const waking_events = @import("platform/x11/waking_events.zig");
 const app_mod = @import("app.zig");
+const app_mark = @import("app_mark.zig");
 const arguments = @import("arguments.zig");
 const config = @import("config.zig");
 const host = @import("dialog/knots/host.zig");
@@ -154,6 +156,7 @@ fn mainImpl(init: std.process.Init) !void {
 
     connection_mod.setCurrent(&connection);
     defer connection_mod.setCurrent(null);
+    window_icon.setSource(app_mark.unpackWindowIcon);
     clipboard.start(&connection, allocator);
     defer clipboard.stop(&connection);
 

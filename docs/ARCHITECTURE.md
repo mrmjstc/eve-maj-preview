@@ -711,7 +711,7 @@ Python (stdlib only) that measures the CPU and memory a preview tool uses with 2
 | `arguments.zig` | *(pure)* The command line, parsed once into what `main_windows.zig` acts on. |
 | `log.zig` | Buffered rotating file log, `Scoped(name)`, and the debug console through `platform/debug_console.zig`: a console Windows allocates (`windows/debug_console.zig`), or on Linux a terminal window reading a named pipe (`linux/debug_terminal.zig`), unless the app was started from a terminal. The backends never log, as they run under the log's lock. |
 | `palette.zig` | The app's colours, sizes and fonts; the overlay panels, the map's default colours and the dialog (through `dialog/knots/style.zig`) build on it, so they match. |
-| `app_mark.zig` | The app's mark, drawn by the tray icon, the Map Panel's title bar and the update splash. |
+| `app_mark.zig` | The app's mark, drawn by the tray icon, the Map Panel's title bar and the update splash, and put on X11 windows as their icon. |
 | `update.zig` | The GitHub release check, and the release it last found, which the tray menu, the config dialog and startup's install read. |
 | `update/` | Update Now, and What's New's changelog (see [Updates](#updates-update)). |
 | `lang/` | UI strings by English key, one JSON file per language. `lang.zig` looks up the chosen language, falling back to English; `wording.zig` (pure) loads the files and fills their `{placeholders}`. |
@@ -828,6 +828,7 @@ One-shot HTTPS for the feeds, ESI prices, portraits and update checks.
 ### X11 backend (`platform/x11/`)
 
 - `xlib.zig` declares the Xlib calls the app links, each kind of XID an enum of its own, so a window can't pass for an atom or a pixmap. `connection.zig` holds the one display connection, its atoms, property reads and client messages, and the WM_CLASS that marks the app's own windows.
+- `window_icon.zig` puts the app's icon on the settings window and the Map (`_NET_WM_ICON`), which a desktop shows when it finds no menu entry for the app, e.g. in a copy that wasn't installed. `main_linux.zig` gives it `app_mark.zig`'s pixels.
 - `window_scan.zig` finds clients through `_NET_CLIENT_LIST` (front to back by `_NET_CLIENT_LIST_STACKING` where the window manager keeps it), read again only once the root reports it changed, each window's process, and `/proc`, and turns watched windows' events into the scout's reports.
   - A window's process comes from the X server first (`client_process.zig`, X-Resource's QueryClientIds over a libxcb connection of its own, declared in `xcb.zig`), then `_NET_WM_PID`, which inside a Flatpak, such as Flatpak Steam's, is an ID in the sandbox's own process namespace that the host's `/proc` doesn't know.
 - `window_states.zig` keeps those windows' minimized and destroyed states and their places from the same events, so `WindowId.isMinimized`, `exists` and `MonitorId.forWindow` don't ask the server each tick.

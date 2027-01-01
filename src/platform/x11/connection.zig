@@ -29,6 +29,7 @@ pub const Atoms = struct {
     net_restack_window: xlib.Atom,
     /// Names a window of the window manager's own, which has its name.
     net_supporting_wm_check: xlib.Atom,
+    net_wm_icon: xlib.Atom,
     net_wm_moveresize: xlib.Atom,
     net_wm_name: xlib.Atom,
     /// Where nothing shows through a window, so the compositor needn't draw what's beneath.
@@ -73,6 +74,7 @@ pub const Atoms = struct {
             .net_moveresize_window = xlib.XInternAtom(display, "_NET_MOVERESIZE_WINDOW", 0),
             .net_restack_window = xlib.XInternAtom(display, "_NET_RESTACK_WINDOW", 0),
             .net_supporting_wm_check = xlib.XInternAtom(display, "_NET_SUPPORTING_WM_CHECK", 0),
+            .net_wm_icon = xlib.XInternAtom(display, "_NET_WM_ICON", 0),
             .net_wm_moveresize = xlib.XInternAtom(display, "_NET_WM_MOVERESIZE", 0),
             .net_wm_name = xlib.XInternAtom(display, "_NET_WM_NAME", 0),
             .net_wm_opaque_region = xlib.XInternAtom(display, "_NET_WM_OPAQUE_REGION", 0),

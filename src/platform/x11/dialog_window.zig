@@ -7,6 +7,7 @@ const displays = @import("displays.zig");
 const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const kwin_stack = @import("kwin_stack.zig");
+const window_icon = @import("window_icon.zig");
 const window_manager = @import("window_manager.zig");
 const desktop_notification = @import("../linux/desktop_notification.zig");
 const vulkan_packages = @import("../linux/vulkan_packages.zig");
@@ -81,6 +82,7 @@ pub const DialogWindow = struct {
         const connection = connection_mod.current() orelse return;
         // knots gets the window's events on its own connection, so the app's asks for the ones kwin_stack needs.
         _ = xlib.XSelectInput(connection.display, window, xlib.PropertyChangeMask);
+        window_icon.apply(connection, window);
         const point = position orelse self.placement orelse return;
         self.placement = null;
         window_manager.moveTo(connection, window, point.x, point.y) catch |err| slog.warn("Failed to place the configuration window: {}", .{err});

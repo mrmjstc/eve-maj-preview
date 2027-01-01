@@ -1,4 +1,4 @@
-//! The app's mark, packed into the executable and unpacked at the half size the configuration window shows it, at full size, or at the update splash's size.
+//! The app's mark, packed into the executable and unpacked at each size the app shows it at.
 const std = @import("std");
 const rgba = @import("util/rgba.zig");
 
@@ -12,6 +12,8 @@ pub const SIZE = PACKED_SIZE / 2;
 pub const FULL_SIZE = PACKED_SIZE;
 /// The update splash's width and height in pixels.
 pub const SPLASH_SIZE = 256;
+/// The width and height in pixels of the icon an X11 window carries.
+const WINDOW_ICON_SIZE = SPLASH_SIZE / 2;
 
 /// Straight 0xAARRGGBB, SIZE pixels a row.
 pub const Mark = [SIZE * SIZE]u32;
@@ -19,6 +21,8 @@ pub const Mark = [SIZE * SIZE]u32;
 pub const FullMark = [FULL_SIZE * FULL_SIZE]u32;
 /// Premultiplied 0xAARRGGBB, SPLASH_SIZE pixels a row, as layered windows on both OSes take it.
 pub const SplashMark = [SPLASH_SIZE * SPLASH_SIZE]u32;
+/// Straight 0xAARRGGBB, WINDOW_ICON_SIZE pixels a row.
+pub const WindowIcon = [WINDOW_ICON_SIZE * WINDOW_ICON_SIZE]u32;
 
 /// Doesn't log.
 pub fn unpack() !Mark {
@@ -48,6 +52,13 @@ pub fn unpackSplash(mark: *SplashMark, coloured_rows: u32) !void {
     rgba.greyAboveBottom(pixels, SPLASH_SIZE, coloured_rows);
     // Its BGRA bytes read as 0xAARRGGBB on a little-endian machine.
     rgba.toPremultipliedBgra(pixels);
+}
+
+/// Doesn't log.
+pub fn unpackWindowIcon(icon: *WindowIcon) !void {
+    var pixels: [SPLASH_SIZE * SPLASH_SIZE * 4]u8 = undefined;
+    try unpackInto(PACKED_SPLASH, &pixels);
+    rgba.halvedArgb(&pixels, SPLASH_SIZE, icon);
 }
 
 /// The rows unpackSplash colours in, from the bottom up, as `fraction` goes from 0 to 1.

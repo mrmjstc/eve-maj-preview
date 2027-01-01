@@ -11,6 +11,7 @@ const keysyms = @import("keysyms.zig");
 const ceiling = @import("ceiling.zig");
 const topmost = @import("topmost.zig");
 const kwin_stack = @import("kwin_stack.zig");
+const window_icon = @import("window_icon.zig");
 const window_manager = @import("window_manager.zig");
 const overlay_bitmap = @import("../overlay_bitmap.zig");
 const mailbox_mod = @import("../mailbox.zig");
@@ -118,6 +119,7 @@ pub const PanelWindow = struct {
         errdefer window.deinit(connection);
         window_manager.removeDecorations(connection, window.window);
         try window_manager.takeCloseRequests(connection, window.window);
+        window_icon.apply(connection, window.window);
         var panel: PanelWindow = .{
             .window = window,
             .class_name = class_name,

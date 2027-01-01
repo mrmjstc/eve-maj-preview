@@ -61,6 +61,7 @@
 - Linux: panels and thumbnails covering the tray menu, Plasma's taskbar and menus, and the settings window on GNOME
 - Linux: the Map and the settings window going behind a fullscreen client on Plasma, and the Map losing Always on Top once hidden
 - Linux: thumbnails staying solid black for some clients
+- Linux: the settings window and the Map showing a generic icon when the app isn't in the application menu
 - Linux: hotkeys, clicks and new clients sometimes taking up to a second to respond, and a hotkey such as Ctrl+F1 not working while F1 alone is bound too
 - Linux: Ultra Potato Mode and Lock EVE Settings not finding EVE's settings in Wine and Proton prefixes (thanks Z4NR34L)
 - Linux: renaming a profile replacing another whose name differs only in case
