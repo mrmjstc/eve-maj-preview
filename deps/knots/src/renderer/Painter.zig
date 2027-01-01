@@ -29,6 +29,8 @@ const PIXEL_TEXTURE_TTL_FRAMES: u64 = 2;
 
 const glyph_words_initial_bytes: usize = 64 * GlyphAtlas.word_bytes;
 const glyph_table_initial_bytes: usize = 16 * GlyphAtlas.entry_bytes;
+/// EVE-Maj patch: how far, in device pixels, float rounding may leave a clip's edge off the whole pixel it's meant to be on.
+const scissor_tolerance: f32 = 1.0 / 64.0;
 
 allocator: std.mem.Allocator,
 context: *Context,
@@ -720,10 +722,11 @@ fn applyClip(pass: *gpu_impl.RenderPass, clip_rect: ?math.Rect, content_scale: f
 fn physicalScissor(rect: math.Rect, content_scale: f32, phys_w: u32, phys_h: u32) ?PhysicalScissor {
     const surface_w: f32 = @floatFromInt(phys_w);
     const surface_h: f32 = @floatFromInt(phys_h);
-    const left = @min(surface_w, @max(0, @floor(rect.x() * content_scale)));
-    const top = @min(surface_h, @max(0, @floor(rect.y() * content_scale)));
-    const right = @min(surface_w, @max(0, @ceil((rect.x() + rect.w()) * content_scale)));
-    const bottom = @min(surface_h, @max(0, @ceil((rect.y() + rect.h()) * content_scale)));
+    // EVE-Maj patch: within scissor_tolerance of a whole pixel counts as on it, or a scaled display's clip lets in a pixel more.
+    const left = @min(surface_w, @max(0, @floor(rect.x() * content_scale + scissor_tolerance)));
+    const top = @min(surface_h, @max(0, @floor(rect.y() * content_scale + scissor_tolerance)));
+    const right = @min(surface_w, @max(0, @ceil((rect.x() + rect.w()) * content_scale - scissor_tolerance)));
+    const bottom = @min(surface_h, @max(0, @ceil((rect.y() + rect.h()) * content_scale - scissor_tolerance)));
     if (right < left or bottom < top) return null;
     return .{
         .x = @intFromFloat(left),

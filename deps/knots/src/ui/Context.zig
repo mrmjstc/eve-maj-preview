@@ -498,6 +498,23 @@ fn snapToPixel(value: f32, content_scale: f32) f32 {
     return @round(value * content_scale) / content_scale;
 }
 
+/// EVE-Maj patch: `box` with its edges on whole device pixels.
+fn snappedBox(box: math.Rect, content_scale: f32) math.Rect {
+    return .fromMinMax(
+        .{ snapToPixel(box.x(), content_scale), snapToPixel(box.y(), content_scale) },
+        .{ snapToPixel(box.x() + box.w(), content_scale), snapToPixel(box.y() + box.h(), content_scale) },
+    );
+}
+
+/// EVE-Maj patch: each side a whole number of device pixels, at least one where there's a border at all.
+fn snappedBorder(border_width: [4]f32, content_scale: f32) [4]f32 {
+    var snapped = border_width;
+    for (&snapped) |*width| {
+        if (width.* > 0) width.* = @max(1, @round(width.* * content_scale)) / content_scale;
+    }
+    return snapped;
+}
+
 fn resolveWindow(ui: *UI, input: input_types.Input, now_ms: i64, content_scale: f32) !void {
     ui.content_scale = content_scale;
     ui.state.selection_text = &.{};
@@ -799,17 +816,20 @@ fn childClip(ui: *UI, slot: Element.Slot, parent_clip: Clip.State) !Clip.State {
     var has_rounding = false;
 
     if (ui.clip_shapes.items[slot]) |shape| {
+        // EVE-Maj patch: inside the border as it's drawn; a border takes no room in the layout, so a child would otherwise cover a side that rounded into the clip.
+        const box = snappedBox(el.box, ui.content_scale);
+        const border_width = snappedBorder(shape.border_width, ui.content_scale);
         clip_rect = .init(
-            el.box.x() + shape.border_width[3],
-            el.box.y() + shape.border_width[0],
-            @max(0, el.box.w() - shape.border_width[3] - shape.border_width[1]),
-            @max(0, el.box.h() - shape.border_width[0] - shape.border_width[2]),
+            box.x() + border_width[3],
+            box.y() + border_width[0],
+            @max(0, box.w() - border_width[3] - border_width[1]),
+            @max(0, box.h() - border_width[0] - border_width[2]),
         );
         radii = .{
-            @max(0, shape.corner_radius[0] - @max(shape.border_width[0], shape.border_width[3])),
-            @max(0, shape.corner_radius[1] - @max(shape.border_width[0], shape.border_width[1])),
-            @max(0, shape.corner_radius[2] - @max(shape.border_width[2], shape.border_width[1])),
-            @max(0, shape.corner_radius[3] - @max(shape.border_width[2], shape.border_width[3])),
+            @max(0, shape.corner_radius[0] - @max(border_width[0], border_width[3])),
+            @max(0, shape.corner_radius[1] - @max(border_width[0], border_width[1])),
+            @max(0, shape.corner_radius[2] - @max(border_width[2], border_width[1])),
+            @max(0, shape.corner_radius[3] - @max(border_width[2], border_width[3])),
         };
         has_rounding = !math.isZero(radii);
     }
@@ -1018,23 +1038,16 @@ fn tessellateLayer(ui: *UI, allocator: Allocator, draw_list: *DrawList, slots: [
                 // The backdrop filters what is already drawn; the fill then tints it.
                 if (r.backdrop.isActive() and r.backdrop.isValid()) try draw_list.pushBackdrop(el.box, r.corner_radius.value, r.backdrop, clip);
                 // EVE-Maj patch: edges and borders on whole device pixels; a box centred onto a half pixel otherwise smears its 1px border over two.
-                const x0 = snapToPixel(el.box.x(), content_scale);
-                const y0 = snapToPixel(el.box.y(), content_scale);
-                const x1 = snapToPixel(el.box.x() + el.box.w(), content_scale);
-                const y1 = snapToPixel(el.box.y() + el.box.h(), content_scale);
-                var border_width = r.border_width.value;
-                for (&border_width) |*width| {
-                    if (width.* > 0) width.* = @max(1, @round(width.* * content_scale)) / content_scale;
-                }
+                const box = snappedBox(el.box, content_scale);
                 const inst = render.Instance{
-                    .pos = .{ x0, y0 },
-                    .size = .{ x1 - x0, y1 - y0 },
+                    .pos = .{ box.x(), box.y() },
+                    .size = .{ box.w(), box.h() },
                     .uv0 = .{ 0, 0 },
                     .uv1 = .{ 0, 0 },
                     .color = r.color,
                     .border_color = r.border_color,
                     .corner_radius = r.corner_radius.value,
-                    .border_width = border_width,
+                    .border_width = snappedBorder(r.border_width.value, content_scale),
                     .prim_type = 0.0,
                 };
                 try draw_list.pushInstances(&[_]render.Instance{inst}, .atlas, clip);
@@ -1726,6 +1739,32 @@ test "a pointer outside the window hovers nothing" {
     try buildChromeTest(frame.ui());
     _ = try view.endFrame(&frame);
     try std.testing.expectEqual(Element.INVALID_ID, view.ui.state.hovered);
+}
+
+// EVE-Maj patch: for childClip's snapping.
+test "a box on a fraction of a pixel clips its children inside the border it draws" {
+    for ([_]f32{ 1, 1.25, 1.5 }) |content_scale| {
+        var view = try Context.init(std.testing.allocator, .{});
+        defer view.deinit();
+        var input = chromeTestInput(.{ 0, 0 }, false);
+        input.content_scale = content_scale;
+        var frame = try view.beginFrame(input);
+        const ui = frame.ui();
+        _ = try ui.open(.str("page"), .{ .width = .fixed(200), .height = .fixed(100), .padding = .init(10.8, 0, 0, 10.3) }, .none);
+        const bordered: Decoration = .{ .rect = .{ .color = @splat(1), .border_color = @splat(1), .border_width = .all(1) } };
+        const box_id = try ui.open(.str("box"), .{ .width = .fixed(50.4), .height = .fixed(40.4), .overflow = .hidden }, bordered);
+        ui.close();
+        ui.close();
+        _ = try view.endFrame(&frame);
+
+        const slot = view.ui.layout_ctx.slotForId(box_id).?;
+        const drawn = view.draw_list.instances.items[0];
+        const scissor = view.ui.child_clips.items[slot].scissor.?;
+        try std.testing.expectApproxEqAbs(drawn.pos[0] + drawn.border_width[3], scissor.x(), 0.001);
+        try std.testing.expectApproxEqAbs(drawn.pos[1] + drawn.border_width[0], scissor.y(), 0.001);
+        try std.testing.expectApproxEqAbs(drawn.pos[0] + drawn.size[0] - drawn.border_width[1], scissor.x() + scissor.w(), 0.001);
+        try std.testing.expectApproxEqAbs(drawn.pos[1] + drawn.size[1] - drawn.border_width[2], scissor.y() + scissor.h(), 0.001);
+    }
 }
 
 test "frame validates extents and scale" {

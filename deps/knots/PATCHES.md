@@ -51,11 +51,18 @@ Each section's **Upstream** line says whether it's worth offering upstream or is
 
 ## `src/ui/Context.zig`
 
-**Upstream:** `snapToPixel` is worth offering as a bug fix; the drag threshold is local.
+**Upstream:** `snapToPixel` and the clip that follows it are worth offering as bug fixes; the drag threshold is local.
 
 - `press_drag_threshold_sq` is 64 (8px) instead of 9 (3px): a press that moves less than that before release is still a click, so clicking while the mouse is moving isn't dropped.
 - A `scroll_x_bare` box clips its children at its left and right padding, so a text input's long line stops short of the border.
 - Rectangles, images, canvases and range knobs are drawn with their edges and border widths rounded to whole device pixels (`snapToPixel`), so a box laid out on a half pixel, e.g. centred in a row, doesn't smear its 1px border over two pixels.
+- A box clips its children inside the edges and border it's drawn with, rounded the same way, so one on a fraction of a pixel doesn't lose a side of its border to a child's background. Tested in `Context.zig`.
+
+## `src/renderer/Painter.zig`
+
+**Upstream:** worth offering with `Context.zig`'s clip; a bug fix.
+
+- `physicalScissor` takes a clip edge within 1/64 of a device pixel of a whole one as on it, so float rounding at a 125% or 150% display scale doesn't let in a pixel more.
 
 ## `src/text/TextSystem.zig`
 
