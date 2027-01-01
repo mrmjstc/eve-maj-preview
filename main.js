@@ -5,7 +5,7 @@ const REPO = "mrmjstc/eve-maj-preview";
 // From the README's Performance table: CPU in ms per second (shown as % of one core), memory in MB.
 // The cards above the chart repeat the logs, switching and memory figures.
 const BENCHMARKS = [
-  { tool: "EVE-Maj Preview 1.0.12", ours: true, idle: 0.47, logs: 1.11, switching: 2.04, memory: 6 },
+  { tool: "EVE-Maj Preview 1.0.12", ours: true, idle: 0.35, logs: 0.9, switching: 1.73, memory: 6 },
   { tool: "EVE-APM Preview 0.9.9", idle: 1.04, logs: 3, switching: 4.5, memory: 14 },
   { tool: "EVE-O Preview (Proopai) 8.0.2.1", note: "doesn't read logs", idle: 13.25, logs: 13.22, switching: 13.04, memory: 34 },
   { tool: "EVE-O Preview (Phrynohyas) 5.1.0", note: "doesn't read logs", idle: 15.22, logs: 14.97, switching: 14.85, memory: 41 },
