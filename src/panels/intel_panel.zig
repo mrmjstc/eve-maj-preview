@@ -86,7 +86,7 @@ pub const IntelPanel = struct {
         const intel_settings = &config.intel_panel;
         if (!panel_look.isWanted(intel_settings)) return false;
         if (intel_settings.attached) return is_map_shown;
-        return self.window != null and self.visibility.allowsFor(intel_settings, presence.any_character_logged_in, clock.Ticks.now().ms);
+        return self.window != null and self.visibility.allowsFor(intel_settings, presence, clock.Ticks.now().ms);
     }
 
     /// Keyed on isVisible(), not the window: a visible panel hides, and any other is turned on and shown.
@@ -105,8 +105,8 @@ pub const IntelPanel = struct {
         const has_left_map = self.was_attached and !intel_settings.attached;
         self.was_attached = intel_settings.attached;
         panel_lifecycle.sync(self, context);
-        // Detaching with no character logged in mustn't make it vanish; focus needs no override, as the dialog counts as EVE.
-        if (has_left_map and self.window != null) self.visibility.is_forced_visible = true;
+        // Detaching with too few clients mustn't make it vanish; focus needs no override, as the dialog counts as EVE.
+        if (has_left_map and self.window != null) self.visibility.forceWithoutClients();
         if (self.window) |*window| window.panel.followPosition(intel_settings.x, intel_settings.y);
     }
 

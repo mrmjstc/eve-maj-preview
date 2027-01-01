@@ -497,6 +497,8 @@
   "When off, texts stay solid while the thumbnail fades.": "Wenn aus, bleiben Texte deckend, während das Thumbnail verblasst.",
   "Hide Active Thumbnail": "Aktives Thumbnail ausblenden",
   "Hides the thumbnail of the client you're in.": "Blendet das Thumbnail des Clients aus, in dem du bist.",
+  "Hide When Only One Client Is Running": "Ausblenden, wenn nur ein Client läuft",
+  "Comes back when a second one opens.": "Kommt zurück, sobald ein zweiter startet.",
   "Hide When No EVE Focus": "Ohne EVE-Fokus ausblenden",
   "Hide Delay": "Ausblendverzögerung",
   "Panel Theme": "Panel-Design",

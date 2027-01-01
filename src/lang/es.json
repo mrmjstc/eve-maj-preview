@@ -497,6 +497,8 @@
   "When off, texts stay solid while the thumbnail fades.": "Desactivado, los textos siguen sólidos mientras la miniatura se atenúa.",
   "Hide Active Thumbnail": "Ocultar miniatura activa",
   "Hides the thumbnail of the client you're in.": "Oculta la miniatura del cliente en el que estás.",
+  "Hide When Only One Client Is Running": "Ocultar con un solo cliente abierto",
+  "Comes back when a second one opens.": "Vuelve cuando se abre un segundo.",
   "Hide When No EVE Focus": "Ocultar sin foco en EVE",
   "Hide Delay": "Retraso al ocultar",
   "Panel Theme": "Tema de los paneles",

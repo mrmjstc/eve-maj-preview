@@ -103,6 +103,7 @@ Sections: `thumbnail`, `notifications`, `timer`, `display`, `listView`, `history
 | `thumbnailOpacity` | int | `255` | opacity | Overridden per character by `characters[].opacity`. |
 | `applyOpacityToOverlayTexts` | bool | `true` | | Below 100% opacity, opacity also applies to texts, text backgrounds and borders. |
 | `activeThumbnailHidden` | bool | `false` | | Hide the focused client's thumbnail. |
+| `hideWhenOneClient` | bool | `false` | | Hide all thumbnails while fewer than two clients run; one at the login screen, or a window filter's window, counts. The visibility toggle shows them until a second has opened. |
 | `hideWhenNoEveFocus` | bool | `false` | | Hide all thumbnails while no EVE client has focus. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
 | `showText` | bool | `true` | | Master switch for every text overlay. |
@@ -290,7 +291,7 @@ A key left out takes that type's own default.
 | `throttleMs` | int | `10000`; `60000` for `TakingDamage`, `AttackedByPlayer` and `EnergyNeutralized`; `0` for user-action and Chat types | 0–300000 | Per thumbnail, from the last one shown. `0` = off. Repeats are still listed in Alert History. |
 | `suppressWhenFocused` | bool | `false` | | Skip while that client has focus. Still listed in Alert History. |
 | `suppressWhenClicked` | bool | `false` | | Skip for `suppressClickDurationMs` after clicking the thumbnail. Still listed in Alert History. |
-| `showHiddenThumbnail` | bool | `false` | | Show a thumbnail hidden by focus auto-hide or the visibility toggle while active. `hideThumbnail` still wins. |
+| `showHiddenThumbnail` | bool | `false` | | Show a thumbnail hidden by an auto-hide or the visibility toggle while active. `hideThumbnail` still wins. |
 | `showBorder` | bool | `false` | | Draw the alert border, on the thumbnail and round its Client List row. |
 | `flashBorder` | bool | `false` | | Blink the border 6× (150 ms phases) first, even on the focused client. Needs `showBorder`. |
 | `borderColor` | colour? | `null` | | `null` = `alert` state / `borderColor`. |
@@ -419,6 +420,7 @@ The Client List (`viewMode: ClientList` or `ThumbnailsAndList`): one row per cli
 | `dpsWindowSeconds`, `miningWindowSeconds`, `bountyWindowSeconds` | int | `60`, `60`, `1200` | 5–600, 30–3600, 60–3600 | **0 = default.** The time each rate, and mining's trend, is averaged over, as in [combat](#combat), [mining](#mining) and [bounty](#bounty). |
 | `dpsUpdateIntervalMs`, `miningUpdateIntervalMs`, `bountyUpdateIntervalMs` | int | `1000` | 1000–10000 | How often each rate is refreshed. |
 | `showTotals` | bool | `false` | | A line under the rows adding up their shown rates. |
+| `hideWhenOneClient` | bool | `false` | | As `thumbnail.hideWhenOneClient`. |
 | `hideWhenNoEveFocus` | bool | `false` | | |
 | `hideDebounceMs` | int | `500` | 0–5000 | |
 
@@ -438,6 +440,7 @@ The Alert History panel: recent alerts from all characters. Also toggled from th
 | `rememberPosition` | bool | `true` | | Save position on drag. |
 | `alwaysOnTop` | bool | `true` | | Keep the panel above other windows, game clients included. Also the header's pin. |
 | `hideWhenNoCharacters` | bool | `true` | | |
+| `hideWhenOneClient` | bool | `false` | | Hide while fewer than two clients run, as `thumbnail.hideWhenOneClient`. The tray toggle or hotkey shows it until a second has opened. |
 | `hideWhenNoEveFocus` | bool | `false` | | Hide while no EVE client has focus; this app's own windows count as focus. The tray toggle or hotkey shows it until EVE next has focus. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
 | `opacity` | int | `255` | opacity | |
@@ -468,6 +471,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 | `lockPosition` | bool | `false` | | Its title bar no longer drags the window. |
 | `rememberPosition` | bool | `true` | | Save position on drag. |
 | `hideWhenNoCharacters` | bool | `false` | | |
+| `hideWhenOneClient` | bool | `false` | | As `historyPanel.hideWhenOneClient`. |
 | `hideWhenNoEveFocus` | bool | `false` | | As `historyPanel.hideWhenNoEveFocus`. |
 | `hideDebounceMs` | int | `500` | 0–5000 | Delay before hiding. |
 | `opacity` | int | `255` | opacity | |
@@ -565,6 +569,7 @@ The Intel Panel lists every report that names a system in a channel an intel rul
 | `rememberPosition` | bool | `true` | | *Detached.* Save position on drag. |
 | `alwaysOnTop` | bool | `true` | | *Detached.* Keep the panel above other windows, game clients included. Also the header's pin. |
 | `hideWhenNoCharacters` | bool | `false` | | *Detached.* |
+| `hideWhenOneClient` | bool | `false` | | *Detached.* As `historyPanel.hideWhenOneClient`. |
 | `hideWhenNoEveFocus` | bool | `false` | | *Detached.* As `historyPanel.hideWhenNoEveFocus`. |
 | `hideDebounceMs` | int | `500` | 0–5000 | *Detached.* Delay before hiding. |
 | `opacity` | int | `255` | opacity | *Detached.* Inside the map it takes the map's. |

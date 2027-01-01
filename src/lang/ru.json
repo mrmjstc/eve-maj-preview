@@ -497,6 +497,8 @@
   "When off, texts stay solid while the thumbnail fades.": "Если выключено, тексты остаются непрозрачными, а миниатюра бледнеет.",
   "Hide Active Thumbnail": "Скрывать активную миниатюру",
   "Hides the thumbnail of the client you're in.": "Скрывает миниатюру клиента, в котором вы находитесь.",
+  "Hide When Only One Client Is Running": "Скрывать, когда запущен только один клиент",
+  "Comes back when a second one opens.": "Возвращается, когда запускается второй.",
   "Hide When No EVE Focus": "Скрывать без фокуса EVE",
   "Hide Delay": "Задержка скрытия",
   "Panel Theme": "Тема панелей",

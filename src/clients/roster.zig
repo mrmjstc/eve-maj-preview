@@ -164,6 +164,11 @@ pub const Roster = struct {
         return self.indexOf(window) != null;
     }
 
+    /// Whether there's a second client to switch to, at the login screen or not; a window filter's windows count.
+    pub fn hasSeveralClients(self: *const Roster) bool {
+        return self.clients.items.len > 1;
+    }
+
     /// Whether `window` is a tracked EVE client, not a window filter's window.
     pub fn isEveClient(self: *const Roster, window: WindowId) bool {
         const index = self.indexOf(window) orelse return false;
@@ -529,6 +534,17 @@ test "an alert past its duration expires; a profile switch clears the rest, thro
     roster.clearAlerts();
     try testing.expect(client.notifications.isEmpty());
     try testing.expect(!client.notifications.isThrottled(.mining_idle, 60_000, .{ .ms = 1700 }));
+}
+
+test "a second window makes several clients, even at the login screen" {
+    var roster: Roster = .init(testing.allocator);
+    defer roster.deinit();
+    try testing.expect(!roster.hasSeveralClients());
+    const windows = [_]EveWindow{ testWindow(1, "Pilot", 500), testWindow(2, "EVE", 0) };
+    roster.sync(windows[0..1]);
+    try testing.expect(!roster.hasSeveralClients());
+    roster.sync(&windows);
+    try testing.expect(roster.hasSeveralClients());
 }
 
 test "a window gone from Scout's list leaves the roster" {

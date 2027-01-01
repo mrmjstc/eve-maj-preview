@@ -43,18 +43,18 @@ pub const HistoryPanel = struct {
     }
 
     /// Accounts for history_panel.hidden, the panel's auto-hide settings and the tray-toggle override.
-    pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, any_character_logged_in: bool) bool {
-        return self.window != null and self.visibility.allowsFor(&config.history_panel, any_character_logged_in, clock.Ticks.now().ms);
+    pub fn isVisible(self: *const HistoryPanel, config: *const config_mod.Config, presence: panel_look.Presence) bool {
+        return self.window != null and self.visibility.allowsFor(&config.history_panel, presence, clock.Ticks.now().ms);
     }
 
     /// Keyed on isVisible(), not the window: a visible panel hides, and any other is turned on and shown even with no character logged in.
-    pub fn toggle(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, any_character_logged_in));
+    pub fn toggle(self: *HistoryPanel, context: panel_host.Context, presence: panel_look.Presence) void {
+        panel_lifecycle.toggle(self, context, self.isVisible(&context.store.live, presence));
     }
 
     /// Unlike toggle, never hides it.
-    pub fn open(self: *HistoryPanel, context: panel_host.Context, any_character_logged_in: bool) void {
-        panel_lifecycle.open(self, context, self.isVisible(&context.store.live, any_character_logged_in));
+    pub fn open(self: *HistoryPanel, context: panel_host.Context, presence: panel_look.Presence) void {
+        panel_lifecycle.open(self, context, self.isVisible(&context.store.live, presence));
     }
 
     /// Matches the window to history_panel.show and hidden, and its configured position, for a change made in the config dialog or by a new profile.
@@ -74,7 +74,7 @@ pub const HistoryPanel = struct {
         self.visibility.note(presence, clock.Ticks.now().ms);
 
         const window = if (self.window) |*w| w else return;
-        if (self.isVisible(config, presence.any_character_logged_in)) {
+        if (self.isVisible(config, presence)) {
             window.render() catch |err| {
                 slog.err("Failed to render History Panel window: {}", .{err});
             };

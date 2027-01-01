@@ -2,10 +2,20 @@
 const std = @import("std");
 const thumbnail = @import("../config/thumbnail.zig");
 
-/// What the focus auto-hide decides from.
-pub const FocusHide = struct {
-    is_enabled: bool,
+/// What the auto-hide decides from.
+pub const AutoHide = struct {
+    hides_without_focus: bool,
     is_eve_focused: bool,
+    hides_with_one_client: bool,
+    has_several_clients: bool,
+
+    fn hidesForFocus(self: AutoHide) bool {
+        return self.hides_without_focus and !self.is_eve_focused;
+    }
+
+    fn hidesForOneClient(self: AutoHide) bool {
+        return self.hides_with_one_client and !self.has_several_clients;
+    }
 };
 
 /// What decides a thumbnail's state style.
@@ -18,7 +28,7 @@ pub const RenderFacts = struct {
 
 pub const VisibilityState = enum {
     visible,
-    /// Auto-hidden via hide_when_no_eve_focus; can be auto-shown again.
+    /// Auto-hidden via hide_when_no_eve_focus or hide_when_one_client; can be auto-shown again.
     hidden_automatic,
     /// Until the user toggles it back.
     hidden_manual,
@@ -27,10 +37,16 @@ pub const VisibilityState = enum {
         return self == .visible;
     }
 
-    /// Hidden only while the auto-hide is on and no EVE client has focus; one hidden by hand stays hidden.
-    pub fn afterAutoHide(self: VisibilityState, focus: FocusHide) VisibilityState {
+    /// One hidden by hand stays hidden.
+    pub fn afterAutoHide(self: VisibilityState, auto_hide: AutoHide) VisibilityState {
         if (self == .hidden_manual) return self;
-        return if (focus.is_enabled and !focus.is_eve_focused) .hidden_automatic else .visible;
+        return if (auto_hide.hidesForFocus() or auto_hide.hidesForOneClient()) .hidden_automatic else .visible;
+    }
+
+    /// As afterAutoHide, but a visible thumbnail stays up without focus until the hide timer fires.
+    pub fn afterTick(self: VisibilityState, auto_hide: AutoHide) VisibilityState {
+        if (self == .visible and !auto_hide.hidesForOneClient()) return self;
+        return self.afterAutoHide(auto_hide);
     }
 };
 
@@ -45,23 +61,50 @@ pub fn renderState(facts: RenderFacts) thumbnail.State {
 
 const testing = std.testing;
 
+fn focusHide(is_eve_focused: bool) AutoHide {
+    return .{ .hides_without_focus = true, .is_eve_focused = is_eve_focused, .hides_with_one_client = false, .has_several_clients = false };
+}
+
+fn oneClientHide(has_several_clients: bool) AutoHide {
+    return .{ .hides_without_focus = false, .is_eve_focused = true, .hides_with_one_client = true, .has_several_clients = has_several_clients };
+}
+
 test "the auto-hide hides a visible thumbnail once no EVE client has focus" {
-    try testing.expectEqual(VisibilityState.hidden_automatic, VisibilityState.visible.afterAutoHide(.{ .is_enabled = true, .is_eve_focused = false }));
+    try testing.expectEqual(VisibilityState.hidden_automatic, VisibilityState.visible.afterAutoHide(focusHide(false)));
 }
 
 test "regaining EVE focus shows an auto-hidden thumbnail" {
-    try testing.expectEqual(VisibilityState.visible, VisibilityState.hidden_automatic.afterAutoHide(.{ .is_enabled = true, .is_eve_focused = true }));
+    try testing.expectEqual(VisibilityState.visible, VisibilityState.hidden_automatic.afterAutoHide(focusHide(true)));
+    try testing.expectEqual(VisibilityState.visible, VisibilityState.hidden_automatic.afterTick(focusHide(true)));
 }
 
 test "turning the auto-hide off shows an auto-hidden thumbnail" {
-    try testing.expectEqual(VisibilityState.visible, VisibilityState.hidden_automatic.afterAutoHide(.{ .is_enabled = false, .is_eve_focused = false }));
+    const off: AutoHide = .{ .hides_without_focus = false, .is_eve_focused = false, .hides_with_one_client = false, .has_several_clients = false };
+    try testing.expectEqual(VisibilityState.visible, VisibilityState.hidden_automatic.afterAutoHide(off));
 }
 
-test "a thumbnail hidden by hand stays hidden whatever the focus or auto-hide" {
-    for ([_]bool{ false, true }) |is_enabled| {
-        for ([_]bool{ false, true }) |is_eve_focused| {
-            try testing.expectEqual(VisibilityState.hidden_manual, VisibilityState.hidden_manual.afterAutoHide(.{ .is_enabled = is_enabled, .is_eve_focused = is_eve_focused }));
-        }
+test "a tick leaves a visible thumbnail up without focus, for the hide timer" {
+    try testing.expectEqual(VisibilityState.visible, VisibilityState.visible.afterTick(focusHide(false)));
+    try testing.expectEqual(VisibilityState.hidden_automatic, VisibilityState.hidden_automatic.afterTick(focusHide(false)));
+}
+
+test "a lone client's thumbnail is hidden, focused or not, until a second client opens" {
+    try testing.expectEqual(VisibilityState.hidden_automatic, VisibilityState.visible.afterTick(oneClientHide(false)));
+    try testing.expectEqual(VisibilityState.hidden_automatic, VisibilityState.hidden_automatic.afterTick(oneClientHide(false)));
+    try testing.expectEqual(VisibilityState.visible, VisibilityState.hidden_automatic.afterTick(oneClientHide(true)));
+}
+
+test "a second client opening behind another app leaves the thumbnails to the focus auto-hide" {
+    var auto_hide = oneClientHide(true);
+    auto_hide.hides_without_focus = true;
+    auto_hide.is_eve_focused = false;
+    try testing.expectEqual(VisibilityState.hidden_automatic, VisibilityState.hidden_automatic.afterTick(auto_hide));
+}
+
+test "a thumbnail hidden by hand stays hidden whatever the auto-hide" {
+    for ([_]AutoHide{ focusHide(false), focusHide(true), oneClientHide(false), oneClientHide(true) }) |auto_hide| {
+        try testing.expectEqual(VisibilityState.hidden_manual, VisibilityState.hidden_manual.afterAutoHide(auto_hide));
+        try testing.expectEqual(VisibilityState.hidden_manual, VisibilityState.hidden_manual.afterTick(auto_hide));
     }
 }
 

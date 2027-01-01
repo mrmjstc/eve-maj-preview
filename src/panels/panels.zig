@@ -128,29 +128,27 @@ pub const Panels = struct {
 
     /// Keyed on isShown(), as each panel's own toggle is.
     pub fn toggle(self: *Panels, kind: Kind, context: panel_host.Context, presence: Presence) void {
-        const any_character_logged_in = presence.any_character_logged_in;
         switch (kind) {
-            .history => self.history.toggle(context, any_character_logged_in),
-            .map => self.map.toggle(context, any_character_logged_in),
+            .history => self.history.toggle(context, presence),
+            .map => self.map.toggle(context, presence),
             .intel => {
-                const is_map_shown = self.map.isVisible(&context.store.live, any_character_logged_in);
+                const is_map_shown = self.map.isVisible(&context.store.live, presence);
                 self.intel.toggle(context, presence, is_map_shown);
                 // An attached Intel Panel is drawn inside the map, so turning it on has to show the map as well.
-                if (context.store.live.intel_panel.attached and !is_map_shown) self.map.toggle(context, any_character_logged_in);
+                if (context.store.live.intel_panel.attached and !is_map_shown) self.map.toggle(context, presence);
             },
         }
     }
 
     /// Shows the panel and brings it forward; unlike toggle, never hides it.
     pub fn open(self: *Panels, kind: Kind, context: panel_host.Context, presence: Presence) void {
-        const any_character_logged_in = presence.any_character_logged_in;
         switch (kind) {
-            .history => self.history.open(context, any_character_logged_in),
-            .map => self.map.open(context, any_character_logged_in),
+            .history => self.history.open(context, presence),
+            .map => self.map.open(context, presence),
             .intel => {
-                self.intel.open(context, presence, self.map.isVisible(&context.store.live, any_character_logged_in));
+                self.intel.open(context, presence, self.map.isVisible(&context.store.live, presence));
                 // An attached Intel Panel is drawn inside the map, so opening it has to open the map as well.
-                if (context.store.live.intel_panel.attached) self.map.open(context, any_character_logged_in);
+                if (context.store.live.intel_panel.attached) self.map.open(context, presence);
             },
         }
     }
@@ -176,11 +174,10 @@ pub const Panels = struct {
 
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isShown(self: *const Panels, kind: Kind, config: *const config_mod.Config, presence: Presence) bool {
-        const any_character_logged_in = presence.any_character_logged_in;
         return switch (kind) {
-            .history => self.history.isVisible(config, any_character_logged_in),
-            .intel => self.intel.isVisible(config, presence, self.map.isVisible(config, any_character_logged_in)),
-            .map => self.map.isVisible(config, any_character_logged_in),
+            .history => self.history.isVisible(config, presence),
+            .intel => self.intel.isVisible(config, presence, self.map.isVisible(config, presence)),
+            .map => self.map.isVisible(config, presence),
         };
     }
 
@@ -200,7 +197,11 @@ pub const Panels = struct {
 
 /// For the panels' auto-hide; our own windows count as EVE, so the config dialog doesn't hide a panel being edited.
 pub fn currentPresence(eve_windows: []const scout.EveWindow, roster: *const roster_mod.Roster) Presence {
-    return .{ .any_character_logged_in = scout.anyCharacterLoggedIn(eve_windows), .is_eve_focused = isEveFocused(roster) };
+    return .{
+        .any_character_logged_in = scout.anyCharacterLoggedIn(eve_windows),
+        .has_several_clients = roster.hasSeveralClients(),
+        .is_eve_focused = isEveFocused(roster),
+    };
 }
 
 fn isEveFocused(roster: *const roster_mod.Roster) bool {

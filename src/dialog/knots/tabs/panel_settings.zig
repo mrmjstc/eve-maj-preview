@@ -75,6 +75,8 @@ pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime pa
         window.widgets.describeRow("Comes back when one logs in.");
         try window.bind.toggle(context, ref, "hide_when_no_characters", "Hide When No Characters Are Logged In");
     }
+    window.widgets.describeRow("Comes back when a second one opens.");
+    try window.bind.toggle(context, ref, "hide_when_one_client", "Hide When Only One Client Is Running");
     window.widgets.describeRow("Comes back when you return to EVE.");
     try window.bind.toggle(context, ref, "hide_when_no_eve_focus", "Hide When No EVE Focus");
     const delay = try widgets.openGroup(context, ui.Key.str("knots.panel.window.delay").indexed(index), ref.get("hide_when_no_eve_focus"));

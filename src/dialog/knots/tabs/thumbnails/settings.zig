@@ -85,6 +85,8 @@ pub fn visibility(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) 
     window.widgets.describeRow("Hides the thumbnail of the client you're in.");
     try window.bind.toggle(context, thumbnail, "active_thumbnail_hidden", "Hide Active Thumbnail");
     if (is_simple_mode) return;
+    window.widgets.describeRow("Comes back when a second one opens.");
+    try window.bind.toggle(context, thumbnail, "hide_when_one_client", "Hide When Only One Client Is Running");
     window.widgets.describeRow("Comes back when you return to EVE.");
     try window.bind.toggle(context, thumbnail, "hide_when_no_eve_focus", "Hide When No EVE Focus");
     const delay = try widgets.openGroup(context, .str("knots.thumbnails.hide_delay"), thumbnail.get("hide_when_no_eve_focus"));

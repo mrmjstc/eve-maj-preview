@@ -497,6 +497,8 @@
   "When off, texts stay solid while the thumbnail fades.": "When off, texts stay solid while the thumbnail fades.",
   "Hide Active Thumbnail": "Hide Active Thumbnail",
   "Hides the thumbnail of the client you're in.": "Hides the thumbnail of the client you're in.",
+  "Hide When Only One Client Is Running": "Hide When Only One Client Is Running",
+  "Comes back when a second one opens.": "Comes back when a second one opens.",
   "Hide When No EVE Focus": "Hide When No EVE Focus",
   "Hide Delay": "Hide Delay",
   "Panel Theme": "Panel Theme",
