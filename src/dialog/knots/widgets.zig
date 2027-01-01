@@ -1324,6 +1324,14 @@ pub const Widgets = struct {
         return self.linkedSwitchRow(context, key, label, lang.text(link_label), is_checked);
     }
 
+    /// switchRow with a link to `place`, under its tab's name, before the switch; returns whether it flipped.
+    pub fn switchRowWithPlace(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, place: Place, is_checked: *bool) !bool {
+        const shown_link = try context.arena().print("{s} \u{203A}", .{lang.text(place.page.tab().label())});
+        const clicked = try self.linkedSwitchRow(context, key, label, shown_link, is_checked);
+        if (clicked.is_link_clicked) self.requestPlace(context, place);
+        return clicked.is_flipped;
+    }
+
     /// Whether the confirm button keyed `key` was clicked once and still waits for the second.
     fn isConfirmArmed(self: *Widgets, context: *ui.Frame, key: ui.Key) bool {
         if (self.pending.confirm_key != key.hash()) return false;

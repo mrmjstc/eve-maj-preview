@@ -305,9 +305,7 @@ fn whatsOn(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
         const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
         window.widgets.markRow(feature.glyph(), style.MUTED);
         window.widgets.describeRow(feature.hint());
-        const flipped = try window.widgets.switchRowWithLink(context, key, feature.label(), "Settings \u{203A}", &is_on);
-        if (flipped.is_flipped) setOn(window, feature, is_on);
-        if (flipped.is_link_clicked) window.widgets.requestPlace(context, feature.home());
+        if (try window.widgets.switchRowWithPlace(context, key, feature.label(), feature.home(), &is_on)) setOn(window, feature, is_on);
     }
     try card.close(context);
 }
