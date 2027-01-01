@@ -6,6 +6,7 @@ const layout = @import("../../map/layout.zig");
 const stats = @import("../../map/stats.zig");
 const holder_colors = @import("../../map/holder_colors.zig");
 const faction_warfare = @import("../../map/faction_warfare.zig");
+const color = @import("../../util/color.zig");
 
 const Faction = faction_warfare.Faction;
 const HolderIndex = stats.HolderIndex;
@@ -16,6 +17,8 @@ const SystemIndex = universe.SystemIndex;
 
 /// How many holders are ranked, so that each has an alliance colour to take.
 const MAX_RANKED = MapColors.alliance_color_count;
+/// In OKLab; an alliance colour nearer than this to a faction's or a logo's on the map reads as the same one.
+const MIN_APART: f32 = 0.08;
 
 /// A holder and how many systems it has, or regions on the whole-map view.
 pub const RankedHolder = struct { holder: HolderIndex, system_count: u16 };
@@ -23,7 +26,7 @@ pub const RankedHolder = struct { holder: HolderIndex, system_count: u16 };
 /// Who holds the systems shown, most first; only these take the alliance colours.
 pub const HolderRanks = struct {
     holders: [MAX_RANKED]RankedHolder = undefined,
-    /// By place in `holders`: a faction's own, else its logo's, else the next alliance colour.
+    /// By place in `holders`: a faction's own, else its logo's, else the next alliance colour not too close to any of those.
     colors: [MAX_RANKED]u32 = undefined,
     count: usize = 0,
     /// What anyone past the ranked holds, counted as `system_count` is.
@@ -63,10 +66,13 @@ pub const HolderRanks = struct {
         ranks.count = @min(tally_count, ranks.holders.len);
         @memcpy(ranks.holders[0..ranks.count], tally[0..ranks.count]);
         for (tally[ranks.count..tally_count]) |counted| ranks.other_count += counted.system_count;
-        const alliance_colors = colors.allianceColors();
+        var own_buffer: [MAX_RANKED]?u32 = undefined;
+        const own_colors = own_buffer[0..ranks.count];
+        for (own_colors, ranks.holders[0..ranks.count]) |*own, ranked| own.* = holderColor(snapshot, ranked.holder, logos);
+        const alliance_colors = apartFirst(colors.allianceColors(), own_colors);
         var alliance_index: usize = 0;
-        for (ranks.holders[0..ranks.count], ranks.colors[0..ranks.count]) |ranked, *shade| {
-            shade.* = holderColor(snapshot, ranked.holder, logos) orelse blk: {
+        for (own_colors, ranks.colors[0..ranks.count]) |own, *shade| {
+            shade.* = own orelse blk: {
                 alliance_index += 1;
                 break :blk alliance_colors[alliance_index - 1];
             };
@@ -145,6 +151,37 @@ fn holderColor(snapshot: *const Snapshot, holder: HolderIndex, logos: ?*const Lo
     return if (logo_color == holder_colors.NO_COLOR) null else logo_color;
 }
 
+/// `alliance_colors` in order, but with those too close to one of `own_colors` moved to the end.
+fn apartFirst(alliance_colors: [MAX_RANKED]u32, own_colors: []const ?u32) [MAX_RANKED]u32 {
+    var own_labs: [MAX_RANKED]color.Oklab = undefined;
+    var own_count: usize = 0;
+    for (own_colors) |maybe_own| {
+        own_labs[own_count] = color.rgbToOklab(maybe_own orelse continue);
+        own_count += 1;
+    }
+    var ordered: [MAX_RANKED]u32 = undefined;
+    var apart_count: usize = 0;
+    var near_count: usize = 0;
+    for (alliance_colors) |shade| {
+        if (isApart(color.rgbToOklab(shade), own_labs[0..own_count])) {
+            ordered[apart_count] = shade;
+            apart_count += 1;
+        } else {
+            near_count += 1;
+            ordered[ordered.len - near_count] = shade;
+        }
+    }
+    std.mem.reverse(u32, ordered[apart_count..]);
+    return ordered;
+}
+
+fn isApart(lab: color.Oklab, others: []const color.Oklab) bool {
+    for (others) |other| {
+        if (color.oklabDistance(lab, other) < MIN_APART) return false;
+    }
+    return true;
+}
+
 fn holdsMore(_: void, first: RankedHolder, second: RankedHolder) bool {
     if (first.system_count != second.system_count) return first.system_count > second.system_count;
     return first.holder.toInt() < second.holder.toInt();
@@ -196,6 +233,16 @@ test "a holder is coloured as its faction, else its logo, else by the next allia
     try testing.expectEqual(0xFF123456, ranks.colorOf(&DEFAULT_COLORS, .fromInt(1)));
     try testing.expectEqual(DEFAULT_COLORS.alliance1_color, ranks.colorOf(&DEFAULT_COLORS, .fromInt(2)));
     try testing.expectEqual(DEFAULT_COLORS.alliance2_color, ranks.colorOf(&DEFAULT_COLORS, .fromInt(3)));
+}
+
+test "alliance colours like one already on the map wait until the rest are used" {
+    const defaults = DEFAULT_COLORS.allianceColors();
+    try testing.expectEqual(defaults, apartFirst(defaults, &.{ null, null }));
+    // A shade off the second and the fourth.
+    const ordered = apartFirst(defaults, &.{ null, defaults[1] - 1, defaults[3] - 1 });
+    try testing.expectEqualSlices(u32, &.{ defaults[0], defaults[2] }, ordered[0..2]);
+    try testing.expectEqualSlices(u32, defaults[4..], ordered[2 .. MAX_RANKED - 2]);
+    try testing.expectEqualSlices(u32, &.{ defaults[1], defaults[3] }, ordered[MAX_RANKED - 2 ..]);
 }
 
 test "a holder past the ranked keeps its faction's colour" {

@@ -72,7 +72,6 @@ bare-catch map/spreads.zig atomic_file.write(allocator, io, path, json_text) cat
 bare-catch clients/auto_colors.zig atomic_file.write(self.allocator, self.io, AUTO_COLORS_FILE, json) catch return;  # atomic_file.write logs every failure itself
 bare-catch protocol/run.zig var command = url.parse(app.allocator, text) catch return;  # url.parse logs every failure itself
 bare-catch dialog/tools/region_select.zig .regular) catch return;  # CachedFont.ensure logs its own failures
-bare-catch map/stats_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure
 bare-catch map/stats_feed.zig session.fetch(  # Session.fetch logs every failure itself
 bare-catch map/zkill_feed.zig session.fetch(  # Session.fetch logs every failure itself
 bare-catch map/zkill_feed.zig http_client.Session.init() catch return;  # Session.init logs its own failure, and the empty batch still goes so the main thread waits

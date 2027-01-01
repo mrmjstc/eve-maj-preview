@@ -1392,7 +1392,7 @@
   "Sovereignty": "Soberanía",
   "System markers while the map shows Sov, or ADM after a second click on Sov.": "Marcadores de sistemas mientras el mapa muestra Sov, o ADM tras un segundo clic en Sov.",
   "Alliances Without a Logo Color": "Alianzas sin color de logotipo",
-  "Alliances normally take their logo's color. The rest take these in order, the largest on the map first.": "Las alianzas suelen tomar el color de su logotipo. Las demás toman estos en orden, empezando por la mayor del mapa.",
+  "Alliances normally take a color from their logo, or one picked for them if they have none. Those with a gray logo take these in order, the largest on the map first.": "Las alianzas suelen tomar un color de su logotipo o, si no tienen, uno elegido para ellas. Las que tienen un logotipo gris toman estos en orden, empezando por la mayor del mapa.",
   "Other Holders": "Otros propietarios",
   "Alliances left over once those ten colors are used.": "Las alianzas que quedan cuando se agotan esos diez colores.",
   "Low ADM": "ADM bajo",

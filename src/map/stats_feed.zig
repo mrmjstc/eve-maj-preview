@@ -26,6 +26,8 @@ const MAX_NAMES_REQUESTED = 1000;
 const LOGO_URL_FORMAT = "https://images.evetech.net/alliances/{d}/logo?size={d}";
 /// Enough pixels to tell a logo's colours apart, at a few KB a logo.
 const LOGO_SIZE = 64;
+/// No alliance has it, so its logo is the placeholder that every alliance without one gets.
+const NO_ALLIANCE_ID = 1;
 /// Far past MAX_ALLIANCES' worth of entries.
 const MAX_LOGO_COLORS_FILE_SIZE = 64 * 1024;
 
@@ -66,20 +68,17 @@ pub const StatsFeed = struct {
         return self.colors_job.take();
     }
 
-    /// A fetch still going is left to finish; the next snapshot lists the alliances again.
+    /// A fetch still going is left to finish; the next snapshot lists the holders again.
     fn startColors(self: *StatsFeed, allocator: std.mem.Allocator, io: std.Io, snapshot: *const Snapshot) void {
-        if (self.colors_job.isBusy()) return;
-        const alliance_ids = allianceIds(allocator, snapshot) catch |err| {
+        // Without everyone who holds space, a colour could be picked that one of them already has.
+        if (!snapshot.has_sovereignty or self.colors_job.isBusy()) return;
+        const holder_ids = snapshot.holdersBySize(allocator) catch |err| {
             slog.warn("Failed to list the alliances holding space: {}", .{err});
             return;
         };
-        if (alliance_ids.len == 0) {
-            allocator.free(alliance_ids);
-            return;
-        }
-        self.colors_job.start(allocator, fetchLogoColors, .{ io, alliance_ids }) catch |err| {
+        self.colors_job.start(allocator, fetchLogoColors, .{ io, holder_ids }) catch |err| {
             slog.warn("Failed to fetch alliance logo colours: {}", .{err});
-            allocator.free(alliance_ids);
+            allocator.free(holder_ids);
         };
     }
 };
@@ -107,50 +106,68 @@ fn fetchThread(run: SnapshotJob.Run) void {
     run.deliver(snapshot);
 }
 
-/// Caller frees.
-fn allianceIds(allocator: std.mem.Allocator, snapshot: *const Snapshot) ![]u32 {
-    var ids: std.ArrayList(u32) = .empty;
-    errdefer ids.deinit(allocator);
-    for (snapshot.holder_ids.items) |id| {
-        if (!holder_colors.isFaction(id)) try ids.append(allocator, id);
-    }
-    return ids.toOwnedSlice(allocator);
-}
-
-/// Owns `alliance_ids`; hands over the cached colours at once, then fetches only logos never looked at, so each is fetched once.
-fn fetchLogoColors(run: ColorsJob.Run, io: std.Io, alliance_ids: []u32) void {
+/// Owns `holder_ids`, the largest first; hands over the cached colours at once, then fetches only logos never looked at, so each is fetched once.
+fn fetchLogoColors(run: ColorsJob.Run, io: std.Io, holder_ids: []u32) void {
     const allocator = run.allocator();
-    defer allocator.free(alliance_ids);
+    defer allocator.free(holder_ids);
     var colors = readLogoColors(allocator, io);
     if (colors.count > 0) publishColors(run, &colors);
-    // Logs its own failure.
-    var session = http_client.Session.init() catch return;
-    defer session.deinit();
-    var fetched_count: usize = 0;
-    for (alliance_ids) |id| {
-        if (colors.get(id) != null) continue;
-        const logo_color = fetchLogoColor(&session, allocator, id) catch |err| {
-            slog.warn("Failed to read the logo of alliance {d}: {}", .{ id, err });
-            continue;
-        };
-        colors.put(id, logo_color);
-        fetched_count += 1;
-    }
-    if (fetched_count == 0) return;
-    slog.info("Picked {d} alliance logo colours", .{fetched_count});
+    const missing_count = colors.missingCount(holder_ids);
+    if (missing_count == 0) return;
+    if (colors.count + missing_count > holder_colors.MAX_ALLIANCES) colors.keepOnly(holder_ids);
+    const picked_count = pickColors(allocator, holder_ids, &colors) catch |err| {
+        slog.warn("Failed to pick alliances' colours: {}", .{err});
+        return;
+    };
+    if (picked_count == 0) return;
+    slog.info("Picked {d} alliance logo colours", .{picked_count});
     saveLogoColors(allocator, io, &colors);
     publishColors(run, &colors);
 }
 
-/// NO_COLOR for a logo with no colour to pick.
-fn fetchLogoColor(session: *const http_client.Session, allocator: std.mem.Allocator, id: u32) !u32 {
+/// Adds the alliances missing from `colors`, and returns how many; one whose logo can't be read is left for the next run.
+fn pickColors(allocator: std.mem.Allocator, holder_ids: []const u32, colors: *LogoColors) !usize {
+    var session: http_client.Session = try .init();
+    defer session.deinit();
+    const placeholder = try fetchLogo(&session, allocator, NO_ALLIANCE_ID);
+    defer allocator.free(placeholder);
+
+    var picker: holder_colors.Picker = .init(holder_ids, colors);
+    var picked_count: usize = 0;
+    var logoless_ids: std.ArrayList(u32) = .empty;
+    defer logoless_ids.deinit(allocator);
+    for (holder_ids) |id| {
+        if (holder_colors.isFaction(id) or colors.get(id) != null) continue;
+        // Logs its own failure.
+        const logo = fetchLogo(&session, allocator, id) catch continue;
+        defer allocator.free(logo);
+        if (std.mem.eql(u8, logo, placeholder)) {
+            try logoless_ids.append(allocator, id);
+            continue;
+        }
+        const hues = decodeHues(allocator, logo) catch |err| {
+            slog.warn("Failed to read the logo of alliance {d}: {}", .{ id, err });
+            continue;
+        };
+        colors.put(id, if (hues.count == 0) holder_colors.NO_COLOR else picker.pick(hues.slice()));
+        picked_count += 1;
+    }
+    // Last, as any colour will do for them.
+    for (logoless_ids.items) |id| colors.put(id, picker.pick(&.{}));
+    return picked_count + logoless_ids.items.len;
+}
+
+/// The encoded image, which the caller frees; logs its own failure.
+fn fetchLogo(session: *const http_client.Session, allocator: std.mem.Allocator, id: u32) ![]u8 {
     var url_buffer: [96]u8 = undefined;
-    const url = try std.mem.print(&url_buffer, LOGO_URL_FORMAT, .{ id, LOGO_SIZE });
-    const body = try session.fetch(allocator, url, .{});
-    defer allocator.free(body);
-    var decoded = try image.decodeRgba(allocator, body);
+    const url = std.mem.print(&url_buffer, LOGO_URL_FORMAT, .{ id, LOGO_SIZE }) catch unreachable;
+    return session.fetch(allocator, url, .{});
+}
+
+fn decodeHues(allocator: std.mem.Allocator, logo: []const u8) !holder_colors.LogoHues {
+    var decoded = try image.decodeRgba(allocator, logo);
     defer decoded.deinit(allocator);
-    return holder_colors.logoColor(decoded.pixels) orelse holder_colors.NO_COLOR;
+    return holder_colors.logoHues(decoded.pixels);
 }
 
 /// Empty while there's no file yet, or it can't be read.

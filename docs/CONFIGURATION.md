@@ -26,7 +26,7 @@ Paths are relative to the executable's folder on Windows, and to `~/.config/eve-
 | `data\portraits\<id>.jpg` | Character portraits, downloaded once while `showPortraits` is on. Delete one to refetch it. |
 | `data\maps\<region IDs>.json` | A map worked out for `spreadSystems`, so it shows at once the next time. The 100 saved last are kept. Delete one to work it out again. |
 | `data\installer_settings.json` | The installer's Check for Updates and Auto-Update choices (Setup on Windows, `install.sh` on Linux), written on a fresh install as `disableUpdateChecks` and `autoUpdate`. Read in place of global settings only while `profiles\global.settings.json` is missing. |
-| `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked from its logo, which is downloaded once. Starts again past 200 alliances. Delete to pick them all again. |
+| `data\logo_colors.json` | The Map's sovereignty colour for each alliance, picked near its logo's, which is downloaded once, and apart from other alliances'. Past 200, alliances no longer holding space are dropped. Delete to pick them all again. |
 | `logs\eve-maj.log`, `eve-maj.log.old` | Log, and the previous one. |
 | `logs\eve-maj-crash.dmp` | Minidump from the last crash. |
 
@@ -510,7 +510,7 @@ The Map: a schematic of one region, or up to four side by side (Ctrl+click a reg
 
 ### mapPanel.colors
 
-The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus take theirs from `panelTheme`, whose `Eve` also shades the map's gray and white colours still at their defaults. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `mapPanel.activeClientColor`, and an alliance its logo's colour or, for an NPC faction, a fixed one.
+The colour of everything drawn on the map, and of its marks in the legend and tooltips; buttons, cards and menus take theirs from `panelTheme`, whose `Eve` also shades the map's gray and white colours still at their defaults. Always solid: a saved alpha is ignored. The dialog's Palette fills them all in at once; only the colours are saved, not which palette they came from. The active client takes `mapPanel.activeClientColor`, an alliance a colour near its logo's, or any unlike the others' if it has no logo, and an NPC faction a fixed one.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -536,7 +536,7 @@ The colour of everything drawn on the map, and of its marks in the legend and to
 | `quietColor` | colour | `0xFF808182` | No kills or jumps, no holder, no sov hub, or no figures yet. |
 | `lowActivityColor`, `highActivityColor` | colour | `0xFFE1C747`, `0xFFFF3B30` | The fewest and most kills or jumps on the map; the rest blend. |
 | `smallDropColor`, `largeDropColor` | colour | `0xFF6FA8DC`, `0xFF3D6FF2` | NPC kills fallen since the hour before, least and most; the rest blend. |
-| `alliance1Color`, `alliance2Color`, `alliance3Color`, `alliance4Color`, `alliance5Color`, `alliance6Color`, `alliance7Color`, `alliance8Color`, `alliance9Color`, `alliance10Color` | colour | `0xFF4F9DFF`, `0xFFFF7A59`, `0xFF54D18C`, `0xFFE8C547`, `0xFFC77DFF`, `0xFF3FD0D8`, `0xFFFF6FAE`, `0xFF9CCB3B`, `0xFFB08D6E`, `0xFF8E9BFF` | Alliances without a logo's colour, the largest on the map first. |
+| `alliance1Color`, `alliance2Color`, `alliance3Color`, `alliance4Color`, `alliance5Color`, `alliance6Color`, `alliance7Color`, `alliance8Color`, `alliance9Color`, `alliance10Color` | colour | `0xFF4F9DFF`, `0xFFFF7A59`, `0xFF54D18C`, `0xFFE8C547`, `0xFFC77DFF`, `0xFF3FD0D8`, `0xFFFF6FAE`, `0xFF9CCB3B`, `0xFFB08D6E`, `0xFF8E9BFF` | Alliances whose logo is grey, or not downloaded yet, the largest on the map first; one too like a colour already on the map is used last. |
 | `otherHolderColor` | colour | `0xFF96948F` | Alliances past those ten. |
 | `lowAdmColor`, `highAdmColor` | colour | `0xFFFF7A2E`, `0xFF3FCF7F` | Sov hubs at ADM 1.0 and 6.0; the rest blend. |
 | `electricStormColor`, `exoticStormColor`, `gammaStormColor`, `plasmaStormColor` | colour | `0xFF3FE0E0`, `0xFFB58CFF`, `0xFF66E07F`, `0xFFFF9D45` | |

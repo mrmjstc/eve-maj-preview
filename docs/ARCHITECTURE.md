@@ -52,7 +52,7 @@ All paths are relative to the app's folder, which each entry point makes the wor
 | `data/portraits/{id}.jpg` | Character portraits | `dialog/knots/portraits.zig` |
 | `data/maps/{region IDs}.json` | A map the Spread Out layout worked out, its regions' IDs lowest first, then `-{key}` when border systems show too. Holds each system's ID and place. Ignored, and written over, once the map data, the spreading code or the file's version changes; past 100, those saved longest ago are deleted | `map/spreads.zig` |
 | `data/installer_settings.json` | The installer's update choices (Setup on Windows, `install.sh` on Linux), read as `config.Global` only while `global.settings.json` is missing, so the run stays a first run | `config/global.zig` |
-| `data/logo_colors.json` | Colour picked from each sov-holding alliance's logo. Holds up to 200; once full it's emptied and refilled, since old entries are mostly alliances long gone | `map/stats_feed.zig` |
+| `data/logo_colors.json` | Colour picked for each sov-holding alliance, near its logo's. Holds up to 200; once full, alliances no longer holding space are dropped | `map/stats_feed.zig` |
 | `logs/eve-maj.log`, `.old` | Log, rotated at 20 MB; while `hide_names_in_logs` is on, each line has its names swapped for codes as it's written (`log/redact.zig`) | `log.zig` |
 | `logs/eve-maj-crash.dmp` | Minidump of the latest crash | `platform/windows/crash.zig` |
 
@@ -438,7 +438,7 @@ Every file here except the `*_feed.zig` ones does no I/O and is tested; the feed
 | `stats.zig` + `stats_feed.zig` | The `Snapshot` of per-system figures: ESI's kills, jumps and sovereignty, and the NPC delta (see below). Also gathers incursions (`incursions.zig`), sov campaigns (`campaigns.zig`), sov hubs' ADMs and vulnerability windows (`sov_hubs.zig`), faction warfare (`faction_warfare.zig`), and EVE-Scout's storms (`storms.zig`) and wormholes (`wormholes.zig`). |
 | `campaigns_feed.zig` | A running sov timer's scores, refreshed every 10 s between snapshots. |
 | `zkill.zig` + `zkill_feed.zig` | zKillboard's live kills, and the names of their ships and victims. |
-| `holder_colors.zig` | Sovereignty colours: fixed for NPC factions, picked from logos for alliances. |
+| `holder_colors.zig` | Sovereignty colours: fixed for NPC factions. Alliances' are picked one after another, the largest first, near one of their logo's hues but apart from every holder's already picked; those with no logo come last and take whatever is most apart. A picked colour is kept, so it doesn't change as others come and go. |
 | `range_view.zig` | Range View's circle: each system in reach at its true distance and bearing from the middle, with crowded ones turned apart around it, never nearer or further. |
 | `jump_tree.zig` | Jump Tree's rows: the systems each number of gate jumps out, ordered so few gates cross and spaced to fill the panel, with crowded rows stepping down through levels so names fit. |
 | `system_map.zig` | `SystemMap`: Range View or Jump Tree, whichever is open. `layout.zig` gathers from it in place of regions while `Layout.system_map` is set. |

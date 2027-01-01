@@ -180,7 +180,7 @@ fn sovereignty(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     }
     try row.close(context);
     inline for (ALLIANCE_FIELDS) |field| map_preview.lightColorRow(window, context, ref, field, .alliance_colors);
-    try window.widgets.hintText(context, .src(@src()), "Alliances normally take their logo's color. The rest take these in order, the largest on the map first.");
+    try window.widgets.hintText(context, .src(@src()), "Alliances normally take a color from their logo, or one picked for them if they have none. Those with a gray logo take these in order, the largest on the map first.");
     try color(window, context, ref, "other_holder_color", "Other Holders", "Alliances left over once those ten colors are used.");
     try color(window, context, ref, "low_adm_color", "Low ADM", "The weakest sov hubs, at ADM 1.0. Levels in between blend the two colors.");
     try color(window, context, ref, "high_adm_color", "High ADM", "The strongest sov hubs, at ADM 6.0.");

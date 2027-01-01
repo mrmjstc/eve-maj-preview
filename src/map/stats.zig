@@ -36,6 +36,17 @@ pub const SystemStats = struct {
     holder: ?HolderIndex = null,
 };
 
+const HolderSize = struct {
+    id: u32,
+    system_count: u32 = 0,
+
+    /// Of two the same size, the older ID, so the order doesn't depend on ESI's.
+    fn isLarger(_: void, first: HolderSize, second: HolderSize) bool {
+        if (first.system_count != second.system_count) return first.system_count > second.system_count;
+        return first.id < second.id;
+    }
+};
+
 const KillRow = struct { system_id: u32, ship_kills: u32 = 0, pod_kills: u32 = 0, npc_kills: u32 = 0 };
 const JumpRow = struct { system_id: u32, ship_jumps: u32 = 0 };
 const SovereigntyRow = struct { system_id: u32, alliance_id: ?u32 = null, faction_id: ?u32 = null };
@@ -256,6 +267,20 @@ pub const Snapshot = struct {
         return if (name.len > 0) name else null;
     }
 
+    /// holder_ids, whoever holds the most systems first; caller frees.
+    pub fn holdersBySize(self: *const Snapshot, allocator: std.mem.Allocator) ![]u32 {
+        const sizes = try allocator.alloc(HolderSize, self.holder_ids.items.len);
+        defer allocator.free(sizes);
+        for (sizes, self.holder_ids.items) |*size, id| size.* = .{ .id = id };
+        for (self.systems) |system| {
+            if (system.holder) |holder| sizes[holder.toInt()].system_count += 1;
+        }
+        std.mem.sort(HolderSize, sizes, {}, HolderSize.isLarger);
+        const ids = try allocator.alloc(u32, sizes.len);
+        for (ids, sizes) |*id, size| id.* = size.id;
+        return ids;
+    }
+
     /// `body` is /universe/names/'s reply for holder_ids.
     pub fn applyNames(self: *Snapshot, body: []const u8) !void {
         var arena: std.heap.ArenaAllocator = .init(self.allocator);
@@ -380,6 +405,16 @@ test "applySovereignty shares a holder between its systems and prefers the allia
     try testing.expectEqualStrings("Test Alliance", snapshot.holderName(universe.findSystemById(AMARR_ID).?).?);
     try testing.expect(snapshot.holderName(universe.findSystemById(30000001).?) == null);
     try testing.expect(snapshot.holderName(universe.findSystemById(30000002).?) == null);
+}
+
+test "holdersBySize puts the largest first, the same size by ID, and who holds nothing last" {
+    var snapshot: Snapshot = try .init(testing.allocator);
+    defer snapshot.deinit();
+    try snapshot.applySovereignty("[{\"system_id\":30000142,\"alliance_id\":99},{\"system_id\":30000001,\"alliance_id\":98},{\"system_id\":30000002,\"faction_id\":500007},{\"system_id\":30000003,\"faction_id\":500007}]");
+    try snapshot.applyCampaigns("[{\"defender_id\":77,\"event_type\":\"ihub_defense\",\"solar_system_id\":30002187,\"start_time\":\"2026-11-09T22:54:09Z\"}]");
+    const ids = try snapshot.holdersBySize(testing.allocator);
+    defer testing.allocator.free(ids);
+    try testing.expectEqualSlices(u32, &.{ 500007, 98, 99, 77 }, ids);
 }
 
 test "applyCampaigns names each defender through holder_ids without giving it systems" {

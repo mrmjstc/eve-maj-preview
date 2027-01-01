@@ -22,6 +22,7 @@
 
 ### Changed
 - Map: a white pin marks each character's system, with a count when there's more than one and their names on hover, replacing Show Character Names; the selected system's ring is white too
+- Map: Sov colors are easier to tell apart, each picked to suit the alliance's logo but unlike the others', and alliances with no logo no longer share one color
 - Map: gates leaving a constellation or region are dashed, Ansiblex gates are solid arcs, and picking a system already in view no longer moves the map
 - Hiding the Intel Panel or Alert History no longer turns it off in the settings
 - Settings window: Map & Intel is now three tabs, Map Options, Intel and Map Colors; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For

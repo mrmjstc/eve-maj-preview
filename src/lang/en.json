@@ -1392,7 +1392,7 @@
   "Sovereignty": "Sovereignty",
   "System markers while the map shows Sov, or ADM after a second click on Sov.": "System markers while the map shows Sov, or ADM after a second click on Sov.",
   "Alliances Without a Logo Color": "Alliances Without a Logo Color",
-  "Alliances normally take their logo's color. The rest take these in order, the largest on the map first.": "Alliances normally take their logo's color. The rest take these in order, the largest on the map first.",
+  "Alliances normally take a color from their logo, or one picked for them if they have none. Those with a gray logo take these in order, the largest on the map first.": "Alliances normally take a color from their logo, or one picked for them if they have none. Those with a gray logo take these in order, the largest on the map first.",
   "Other Holders": "Other Holders",
   "Alliances left over once those ten colors are used.": "Alliances left over once those ten colors are used.",
   "Low ADM": "Low ADM",
