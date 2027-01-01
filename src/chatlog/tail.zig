@@ -46,6 +46,8 @@ pub const LogFile = struct {
     has_started: bool = false,
     last_size: u64 = 0,
     is_disabled: bool = false,
+    turn: tail_math.Turn = .{},
+    /// Counted in its turns rather than in polls.
     pace: tail_math.Pace = .{},
     /// Failed polls in a row; only the first is logged.
     failure_count: u32 = 0,
@@ -105,9 +107,9 @@ pub const LogFile = struct {
         return found;
     }
 
-    /// Passes each complete line appended since the last poll to `handler`, logging its own failures; see LineAssembler.feed.
-    pub fn poll(self: *LogFile, allocator: std.mem.Allocator, io: std.Io, backoff: Backoff, handler: anytype) void {
-        if (self.is_disabled or !self.pace.isDue(backoff)) return;
+    /// Passes each complete line appended since the last read to `handler`, logging its own failures; see LineAssembler.feed.
+    pub fn poll(self: *LogFile, allocator: std.mem.Allocator, io: std.Io, poll_index: usize, backoff: Backoff, handler: anytype) void {
+        if (self.is_disabled or !self.turn.isDue(poll_index) or !self.pace.isDue(backoff)) return;
 
         self.pollOnce(allocator, io, backoff, handler) catch |err| {
             // Reopened on the next poll, in case the handle itself went bad.

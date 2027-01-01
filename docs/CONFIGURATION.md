@@ -978,7 +978,7 @@ Reads EVE's chat and game logs on a worker thread. Required by system names, not
 | `chatlog.enabled` | bool | `false` | | |
 | `chatlog.chatlogDir` | string | `""` | | `""` = `<Documents>\EVE\logs\Chatlogs` (follows OneDrive redirection). On Linux, Documents is in the first Wine or Proton prefix that has EVE's logs: `WINEPREFIX`, then EVE's Proton prefix in each Steam library, then each Lutris (`~/Games`) or Bottles prefix, then `~/.wine`. While a folder is missing, a running client's own prefix replaces it and is saved. `%VAR%` expanded; unknown variables kept literally. On Windows, `/` is read as `\`. |
 | `chatlog.gamelogDir` | string | `""` | | As above, `Gamelogs`. |
-| `chatlog.pollIntervalMs` | int | `250` | 100–5000 | Polling pauses while no clients are running. |
+| `chatlog.pollIntervalMs` | int | `250` | 100–5000 | Gamelogs are read on every poll. One channel's logs take turns, so one is read on each poll, and Local is read once a second unless a chat alert follows it. Polling pauses while no clients are running. |
 | `chatlog.idlePollThreshold` | int | `600` | 1–1000 | Idle polls before a file's poll interval doubles. |
 | `chatlog.maxPollMultiplier` | int | `1` | 1–8 | Backoff cap. Any change resets to 1×. |
 

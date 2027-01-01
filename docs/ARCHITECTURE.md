@@ -567,6 +567,7 @@ hotkey event ─> App.handleEvent ─> HotkeyManager.handleHotkeyPress ─> Comm
   - `chatlog/log_folders.zig`: off Windows, where EVE's Wine prefix is a guess until a client runs, points a log folder that doesn't exist at a running client's. It returns a settings draft, which App adopts through a restart once the configuration window is closed.
   - `chatlog/character_ids.zig` (`CharacterIds`): each character's EVE ID, learned from log file names and cached in `data/character_ids.json` so later lookups skip reading headers.
   - `chatlog/tail.zig` (`LogFile`): keeps the handle open, reads appended bytes, backs off when idle. `tail_math.zig` (pure, tested) paces the polls, tells an append from a rewrite, and lays out the backward scan for the current system.
+    - `Monitor.assignTurns` says which polls read each log (`tail_math.Turn`). Gamelogs are read on every poll. One channel's logs all get the same messages, so they take turns and one is read on each poll. Local is read once a second, or on every poll while an alert rule follows it.
   - `chatlog/utf16.zig`, `lines.zig` (pure): decoding and parsing of system changes, jumps, undocks, file names and headers.
   - `chatlog/log_strings.zig` (generated) and `log_template.zig` (pure): EVE's log wording in all eight client languages, from the game's localization tables. `tools/build_log_strings.py` regenerates it from a local EVE install. Alert, mining and miss lines get patterns for the seven non-English languages only, tried after the English rules.
 - **Interpreting (worker thread):**

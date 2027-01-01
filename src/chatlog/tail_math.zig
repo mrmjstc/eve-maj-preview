@@ -7,6 +7,17 @@ pub const Backoff = struct {
     max_multiplier: u8,
 };
 
+/// Which polls read a log: one in every `count`, so logs that repeat each other can take different ones.
+pub const Turn = struct {
+    index: usize = 0,
+    /// At least 1.
+    count: usize = 1,
+
+    pub fn isDue(self: Turn, poll_index: usize) bool {
+        return poll_index % self.count == self.index % self.count;
+    }
+};
+
 /// How often one log is read: on every `multiplier`th poll.
 pub const Pace = struct {
     multiplier: u8 = 1,
@@ -95,6 +106,27 @@ pub fn characterBoundary(is_chatlog: bool, offset: u64) u64 {
 const testing = std.testing;
 
 const BACKOFF: Backoff = .{ .idle_threshold = 3, .max_multiplier = 4 };
+
+test "logs sharing the polls are each read once a round, on different polls" {
+    for (0..8) |poll_index| {
+        var due_count: usize = 0;
+        for (0..4) |index| {
+            const turn: Turn = .{ .index = index, .count = 4 };
+            if (turn.isDue(poll_index)) due_count += 1;
+        }
+        try testing.expectEqual(1, due_count);
+    }
+}
+
+test "a round shorter than the logs sharing it still reads them all" {
+    const last: Turn = .{ .index = 9, .count = 4 };
+    try testing.expect(last.isDue(1) and last.isDue(5) and !last.isDue(2));
+}
+
+test "a log with every poll to itself is always due" {
+    const turn: Turn = .{};
+    for (0..3) |poll_index| try testing.expect(turn.isDue(poll_index));
+}
 
 test "a pace doubles after idle_threshold unchanged reads, up to max_multiplier" {
     var pace: Pace = .{};

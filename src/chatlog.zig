@@ -102,6 +102,10 @@ pub const Monitor = struct {
     /// Worker only.
     log_files: std.ArrayList(LogFile) = .empty,
     /// Worker only.
+    poll_count: usize = 0,
+    /// Set as the followed logs, the alert rules or the poll interval change; the worker clears it by giving the logs their turns again.
+    has_stale_turns: bool = false,
+    /// Worker only.
     monitored_paths: std.StringHashMapUnmanaged(void),
     /// Worker only: every added character, including ones with no logs yet, so folder changes keep looking for them.
     wanted: std.StringHashMapUnmanaged(void),
@@ -202,13 +206,16 @@ pub const Monitor = struct {
         self.idle_poll_threshold = chatlog_config.idle_poll_threshold;
         self.max_poll_multiplier = chatlog_config.max_poll_multiplier;
         self.poll_interval_ms = chatlog_config.poll_interval_ms;
+        self.has_stale_turns = true;
     }
 
     /// The profile's chat-alert rules and Taking Damage weapon filter; only while the worker is stopped.
     pub fn applyProfile(self: *Monitor, settings: *const config.Config) void {
         if (!self.isWorkerStopped("chat alerts and weapon filter")) return;
         self.interpreter.setDamageAlertExcludedWeapons(settings.combat.damage_alert_excluded_weapons);
-        if (self.interpreter.setChatAlerts(settings.chat_alerts.items, settings.characters.items)) self.has_stale_channels = true;
+        if (!self.interpreter.setChatAlerts(settings.chat_alerts.items, settings.characters.items)) return;
+        self.has_stale_channels = true;
+        self.has_stale_turns = true;
     }
 
     /// Borrows the trackers; only while the worker is stopped.
@@ -479,6 +486,7 @@ pub const Monitor = struct {
     }
 
     fn dropLogFile(self: *Monitor, index: usize) void {
+        self.has_stale_turns = true;
         var removed = self.log_files.orderedRemove(index);
         if (self.monitored_paths.fetchRemove(removed.path)) |entry| self.allocator.free(entry.key);
         removed.deinit(self.allocator, self.io);
@@ -501,6 +509,7 @@ pub const Monitor = struct {
             var file: LogFile = try .init(self.allocator, path, character_name, channel_name, is_chatlog);
             errdefer file.deinit(self.allocator, self.io);
             try self.log_files.append(self.allocator, file);
+            self.has_stale_turns = true;
         }
         const new_file = &self.log_files.items[self.log_files.items.len - 1];
         {
@@ -525,8 +534,39 @@ pub const Monitor = struct {
     }
 
     fn pollLogFiles(self: *Monitor) void {
-        const backoff: tail.Backoff = .{ .idle_threshold = self.idle_poll_threshold, .max_multiplier = self.max_poll_multiplier };
-        for (self.log_files.items) |*file| file.poll(self.allocator, self.io, backoff, LineHandler{ .monitor = self, .file = file });
+        if (self.has_stale_turns) self.assignTurns();
+        for (self.log_files.items) |*file| {
+            // Its turns already make it wait that many polls.
+            const max_multiplier = @max(1, self.max_poll_multiplier / file.turn.count);
+            const backoff: tail.Backoff = .{ .idle_threshold = self.idle_poll_threshold, .max_multiplier = @intCast(max_multiplier) };
+            file.poll(self.allocator, self.io, self.poll_count, backoff, LineHandler{ .monitor = self, .file = file });
+        }
+        self.poll_count +%= 1;
+    }
+
+    /// Gamelogs are read on every poll, and the rest at least once a second.
+    fn assignTurns(self: *Monitor) void {
+        self.has_stale_turns = false;
+        const polls_per_second = @max(1, std.time.ms_per_s / self.poll_interval_ms);
+        const alerts_on_local = if (self.interpreter.alertRules()) |rules| rules.followsChannel(lines.LOCAL_CHANNEL) else false;
+        const files = self.log_files.items;
+        for (files, 0..) |*file, file_index| {
+            file.turn = .{};
+            if (!file.is_chatlog) continue;
+            var copy_count: usize = 0;
+            for (files, 0..) |*other, other_index| {
+                if (!other.is_chatlog or !std.mem.eql(u8, other.channel_name, file.channel_name)) continue;
+                if (other_index < file_index) file.turn.index += 1;
+                copy_count += 1;
+            }
+            if (file.isChannelLog()) {
+                // The copies get the same messages, so one read on each poll finds an alert as soon as reading them all.
+                file.turn.count = @min(copy_count, polls_per_second);
+            } else if (!alerts_on_local) {
+                // Without alerts it only names the system, which the gamelog usually does first.
+                file.turn.count = polls_per_second;
+            }
+        }
     }
 
     fn clearRescanNames(self: *Monitor) void {
