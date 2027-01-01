@@ -1,5 +1,7 @@
-//! The settings search's box, which Ctrl+F floats over the open tab; main thread only.
+//! The settings search's box, in the middle of the title bar; main thread only.
 const ui = @import("ui");
+const vk = @import("../../platform/virtual_keys.zig");
+const hotkey = @import("hotkey.zig");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
 const glyphs = @import("glyphs.zig");
@@ -17,44 +19,50 @@ const Window = window_mod.Window;
 
 const BOX_KEY: ui.Key = .str("knots.find");
 const INPUT_KEY: ui.Key = .str("knots.find.input");
-const CLOSE_KEY: ui.Key = .str("knots.find.close");
+const CLEAR_KEY: ui.Key = .str("knots.find.clear");
+const SHORTCUT = vk.combineKey('F', vk.MOD_CONTROL);
 
 /// Reset each time the window opens.
 pub const State = struct {
-    is_open: bool = false,
     /// The section Enter went to last.
     current: ?u64 = null,
 };
 
 /// Call before the tab is drawn, since a focused text box there takes every key.
 pub fn beginFrame(window: *Window, context: *ui.Frame) !void {
-    // Not over a prompt, which takes all input.
-    if (!isShortcutPressed(context) or !context.ui().acceptsInput(BOX_KEY.hash())) return;
-    window.find_box.is_open = true;
-    try widgets.focusTextInput(context, INPUT_KEY, window.search.query_text.items.len);
+    if (!isShortcutPressed(context) or isUnderPrompt(context)) return;
+    try focus(window, context);
 }
 
-/// Call after the tab is drawn, so a dropdown open there takes Escape first; returns the tab to open when Enter's match is on another.
+/// Draws the box in the title bar, which is open; returns the tab to open when Enter's match is on another.
 pub fn show(window: *Window, context: *ui.Frame) !?Tab {
-    const find = &window.find_box;
-    if (!find.is_open) return null;
     const ui_state = context.ui();
-    const accepts_input = ui_state.acceptsInput(BOX_KEY.hash());
-    if (accepts_input and ui_state.input.keyPressed(.escape)) {
-        closeInPlace(window, context);
-        return null;
+    // The title bar takes input even while a prompt is open, but a search would change the tab behind it.
+    const is_inert = isUnderPrompt(context);
+    if (is_inert) ui_state.inert_depth += 1;
+    defer if (is_inert) {
+        ui_state.inert_depth -= 1;
+    };
+    var target: ?Tab = null;
+    if (!is_inert and ui_state.focused(INPUT_KEY.hash())) {
+        // Read before the text box, which takes every key while focused.
+        if (ui_state.input.containsKey(.enter) or ui_state.input.containsKey(.kp_enter)) target = stepTo(window, context, if (ui_state.input.shift_held) .backward else .forward);
+        if (ui_state.input.keyPressed(.escape)) {
+            closeInPlace(window, context);
+            blur(ui_state);
+        }
     }
-    const is_focused = ui_state.focused(INPUT_KEY.hash());
-    // Read before the text box, which takes every key while focused.
-    const is_stepping = is_focused and (ui_state.input.containsKey(.enter) or ui_state.input.containsKey(.kp_enter));
-    const target = if (is_stepping) stepTo(window, context, if (ui_state.input.shift_held) .backward else .forward) else null;
 
+    const is_focused = !is_inert and ui_state.focused(INPUT_KEY.hash());
     const box_style = try context.arena().create(ui.Style);
     const window_width: f32 = @floatFromInt(context.input().logical_extent.width);
     const look = if (is_focused) &style.find_box_focused else &style.find_box;
-    box_style.* = look.with(.{ .offset = .{ window_width - style.FIND_BOX_WIDTH - style.FIND_BOX_MARGIN, style.HEADER_HEIGHT + style.FIND_BOX_MARGIN } });
+    // Absolute children start inside the title bar's padding.
+    const left = @round((window_width - style.FIND_BOX_WIDTH) / 2) - comptime style.header.padding.?.left();
+    box_style.* = look.with(.{ .offset = .{ left, style.FIND_BOX_TOP } });
     const box = Rect{ .key = BOX_KEY, .interactive = true, .style = box_style };
     _ = try box.open(context);
+    if (ui_state.leftClicked(BOX_KEY.hash(), .exact)) try focus(window, context);
     try context.e(Canvas{
         .key = .src(@src()),
         .commands = try glyphs.commands(context.arena(), .search, glyphs.TAB_SIZE, style.MUTED.value),
@@ -65,13 +73,24 @@ pub fn show(window: *Window, context: *ui.Frame) !?Tab {
         .buf = &window.search.query_text,
         .allocator = window.allocator,
         .style = &style.find_input,
-        .placeholder = lang.text("Search settings..."),
+        .placeholder = lang.text("Search settings"),
     });
-    try showCount(window, context);
-    const is_closed = try widgets.quietIconButton(context, CLOSE_KEY, .window_close, lang.text("Close"), ui_state.isHoveredWithin(CLOSE_KEY.hash()));
+    var is_cleared = false;
+    if (window.search.query_text.items.len > 0) {
+        try showCount(window, context);
+        is_cleared = try widgets.iconButton(context, CLEAR_KEY, .window_close, lang.text("Clear"), &style.find_clear);
+    } else if (!is_focused) {
+        try hotkey.showCombo(context, .src(@src()), SHORTCUT, null);
+    }
     try box.close(context);
-    if (is_closed) closeInPlace(window, context);
+    if (is_cleared) closeInPlace(window, context);
     return target;
+}
+
+/// Call after the tab is drawn, so a dropdown open there takes Escape first.
+pub fn endFrame(window: *Window, context: *ui.Frame) void {
+    if (window.search.query_text.items.len == 0 or isUnderPrompt(context)) return;
+    if (context.ui().input.keyPressed(.escape)) closeInPlace(window, context);
 }
 
 /// Ends the search, showing every section again.
@@ -86,6 +105,21 @@ fn closeInPlace(window: *Window, context: *ui.Frame) void {
     close(window);
     if (found) |match| window.form.arrival = .{ .section = match.id };
     context.requestRedraw();
+}
+
+/// Selects what's typed, so typing replaces it.
+fn focus(window: *const Window, context: *ui.Frame) !void {
+    try widgets.focusTextInput(context, INPUT_KEY, window.search.query_text.items.len);
+    context.requestRedraw();
+}
+
+fn blur(ui_state: *ui.UI) void {
+    ui_state.state.focused = ui.layout.Element.INVALID_ID;
+}
+
+/// A prompt is open, which takes all input but the title bar's.
+fn isUnderPrompt(context: *ui.Frame) bool {
+    return context.ui().input_scopes.hasActive();
 }
 
 /// Returns the match's tab unless it's the open one.

@@ -12,18 +12,12 @@ const Window = window_mod.Window;
 /// Keeps the panels' rows apart, as the search's index draws every tab in one frame.
 pub const Panel = enum { list, history, map, intel };
 
-pub const VisibilityOptions = struct {
-    /// False dims the rows, while the panel itself is off.
-    is_shown: bool = true,
-    /// The section's name in the sidebar, for a tab with another Visibility section.
-    link_title: []const u8 = "Visibility",
-};
-
-/// `ref` is a session.Ref to one panel's settings section, e.g. `profile().child("map_panel")`.
-pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, options: VisibilityOptions) !void {
+/// `ref`: a session.Ref to one panel's settings section, e.g. `profile().child("map_panel")`.
+/// `is_shown`: false dims the rows, while the panel itself is off.
+pub fn visibility(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel, is_shown: bool) !void {
     // Named by panel, as the Appearance tab shows the list's beside the thumbnails' own Visibility.
-    const section = try window.widgets.openNamedSection(context, "Visibility:" ++ @tagName(panel), "Visibility", options.link_title, "Where the panel opens, how see-through it is, and when it hides.", &style.section);
-    const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.visibility").indexed(@backingInt(panel)), options.is_shown);
+    const section = try window.widgets.openNamedSection(context, "Visibility:" ++ @tagName(panel), "Visibility", "Where the panel opens, how see-through it is, and when it hides.", &style.section);
+    const group = try window.widgets.openGroup(context, ui.Key.str("knots.panel.visibility").indexed(@backingInt(panel)), is_shown);
     try visibilityRows(window, context, ref, panel);
     try group.close(context);
     try section.close(context);

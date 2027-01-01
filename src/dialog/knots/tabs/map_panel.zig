@@ -46,7 +46,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_shown = ref.get("show");
     try layout(window, context, ref, is_shown);
     try layers(window, context, ref, is_shown);
-    try panel_settings.visibility(window, context, ref, .map, .{ .is_shown = is_shown });
+    try panel_settings.visibility(window, context, ref, .map, is_shown);
     try navigation(window, context, ref, is_shown);
     try eveStars(window, context, is_shown);
     try routes(window, context, ref, is_shown);
@@ -54,7 +54,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 fn layout(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
-    const section = try window.widgets.openNamedSection(context, "Layout:map", "Layout", "Layout", "The panel's size and font, and how its regions are placed. A bigger panel fits more system names.", &style.section);
+    const section = try window.widgets.openNamedSection(context, "Layout:map", "Layout", "The panel's size and font, and how its regions are placed. A bigger panel fits more system names.", &style.section);
     const options = try window.widgets.openGroup(context, .src(@src()), is_shown);
     const size = try window.widgets.openBinding(context, .src(@src()), "Size");
     try window.bind.sizeBoxes(context, ref, "width", "height");
@@ -86,7 +86,7 @@ fn regionLayout(window: *Window, context: *ui.Frame, ref: MapRef) !void {
 
 /// Named and ordered as in the map's own Layers menu.
 fn layers(window: *Window, context: *ui.Frame, ref: MapRef, is_shown: bool) !void {
-    const section = try window.widgets.openNamedSection(context, "Layers:map", "Layers", "Layers", "What the map draws over its systems. Its Layers button switches the same ones.", &style.section);
+    const section = try window.widgets.openNamedSection(context, "Layers:map", "Layers", "What the map draws over its systems. Its Layers button switches the same ones.", &style.section);
     const options = try window.widgets.openGroup(context, .src(@src()), is_shown);
     try window.bind.toggle(context, ref, "live_stats", "Live Data");
     map_preview.lightRow(window, .live_data);

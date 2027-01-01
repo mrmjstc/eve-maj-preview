@@ -1,15 +1,35 @@
-//! The configuration window's sidebar tabs, the categories heading them and the Simple | Standard modes picking them.
+//! The configuration window's sidebar tabs, the categories heading them and the Simple | Standard | Advanced modes picking what they show.
 const std = @import("std");
+const config = @import("../../config.zig");
 const glyphs = @import("glyphs.zig");
 
-/// Simple first, as the mode controls read them.
-pub const MODE_LABELS = [_][]const u8{ "Simple", "Standard" };
+/// In Mode's order.
+pub const MODE_LABELS = [_][]const u8{ "Simple", "Standard", "Advanced" };
+
+/// How many of the settings the window shows.
+pub const Mode = enum {
+    /// The basic tabs, with fewer settings on each.
+    simple,
+    standard,
+    /// Adds the rarely changed settings.
+    advanced,
+
+    comptime {
+        std.debug.assert(std.enums.values(Mode).len == MODE_LABELS.len);
+    }
+
+    /// Simple Mode wins in a file that has both on.
+    pub fn current(global: *const config.Global) Mode {
+        if (global.simple_mode) return .simple;
+        return if (global.advanced_mode) .advanced else .standard;
+    }
+};
 
 /// A heading in the sidebar over the tabs that belong to it.
 pub const Category = enum {
     app,
     clients,
-    display,
+    on_screen,
     map,
     input,
     alerts,
@@ -18,7 +38,7 @@ pub const Category = enum {
         return switch (self) {
             .app => "APP",
             .clients => "CLIENTS",
-            .display => "DISPLAY",
+            .on_screen => "ON SCREEN",
             .map => "MAP",
             .input => "INPUT",
             .alerts => "ALERTS",
@@ -32,15 +52,15 @@ pub const Tab = enum {
     general,
     about,
     characters,
+    hotkey_groups,
     client_windows,
     performance,
     appearance,
     placement,
     map_panel,
-    intel,
     map_colors,
+    intel,
     hotkeys,
-    hotkey_groups,
     mouse,
     notifications,
     event_alerts,
@@ -70,12 +90,20 @@ pub const Tab = enum {
         };
     }
 
+    /// Under the tab's name at the top of its page; empty for one that isOneColumn, whose sections describe themselves.
+    pub fn description(self: Tab) []const u8 {
+        return switch (self) {
+            .overview => "What's on, and what needs your attention.",
+            .general, .about, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+        };
+    }
+
     pub fn category(self: Tab) Category {
         return switch (self) {
-            .characters, .client_windows, .performance => .clients,
-            .appearance, .placement => .display,
-            .map_panel, .intel, .map_colors => .map,
-            .hotkeys, .hotkey_groups, .mouse => .input,
+            .characters, .hotkey_groups, .client_windows, .performance => .clients,
+            .appearance, .placement => .on_screen,
+            .map_panel, .map_colors, .intel => .map,
+            .hotkeys, .mouse => .input,
             .notifications, .event_alerts, .chat_alerts, .notification_history => .alerts,
             .overview, .general, .about => .app,
         };
@@ -109,6 +137,14 @@ pub const Tab = enum {
         return switch (self) {
             .overview, .general, .about, .characters, .appearance, .hotkeys, .hotkey_groups => true,
             .client_windows, .performance, .placement, .map_panel, .intel, .map_colors, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => false,
+        };
+    }
+
+    /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
+    pub fn isOneColumn(self: Tab) bool {
+        return switch (self) {
+            .overview => false,
+            .general, .about, .characters, .hotkey_groups, .client_windows, .performance, .appearance, .placement, .map_panel, .map_colors, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
         };
     }
 

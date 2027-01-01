@@ -7,6 +7,7 @@ const character_ids_mod = @import("../chatlog/character_ids.zig");
 const set = @import("../thumbnail/set.zig");
 const notifier_mod = @import("../notifications/notifier.zig");
 const panel_host = @import("../panels/panel_host.zig");
+const geometry = @import("../util/geometry.zig");
 const ore_prices_mod = @import("../activity/ore_prices.zig");
 const update = @import("../update.zig");
 const install = @import("../update/install.zig");
@@ -17,6 +18,9 @@ const ThumbnailSet = set.ThumbnailSet;
 
 /// How far a live profile edit moves thumbnails; `spaces` reflows only active spaces.
 pub const LiveLayout = enum { none, spaces, all };
+
+/// A panel with a window of its own, which the Overview draws on its picture of the screen.
+pub const Panel = enum { client_list, map, intel, history };
 
 /// What the window is built from, lent by App, which outlives every window.
 pub const Context = struct {
@@ -65,6 +69,8 @@ pub const Host = struct {
     notifier: *const fn () ?notifier_mod.Notifier,
     /// Where commands are posted; null until App.start.
     mailbox: *const fn () ?mailbox_mod.Mailbox,
+    /// Where the panel's window is on the desktop, hidden or not; null while it has none.
+    panel_rect: *const fn (panel: Panel) ?geometry.Rect,
     /// Commits the profile, restarts what reads settings only at setup, then writes and applies the global settings.
     save: *const fn (save: Save) anyerror!void,
     /// Done before returning, unlike a hotkey's switch; `profile_name` is borrowed for the call.

@@ -9,6 +9,7 @@ const set = @import("../../thumbnail/set.zig");
 const dialog_host = @import("../dialog_host.zig");
 const notifier_mod = @import("../../notifications/notifier.zig");
 const reorder_math = @import("reorder_math.zig");
+const geometry = @import("../../util/geometry.zig");
 const log = @import("../../log.zig");
 
 const Config = config.Config;
@@ -55,6 +56,11 @@ pub const Session = struct {
     /// Null while the app isn't in its main loop.
     pub fn notifier(self: *const Session) ?notifier_mod.Notifier {
         return self.app_host.notifier();
+    }
+
+    /// Where the panel's window is on the desktop, hidden or not; null while it has none.
+    pub fn panelRect(self: *const Session, panel: dialog_host.Panel) ?geometry.Rect {
+        return self.app_host.panel_rect(panel);
     }
 
     /// Where commands are posted; null until App.start.
@@ -514,6 +520,10 @@ const NoApp = struct {
         return null;
     }
 
+    fn panelRect(_: dialog_host.Panel) ?geometry.Rect {
+        return null;
+    }
+
     fn save(_: dialog_host.Save) anyerror!void {}
 
     fn failSave(_: dialog_host.Save) anyerror!void {
@@ -529,6 +539,7 @@ const SAVING_HOST: dialog_host.Host = .{
     .thumbnail_set = NoApp.thumbnailSet,
     .notifier = NoApp.notifier,
     .mailbox = NoApp.mailbox,
+    .panel_rect = NoApp.panelRect,
     .save = NoApp.save,
     .switch_profile = NoApp.switchProfile,
     .run = NoApp.run,
@@ -538,6 +549,7 @@ const FAILING_HOST: dialog_host.Host = .{
     .thumbnail_set = NoApp.thumbnailSet,
     .notifier = NoApp.notifier,
     .mailbox = NoApp.mailbox,
+    .panel_rect = NoApp.panelRect,
     .save = NoApp.failSave,
     .switch_profile = NoApp.switchProfile,
     .run = NoApp.run,

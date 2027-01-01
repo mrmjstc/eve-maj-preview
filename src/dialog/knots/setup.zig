@@ -233,16 +233,16 @@ fn placement(window: *Window, context: *ui.Frame) !void {
     const is_placed = isPlaced(window.session.profile().target);
     const row = Rect{ .key = .src(@src()), .style = &style.setup_status };
     _ = try row.open(context);
-    const glyph_box = Rect{ .key = .src(@src()), .style = &style.overview_step_box };
+    const glyph_box = Rect{ .key = .src(@src()), .style = &style.setup_mark_box };
     _ = try glyph_box.open(context);
     if (is_placed) {
-        try context.e(Canvas{ .key = .src(@src()), .commands = try glyphs.commands(context.arena(), .check, style.OVERVIEW_STEP_SIZE, style.SUCCESS.value), .style = &style.overview_step_box });
+        try context.e(Canvas{ .key = .src(@src()), .commands = try glyphs.commands(context.arena(), .check, style.SETUP_MARK_SIZE, style.SUCCESS.value), .style = &style.setup_mark_box });
     } else {
-        try context.e(Rect{ .key = .src(@src()), .style = &style.overview_step_ring });
+        try context.e(Rect{ .key = .src(@src()), .style = &style.setup_mark_ring });
     }
     try glyph_box.close(context);
     const status = if (is_placed) "Placed" else if ((try positions.openClients(window.session, context.arena())).len == 0) "No thumbnails yet: start your EVE clients, then drag one" else "Waiting for a thumbnail to be dragged\u{2026}";
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(status), .style = &style.overview_step_label });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(status), .style = &style.setup_mark_label });
     try row.close(context);
     try modalText(context, .src(@src()), "Or have them arranged in a grid with Thumbnail Spaces, on the Placement tab.");
 }
@@ -253,7 +253,7 @@ fn tryIt(window: *Window, context: *ui.Frame) !void {
         try modalText(context, .src(@src()), "This group has no Cycle Forward key yet. Set one on the Hotkey Groups tab.");
     } else {
         try modalText(context, .src(@src()), "Switch to one of the group's clients and press:");
-        try hotkey.showCombo(context, .src(@src()), forward_key.slice()[0]);
+        try hotkey.showCombo(context, .src(@src()), forward_key.slice()[0], null);
         try modalText(context, .src(@src()), "Each press brings the group's next character forward.");
     }
     if (window.session.isDirty()) try modalText(context, .src(@src()), "Your changes aren't saved yet, so the key does nothing until you save. A hotkey bound twice stops the save: see the status line.");

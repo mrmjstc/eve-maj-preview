@@ -139,22 +139,6 @@ pub const DialogWindow = struct {
         return .{ .width = @min(outer.width, work_area.width()), .height = @min(outer.height, work_area.height()) };
     }
 
-    pub fn widen(self: *const DialogWindow, change: i32) void {
-        const hwnd = self.hwnd orelse return;
-        var rect: geometry.Rect = undefined;
-        if (!win32.toBool(win32.GetWindowRect(hwnd, &rect))) {
-            slog.warn("Failed to read the configuration window's size: error {d}", .{win32.GetLastError()});
-            return;
-        }
-        const dpi = win32.GetDpiForWindow(hwnd);
-        const scale = geometry.dpiToScale(if (dpi == 0) geometry.DEFAULT_DPI else dpi);
-        const width = rect.width() + geometry.scalePixels(change, scale);
-        const monitor: ?monitor_id.MonitorId = .forWindow(handles.windowIdOf(hwnd));
-        const bounds = (if (monitor) |found| found.rect() else null) orelse rect;
-        const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-        _ = win32.SetWindowPos(hwnd, win32.HWND_NOTOPMOST, x, rect.top, width, rect.height(), win32.SWP_NOZORDER | win32.SWP_NOACTIVATE);
-    }
-
     pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         const hwnd = self.hwnd orelse return null;
         var rect: geometry.Rect = undefined;

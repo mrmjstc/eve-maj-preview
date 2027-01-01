@@ -27,6 +27,8 @@ tag-case config/wire.zig const Titled = enum { Already };  # tests that an enum 
 namespace-repeat update/release.zig const ReleaseAsset = struct {  # GitHub's term for the reply's assets; Asset is the parsed result
 # §2 repeated numbers that are data or a published formula, not values two places must keep in step.
 repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equal by coincidence
+repeated-number dialog/knots/screen_map.zig pub const CELL_TINT: Tint  # each box's own strength, equal to another's by coincidence
+repeated-number dialog/knots/screen_map.zig const SAVED_POSITION_TINT: Tint  # each box's own strength, equal to another's by coincidence
 repeated-number panels/glyphs.zig const KEY_RADIUS: f32 = 0.8;  # a key's corners, equal to a line's width by coincidence
 repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
 repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence

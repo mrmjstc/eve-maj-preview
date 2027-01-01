@@ -35,11 +35,8 @@ const slog = log.Scoped("dialog_knots");
 const SPACE_ROW_KEY: ui.Key = .str("knots.space.row");
 /// How faded a switched-off space is, in the list and on the map alike.
 const DISABLED_SPACE_ALPHA = 0.35;
-/// The selected region is filled stronger than the others, so it stands out on the map; much stronger and its name gets hard to read.
-const SELECTED_FILL_ALPHA: f32 = 0.25;
-const UNSELECTED_FILL_ALPHA: f32 = 0.12;
-/// Fainter than the selected region's outline, for the same reason.
-const UNSELECTED_OUTLINE_ALPHA = 0.6;
+/// Stronger than the others' SPACE_TINT, so the selected region stands out on the map; much stronger and its name gets hard to read.
+const SELECTED_TINT: screen_map.Tint = .{ .fill_alpha = 0.25, .outline_alpha = 1 };
 const CHIP_COLUMNS: [3]GridTrack = @splat(.{ .fr = 1 });
 
 /// A pill in a space's Holds grid.
@@ -90,6 +87,17 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try panelSnapping(window, context);
 }
 
+/// Each thumbnail no space holds: where it's saved, else where it is now.
+pub fn addHandPlaced(window: *Window, context: *ui.Frame, map: *ScreenMap) !void {
+    const profile = window.session.profile();
+    try savedPositions(context, map, profile);
+    try unsavedThumbnails(window, context, map, profile);
+}
+
+pub fn shownName(space: *const config.ThumbnailSpace) []const u8 {
+    return shownNameWith(space, space.name);
+}
+
 fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     const display = profile.child("display");
@@ -101,7 +109,7 @@ fn thumbnailPlacement(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSection(context, "Thumbnail Placement", "Drag thumbnails where you want them, or let Thumbnail Spaces arrange them.", &style.section);
     try window.bind.segmented(context, display, "placement_mode", "Placement Mode", &.{ "Manual", "Thumbnail Spaces" });
     try window.widgets.hintText(context, .src(@src()), "Thumbnail Spaces arranges thumbnails for you in areas you draw.");
-    if (shows_manual) try thumbnailPositionMap(window, context, profile);
+    if (shows_manual) try thumbnailPositionMap(window, context);
     if (shows_spaces) {
         const items = profile.target.thumbnail_spaces.items;
         try regionMap(window, context, items, selectedIndex(window, items));
@@ -257,10 +265,6 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
 
 fn isBuiltIn(space: *const config.ThumbnailSpace) bool {
     return space.specialName() != null;
-}
-
-fn shownName(space: *const config.ThumbnailSpace) []const u8 {
-    return shownNameWith(space, space.name);
 }
 
 /// shownName with `own_name` for the space's name, e.g. as typed so far.
@@ -542,24 +546,21 @@ fn regionMap(window: *Window, context: *ui.Frame, items: []const config.Thumbnai
         const is_selected = selected == index;
         if (pass < items.len and is_selected) continue;
         const box = regionBox(&map, &items[index]) orelse continue;
-        var fill_color = color_convert.fromArgb(hues[index]).value;
-        var line_color = fill_color;
+        const hue = color_convert.fromArgb(hues[index]).value;
         const strength: f32 = if (items[index].enabled) 1 else DISABLED_SPACE_ALPHA;
-        fill_color[3] = (if (is_selected) SELECTED_FILL_ALPHA else UNSELECTED_FILL_ALPHA) * strength;
-        line_color[3] = (if (is_selected) @as(f32, 1) else UNSELECTED_OUTLINE_ALPHA) * strength;
-        try map.addBox(arena, box, fill_color, line_color);
+        const full_tint = if (is_selected) SELECTED_TINT else screen_map.SPACE_TINT;
+        const tint: screen_map.Tint = .{ .fill_alpha = full_tint.fill_alpha * strength, .outline_alpha = full_tint.outline_alpha * strength };
+        try map.addTinted(arena, box, hue, tint);
         // A second outline just inside doubles the selected region's border, unless the box is too small to inset.
-        if (is_selected and box[2] > 4 and box[3] > 4) try map.addBox(arena, .{ box[0] + 1, box[1] + 1, box[2] - 2, box[3] - 2 }, @splat(0), line_color);
+        if (is_selected and box[2] > 4 and box[3] > 4) try map.addTinted(arena, .{ box[0] + 1, box[1] + 1, box[2] - 2, box[3] - 2 }, hue, .{ .fill_alpha = 0, .outline_alpha = tint.outline_alpha });
         try map.addName(context, box, try liveName(window, context, items, index), if (items[index].enabled) &style.space_name else &style.space_name_off);
     }
     try map.show(context, true);
 }
 
-/// Every monitor in miniature with each hand-placed thumbnail: its saved position, else where it is now.
-fn thumbnailPositionMap(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
+fn thumbnailPositionMap(window: *Window, context: *ui.Frame) !void {
     var map: ScreenMap = try .init(context, .str("knots.manual.map"), .large);
-    try savedPositions(context, &map, profile);
-    try unsavedThumbnails(window, context, &map, profile);
+    try addHandPlaced(window, context, &map);
     try map.show(context, false);
 }
 

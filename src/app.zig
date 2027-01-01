@@ -4,6 +4,7 @@ const clock = @import("platform/clock.zig");
 const mailbox_mod = @import("platform/mailbox.zig");
 const panel_window = @import("platform/panel_window.zig");
 const window_id = @import("platform/window_id.zig");
+const geometry = @import("util/geometry.zig");
 const config = @import("config.zig");
 const scout_mod = @import("clients/scout.zig");
 const roster_mod = @import("clients/roster.zig");
@@ -85,6 +86,7 @@ pub const DIALOG_HOST: dialog_host.Host = .{
     .thumbnail_set = currentThumbnailSet,
     .notifier = currentNotifier,
     .mailbox = currentMailbox,
+    .panel_rect = currentPanelRect,
     .save = saveDialogSettings,
     .switch_profile = switchDialogProfile,
     .run = runDialogRequest,
@@ -883,6 +885,18 @@ fn saveDialogSettings(save: dialog_host.Save) !void {
 fn switchDialogProfile(profile_name: []const u8) !void {
     const app = g_app orelse return error.MissingApp;
     try app.reloadWithProfile(profile_name);
+}
+
+fn currentPanelRect(which: dialog_host.Panel) ?geometry.Rect {
+    const app = g_app orelse return null;
+    const panels = &app.persistent.panels;
+    const panel = switch (which) {
+        .client_list => if (app.rebuilt.list_window) |*list_window| &list_window.panel else null,
+        .map => if (panels.map.window) |*window| &window.panel else null,
+        .intel => if (panels.intel.window) |*window| &window.panel else null,
+        .history => if (panels.history.window) |*window| &window.panel else null,
+    } orelse return null;
+    return panel.bounds();
 }
 
 /// For the configuration window, which reaches App only through DIALOG_HOST.

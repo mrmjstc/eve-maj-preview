@@ -1,8 +1,10 @@
-//! The configuration window's title bar: the brand it's dragged by and the window's own buttons; main thread only.
+//! The configuration window's title bar: the brand it's dragged by, the settings search and the window's own buttons; main thread only.
 const ui = @import("ui");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
 const glyphs = @import("glyphs.zig");
+const find_box = @import("find_box.zig");
+const tab = @import("tab.zig");
 const lang = @import("../../lang/lang.zig");
 const window_mod = @import("window.zig");
 
@@ -10,6 +12,7 @@ const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
+const Tab = tab.Tab;
 const Window = window_mod.Window;
 
 const BAR_KEY: ui.Key = .str("knots.header");
@@ -17,7 +20,8 @@ const CAPTION_KEY: ui.Key = .str("knots.header.caption");
 
 const CaptionButton = enum { minimize, maximize, close };
 
-pub fn show(window: *Window, context: *ui.Frame) !void {
+/// Returns the tab to open when the search's next match is on another.
+pub fn show(window: *Window, context: *ui.Frame) !?Tab {
     const ui_state = context.ui();
     ui_state.popup_top_inset = style.HEADER_HEIGHT;
     const bar = Rect{ .key = BAR_KEY, .interactive = true, .style = &style.header };
@@ -28,8 +32,10 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try brand(window, context);
     try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
     try captionButtons(window, context);
+    const found = try find_box.show(window, context);
     ui_state.endInputScope(bar_id);
     try bar.close(context);
+    return found;
 }
 
 fn brand(window: *Window, context: *ui.Frame) !void {

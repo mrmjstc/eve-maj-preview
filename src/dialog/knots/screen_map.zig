@@ -16,7 +16,13 @@ const Box = screen_math.Box;
 
 const MAX_WIDTH = 560;
 const MAX_MONITORS = 16;
-const SAVED_POSITION_FILL_ALPHA = 0.25;
+/// A thumbnail space, faint enough that the cells in it stand out.
+pub const SPACE_TINT: Tint = .{ .fill_alpha = 0.12, .outline_alpha = 0.6 };
+/// A thumbnail in a space.
+pub const CELL_TINT: Tint = .{ .fill_alpha = 0.25, .outline_alpha = 0.6 };
+const SAVED_POSITION_TINT: Tint = .{ .fill_alpha = 0.25, .outline_alpha = 1 };
+/// Under a panel's dashes, so it stands off the monitor it's on.
+const PANEL_FILL_ALPHA = 0.35;
 /// Kept between a monitor's details and its box's sides, so a detail that won't fit is left out rather than touching them.
 const DETAIL_MARGIN = 4;
 /// The number's line, gap included.
@@ -37,10 +43,13 @@ pub const Size = enum {
     fn maxHeight(self: Size) f32 {
         return switch (self) {
             .small => 120,
-            .large => 240,
+            .large => 270,
         };
     }
 };
+
+/// How strongly a box's one colour fills and outlines it.
+pub const Tint = struct { fill_alpha: f32, outline_alpha: f32 };
 
 /// A line of a monitor's label.
 const Line = struct { text: []const u8, text_style: *const ui.Style };
@@ -116,10 +125,24 @@ pub const ScreenMap = struct {
 
     /// A saved position, outlined and faintly filled in the accent, alike on every tab that shows one.
     pub fn addSavedPosition(self: *ScreenMap, context: *ui.Frame, box: Box) !void {
-        const line_color = context.ui().theme.primary.value;
-        var fill_color = line_color;
-        fill_color[3] = SAVED_POSITION_FILL_ALPHA;
-        try self.addBox(context.arena(), box, fill_color, line_color);
+        try self.addTinted(context.arena(), box, context.ui().theme.primary.value, SAVED_POSITION_TINT);
+    }
+
+    /// A box filled and outlined in one colour, whose own alpha is ignored.
+    pub fn addTinted(self: *ScreenMap, arena: std.mem.Allocator, box: Box, color: [4]f32, tint: Tint) !void {
+        var fill_color = color;
+        fill_color[3] = tint.fill_alpha;
+        var line_color = color;
+        line_color[3] = tint.outline_alpha;
+        try self.addBox(arena, box, fill_color, line_color);
+    }
+
+    /// A panel's window, dashed so it isn't mistaken for a thumbnail or a space.
+    pub fn addPanel(self: *ScreenMap, arena: std.mem.Allocator, box: Box) !void {
+        var fill_color = style.SURFACE.value;
+        fill_color[3] = PANEL_FILL_ALPHA;
+        try self.commands.append(arena, .{ .fill_rect = .{ .x = box[0], .y = box[1], .w = box[2], .h = box[3], .color = fill_color } });
+        try widgets.addDashes(arena, &self.commands, box, style.MUTED.value);
     }
 
     /// `text` in the top left of `box`, cut short to its width, or nothing if `box` is too small for it; borrows `text` for the frame.

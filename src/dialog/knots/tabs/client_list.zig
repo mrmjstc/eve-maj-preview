@@ -198,7 +198,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try bench.close(context);
     try section.close(context);
 
-    try panel_settings.visibility(window, context, list_view, .list, .{ .link_title = "Client List Visibility" });
+    try panel_settings.visibility(window, context, list_view, .list, true);
 }
 
 /// Simple Mode's few list settings, in place of show's parts and inspector.

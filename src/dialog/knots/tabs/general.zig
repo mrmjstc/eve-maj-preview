@@ -17,7 +17,7 @@ const PROTOCOL_DOCS_URL = "https://github.com/mrmjstc/eve-maj-preview/blob/main/
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const is_simple_mode = window.session.global().get("simple_mode");
     if (!is_simple_mode) try chatlog.show(window, context);
-    try preferences(window, context, is_simple_mode);
+    try preferences(window, context);
     try streaming(window, context);
     try startup(window, context);
     try updates(window, context);
@@ -27,16 +27,11 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     if (window.session.global().get("advanced_mode")) try appLog(window, context);
 }
 
-fn preferences(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
+fn preferences(window: *Window, context: *ui.Frame) !void {
     const section = try window.widgets.openSharedSection(context, "Preferences", "Settings for the app itself.", &style.section);
     const global = window.session.global();
     try window.bind.choice(context, global, "language", "Language");
     try window.widgets.hintText(context, .src(@src()), "Also used for the app's on-screen messages.");
-    // Simple Mode overrides Advanced Mode.
-    if (!is_simple_mode) {
-        try window.bind.toggle(context, global, "advanced_mode", "Advanced Mode");
-        try window.widgets.hintText(context, .src(@src()), "Shows extra, rarely changed settings.");
-    }
     const was_on_top = global.get("always_on_top");
     try window.bind.toggle(context, global, "always_on_top", "Always on Top");
     try window.widgets.hintText(context, .src(@src()), "Keeps this window above other windows.");

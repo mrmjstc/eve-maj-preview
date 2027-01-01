@@ -21,6 +21,7 @@
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 
 ### Changed
+- Settings window: a larger, redesigned window with settings in two columns, the search in its title bar and one Simple | Standard | Advanced switch
 - Map: a white pin marks each character's system, with a count when there's more than one and their names on hover, replacing Show Character Names; the selected system's ring is white too
 - Map: Sov colors are easier to tell apart, each picked to suit the alliance's logo but unlike the others', and alliances with no logo no longer share one color
 - Map: gates leaving a constellation or region are dashed, Ansiblex gates are solid arcs, and picking a system already in view no longer moves the map

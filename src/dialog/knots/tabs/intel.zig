@@ -81,7 +81,7 @@ fn intelPanel(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
 }
 
 fn layout(window: *Window, context: *ui.Frame, ref: IntelRef) !void {
-    const section = try window.widgets.openNamedSection(context, "Layout:intel", "Layout", "Layout", "Whether the Intel Panel shows inside the map, or in a window with its own size, font and visibility.", &style.section);
+    const section = try window.widgets.openNamedSection(context, "Layout:intel", "Layout", "Whether the Intel Panel shows inside the map, or in a window with its own size, font and visibility.", &style.section);
     const options = try window.widgets.openGroup(context, .src(@src()), ref.get("show"));
     try window.bind.toggle(context, ref, "attached", "Inside Map");
     try window.widgets.hintText(context, .src(@src()), "Shows as a card over the map, below its search, with as many reports as fit. Off gives it a window of its own.");

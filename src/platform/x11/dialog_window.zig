@@ -162,20 +162,6 @@ pub const DialogWindow = struct {
         connection.flush();
     }
 
-    pub fn widen(self: *const DialogWindow, change: i32) void {
-        const window = self.window orelse return;
-        const connection = connection_mod.current() orelse return;
-        const rect = displays.windowRect(window) orelse {
-            slog.warn("Failed to read the configuration window's size", .{});
-            return;
-        };
-        const width = rect.width() + geometry.scalePixels(change, geometry.dpiToScale(displays.dpi()));
-        const bounds = if (displays.forRect(rect)) |monitor| monitor.rect else rect;
-        const x = @max(bounds.left, @min(rect.left, bounds.right - width));
-        _ = xlib.XMoveResizeWindow(connection.display, window, x, rect.top, xlib.dimensionOf(width), xlib.dimensionOf(rect.height()));
-        connection.flush();
-    }
-
     pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         const window = self.window orelse return null;
         const rect = displays.windowRect(window) orelse {

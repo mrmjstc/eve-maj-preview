@@ -108,11 +108,6 @@ pub const DialogWindow = struct {
         self.impl.setMinimumSize(minimum);
     }
 
-    /// By `change` logical pixels, keeping its left edge unless that would push it off its monitor.
-    pub fn widen(self: *const DialogWindow, change: i32) void {
-        self.impl.widen(change);
-    }
-
     /// Null, logged, if it can't be read.
     pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         return self.impl.topLeft();

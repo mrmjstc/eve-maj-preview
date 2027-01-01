@@ -14,8 +14,8 @@ pub const Command = enum {
     picked,
     /// Load results wait in Portraits.takeAll.
     portrait_loaded,
-    /// Another language was picked: the window takes its width and title.
-    fit_language,
+    /// Another language was picked, which the window's title follows.
+    retitle,
     /// App has taken an update check's result, which the next frame shows.
     update_checked,
     /// Update Now's download moved on, or it stopped; the update notice shows how far it got.

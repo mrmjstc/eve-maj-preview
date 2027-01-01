@@ -47,12 +47,10 @@ const WindowEvent = window_event.WindowEvent;
 const slog = log.Scoped("dialog_knots");
 
 const WINDOW_TITLE = "EVE-Maj Preview Settings";
-/// In logical pixels, like designWidth's; knots has no zoom yet.
-const DESIGN_HEIGHT = 990;
-/// The least height, in logical pixels.
-const MIN_HEIGHT = 560;
-/// How much narrower than designWidth the window can be made before a row on the Characters tab runs past its card.
-const MAX_NARROWING = 24;
+/// In logical pixels; knots has no zoom yet.
+const DESIGN_SIZE: geometry.Size = .{ .width = 1280, .height = 800 };
+/// The least the window can be made, in logical pixels: what a 1920 by 1080 screen at 200% has room for.
+const MINIMUM_SIZE: geometry.Size = .{ .width = 960, .height = 500 };
 const DEFAULT_POSITION: geometry.Point = .{ .x = 20, .y = 20 };
 /// On the window itself; clears the footer's status once it has shown long enough.
 const STATUS_TIMER_ID = 1;
@@ -87,10 +85,10 @@ pub const Host = struct {
     requested_page: ?SettingsPage = null,
     /// The running window, for redrawing and retitling it; null while it's closed.
     app: ?*knots.App = null,
-    /// Trails a newly picked language until fit_language runs.
+    /// What the title is in; trails a newly picked language until the retitle command runs.
     window_language: Language = .en,
-    /// A fit_language command is on its way, so another isn't posted each frame until it runs.
-    is_fit_posted: bool = false,
+    /// A retitle command is on its way, so another isn't posted each frame until it runs.
+    is_retitle_posted: bool = false,
     /// The watch timer is running; see watch.
     is_watching: bool = false,
     /// The tray asked for the update notice, which the next frame opens.
@@ -142,12 +140,12 @@ pub const Host = struct {
         self.postCommand(.profile_action);
     }
 
-    /// Before each frame: text follows the picked language at once; width and title follow between frames.
+    /// Before each frame: text follows the picked language at once; the title follows between frames.
     pub fn useLanguage(self: *Host, language: Language) void {
         lang.use(language);
-        if (language == self.window_language or self.is_fit_posted) return;
-        self.is_fit_posted = true;
-        self.postCommand(.fit_language);
+        if (language == self.window_language or self.is_retitle_posted) return;
+        self.is_retitle_posted = true;
+        self.postCommand(.retitle);
     }
 
     /// Applied at once, though the setting itself waits for Save like any other.
@@ -278,7 +276,7 @@ pub const Host = struct {
             .profile_action => if (self.window) |window| profiles.runPending(window),
             .picked => self.applyPicked(),
             .portrait_loaded => self.applyPortraits(),
-            .fit_language => self.fitLanguage(),
+            .retitle => self.retitle(),
             .update_checked, .update_progress => {},
             .update_ready => if (!self.closeForExit()) self.session.run(.quit),
         }
@@ -344,9 +342,9 @@ pub const Host = struct {
     /// One window over the open session, until it closes or a frame fails; false, having told the user why, if it couldn't open.
     fn runWindow(self: *Host, is_reopened: bool) !bool {
         const settings = self.session.appContext().global_settings;
-        const position = savedPosition(settings);
+        const opening = openingPlace(savedPosition(settings));
         self.window_language = settings.language;
-        self.is_fit_posted = false;
+        self.is_retitle_posted = false;
 
         var window: Window = undefined;
         window.init(self, requestFrame);
@@ -361,13 +359,13 @@ pub const Host = struct {
         if (is_reopened) window.status.show(.failure, REOPENED_NOTICE, .{});
 
         // knots shows its window as it's created, so it's placed then rather than moved after.
-        const is_placed = self.native.beginPlacement(position);
+        const is_placed = self.native.beginPlacement(opening.position);
         var running: Running = .{
             .window = &window,
             .app = knots.App.init(self.io, self.allocator, .{
                 .window = .{
-                    .width = designWidth(settings.language),
-                    .height = DESIGN_HEIGHT,
+                    .width = @intCast(opening.size.width),
+                    .height = @intCast(opening.size.height),
                     .title = lang.text(WINDOW_TITLE),
                     // header.zig draws the title bar.
                     .decorations = .none,
@@ -392,9 +390,9 @@ pub const Host = struct {
         defer running.app.deinit();
         self.native.endPlacement();
 
-        self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
-        // Not knots' own min_size, which can't follow the language or the monitor.
-        self.native.setMinimumSize(minimumSize(settings.language));
+        self.native.attach(try rawWindow(&running.app), if (is_placed) null else opening.position, self.session.mailbox());
+        // Not knots' own min_size, which can't follow the monitor.
+        self.native.setMinimumSize(MINIMUM_SIZE);
         self.app = &running.app;
         self.window = &window;
         self.is_present_mode_chosen = false;
@@ -531,15 +529,12 @@ pub const Host = struct {
         self.should_force_close = false;
     }
 
-    /// Between frames, since knots can't take the window messages that resizing and retitling send during one.
-    fn fitLanguage(self: *Host) void {
-        self.is_fit_posted = false;
+    /// Between frames, since knots can't take the window message this sends during one.
+    fn retitle(self: *Host) void {
+        self.is_retitle_posted = false;
         if (self.window == null) return;
         const language = self.session.global().get("language");
         if (language == self.window_language) return;
-        // Before widen, which the last language's minimum could stop short.
-        self.native.setMinimumSize(minimumSize(language));
-        self.native.widen(@as(i32, @intCast(designWidth(language))) - @as(i32, @intCast(designWidth(self.window_language))));
         self.window_language = language;
         const app = self.app orelse return;
         app.main_viewport.window.setTitle(lang.text(WINDOW_TITLE)) catch |err| {
@@ -591,6 +586,14 @@ pub const Host = struct {
             slog.warn("Failed to save the configuration window's position: {}", .{err});
         };
     }
+};
+
+/// Where the window opens.
+const Opening = struct {
+    /// In desktop pixels.
+    position: geometry.Point,
+    /// In logical pixels.
+    size: geometry.Size,
 };
 
 /// knots keeps a pointer to `app`, which frame turns back into the window it draws.
@@ -784,18 +787,25 @@ fn useSound(alert: session_mod.Ref(config.Alert), path: []const u8) void {
     alert.set("sound_enabled", true);
 }
 
-/// Wider for languages with longer labels than English's.
-fn designWidth(language: Language) u32 {
-    return switch (language) {
-        .en => 810,
-        .es, .pt => 820,
-        .de, .fr, .pl, .ru => 870,
+/// DESIGN_SIZE at `wanted`, made smaller and pulled in where its monitor lacks the room.
+fn openingPlace(wanted: geometry.Point) Opening {
+    const unfitted: Opening = .{ .position = wanted, .size = DESIGN_SIZE };
+    const monitor = monitor_id.MonitorId.nearestTo(wanted) orelse return unfitted;
+    const work_area = monitor.workRect() orelse return unfitted;
+    // knots makes its window at the system's scale, whichever monitor that's on.
+    const scale = geometry.dpiToScale(monitor_id.MonitorId.systemDpi());
+    const size: geometry.Size = .{
+        .width = @min(DESIGN_SIZE.width, logicalPixels(work_area.width(), scale)),
+        .height = @min(DESIGN_SIZE.height, logicalPixels(work_area.height(), scale)),
     };
+    return .{ .size = size, .position = .{
+        .x = std.math.clamp(wanted.x, work_area.left, @max(work_area.left, work_area.right - geometry.scalePixels(size.width, scale))),
+        .y = std.math.clamp(wanted.y, work_area.top, @max(work_area.top, work_area.bottom - geometry.scalePixels(size.height, scale))),
+    } };
 }
 
-/// Follows designWidth, as the sidebar takes up what a longer language adds.
-fn minimumSize(language: Language) geometry.Size {
-    return .{ .width = @as(i32, @intCast(designWidth(language))) - MAX_NARROWING, .height = MIN_HEIGHT };
+fn logicalPixels(pixels: i32, scale: f32) i32 {
+    return @intFromFloat(@as(f32, @floatFromInt(pixels)) / scale);
 }
 
 /// DEFAULT_POSITION when the saved spot is on no monitor, e.g. an unplugged screen.

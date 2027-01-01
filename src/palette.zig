@@ -51,6 +51,8 @@ pub const TEXT: u32 = 0xFFE8E6E1;
 pub const TEXT_SECONDARY: u32 = 0xFFC4C0B6;
 pub const MUTED: u32 = 0xFF96948F;
 pub const HINT_TEXT: u32 = 0xFFBAB8B2;
+/// A hint under each row's label, between HINT_TEXT and MUTED so a column of them doesn't compete with the labels.
+pub const ROW_HINT_TEXT: u32 = 0xFFA09E98;
 /// Translucent black behind the hints and labels drawn over the desktop.
 pub const HINT_BACKGROUND: u32 = 0xC8000000;
 pub const ERROR: u32 = 0xFFE05A4E;

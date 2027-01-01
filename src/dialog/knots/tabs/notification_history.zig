@@ -136,7 +136,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try shown.close(context);
     try section.close(context);
 
-    try panel_settings.visibility(window, context, ref, .history, .{ .is_shown = is_shown });
+    try panel_settings.visibility(window, context, ref, .history, is_shown);
 }
 
 /// Every part's row in the parts list.

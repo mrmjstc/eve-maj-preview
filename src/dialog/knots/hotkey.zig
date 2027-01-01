@@ -486,11 +486,13 @@ pub fn writeCombos(writer: *std.Io.Writer, combos: []const u32) !void {
     }
 }
 
-/// `combo`'s caps, read-only, e.g. a group's cycle key in the Overview.
-pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
-    const holder = Rect{ .key = key, .style = &style.keycaps.combo };
+/// `combo`'s caps, read-only, e.g. a group's cycle key in the Overview; compact where they'd be wider than `room`.
+pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32, room: ?f32) !void {
+    const is_fitting = if (room) |width| try comboWidth(context, combo, &style.keycaps) + 2 * style.keycaps.size.combo_padding_x <= width else true;
+    const keycaps = if (is_fitting) &style.keycaps else &style.keycaps_compact;
+    const holder = Rect{ .key = key, .style = &keycaps.combo };
     _ = try holder.open(context);
-    try comboCaps(context, key.indexed(1), combo, &style.keycaps, false);
+    try comboCaps(context, key.indexed(1), combo, keycaps, false);
     try holder.close(context);
 }
 

@@ -32,6 +32,7 @@ pub const TEXT_SECONDARY = color_convert.fromArgb(palette.TEXT_SECONDARY);
 pub const MUTED = color_convert.fromArgb(palette.MUTED);
 /// Hints and intros: lighter than MUTED so small text stays readable, still a step under labels.
 pub const HINT_TEXT = color_convert.fromArgb(palette.HINT_TEXT);
+pub const ROW_HINT_TEXT = color_convert.fromArgb(palette.ROW_HINT_TEXT);
 pub const DESTRUCTIVE = color_convert.fromArgb(palette.DESTRUCTIVE);
 pub const DESTRUCTIVE_FILL = color_convert.fromArgb(palette.DESTRUCTIVE_FILL);
 pub const DESTRUCTIVE_FILL_HOVER = color_convert.fromArgb(palette.DESTRUCTIVE_FILL_HOVER);
@@ -118,8 +119,12 @@ comptime {
 const SECTION_EDGE = 12;
 /// Between sections: wider than a section's own gaps, so the space does the grouping.
 const SECTION_GAP = 18;
-/// Around a tab's content; the scrollbar draws inside its right side, so cards don't shift when a tab scrolls.
-const CONTENT_MARGIN = 12;
+/// Between two cards side by side, and a tab's notice and what's under it.
+const CARD_GAP = 12;
+/// Either side of a tab, its heading and the footer; the scrollbar draws inside the right one, so cards don't shift when a tab scrolls.
+pub const PAGE_MARGIN = 24;
+/// Under a tab's last card.
+const PAGE_BOTTOM_MARGIN = 16;
 const CARD_BORDER_WIDTH = 1;
 const SCROLLBAR_THICKNESS = 6;
 /// Just clears the scrollbar, since a pane's rows already sit a row's inset in from its edge.
@@ -150,7 +155,7 @@ pub const section_title_row: Style = .{ .width = .grow(), .direction = .row, .@"
 pub const heading_picker_holder: Style = .{ .direction = .column, .justify = .center, .overflow = .visible };
 
 /// The sidebar's width in English; form.zig widens it for a longer translation's labels.
-pub const SIDEBAR_WIDTH = 184;
+pub const SIDEBAR_WIDTH = 208;
 pub const SIDEBAR_MAX_WIDTH = 260;
 /// knots can't size a rail to stretched children, so form.zig measures its labels instead.
 pub const sidebar: Style = .{
@@ -166,24 +171,17 @@ pub const sidebar_tabs: Style = .{
     .width = .grow(),
     .height = .grow(),
     .direction = .column,
-    // Short at the top, so the first group label's capitals line up with the first section heading's.
-    .padding = .init(1, 6, 6, 6),
+    .gap = 2,
+    .padding = .xy(SIDEBAR_INSET, 6),
     .overflow = .scroll_y,
 };
-/// The settings mode control, over sidebar_foot rather than in it, so the foot stays as tall as the footer beside it.
-pub const sidebar_mode: Style = .{
-    .width = .grow(),
-    .direction = .row,
-    .padding = .all(6),
-    .border_width = .edges(1, 0, 0, 0),
-    .border_color = .{ .color = DIVIDER },
-};
-/// The profile button, padded like the footer beside it so their top borders run as one line.
+const SIDEBAR_INSET = 8;
+/// The settings mode control over the profile button.
 pub const sidebar_foot: Style = .{
     .width = .grow(),
-    .direction = .row,
-    .@"align" = .center,
-    .padding = .xy(6, footer.padding.?.top()),
+    .direction = .column,
+    .gap = 8,
+    .padding = .all(SIDEBAR_INSET),
     .border_width = .edges(1, 0, 0, 0),
     .border_color = .{ .color = DIVIDER },
 };
@@ -191,9 +189,11 @@ pub const sidebar_foot: Style = .{
 /// A sidebar tab: holds the glyph and label; the active one is lit by its fill, accent glyph and brighter label.
 pub const tab_item: Style = .{
     .width = .grow(),
+    .height = .fixed(29),
     .justify = .start,
-    .gap = 8,
-    .padding = .init(5, 12, 5, 8),
+    .@"align" = .center,
+    .gap = 9,
+    .padding = .xy(8, 0),
     .background = .transparent,
     .foreground = .{ .color = TEXT_SECONDARY },
     .font = FONT_SEMIBOLD,
@@ -207,45 +207,72 @@ pub const tab_item_active: Style = tab_item.with(.{
     .hover = &.{ .state_layer = 0 },
 });
 /// The small heading over a group of tabs, lined up with their glyphs.
-pub const tab_category: Style = .{ .width = .grow(), .padding = .init(12, 8, 4, 8) };
+pub const tab_category: Style = .{ .width = .grow(), .padding = .init(10, 8, 4, 8) };
 pub const tab_category_text: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
 /// A step above tab_category_text, so a tab reads ahead of the heading it's under; its glyph stays muted, so the name leads.
-pub const tab_label: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT_SECONDARY } };
-pub const tab_label_lit: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const tab_label: Style = .{ .width = .grow(), .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT_SECONDARY } };
+pub const tab_label_lit: Style = tab_label.with(.{ .foreground = .{ .color = TEXT } });
 pub const tab_glyph: Style = .{ .width = .fixed(glyphs.TAB_SIZE), .height = .fixed(glyphs.TAB_SIZE) };
-/// A section of the open tab listed under it, its text lined up with the tab's label.
-pub const tab_section: Style = .{
-    .width = .grow(),
-    .justify = .start,
-    .padding = .init(3, 6, 3, tab_item.padding.?.left() + glyphs.TAB_SIZE + tab_item.gap.?),
-    .background = .transparent,
-    .radius = .md,
-    .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
-    .active = &.{ .state_layer = 0 },
-};
-/// Its regular weight sets it apart from tab_label; in MUTED it would look switched off.
-pub const tab_section_label: Style = .{ .font_size = .sm, .foreground = .{ .color = HINT_TEXT } };
-pub const tab_section_label_lit: Style = .{ .font_size = .sm, .foreground = .{ .color = TEXT } };
+/// Off after the name of a tab whose feature is switched off.
+pub const tab_note: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 
-/// The top and bottom padding is on the column, not the pane, so their heights can be compared directly.
-pub const content_scroll: ScrollPane = .{
-    .pane = &content_scroll_pane,
-    .scrolling = &content_scroll_pane,
-    .content = &.{ .width = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .xy(0, CONTENT_MARGIN) },
-};
-const content_scroll_pane: Style = .{
+/// The open tab's name and what it's for, over its settings and out of their scroll pane.
+pub const page_head: Style = .{ .width = .grow(), .height = .fixed(66), .direction = .row, .@"align" = .center, .gap = 14, .padding = .xy(PAGE_MARGIN, 0) };
+pub const page_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 1 };
+pub const page_title: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xl, .foreground = .{ .color = TEXT } };
+pub const page_description: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = HINT_TEXT } };
+
+const page_scroll_pane: Style = .{
     .width = .grow(),
     .height = .grow(),
     .direction = .column,
-    .padding = .xy(CONTENT_MARGIN, 0),
+    .padding = .xy(PAGE_MARGIN, 0),
     .overflow = .scroll_y,
 };
-/// The tab's content when the tab fills it itself; with no right margin, card_columns' detail pane can put its scrollbar where content_scroll's is.
-pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(CONTENT_MARGIN, 0, CONTENT_MARGIN, CONTENT_MARGIN) };
+/// A tab's notices, then its columns; the bottom padding is on the column, not the pane, so their heights can be compared directly.
+pub const page_scroll: ScrollPane = .{
+    .pane = &page_scroll_pane,
+    .scrolling = &page_scroll_pane,
+    .content = &.{ .width = .grow(), .direction = .column, .gap = CARD_GAP, .padding = .init(0, 0, PAGE_BOTTOM_MARGIN, 0) },
+};
+/// page_scroll for a tab that isOneColumn, its sections kept as far apart as a detail pane's.
+pub const one_column_scroll: ScrollPane = .{
+    .pane = &page_scroll_pane,
+    .scrolling = &page_scroll_pane,
+    .content = &.{ .width = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(0, 0, PAGE_BOTTOM_MARGIN, 0) },
+};
+/// The tab's content when the tab fills it itself; with no right margin, card_columns' detail pane can put its scrollbar where page_scroll's is.
+pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(0, 0, PAGE_BOTTOM_MARGIN, PAGE_MARGIN) };
 /// The right margin of content_fill's other sections and notices; card_columns' detail pane keeps its own.
-pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(0, CONTENT_MARGIN, 0, 0) };
+pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(0, PAGE_MARGIN, 0, 0) };
 /// card_columns' heading in content_fill, kept in like fill_tab_inset.
 pub const section_intro_inset: Style = section_intro.with(.{ .padding = fill_tab_inset.padding });
+
+/// Between widgets.openColumns' two columns.
+pub const COLUMN_GAP = 20;
+/// Under this, a row's label and hint are left too little room beside its controls, so the columns stack.
+pub const MIN_COLUMN_WIDTH = 400;
+pub const page_columns: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = COLUMN_GAP };
+pub const page_columns_stacked: Style = page_columns.with(.{ .direction = .column, .gap = page_column.gap });
+pub const page_column: Style = .{ .width = .grow(), .direction = .column, .gap = 16 };
+
+/// widgets.openCard's card, whose rows touch: a row's hover fills it from one divider to the next.
+pub const card: Style = section.with(.{ .gap = 0, .padding = .xy(SECTION_EDGE - ROW_INSET, 0) });
+/// After a card's heading on its line, lowered to sit on the heading's baseline.
+pub const card_hint_box: Style = .{ .width = .grow(), .padding = .init(2, 0, 0, 0) };
+/// Laid over an aligned row in openCard's card; the divider above it is its own top border.
+pub const card_row: Style = .{
+    .height = .{ .kind = .fit, .min = 44 },
+    .gap = 12,
+    .padding = .all(ROW_INSET),
+    .border_color = .{ .color = DIVIDER },
+};
+/// A row's label over its hint.
+pub const row_text: Style = .{ .direction = .column };
+pub const row_hint: Style = hint.with(.{ .foreground = .{ .color = ROW_HINT_TEXT } });
+/// Around a glyph before a row's label, set in from the row's hover fill.
+pub const row_glyph_box: Style = .{ .padding = .init(0, 0, 0, 4) };
+pub const row_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
 
 /// Fits Characters' Add Character and Add Open Clients buttons in English; widgets widens it for longer translations.
 pub const ROSTER_WIDTH = 170;
@@ -310,25 +337,60 @@ pub const empty_state_actions: Style = .{ .direction = .row, .gap = 8, .padding 
 pub const roster_empty: Style = .{ .width = .grow(), .padding = .xy(8, 6) };
 pub const roster_empty_text: Style = .{ .width = .grow(), .wrap = true, .font_size = .xs, .foreground = .{ .color = MUTED } };
 
-/// The Overview's Get Started marks: a check once a step is done, else an empty ring.
-pub const OVERVIEW_STEP_SIZE = 16;
-pub const overview_step_box: Style = .{ .width = .fixed(OVERVIEW_STEP_SIZE), .height = .fixed(OVERVIEW_STEP_SIZE), .justify = .center, .@"align" = .center };
-pub const overview_step_ring: Style = .{
-    .width = .fixed(OVERVIEW_STEP_SIZE - 2),
-    .height = .fixed(OVERVIEW_STEP_SIZE - 2),
-    .radius = .{ .fixed = (OVERVIEW_STEP_SIZE - 2) / 2 },
+const OVERVIEW_STEP_SIZE = 26;
+/// A Get Started step's number in a ring, or its check once it's done.
+pub const overview_step: Style = .{
+    .width = .fixed(OVERVIEW_STEP_SIZE),
+    .height = .fixed(OVERVIEW_STEP_SIZE),
+    .justify = .center,
+    .@"align" = .center,
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER_STRONG },
+    .radius = .{ .fixed = OVERVIEW_STEP_SIZE / 2 },
+};
+pub const overview_step_done: Style = overview_step.with(.{ .border_color = .{ .color = SUCCESS } });
+/// Padded so a step stands taller than a setting.
+pub const overview_step_text: Style = .{ .width = .grow(), .direction = .column, .padding = .xy(0, 8) };
+pub const overview_step_title: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const overview_step_number: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT_SECONDARY } };
+pub const overview_empty_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = MUTED } };
+/// A group's name over its logged-in count, as wide in every row so the faces line up down the list.
+pub const overview_group_names: Style = .{ .width = .fixed(OVERVIEW_GROUP_NAMES_WIDTH), .direction = .column, .padding = .xy(0, 7) };
+pub const OVERVIEW_GROUP_NAMES_WIDTH = 132;
+pub const overview_group_name: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
+pub const overview_group_count: Style = .{ .font_size = .xs, .foreground = .{ .color = ROW_HINT_TEXT } };
+pub const overview_faces: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 4 };
+pub const OVERVIEW_FACE_SIZE = 22;
+/// A group member's portrait, ringed while that character is logged in.
+pub const overview_face: Style = .{ .width = .fixed(OVERVIEW_FACE_SIZE), .height = .fixed(OVERVIEW_FACE_SIZE), .radius = .{ .fixed = 5 } };
+pub const overview_face_ring: Style = .{
+    .position = .absolute,
+    .offset = .{ 0, 0 },
+    .width = .fixed(OVERVIEW_FACE_SIZE),
+    .height = .fixed(OVERVIEW_FACE_SIZE),
+    .border_width = .all(1),
+    .border_color = .{ .color = SUCCESS },
+    .radius = overview_face.radius,
+};
+pub const overview_face_box: Style = .{ .width = .fixed(OVERVIEW_FACE_SIZE), .height = .fixed(OVERVIEW_FACE_SIZE) };
+/// A cycle key's name before its caps.
+pub const overview_group_key: Style = .{ .direction = .row, .@"align" = .center, .gap = 2 };
+/// A group's row less its two keys' caps: the row's insets and gaps, the group's name and the keys' own.
+pub const OVERVIEW_GROUP_KEYS_MARGIN = OVERVIEW_GROUP_NAMES_WIDTH + 140;
+/// Inside a card, around a screen preview.
+pub const overview_screen: Style = .{ .width = .grow(), .direction = .column, .padding = .xy(2, 8) };
+
+/// Setup's mark for a thumbnail being placed: a check, else an empty ring.
+pub const SETUP_MARK_SIZE = 16;
+pub const setup_mark_box: Style = .{ .width = .fixed(SETUP_MARK_SIZE), .height = .fixed(SETUP_MARK_SIZE), .justify = .center, .@"align" = .center };
+pub const setup_mark_ring: Style = .{
+    .width = .fixed(SETUP_MARK_SIZE - 2),
+    .height = .fixed(SETUP_MARK_SIZE - 2),
+    .radius = .{ .fixed = (SETUP_MARK_SIZE - 2) / 2 },
     .border_width = .all(1),
     .border_color = .{ .color = BORDER_STRONG },
 };
-pub const overview_step_label: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
-pub const overview_step_detail: Style = .{ .width = .grow(), .font_size = .xs, .foreground = .{ .color = MUTED } };
-pub const overview_empty_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = MUTED } };
-/// A group's name over its logged-in count, wide enough that the faces line up down the list.
-pub const overview_group_names: Style = .{ .width = .fixed(150), .direction = .column, .gap = 1 };
-pub const overview_group_name: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
-pub const overview_faces: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 3 };
-const OVERVIEW_FACE_SIZE = 20;
-pub const overview_face: Style = .{ .width = .fixed(OVERVIEW_FACE_SIZE), .height = .fixed(OVERVIEW_FACE_SIZE), .radius = .sm };
+pub const setup_mark_label: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
 
 pub const ROSTER_PORTRAIT_SIZE = 16;
 pub const roster_portrait: Style = .{ .width = .fixed(ROSTER_PORTRAIT_SIZE), .height = .fixed(ROSTER_PORTRAIT_SIZE), .radius = .sm };
@@ -362,12 +424,12 @@ pub const drag_handle: Style = .{
 pub const DRAG_GRIP_SIZE = 12;
 pub const drag_grip: Style = .{ .width = .fixed(DRAG_GRIP_SIZE), .height = .fixed(DRAG_GRIP_SIZE) };
 
-/// Reaches content_fill's right edge; its padding is the tab's margin, which the scrollbar draws over as it does content_scroll's.
+/// Reaches content_fill's right edge; its padding is the tab's margin, which the scrollbar draws over as it does page_scroll's.
 const detail_scroll_pane: Style = .{
     .width = .grow(),
     .height = .grow(),
     .direction = .column,
-    .padding = .init(0, CONTENT_MARGIN, 0, 0),
+    .padding = .init(0, PAGE_MARGIN, 0, 0),
     .overflow = .scroll_y,
 };
 
@@ -440,8 +502,10 @@ pub const notice: Style = .{
     .radius = .md,
 };
 pub const notice_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = CAUTION } };
-pub const notice_with_button: Style = notice.with(.{ .direction = .row, .@"align" = .center, .gap = 12, .padding = .xy(10, 4) });
+/// Padded less round its button, which its own height keeps clear of the outline.
+pub const notice_with_button: Style = notice.with(.{ .direction = .row, .@"align" = .center, .gap = 10, .padding = .init(5, 5, 5, 12) });
 pub const notice_button: Style = plain_button.with(.{
+    .height = .fixed(26),
     .background = .transparent,
     .border_color = .{ .color = CAUTION },
     .foreground = .{ .color = CAUTION },
@@ -641,7 +705,8 @@ pub const footer: Style = .{
     .direction = .row,
     .@"align" = .center,
     .gap = 8,
-    .padding = .xy(12, 8),
+    .height = .fixed(46),
+    .padding = .xy(PAGE_MARGIN, 0),
     .background = .{ .color = CHROME },
     .border_width = .edges(1, 0, 0, 0),
     .border_color = .{ .color = DIVIDER },
@@ -938,6 +1003,8 @@ pub const CHIP_DASH_LENGTH = 3;
 /// openGroup's column.
 pub const group: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 pub const group_fill: Style = group.with(.{ .height = .grow() });
+/// openGroup's column in openCard's card, whose rows touch.
+pub const card_group: Style = group.with(.{ .gap = 0 });
 /// openInlineGroup's run of controls within a row.
 pub const group_inline: Style = .{ .direction = .row, .@"align" = .center, .gap = 8 };
 /// Strong enough that the controls under the veil read as disabled.
@@ -989,6 +1056,8 @@ pub const monitor_detail_text: Style = .{ .font_size = .xs, .foreground = .{ .co
 /// A thumbnail space's name in its box on a screen preview; ScreenMap.show sets its offset.
 pub const space_name: Style = .{ .position = .absolute, .font_size = .sm, .foreground = .{ .color = TEXT } };
 pub const space_name_off: Style = space_name.with(.{ .foreground = .{ .color = HINT_TEXT } });
+/// A panel's name in its dashed box, a step quieter than a space's.
+pub const panel_name: Style = space_name.with(.{ .font_size = .xs, .foreground = .{ .color = TEXT_SECONDARY } });
 
 /// The thumbnail preview's frame: a 1px border, centred in its section.
 pub const stage_frame: Style = .{
@@ -1013,7 +1082,7 @@ pub const bench_intro: Style = .{
 /// The stage over the parts list and the selected part's settings.
 pub const bench: Style = .{ .width = .grow(), .direction = .column };
 /// The Appearance tab's previews above its scroll pane, side by side and inset like the cards under them.
-pub const pinned_previews: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = CONTENT_MARGIN, .padding = .init(CONTENT_MARGIN, CONTENT_MARGIN, 0, CONTENT_MARGIN) };
+pub const pinned_previews: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = CARD_GAP, .padding = .init(0, PAGE_MARGIN, CARD_GAP, PAGE_MARGIN) };
 /// The parts list beside the selected part's settings; stretched, so the rule between them runs the bench's height.
 pub const bench_desk: Style = .{
     .width = .grow(),
@@ -1175,7 +1244,7 @@ pub const icon_button_disabled_text: Style = icon_button_disabled.with(.{ .font_
 pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
 
 /// A section's card made bare, holding its own carded list beside a column of carded subsections.
-pub const card_columns: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = CONTENT_MARGIN };
+pub const card_columns: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = CARD_GAP };
 /// A roster card beside card_columns' subsections; with roster's padding, its rows sit as far in as a section's.
 pub const roster_card: Style = section.with(.{ .width = .fit(), .height = .grow(), .padding = .all(4) });
 /// Subsections down a detail pane, spaced like a tab's sections.
@@ -1367,26 +1436,30 @@ pub const section_hidden: Style = .{
     .overflow = .hidden,
 };
 
-pub const FIND_BOX_WIDTH = 320;
-/// How far the settings search's box sits from the title bar and the window's edge, so its right side lines up with the cards'.
-pub const FIND_BOX_MARGIN = CONTENT_MARGIN;
-/// The settings search's box, drawn around find_input as unit_field is around its number; find_box.zig sets its place.
+pub const FIND_BOX_WIDTH = 340;
+const FIND_BOX_HEIGHT = 27;
+/// The settings search's box, drawn around find_input as unit_field is around its number; find_box.zig centres it in the title bar.
 pub const find_box: Style = .{
     .position = .absolute,
-    // Over the tab and its suggestions, under every prompt.
-    .layer = .popup,
     .width = .fixed(FIND_BOX_WIDTH),
+    .height = .fixed(FIND_BOX_HEIGHT),
     .direction = .row,
     .@"align" = .center,
     .gap = 6,
-    .padding = .init(3, 3, 3, 10),
-    .background = .{ .color = SURFACE },
+    .padding = .init(0, 2, 0, 9),
+    .background = .{ .color = FIND_BOX_FILL },
     .border_width = .all(1),
-    .border_color = .{ .color = BORDER_STRONG },
+    .border_color = .{ .color = CARD_BORDER },
     .radius = .md,
 };
+/// A step above the title bar's CHROME, quieter than a setting's text box.
+const FIND_BOX_FILL = color_convert.fromArgb(0xFF17181A);
+/// How far the box sits from the title bar's top, over the bar's own bottom border.
+pub const FIND_BOX_TOP = (HEADER_HEIGHT - 1 - FIND_BOX_HEIGHT) / 2;
 pub const find_box_focused: Style = find_box.with(.{ .border_color = .accent });
-pub const find_input: Style = text_input.with(.{ .padding = .xy(2, 4), .background = .transparent, .border_width = .zero });
+pub const find_input: Style = text_input.with(.{ .height = .fixed(FIND_BOX_HEIGHT - 2), .padding = .xy(2, 2), .background = .transparent, .border_width = .zero });
+/// The × that ends a search, small enough for the box.
+pub const find_clear: Style = icon_button_quiet.with(.{ .width = .fixed(FIND_BOX_HEIGHT - 6), .height = .fixed(FIND_BOX_HEIGHT - 6), .radius = .sm });
 pub const find_count: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
 pub const find_count_none: Style = find_count.with(.{ .foreground = .{ .color = ERROR } });
 
