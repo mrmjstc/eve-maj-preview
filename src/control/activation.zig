@@ -18,6 +18,7 @@ pub fn activate(app: *App, source: window_id.WindowId) void {
         slog.err("Failed to activate window {x}: {}", .{ source.toInt(), err });
         return;
     };
+    app.persistent.auto_minimizer.awaitFocus(source);
     // The focus event can arrive late, so the active border is updated now; on X11 focus usually hasn't moved yet, and the event updates it.
     focus.onClientFocused(app, source);
 

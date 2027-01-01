@@ -62,7 +62,7 @@ pub const WindowId = enum(usize) {
         return impl.requestClose(self);
     }
 
-    /// Asynchronous on both OSes.
+    /// Asynchronous on both OSes; on Windows a frozen client's waits until it recovers, and is dropped if the user switches to it first.
     pub fn minimize(self: WindowId, transition: Transition) !void {
         return impl.minimize(self, transition);
     }

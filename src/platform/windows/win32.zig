@@ -48,6 +48,7 @@ pub const WS_EX_TOOLWINDOW = 0x00000080;
 pub const WS_EX_LAYERED = 0x00080000;
 pub const WS_EX_NOACTIVATE = 0x08000000;
 
+pub const WM_NULL = 0x0000;
 pub const WM_MOVING = 0x0216;
 pub const WM_ACTIVATE = 0x0006;
 /// WM_ACTIVATE's low word when the window is losing activation.
@@ -333,6 +334,9 @@ pub extern "user32" fn SetForegroundWindow(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn GetForegroundWindow() callconv(.c) ?HWND;
 pub extern "user32" fn FindWindowA(lpClassName: ?[*:0]const u8, lpWindowName: ?[*:0]const u8) callconv(.c) ?HWND;
 pub extern "user32" fn SendMessageA(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) LRESULT;
+pub const SENDASYNCPROC = *const fn (HWND, UINT, usize, LRESULT) callconv(.c) void;
+/// The callback runs on the calling thread, as it next waits for messages.
+pub extern "user32" fn SendMessageCallbackA(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM, lpResultCallBack: SENDASYNCPROC, dwData: usize) callconv(.c) BOOL;
 pub const SMTO_BLOCK: UINT = 0x0001;
 pub const SMTO_ABORTIFHUNG: UINT = 0x0002;
 /// 0 on failure or timeout, with GetLastError saying which.

@@ -23,6 +23,8 @@ const MINIMIZE_RETRY_MS = 1000;
 pub const AutoMinimizer = struct {
     allocator: std.mem.Allocator,
     last_focused_by_monitor: std.AutoHashMapUnmanaged(MonitorId, WindowId),
+    /// The client last switched to, until an EVE client has focus; a frozen one doesn't take it until it recovers.
+    awaited: ?WindowId = null,
     /// From the hotkey or tray, never saved; dropped once the setting it overrode changes.
     enabled_override: ?Override = null,
 
@@ -39,6 +41,7 @@ pub const AutoMinimizer = struct {
     /// For another profile, which starts from its own setting with no focus history.
     pub fn reset(self: *AutoMinimizer) void {
         self.last_focused_by_monitor.clearRetainingCapacity();
+        self.awaited = null;
         self.enabled_override = null;
     }
 
@@ -90,12 +93,17 @@ pub const AutoMinimizer = struct {
         };
     }
 
+    /// `source` was just switched to, so it's spared until an EVE client has focus.
+    pub fn awaitFocus(self: *AutoMinimizer, source: WindowId) void {
+        self.awaited = source;
+    }
+
     /// Whether a client's delay runs out within `window_ms`, or did lately enough that a retry may still be due.
     pub fn isDueWithin(self: *const AutoMinimizer, config: *const Config, clients: []const roster.Client, active_source: ?WindowId, now: clock.Ticks, window_ms: u64) bool {
         if (!self.isEnabled(config)) return false;
         const delay_ms = config.auto_minimize.delay_ms;
         for (clients) |client| {
-            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.window == active_source) continue;
+            if (!client.is_eve_client or client.was_minimized or client.is_excluded_from_minimize or client.window == active_source or client.window == self.awaited) continue;
             const inactive_ms = now.elapsedSince(client.inactive_since);
             if (inactive_ms + window_ms >= delay_ms and inactive_ms < delay_ms + MINIMIZE_RETRY_MS + window_ms) return true;
         }
@@ -105,10 +113,13 @@ pub const AutoMinimizer = struct {
     /// Call once per tick, after Roster.refreshMinimized and setActive; `dragged`'s client is never minimized or timed.
     pub fn check(self: *AutoMinimizer, config: *const Config, clients: []roster.Client, active_source: ?WindowId, dragged: ?WindowId) void {
         const now: clock.Ticks = .now();
+        // active_source is the literal foreground window, so it's non-null even on a non-EVE app.
+        const focused_eve: ?WindowId = if (active_source) |focused| (if (isEveClient(clients, focused)) focused else null) else null;
+        if (focused_eve != null) self.awaited = null;
         // Refreshed even while disabled, so re-enabling doesn't count the disabled stretch as inactivity.
         for (clients) |*client| {
             if (client.window == dragged) continue;
-            if (client.window == active_source or client.was_minimized) {
+            if (client.window == active_source or client.window == self.awaited or client.was_minimized) {
                 client.inactive_since = now;
                 client.minimize_requested_at = null;
             }
@@ -122,8 +133,6 @@ pub const AutoMinimizer = struct {
             .delay_ms = config.auto_minimize.delay_ms,
             .exempts_last_active_on_focus_loss = config.auto_minimize.exempt_last_active_on_focus_loss,
         };
-        // active_source is the literal foreground window, so it's non-null even on a non-EVE app.
-        const focused_eve: ?WindowId = if (active_source) |focused| (if (isEveClient(clients, focused)) focused else null) else null;
         // Looked up for the first candidate only, as most ticks have none and each lookup asks the X server on Linux.
         var focused_monitor: ??MonitorId = null;
 
@@ -131,7 +140,7 @@ pub const AutoMinimizer = struct {
             const facts: minimize_rules.Client = .{
                 .is_eve_client = client.is_eve_client,
                 .is_dragging = client.window == dragged,
-                .is_focused = client.window == active_source,
+                .is_focused = client.window == active_source or client.window == self.awaited,
                 .was_minimized = client.was_minimized,
                 .is_minimize_pending = if (client.minimize_requested_at) |requested_at| now.elapsedSince(requested_at) < MINIMIZE_RETRY_MS else false,
                 .is_excluded = client.is_excluded_from_minimize,
