@@ -15,13 +15,17 @@ const widgets = @import("../../widgets.zig");
 const chatlog = @import("../chatlog.zig");
 const mining = @import("../mining.zig");
 const panel_preview = @import("../panel_preview.zig");
+const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
 pub const TextPlacement = thumbnail_config.TextPlacement;
+const Button = ui.component.Button;
 const Window = window_mod.Window;
 
-/// What Same for All Texts copies from the style being edited.
-const SYNCED_FIELDS = [_][]const u8{ "font_name", "font_size", "font_weight", "bg_color", "bg_corner_radius" };
+/// What All Texts sets on every text.
+const SHARED_FIELDS = [_][]const u8{ "font_name", "font_size", "font_weight", "bg_color", "bg_corner_radius" };
+/// The text whose font and background All Texts shows.
+const SHARED_SOURCE: Part = .character_name;
 const UPDATE_INTERVAL: Row = .{ .number = .{ .field = "update_interval_ms", .label = "Update Interval", .unit = "s", .shows_seconds = true, .hint = "How often the number changes.", .tracks = true } };
 const RATE_WINDOW: Row = .{ .number = .{ .field = "window_seconds", .label = "Averaging Window", .unit = "s", .hint = "The rate is averaged over this time.", .tracks = true } };
 const PERIODS = [_][]const u8{ "Minute", "Hour" };
@@ -240,12 +244,6 @@ pub const Look = struct {
     shows_trend: bool,
 };
 
-/// Kept from one opening of the window to the next.
-pub const Kept = struct {
-    /// Same for All Texts; not saved.
-    should_sync_styling: bool = true,
-};
-
 /// `opacity`: the thumbnail's, which texts fade with if the settings say so.
 pub fn look(window: *Window, comptime part: Part, opacity: u8) Look {
     const chip = comptime CHIPS.get(part);
@@ -361,6 +359,26 @@ pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part, re
     try styleRows(window, context, part, ref_index);
 }
 
+/// The font and background of every text at once; a change reaches them all, one setting at a time.
+pub fn showSharedSettings(window: *Window, context: *ui.Frame, ref_index: usize) !void {
+    var style_ref = styleRef(window, CHIPS.get(SHARED_SOURCE).section);
+    style_ref.index = ref_index;
+    if (hasOwnStyles(window)) {
+        window.widgets.describeRow("Shown here are Character Name's.");
+        const row = try window.widgets.openBinding(context, .str("knots.chips.differ"), "Some Texts Differ");
+        if ((try context.interact(Button{ .key = .str("knots.chips.differ.button"), .label = lang.text("Make All Match"), .style = &style.plain_button })).clicked) {
+            inline for (SHARED_FIELDS) |field| copyToOthers(window, field);
+        }
+        try row.close(context);
+    }
+    const style_before = style_ref.target.*;
+    try fontRows(window, context, style_ref);
+    inline for (SHARED_FIELDS) |field| {
+        // An edited string is a new copy, so comparing slices without their text is enough.
+        if (!std.meta.eql(@field(style_before, field), style_ref.get(field))) copyToOthers(window, field);
+    }
+}
+
 /// The place, colour, font and background, in the same order whichever text is picked.
 fn styleRows(window: *Window, context: *ui.Frame, comptime part: Part, ref_index: usize) !void {
     const chip = comptime CHIPS.get(part);
@@ -379,23 +397,16 @@ fn styleRows(window: *Window, context: *ui.Frame, comptime part: Part, ref_index
     const color_group = try widgets.openGroup(context, .str("knots.chip.color_group:" ++ chip.label), is_color_used);
     try window.bind.rgb(context, switch_ref, "color", "Text Color");
     try color_group.close(context);
+    try fontRows(window, context, style_ref);
+}
 
-    window.widgets.describeRow("Font and background below change for every text.");
-    if (try window.widgets.switchRow(context, .str("knots.chip.sync:" ++ chip.label), "Same for All Texts", &window.kept.chips.should_sync_styling)) {
-        if (window.kept.chips.should_sync_styling) copyStyleToOthers(window, part);
-    }
-
-    const style_before = style_ref.target.*;
+/// `style_ref`: a Ref to any text's style.
+fn fontRows(window: *Window, context: *ui.Frame, style_ref: anytype) !void {
     try window.bind.fontRow(context, style_ref, "font_name", "font_size", "font_weight", true);
     window.widgets.describeRow("0% hides it.");
     try window.bind.rgbAlpha(context, style_ref, "bg_color", "Background");
     window.widgets.describeRow("Corners on the thumbnail's edge stay square.");
     try window.bind.number(context, style_ref, "bg_corner_radius", "Corner Radius", .{ .unit = "px" });
-    // An edited string is a new copy, so comparing slices without their text is enough.
-    const is_restyled = inline for (SYNCED_FIELDS) |field| {
-        if (!std.meta.eql(@field(style_before, field), style_ref.get(field))) break true;
-    } else false;
-    if (window.kept.chips.should_sync_styling and is_restyled) copyStyleToOthers(window, part);
 }
 
 fn rateText(arena: std.mem.Allocator, kind: stat_text.Kind, has_prefix: bool, unit: ?activity.RateUnit) ![]const u8 {
@@ -461,12 +472,23 @@ fn switchRef(window: *Window, comptime chip: Chip) session.Ref(SectionType(chip.
     return refFor(window, chip.switch_section orelse chip.section);
 }
 
-fn copyStyleToOthers(window: *Window, comptime source: Part) void {
-    const from = styleRef(window, CHIPS.get(source).section);
+/// Whether any text's font or background isn't the one All Texts shows.
+fn hasOwnStyles(window: *Window) bool {
+    const source = styleRef(window, CHIPS.get(SHARED_SOURCE).section);
     inline for (comptime std.enums.values(Part)) |part| {
-        if (part != source) {
-            const to = styleRef(window, CHIPS.get(part).section);
-            inline for (SYNCED_FIELDS) |field| to.set(field, from.get(field));
+        const other = styleRef(window, CHIPS.get(part).section);
+        if (!std.mem.eql(u8, source.get("font_name"), other.get("font_name"))) return true;
+        inline for (SHARED_FIELDS) |field| {
+            if (comptime std.mem.eql(u8, field, "font_name")) continue;
+            if (source.get(field) != other.get(field)) return true;
         }
+    }
+    return false;
+}
+
+fn copyToOthers(window: *Window, comptime field: []const u8) void {
+    const source = styleRef(window, CHIPS.get(SHARED_SOURCE).section);
+    inline for (comptime std.enums.values(Part)) |part| {
+        if (part != SHARED_SOURCE) styleRef(window, CHIPS.get(part).section).set(field, source.get(field));
     }
 }

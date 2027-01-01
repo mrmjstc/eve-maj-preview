@@ -8,7 +8,7 @@ const INITIAL_PICKER: Picker = .{ .part_key = .str("knots.thumbnails.part"), .se
 pub const SYSTEM_COLORS_PLACE: widgets.Place = .{ .page = .thumbnails, .section = INITIAL_PICKER.sectionOf(.system_colors) };
 const GROUPS = [_]Picker.Group{
     .{ .heading = "THUMBNAIL", .parts = &.{ .size, .picture, .borders, .visibility, .system_colors } },
-    .{ .heading = "TEXTS", .parts = &.{ .character_name, .system_name, .group_badge, .session_timer, .alert } },
+    .{ .heading = "TEXTS", .parts = &.{ .all_texts, .character_name, .system_name, .group_badge, .session_timer, .alert } },
     .{ .heading = "RATES AND PC", .parts = &.{ .incoming_dps, .outgoing_dps, .mining_rate, .bounty_rate, .resource_usage, .ping } },
 };
 /// Simple Mode's, which has no Placement tab to lock thumbnails on.
@@ -26,6 +26,7 @@ pub const Part = enum {
     visibility,
     placement,
     system_colors,
+    all_texts,
     character_name,
     system_name,
     group_badge,
@@ -47,7 +48,7 @@ pub const Part = enum {
     /// Null for what's drawn without a text of its own.
     pub fn text(self: Part) ?chips.Part {
         return switch (self) {
-            .size, .picture, .borders, .visibility, .placement, .system_colors => null,
+            .size, .picture, .borders, .visibility, .placement, .system_colors, .all_texts => null,
             inline else => |known| @field(chips.Part, @tagName(known)),
         };
     }
@@ -61,6 +62,7 @@ pub const Part = enum {
             .visibility => "Visibility",
             .placement => "Placement",
             .system_colors => "System Colors",
+            .all_texts => "All Texts",
             inline else => |known| chips.CHIPS.get(comptime known.text().?).label,
         };
     }
@@ -74,6 +76,7 @@ pub const Part = enum {
             .visibility => "How see-through thumbnails are, and when they hide.",
             .placement => "Whether thumbnails can be dragged.",
             .system_colors => "Give chosen systems' names their own color.",
+            .all_texts => "One font and background for every text.",
             inline else => |known| chips.CHIPS.get(comptime known.text().?).description,
         };
     }

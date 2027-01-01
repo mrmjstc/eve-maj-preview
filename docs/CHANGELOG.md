@@ -32,6 +32,7 @@
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: links go straight to the section they name, Save is dimmed until something changes, and the Placement tab's map is larger and names each thumbnail space
 - Hotkeys: keys and mouse buttons have short names in the app's language, such as PgUp, Num 4 and Mouse 4, and Notified Characters is now Alerted Characters
+- Thumbnails: All Texts sets every text's font and background, in place of Same for All Texts; changing one text no longer changes the others
 - Thumbnails: Incoming DPS and Outgoing DPS each have one switch, in place of Enable Combat Overlays plus their own, and new hotkey groups show as soon as Group Badge is turned on
 - Removed Show Connections, the small gate map on thumbnails; they show the system's name instead
 - Client List: its colors, rate settings and Hide When No EVE Focus are its own, no longer the thumbnails', and the Setup order is now Custom, set on the Characters tab

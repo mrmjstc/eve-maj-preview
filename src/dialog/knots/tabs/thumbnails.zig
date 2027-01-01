@@ -72,6 +72,7 @@ fn partSettings(window: *Window, context: *ui.Frame, part: Part, ref_index: usiz
         .visibility => try settings.visibility(window, context, thumbnail),
         .placement => try settings.placement(window, context, ref_index),
         .system_colors => try system_colors.show(window, context, widgets.inspectorRowsKey(window.kept.thumbnails.picker.sectionOf(part))),
+        .all_texts => try chips.showSharedSettings(window, context, ref_index),
         inline else => |known| {
             const text_part = comptime known.text().?;
             if (window.session.global().get("simple_mode")) return chips.showSimpleSettings(window, context, text_part, ref_index);
