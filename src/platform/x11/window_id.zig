@@ -70,7 +70,7 @@ pub fn takeForeground(window: WindowId) !void {
 
 pub fn isOwn(window: WindowId) bool {
     const connection = connection_mod.current() orelse return false;
-    return connection.isOwnWindow(handles.windowOf(window));
+    return window_manager.isOwn(connection, handles.windowOf(window));
 }
 
 pub fn isDesktopShell(window: WindowId) bool {

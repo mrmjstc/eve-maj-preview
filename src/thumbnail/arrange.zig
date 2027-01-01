@@ -157,14 +157,13 @@ pub fn repositionAll(thumbnail_set: *ThumbnailSet) void {
     }
 }
 
-/// Once a second: when monitors came or went since the last call, places every thumbnail again, onto them or back where it was saved.
-pub fn followScreens(thumbnail_set: *ThumbnailSet) void {
-    const screens: placement.Screens = .current();
+/// Once a second, with the screens connected now: once they've changed, places every thumbnail again, onto them or back where it was saved.
+pub fn followScreens(thumbnail_set: *ThumbnailSet, screens: *const placement.Screens) void {
     // An empty list is a lookup that failed, not a desktop with no monitors.
     if (screens.count == 0 or screens.eql(&thumbnail_set.followed_screens)) return;
     // The dragged thumbnail would jump out from under the cursor; the next call tries again.
     if (thumbnail_set.draggedSource() != null) return;
-    thumbnail_set.followed_screens = screens;
+    thumbnail_set.followed_screens = screens.*;
     slog.info("Monitors changed, {d} now, so the thumbnails are placed again", .{screens.count});
     repositionAll(thumbnail_set);
 }

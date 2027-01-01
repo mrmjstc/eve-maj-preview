@@ -37,11 +37,15 @@ pub const DRAWS_WHILE_HIDDEN = false;
 const Layer = struct {
     window: xlib.Window,
     is_staged: bool,
+    /// Kept rather than asked for, as each answer means waiting for the X server.
+    is_shown: bool = false,
+    /// On the screen; kept, as `is_shown` is.
+    rect: geometry.Rect,
 
     /// `stage`: the window `window` was made in; null for a popup.
     fn init(connection: *const Connection, window: xlib.Window, stage: ?xlib.Window, rect: geometry.Rect) !Layer {
         if (stage != null) try thumbnail_stage.add(connection, window, rect) else ceiling.keepClear(connection, window);
-        return .{ .window = window, .is_staged = stage != null };
+        return .{ .window = window, .is_staged = stage != null, .rect = rect };
     }
 
     /// Before the window is destroyed.
@@ -49,16 +53,14 @@ const Layer = struct {
         if (self.is_staged) thumbnail_stage.remove(connection, self.window) else ceiling.forget(connection, self.window);
     }
 
-    fn isShown(self: Layer) bool {
-        return if (self.is_staged) thumbnail_stage.isShown(self.window) else isMapped(self.window);
-    }
-
     /// On top of the other thumbnails.
-    fn show(self: Layer, connection: *const Connection) void {
+    fn show(self: *Layer, connection: *const Connection) void {
+        self.is_shown = true;
         if (self.is_staged) thumbnail_stage.show(connection, self.window) else topmost.show(connection, self.window);
     }
 
-    fn hide(self: Layer, connection: *const Connection) void {
+    fn hide(self: *Layer, connection: *const Connection) void {
+        self.is_shown = false;
         if (self.is_staged) return thumbnail_stage.hide(connection, self.window);
         _ = xlib.XUnmapWindow(connection.display, self.window);
     }
@@ -67,15 +69,10 @@ const Layer = struct {
         if (self.is_staged) thumbnail_stage.raise(self.window) else topmost.raise(connection, self.window);
     }
 
-    fn screenRect(self: Layer) ?geometry.Rect {
-        return if (self.is_staged) thumbnail_stage.rectOf(self.window) else popupRect(self.window);
-    }
-
-    fn moveTo(self: Layer, connection: *const Connection, x: i32, y: i32, size: ?Size) void {
-        if (self.is_staged) {
-            const new_size = size orelse (thumbnail_stage.rectOf(self.window) orelse return).size();
-            return thumbnail_stage.moveTo(connection, self.window, .fromSized(.{ .left = x, .top = y, .width = new_size.width, .height = new_size.height }));
-        }
+    fn moveTo(self: *Layer, connection: *const Connection, x: i32, y: i32, size: ?Size) void {
+        const kept_size = size orelse self.rect.size();
+        self.rect = .fromSized(.{ .left = x, .top = y, .width = kept_size.width, .height = kept_size.height });
+        if (self.is_staged) return thumbnail_stage.moveTo(connection, self.window, self.rect);
         if (size) |new_size| {
             _ = xlib.XMoveResizeWindow(connection.display, self.window, x, y, xlib.dimensionOf(new_size.width), xlib.dimensionOf(new_size.height));
         } else {
@@ -83,12 +80,8 @@ const Layer = struct {
         }
     }
 
-    fn resize(self: Layer, connection: *const Connection, size: Size) void {
-        if (self.is_staged) {
-            const rect = thumbnail_stage.rectOf(self.window) orelse return;
-            return self.moveTo(connection, rect.left, rect.top, size);
-        }
-        _ = xlib.XResizeWindow(connection.display, self.window, xlib.dimensionOf(size.width), xlib.dimensionOf(size.height));
+    fn resize(self: *Layer, connection: *const Connection, size: Size) void {
+        self.moveTo(connection, self.rect.left, self.rect.top, size);
     }
 
     fn setOpacity(self: Layer, connection: *const Connection, opacity: u8) void {
@@ -152,16 +145,16 @@ pub const Pair = struct {
     }
 
     pub fn isShown(self: *const Pair) bool {
-        return self.picture.isShown();
+        return self.picture.is_shown;
     }
 
     pub fn isShownAs(self: *const Pair, is_shown: bool) bool {
-        return self.picture.isShown() == is_shown;
+        return self.picture.is_shown == is_shown;
     }
 
-    pub fn show(self: *const Pair, is_shown: bool) void {
+    pub fn show(self: *Pair, is_shown: bool) void {
         const connection = connection_mod.current() orelse return;
-        if (self.picture.isShown() == is_shown) return;
+        if (self.picture.is_shown == is_shown) return;
         if (is_shown) {
             self.picture.show(connection);
             self.overlay.show(connection);
@@ -170,45 +163,44 @@ pub const Pair = struct {
         }
     }
 
-    pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
+    pub fn showPictureAt(self: *Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
         self.picture.moveTo(connection, rect.left, rect.top, rect.size());
         self.picture.show(connection);
     }
 
-    pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
+    pub fn showOverlayAt(self: *Pair, rect: geometry.Rect) void {
         const connection = connection_mod.current() orelse return;
         self.overlay.moveTo(connection, rect.left, rect.top, rect.size());
         self.overlay.show(connection);
     }
 
     pub fn isOverlayShown(self: *const Pair) bool {
-        return self.overlay.isShown();
+        return self.overlay.is_shown;
     }
 
-    pub fn hide(self: *const Pair) void {
+    pub fn hide(self: *Pair) void {
         const connection = connection_mod.current() orelse return;
         self.overlay.hide(connection);
         self.picture.hide(connection);
     }
 
     pub fn screenRect(self: *const Pair) ?geometry.Rect {
-        return self.picture.screenRect();
+        return self.picture.rect;
     }
 
     pub fn clientSize(self: *const Pair) ?Size {
-        const rect = self.picture.screenRect() orelse return null;
-        return rect.size();
+        return self.picture.rect.size();
     }
 
-    pub fn moveTo(self: *const Pair, x: i32, y: i32, size: ?Size) void {
+    pub fn moveTo(self: *Pair, x: i32, y: i32, size: ?Size) void {
         const connection = connection_mod.current() orelse return;
         self.picture.moveTo(connection, x, y, size);
         self.overlay.moveTo(connection, x, y, size);
         self.overlay.raise(connection);
     }
 
-    pub fn resize(self: *const Pair, size: Size) void {
+    pub fn resize(self: *Pair, size: Size) void {
         const connection = connection_mod.current() orelse return;
         self.picture.resize(connection, size);
     }
@@ -236,7 +228,7 @@ pub const Pair = struct {
         thumbnail_stage.noteDrawn(self.picture.window);
     }
 
-    pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
+    pub fn present(self: *Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
         const pixels = bitmap.canvas();
         self.overlay.resize(connection, .{ .width = @intCast(pixels.width), .height = @intCast(pixels.height) });
@@ -262,8 +254,7 @@ pub const Pair = struct {
     }
 
     pub fn monitor(self: *const Pair) ?MonitorId {
-        const rect = self.screenRect() orelse return null;
-        return handles.monitorIdOf((displays.forRect(rect) orelse return null).name);
+        return handles.monitorIdOf((displays.forRect(self.picture.rect) orelse return null).name);
     }
 
     pub fn pictureId(self: *const Pair) usize {
@@ -285,7 +276,7 @@ pub const Batch = struct {
         return .{};
     }
 
-    pub fn place(self: *Batch, pair: *const Pair, x: i32, y: i32, size: ?Size) bool {
+    pub fn place(self: *Batch, pair: *Pair, x: i32, y: i32, size: ?Size) bool {
         _ = self;
         pair.moveTo(x, y, size);
         return true;
@@ -299,13 +290,13 @@ pub const Batch = struct {
         return true;
     }
 
-    pub fn show(self: *Batch, pair: *const Pair) bool {
+    pub fn show(self: *Batch, pair: *Pair) bool {
         _ = self;
         pair.show(true);
         return true;
     }
 
-    pub fn hide(self: *const Batch, pair: *const Pair) bool {
+    pub fn hide(self: *const Batch, pair: *Pair) bool {
         _ = self;
         pair.show(false);
         return true;
@@ -351,25 +342,4 @@ pub fn sourceOf(window: OwnWindow) ?WindowId {
 
 fn currentConnection() !*Connection {
     return connection_mod.current() orelse error.MissingConnection;
-}
-
-fn isMapped(window: xlib.Window) bool {
-    const connection = connection_mod.current() orelse return false;
-    var attributes: xlib.XWindowAttributes = undefined;
-    if (xlib.XGetWindowAttributes(connection.display, window, &attributes) == 0) return false;
-    return attributes.map_state == xlib.IsViewable;
-}
-
-/// On the screen, which an override-redirect window's own geometry is already relative to.
-fn popupRect(window: xlib.Window) ?geometry.Rect {
-    const connection = connection_mod.current() orelse return null;
-    var root: xlib.Window = undefined;
-    var x: c_int = 0;
-    var y: c_int = 0;
-    var width: c_uint = 0;
-    var height: c_uint = 0;
-    var border_width: c_uint = 0;
-    var depth: c_uint = 0;
-    if (xlib.XGetGeometry(connection.display, window.drawable(), &root, &x, &y, &width, &height, &border_width, &depth) == 0) return null;
-    return .fromSized(.{ .left = x, .top = y, .width = @intCast(width), .height = @intCast(height) });
 }

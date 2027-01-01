@@ -1,7 +1,9 @@
-//! Whether the windows the scan watches are minimized or gone, kept from their events so a tick needn't ask the X server.
+//! Where the windows the scan watches are and whether they're minimized or gone, kept from their events so a tick needn't ask the X server.
 const xlib = @import("xlib.zig");
 const connection_mod = @import("connection.zig");
+const displays = @import("displays.zig");
 const window_manager = @import("window_manager.zig");
+const geometry = @import("../../util/geometry.zig");
 
 const Connection = connection_mod.Connection;
 
@@ -12,6 +14,8 @@ const Watched = struct {
     window: xlib.Window,
     /// Null until read, and again after an event that may have changed it.
     is_minimized: ?bool = null,
+    /// On the screen; null until read, and again once the window moves or resizes.
+    rect: ?geometry.Rect = null,
     is_destroyed: bool = false,
 };
 
@@ -43,6 +47,14 @@ pub fn isMinimized(connection: *const Connection, window: xlib.Window) bool {
     return is_minimized;
 }
 
+/// Where `window` sits on screen; null if it's gone.
+pub fn rectOf(window: xlib.Window) ?geometry.Rect {
+    const watched = find(window) orelse return displays.windowRect(window);
+    if (watched.rect) |rect| return rect;
+    watched.rect = displays.windowRect(window);
+    return watched.rect;
+}
+
 pub fn exists(connection: *const Connection, window: xlib.Window) bool {
     const watched = find(window) orelse return connection.windowExists(window);
     return !watched.is_destroyed;
@@ -60,6 +72,12 @@ pub fn handleEvent(connection: *const Connection, event: *const xlib.XEvent) voi
         xlib.MapNotify, xlib.UnmapNotify => {
             const watched = find(event.xdestroywindow.window) orelse return;
             watched.is_minimized = null;
+            watched.rect = null;
+        },
+        // Window managers send one for every move too, as the client's place in its frame stays the same.
+        xlib.ConfigureNotify, xlib.ReparentNotify => {
+            const watched = find(event.xconfigure.window) orelse return;
+            watched.rect = null;
         },
         xlib.DestroyNotify => {
             const watched = find(event.xdestroywindow.window) orelse return;

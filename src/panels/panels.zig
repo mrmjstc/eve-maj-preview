@@ -108,12 +108,11 @@ pub const Panels = struct {
 
     /// Once a second: keeps every panel on a connected monitor, and puts it back once its own returns.
     /// `list_panel`: the client list's, which App keeps; null without one.
-    pub fn followScreens(self: *Panels, list_panel: ?*PanelWindow) void {
-        const screens: placement.Screens = .current();
+    pub fn followScreens(self: *Panels, list_panel: ?*PanelWindow, screens: *const placement.Screens) void {
         // An empty list is a lookup that failed, not a desktop with no monitors.
         if (screens.count == 0) return;
         const has_changed = !screens.eql(&self.followed_screens);
-        self.followed_screens = screens;
+        self.followed_screens = screens.*;
         const open_panels = [_]?*PanelWindow{
             list_panel,
             if (self.history.window) |*window| &window.panel else null,
@@ -206,5 +205,6 @@ pub fn currentPresence(eve_windows: []const scout.EveWindow, roster: *const rost
 
 fn isEveFocused(roster: *const roster_mod.Roster) bool {
     const foreground = window_id.WindowId.foreground() orelse return false;
-    return foreground.isOwn() or roster.contains(foreground);
+    // The roster first, as the other can wait for the X server.
+    return roster.contains(foreground) or foreground.isOwn();
 }

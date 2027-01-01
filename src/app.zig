@@ -22,6 +22,7 @@ const external_settings = @import("control/external_settings.zig");
 const taskbar_menu_mod = @import("control/taskbar_menu.zig");
 const thumbnail_input = @import("control/thumbnail_input.zig");
 const tick_pace = @import("control/tick_pace.zig");
+const placement = @import("layout/placement.zig");
 const set = @import("thumbnail/set.zig");
 const manager_mod = @import("hotkeys/manager.zig");
 const commands_mod = @import("hotkeys/commands.zig");
@@ -445,11 +446,12 @@ pub const App = struct {
         self.discoverWindows(&scout_result);
         self.updateThumbnails(&scout_result);
         if (should_force_scan) {
+            const screens: placement.Screens = .current();
             if (self.rebuilt.thumbnail_set) |thumbnail_set| {
-                thumbnail_set.followScreens();
+                thumbnail_set.followScreens(&screens);
                 thumbnail_set.repairLivePreviews();
             }
-            self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null);
+            self.persistent.panels.followScreens(if (self.rebuilt.list_window) |*list_window| &list_window.panel else null, &screens);
         }
         self.ingestLogs(&scout_result);
         self.updatePanels(scout_result.windows, tick_start);

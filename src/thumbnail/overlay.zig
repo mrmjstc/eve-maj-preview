@@ -242,7 +242,7 @@ pub fn renderThumbnailOverlay(tools: *Tools, thumbnail: *ThumbnailWindow, settin
 }
 
 /// `cache` must belong to `target`, since it holds what that pair shows.
-pub fn renderOverlay(tools: *Tools, cache: *RenderCache, target: *const thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
+pub fn renderOverlay(tools: *Tools, cache: *RenderCache, target: *thumbnail_windows.Pair, thumbnail: *const ThumbnailWindow, settings: RenderSettings, config: *const config_mod.Config) !void {
     const overlay = try tools.bitmapOfSize(settings.overlay_width, settings.overlay_height);
     overlay.clear();
 

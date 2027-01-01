@@ -181,7 +181,7 @@ pub const ThumbnailWindow = struct {
         return settings.shows_thumbnail;
     }
 
-    pub fn moveTo(self: *const ThumbnailWindow, x: i32, y: i32, size: ?Size) void {
+    pub fn moveTo(self: *ThumbnailWindow, x: i32, y: i32, size: ?Size) void {
         self.windows.moveTo(x, y, size);
     }
 

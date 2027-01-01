@@ -34,6 +34,7 @@
 - Laser Idle is now Mining Idle: it also fires when every laser stops, such as after a rock runs out, and waits 15 seconds by default instead of 30
 - Lower memory use, less CPU while dragging the Map, and on Windows thumbnails appear and hide all at once, no longer one by one
 - Log Monitoring: far less CPU use as clients log in and open chat channels, most of all with years of old logs
+- Less CPU use while idle, and on Linux also in fights, while mining and when switching clients
 - Windows: showing or hiding every thumbnail takes less time
 - Windows: faster startup
 

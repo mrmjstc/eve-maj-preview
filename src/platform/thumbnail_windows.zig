@@ -83,7 +83,6 @@ pub const Pair = struct {
         return self.impl.exists();
     }
 
-    /// A round trip to the server on X11.
     pub fn isShown(self: *const Pair) bool {
         return self.impl.isShown();
     }
@@ -94,17 +93,17 @@ pub const Pair = struct {
     }
 
     /// Never activating either, which would take focus from the client; cheap when nothing changes.
-    pub fn show(self: *const Pair, is_shown: bool) void {
+    pub fn show(self: *Pair, is_shown: bool) void {
         self.impl.show(is_shown);
     }
 
     /// At the top of the topmost band.
-    pub fn showPictureAt(self: *const Pair, rect: geometry.Rect) void {
+    pub fn showPictureAt(self: *Pair, rect: geometry.Rect) void {
         self.impl.showPictureAt(rect);
     }
 
     /// Above the picture, once the overlay's first present is in place, so it never flashes up empty.
-    pub fn showOverlayAt(self: *const Pair, rect: geometry.Rect) void {
+    pub fn showOverlayAt(self: *Pair, rect: geometry.Rect) void {
         self.impl.showOverlayAt(rect);
     }
 
@@ -113,7 +112,7 @@ pub const Pair = struct {
     }
 
     /// The overlay first, so the picture never shows alone with its empty background.
-    pub fn hide(self: *const Pair) void {
+    pub fn hide(self: *Pair) void {
         self.impl.hide();
     }
 
@@ -128,12 +127,12 @@ pub const Pair = struct {
     }
 
     /// Keeps the overlay above the picture; a null `size` keeps theirs.
-    pub fn moveTo(self: *const Pair, x: i32, y: i32, size: ?Size) void {
+    pub fn moveTo(self: *Pair, x: i32, y: i32, size: ?Size) void {
         self.impl.moveTo(x, y, size);
     }
 
     /// The picture only; the overlay follows on its next present, which sizes it to the bitmap.
-    pub fn resize(self: *const Pair, size: Size) void {
+    pub fn resize(self: *Pair, size: Size) void {
         self.impl.resize(size);
     }
 
@@ -158,7 +157,7 @@ pub const Pair = struct {
     }
 
     /// Sizes the overlay to `bitmap`, at its current place, scaled by `opacity`.
-    pub fn present(self: *const Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
+    pub fn present(self: *Pair, bitmap: *const OverlayBitmap, opacity: u8) void {
         self.impl.present(bitmap, opacity);
     }
 
@@ -193,7 +192,7 @@ pub const Batch = struct {
     }
 
     /// False once the batch has failed; moves the windows alone, so the caller updates a live preview's rect.
-    pub fn place(self: *Batch, pair: *const Pair, x: i32, y: i32, size: ?Size) bool {
+    pub fn place(self: *Batch, pair: *Pair, x: i32, y: i32, size: ?Size) bool {
         return self.impl.place(&pair.impl, x, y, size);
     }
 
@@ -203,12 +202,12 @@ pub const Batch = struct {
     }
 
     /// Shows both windows at the top of the topmost band, the overlay above the picture; false once the batch has failed.
-    pub fn show(self: *Batch, pair: *const Pair) bool {
+    pub fn show(self: *Batch, pair: *Pair) bool {
         return self.impl.show(&pair.impl);
     }
 
     /// Hides both windows; false once the batch has failed.
-    pub fn hide(self: *Batch, pair: *const Pair) bool {
+    pub fn hide(self: *Batch, pair: *Pair) bool {
         return self.impl.hide(&pair.impl);
     }
 

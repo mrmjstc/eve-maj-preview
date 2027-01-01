@@ -9,7 +9,7 @@ const geometry = @import("../../util/geometry.zig");
 /// Far past any desk.
 pub const MAX_MONITORS = 16;
 /// How long a kept list is trusted, as virtual monitors that xrandr adds send no XRandR event.
-const LISTED_LIFETIME_MS = 1000;
+const LISTED_LIFETIME_MS = 5000;
 /// Any of these can change the monitors.
 const RANDR_CHANGE_MASK = xlib.RRScreenChangeNotifyMask | xlib.RRCrtcChangeNotifyMask | xlib.RROutputChangeNotifyMask | xlib.RRResourceChangeNotifyMask;
 

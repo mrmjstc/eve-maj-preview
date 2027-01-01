@@ -762,7 +762,7 @@ pub const ThumbnailSet = struct {
         // Before rendering, which can fail after filling the cache.
         errdefer thumbnail.render_cache.deinit(self.allocator);
         try self.renderThumbnail(&thumbnail);
-        if (thumbnail.show_hold == .none and thumbnail.isRenderedShown()) windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
+        if (thumbnail.show_hold == .none and thumbnail.isRenderedShown()) thumbnail.windows.showOverlayAt(.fromSized(.{ .left = position.x, .top = position.y, .width = size.width, .height = size.height }));
 
         try self.addThumbnail(thumbnail);
 

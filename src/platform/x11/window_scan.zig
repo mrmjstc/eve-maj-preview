@@ -8,6 +8,7 @@ const proc = @import("../linux/proc.zig");
 const window_id = @import("../window_id.zig");
 const window_scan = @import("../window_scan.zig");
 
+const Connection = connection_mod.Connection;
 const Reports = window_scan.Reports;
 const WindowId = window_id.WindowId;
 
@@ -16,6 +17,13 @@ pub const MAX_CLASS_NAME_LENGTH = 64;
 /// Long enough for a Wine program's Windows path.
 pub const MAX_PATH_LENGTH = 4096;
 pub const MAX_DISPLAY_TITLE_LENGTH = 1024;
+
+const Clients = struct {
+    /// Owned; freed in forgetClients.
+    property: connection_mod.Property,
+    /// Bottom to top, rather than in the window manager's own order.
+    is_stacking: bool,
+};
 
 /// Hears one window being renamed, minimized or closed; handleEvent reports what the X server sends for it.
 pub const ProcessWatch = struct {
@@ -55,6 +63,8 @@ pub const ProcessWatch = struct {
 
 /// Set by setReports, for handleEvent alone.
 var g_reports: ?Reports = null;
+/// The window manager's clients as forEachTopLevel last read them, freed once it changes them; main thread only.
+var g_clients: ?Clients = null;
 
 pub fn setReports(reports: ?Reports) void {
     g_reports = reports;
@@ -64,6 +74,7 @@ pub fn setReports(reports: ?Reports) void {
 pub fn handleEvent(event: *const xlib.XEvent) void {
     const connection = connection_mod.current() orelse return;
     window_states.handleEvent(connection, event);
+    if (event.type == xlib.PropertyNotify and event.xproperty.window == connection.root) forgetClients(connection, event.xproperty.atom);
     const reports = g_reports orelse return;
     switch (event.type) {
         xlib.PropertyNotify => {
@@ -79,17 +90,14 @@ pub fn handleEvent(event: *const xlib.XEvent) void {
 
 /// The window manager's clients, front to back, or in its own order if it doesn't publish their stacking.
 pub fn forEachTopLevel(context: *anyopaque, visit: *const fn (*anyopaque, WindowId) void) !void {
-    const connection = connection_mod.current() orelse return error.MissingConnection;
-    var published_stacking = connection.property(connection.root, connection.atoms.net_client_list_stacking, xlib.XA_WINDOW);
-    if (published_stacking) |*stacking| {
-        defer stacking.deinit();
-        var it = std.mem.reverseIterator(stacking.windows());
-        while (it.next()) |window| visit(context, handles.windowIdOf(window));
+    if (g_clients == null) g_clients = try readClients(connection_mod.current() orelse return error.MissingConnection);
+    const clients = g_clients.?;
+    if (!clients.is_stacking) {
+        for (clients.property.windows()) |window| visit(context, handles.windowIdOf(window));
         return;
     }
-    var clients = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
-    defer clients.deinit();
-    for (clients.windows()) |window| visit(context, handles.windowIdOf(window));
+    var from_top = std.mem.reverseIterator(clients.property.windows());
+    while (from_top.next()) |window| visit(context, handles.windowIdOf(window));
 }
 
 /// Every managed client counts, minimized ones too, as Windows counts a minimized window visible.
@@ -139,4 +147,17 @@ pub fn displayTitle(window: WindowId, buffer: *[MAX_DISPLAY_TITLE_LENGTH]u8) ?[]
 
 pub fn processStartSeconds(process_id: u32) ?i64 {
     return proc.startSeconds(process_id);
+}
+
+fn readClients(connection: *const Connection) !Clients {
+    if (connection.property(connection.root, connection.atoms.net_client_list_stacking, xlib.XA_WINDOW)) |stacking| return .{ .property = stacking, .is_stacking = true };
+    const listed = connection.property(connection.root, connection.atoms.net_client_list, xlib.XA_WINDOW) orelse return error.MissingClientList;
+    return .{ .property = listed, .is_stacking = false };
+}
+
+/// Does nothing unless `atom`, the root's changed property, is one of the lists they're read from.
+fn forgetClients(connection: *const Connection, atom: xlib.Atom) void {
+    if (atom != connection.atoms.net_client_list_stacking and atom != connection.atoms.net_client_list) return;
+    if (g_clients) |*clients| clients.property.deinit();
+    g_clients = null;
 }

@@ -28,7 +28,11 @@ const MOTIF_HINTS_DECORATIONS = 1 << 1;
 pub const ResizeEdge = enum(c_long) { top_left = 0, top = 1, top_right = 2, right = 3, bottom_right = 4, bottom = 5, bottom_left = 6, left = 7 };
 
 /// _NET_ACTIVE_WINDOW as last read, which may name no window.
-const Active = struct { window: ?xlib.Window };
+const Active = struct {
+    window: ?xlib.Window,
+    /// Whether it's one of the app's own; null until asked.
+    is_own: ?bool = null,
+};
 
 /// How far the window manager's frame reaches past the client on each side.
 const Extents = struct { left: i32 = 0, right: i32 = 0, top: i32 = 0, bottom: i32 = 0 };
@@ -46,6 +50,16 @@ pub fn activeWindow(connection: *const Connection) ?xlib.Window {
     const window = readActiveWindow(connection);
     g_active = .{ .window = window };
     return window;
+}
+
+/// Whether `window` is one of the app's; quick to repeat for the active window, which the panels ask about every tick.
+pub fn isOwn(connection: *const Connection, window: xlib.Window) bool {
+    const active = if (g_active) |*active| active else return connection.isOwnWindow(window);
+    if (active.window != window) return connection.isOwnWindow(window);
+    if (active.is_own) |is_own| return is_own;
+    const is_own = connection.isOwnWindow(window);
+    active.is_own = is_own;
+    return is_own;
 }
 
 /// Whether override-redirect windows show over the desktop's own panels and menus, as on KWin, which keeps them above every window it manages.

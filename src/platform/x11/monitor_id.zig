@@ -3,6 +3,7 @@ const monitor_id = @import("../monitor_id.zig");
 const window_id = @import("../window_id.zig");
 const displays = @import("displays.zig");
 const handles = @import("handles.zig");
+const window_states = @import("window_states.zig");
 const geometry = @import("../../util/geometry.zig");
 
 const MonitorId = monitor_id.MonitorId;
@@ -11,7 +12,7 @@ const WindowId = window_id.WindowId;
 pub const VIRTUALIZES_DPI = false;
 
 pub fn forWindow(window: WindowId) ?MonitorId {
-    return idOf(displays.forRect(displays.windowRect(handles.windowOf(window)) orelse return null) orelse return null);
+    return idOf(displays.forRect(window_states.rectOf(handles.windowOf(window)) orelse return null) orelse return null);
 }
 
 pub fn nearestTo(point: geometry.Point) ?MonitorId {

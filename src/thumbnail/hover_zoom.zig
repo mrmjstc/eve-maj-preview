@@ -37,14 +37,13 @@ pub const HoverZoom = struct {
         // A blank thumbnail has no picture to enlarge.
         if (thumbnail.live_preview == null) return;
 
-        const windows = self.windows orelse blk: {
+        const windows = if (self.windows) |*created| created else blk: {
             // Click-through, so the thumbnail underneath keeps the mouse and decides when the zoom closes.
-            const created = thumbnail_windows.Pair.init(allocator, .{ .is_click_through = true }) catch |err| {
+            self.windows = thumbnail_windows.Pair.init(allocator, .{ .is_click_through = true }) catch |err| {
                 slog.err("Failed to create the hover zoom windows: {}", .{err});
                 return;
             };
-            self.windows = created;
-            break :blk created;
+            break :blk &self.windows.?;
         };
         const interaction = &config.interaction;
 
@@ -85,7 +84,7 @@ pub const HoverZoom = struct {
 
     pub fn hide(self: *HoverZoom) void {
         // Hidden before the preview stops, so the window never shows its empty background.
-        if (self.windows) |windows| windows.hide();
+        if (self.windows) |*windows| windows.hide();
         if (self.live_preview) |*preview| preview.deinit();
         self.live_preview = null;
         self.source_window = null;
@@ -123,7 +122,7 @@ pub const HoverZoom = struct {
 
     /// Text keeps the thumbnail's font sizes; only the canvas grows.
     fn drawOverlay(self: *HoverZoom, tools: *Tools, thumbnail: *const ThumbnailWindow, settings: look.RenderSettings, config: *const Config) void {
-        const windows = self.windows orelse return;
+        const windows = if (self.windows) |*created| created else return;
         const width = self.rect.width();
         const height = self.rect.height();
         var zoomed = settings;
@@ -131,7 +130,7 @@ pub const HoverZoom = struct {
         zoomed.overlay_height = height;
         // Its measured text is keyed by font only, and nothing clears it on a rename.
         self.render_cache.invalidate();
-        overlay.renderOverlay(tools, &self.render_cache, &windows, thumbnail, zoomed, config) catch |err| {
+        overlay.renderOverlay(tools, &self.render_cache, windows, thumbnail, zoomed, config) catch |err| {
             slog.err("Failed to render the hover zoom overlay for '{s}': {}", .{ thumbnail.character_name, err });
             return;
         };

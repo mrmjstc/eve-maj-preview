@@ -457,19 +457,6 @@ pub fn moveTo(connection: *const Connection, window: xlib.Window, rect: Rect) vo
     stage.markChildStale(child);
 }
 
-pub fn isShown(window: xlib.Window) bool {
-    const stage = if (g_stage) |*made| made else return false;
-    const child = stage.childOf(window) orelse return false;
-    return child.is_shown;
-}
-
-/// On the screen.
-pub fn rectOf(window: xlib.Window) ?Rect {
-    const stage = if (g_stage) |*made| made else return null;
-    const child = stage.childOf(window) orelse return null;
-    return child.rect;
-}
-
 pub fn setOpacity(window: xlib.Window, opacity: u8) void {
     const stage = if (g_stage) |*made| made else return;
     const child = stage.childOf(window) orelse return;
