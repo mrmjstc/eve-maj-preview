@@ -665,10 +665,16 @@ fn fillRoundedBoxWith(canvas: Canvas, box: Rect, radius: usize, corners: Corners
             const offset_x = arc_radius - @as(f32, @floatFromInt(column)) - 0.5;
             const coverage = std.math.clamp(arc_radius + 0.5 - @sqrt(offset_x * offset_x + offset_y * offset_y), 0, 1);
             const column_offset: i32 = @intCast(column);
-            if (rounds_left) blendPixel(canvas, box.left + column_offset, y, edge_argb, coverage);
-            if (rounds_right) blendPixel(canvas, box.right - 1 - column_offset, y, edge_argb, coverage);
+            if (rounds_left) paintArcPixel(canvas, box.left + column_offset, y, fill_argb, edge_argb, coverage);
+            if (rounds_right) paintArcPixel(canvas, box.right - 1 - column_offset, y, fill_argb, edge_argb, coverage);
         }
     }
+}
+
+/// A pixel wholly inside the arc replaces what's under it, as the rest of the box does, or a translucent box would be darker at its corners.
+fn paintArcPixel(canvas: Canvas, x: i32, y: i32, fill_argb: u32, edge_argb: u32, coverage: f32) void {
+    if (coverage < 1) return blendPixel(canvas, x, y, edge_argb, coverage);
+    fillBox(canvas, .fromSized(.{ .left = x, .top = y, .width = 1, .height = 1 }), fill_argb);
 }
 
 /// Over a premultiplied pixel, so it suits a transparent overlay as well as an opaque canvas; `coverage` is 0 to 1, on top of `argb`'s own alpha.
@@ -987,6 +993,14 @@ test "fillCornersRounded fills a translucent colour premultiplied, as GDI's laye
     var buffer: [4 * 4]u32 = @splat(0);
     fillCornersRounded(.{ .pixels = &buffer, .width = 4, .height = 4 }, .{ .left = 0, .top = 0, .right = 4, .bottom = 4 }, 1, .full, 0x80FFFFFF);
     try testing.expectEqual(0x80808080, buffer[1 * 4 + 1]);
+}
+
+test "fillCornersRounded leaves a translucent box over a dimmed canvas one shade right into its corners" {
+    var buffer: [12 * 12]u32 = @splat(0x60000000);
+    fillCornersRounded(.{ .pixels = &buffer, .width = 12, .height = 12 }, .{ .left = 0, .top = 0, .right = 12, .bottom = 12 }, 6, .full, 0xC8000000);
+    try testing.expectEqual(0x60000000, buffer[0]);
+    try testing.expectEqual(0xC8000000, buffer[6 * 12 + 6]);
+    try testing.expectEqual(0xC8000000, buffer[4 * 12 + 4]);
 }
 
 test "drawRectOutline moves a rect starting off the buffer onto its edge" {

@@ -45,8 +45,8 @@ const OTHER_REGION_DASH: usize = 6;
 pub const MAX_OTHER_REGIONS = 32;
 const HANDLE_SIZE: i32 = 8;
 const HANDLE_COLOR: u32 = 0xFFFFFFFF;
-const LABEL_PADDING_X: usize = 10;
-const LABEL_PADDING_Y: usize = 4;
+const LABEL_PADDING_X: i32 = 10;
+const LABEL_PADDING_Y: i32 = 4;
 const LABEL_CURSOR_OFFSET: i32 = 16;
 /// Enough for any monitor's width or height.
 const MAX_FIELD_DIGITS = 5;
@@ -97,7 +97,7 @@ pub const Status = enum { success, cancelled, too_small };
 pub const StartOptions = struct {
     /// The region's outline and Save's colour.
     accent_color: u32,
-    /// The size label's text.
+    /// The size label's and the hint's text.
     label_color: u32,
     /// The region to adjust; null drags out a new one.
     edit_region: ?Rect,
@@ -219,12 +219,17 @@ pub const Overlay = struct {
         const bounds = self.toLocal(self.session.hint_bounds);
         const left = bounds.left + @divTrunc(bounds.width() - width, 2);
         const top = bounds.top + @divTrunc(bounds.height() - height, 2);
-        pixel_buffer.fillRect(bitmap.canvas(), @intCast(@max(0, left)), @intCast(@max(0, top)), @intCast(width), @intCast(height), palette.HINT_BACKGROUND);
+        self.drawTextBackground(bitmap, .fromSized(.{ .left = left, .top = top, .width = width, .height = height }));
         var line_top = top + HINT_PADDING;
         for (lines, sizes) |line, size| {
             pen.draw(font, line, left + HINT_PADDING + HINT_LINE_PADDING_X, line_top + HINT_LINE_PADDING_Y, self.session.label_color);
             line_top += size.height + HINT_LINE_GAP;
         }
+    }
+
+    /// Drawn behind the hint and the size label; `box` is in bitmap coordinates.
+    fn drawTextBackground(self: *const Overlay, bitmap: *const OverlayBitmap, box: Rect) void {
+        pixel_buffer.fillCornersRounded(bitmap.canvas(), box, @intCast(self.scaled(palette.RADIUS)), .full, palette.HINT_BACKGROUND);
     }
 
     fn normalizedSelection(self: *const Overlay) Rect {
@@ -276,8 +281,8 @@ pub const Overlay = struct {
         const text = std.mem.print(&text_buffer, "{d} x {d}", .{ selection.width(), selection.height() }) catch unreachable;
 
         const text_size = font.measure(text);
-        const label_width: i32 = text_size.width + @as(i32, LABEL_PADDING_X * 2);
-        const label_height: i32 = text_size.height + @as(i32, LABEL_PADDING_Y * 2);
+        const label_width = text_size.width + LABEL_PADDING_X * 2;
+        const label_height = text_size.height + LABEL_PADDING_Y * 2;
 
         const bounds = self.monitorBoundsAt(self.session.current);
         const bounds_center = bounds.center();
@@ -288,12 +293,9 @@ pub const Overlay = struct {
         x = @max(bounds.left, @min(x, bounds.right - label_width));
         y = @max(bounds.top, @min(y, bounds.bottom - label_height));
 
-        const local_x: usize = @intCast(x - self.session.virtual_screen.left);
-        const local_y: usize = @intCast(y - self.session.virtual_screen.top);
-        pixel_buffer.fillRect(bitmap.canvas(), local_x, local_y, @intCast(label_width), @intCast(label_height), palette.HINT_BACKGROUND);
-        const text_x: i32 = @intCast(local_x + LABEL_PADDING_X);
-        const text_y: i32 = @intCast(local_y + LABEL_PADDING_Y);
-        pen.draw(font, text, text_x, text_y, self.session.label_color);
+        const box = self.toLocal(.fromSized(.{ .left = x, .top = y, .width = label_width, .height = label_height }));
+        self.drawTextBackground(bitmap, box);
+        pen.draw(font, text, box.left + LABEL_PADDING_X, box.top + LABEL_PADDING_Y, self.session.label_color);
     }
 
     /// Points are read from the cursor on the screen, as the overlay spans every monitor; false for an event left to the OS.

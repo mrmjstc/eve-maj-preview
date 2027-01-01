@@ -177,7 +177,9 @@ const HintBox = struct {
             slog.err("Failed to allocate the drag hint's bitmap: {}", .{err});
             return;
         };
-        bitmap.fill(palette.HINT_BACKGROUND);
+        bitmap.clear();
+        const radius = geometry.scalePixels(palette.RADIUS, geometry.dpiToScale(dpi));
+        pixel_buffer.fillCornersRounded(bitmap.canvas(), .fromSized(.{ .left = 0, .top = 0, .width = width, .height = height }), @intCast(radius), .full, palette.HINT_BACKGROUND);
         const pen = bitmap.pen();
         const text_color = color.withAlpha(config.thumbnail.character_name_text.color, 0xFF);
         var line_top: i32 = HINT_PADDING;
