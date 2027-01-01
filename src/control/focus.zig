@@ -27,6 +27,8 @@ pub const Tracker = struct {
     watch: ?ForegroundWatch = null,
     /// Which of HIDE_TIMERS are running.
     pending_hides: std.EnumSet(events.Timer) = .empty,
+    /// Whether focus leaving EVE has started the hides, so a tick doesn't start them again over what the user has since shown by hand.
+    has_left_eve: bool = false,
     /// The client hotkey cycling was last synced to; null while focus is outside EVE, so a client focused before its thumbnail exists is synced once it does.
     synced: ?WindowId = null,
     /// For the return-to-last-app hotkey: the last focused window that isn't a client, ours or the desktop shell.
@@ -64,6 +66,7 @@ pub const Tracker = struct {
     }
 
     fn cancelHideTimers(self: *Tracker, main_mailbox: ?Mailbox) void {
+        self.has_left_eve = false;
         for (HIDE_TIMERS) |timer| self.cancelHideTimer(main_mailbox, timer);
     }
 };
@@ -104,12 +107,14 @@ pub fn beforeActivate(app: *App, window: WindowId) void {
     app.persistent.cpu_priority.focusClient(&cpu_priority, app.scout.eveWindows(), window, .now());
 }
 
-/// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a focus or rename the focus hook missed.
+/// Per tick, after App.syncRoster: records the active client for auto-minimize, and takes up a rename or a change of focus the focus hook missed.
 pub fn afterActiveRefresh(app: *App, name_changes: []const scout.NameChange) void {
     const active = app.persistent.roster.active orelse return;
     if (app.persistent.roster.isEveClient(active)) app.persistent.auto_minimizer.recordFocus(active);
     if (!app.persistent.roster.contains(active)) {
         app.focus.synced = null;
+        // Windows can report another app's focus before that app has it, and the client still in front then cancels the hides.
+        if (!app.focus.has_left_eve and !active.isOwn() and !scout.matchesFilters(app.store.saved.window_filters.items, active)) startAutoHides(app);
         return;
     }
 
@@ -166,6 +171,11 @@ fn followForeground(app: *App, window: WindowId) void {
         return;
     }
     slog.debug("Untracked window focused ({x})", .{window.toInt()});
+    startAutoHides(app);
+}
+
+fn startAutoHides(app: *App) void {
+    app.focus.has_left_eve = true;
     const config = &app.store.live;
     startAutoHide(app, .hide_debounce, &config.thumbnail);
     startAutoHide(app, .list_hide_debounce, &config.list_view);
