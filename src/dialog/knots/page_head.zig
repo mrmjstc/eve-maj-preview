@@ -1,6 +1,7 @@
 //! The open tab's name and what it's for, its pages where it has several, and the settings the whole tab hangs on; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const hotkeys = @import("tabs/hotkeys.zig");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
 const tab_mod = @import("tab.zig");
@@ -38,8 +39,8 @@ pub fn show(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !?
     const shown_description = description(window, tab);
     if (shown_description.len > 0) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text(shown_description), .style = &style.page_description });
     try text.close(context);
+    try controls(window, context, mode, open_page);
     const picked = try pagePicker(window, context, mode, open_page);
-    try controls(window, context, mode, tab);
     try head.close(context);
     return picked;
 }
@@ -100,9 +101,9 @@ fn pagePicker(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) 
     return picked;
 }
 
-/// The settings that turn the whole tab on or off, or lead to its other half.
-fn controls(window: *Window, context: *ui.Frame, mode: Mode, tab: Tab) !void {
-    switch (tab) {
+/// The settings that turn the whole tab on or off, lead to its other half, or pick what it lists.
+fn controls(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !void {
+    switch (open_page.tab()) {
         .thumbnails => {
             if (Page.placement.isOffered(mode) and try widgets.glyphButton(context, .src(@src()), .tiles, "Where They Go", &style.add_button, false)) window.widgets.requestPlace(context, .{ .page = .placement });
             try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS);
@@ -110,7 +111,9 @@ fn controls(window: *Window, context: *ui.Frame, mode: Mode, tab: Tab) !void {
         // On both tabs it chooses between, so either can be turned on from the other.
         .client_list => try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS),
         .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Thumbnails are placed", &PLACEMENT_MODE_LABELS),
-        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
+        // Simple Mode has too few to filter.
+        .hotkeys => if (mode != .simple) try hotkeys.filter(window, context, open_page),
+        .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => {},
     }
 }
 

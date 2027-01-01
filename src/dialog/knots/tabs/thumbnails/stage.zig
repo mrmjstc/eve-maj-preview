@@ -33,8 +33,6 @@ const EXAMPLE_WIDTH: f32 = 148;
 const EXAMPLE_LEAST_WIDTH: f32 = 90;
 /// What the examples leave the main picture at the least.
 const MAIN_LEAST_WIDTH: f32 = 200;
-/// A text in a small picture is drawn at least this tall, to stay readable.
-const LEAST_TEXT_SIZE: f32 = 10;
 /// Within this many stage pixels a dragged chip locks flush to its anchor.
 const SNAP_DISTANCE: f32 = 5;
 
@@ -165,7 +163,7 @@ fn mainPicture(window: *Window, context: *ui.Frame, layout: *const Layout, color
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, STAGE_KEY.hash());
     const stage_box = measuredBox(ui_state, STAGE_KEY);
     const border_color = if (thumbnail.use_unique_character_border_colors) colors.names.colorFor(arena, chips.SAMPLE_NAME, &.{}) else profile.focusedBorderColor();
-    const stage = try picture.open(window, context, STAGE_KEY, layout.main, fillOf(thumbnail, border_color), thumbnail.thumbnail_opacity);
+    const stage = try picture.open(window, context, STAGE_KEY, layout.main, picture.fillOf(thumbnail, border_color), thumbnail.thumbnail_opacity);
 
     const button_style = try arena.create(ui.Style);
     button_style.* = style.preview_picture_button.with(.{ .width = .fixed(layout.main[0]), .height = .fixed(layout.main[1]) });
@@ -189,7 +187,7 @@ fn mainPicture(window: *Window, context: *ui.Frame, layout: *const Layout, color
             try fixedChip(window, context, part, look, layout);
         }
     }
-    if (thumbnail.show_border_when_focused) try picture.border(context, SCENE_KEY.indexed(3), .{ .width = thumbnail.border_width, .style = thumbnail.border_style, .color = border_color, .opacity = overlayOpacity(thumbnail) }, layout.main, layout.scale);
+    if (thumbnail.show_border_when_focused) try picture.border(context, SCENE_KEY.indexed(3), .{ .width = thumbnail.border_width, .style = thumbnail.border_style, .color = border_color, .opacity = picture.overlayOpacity(thumbnail) }, layout.main, layout.scale);
     try stage.close(context);
 
     const percent: u32 = @intFromFloat(@round(layout.scale * 100));
@@ -217,21 +215,21 @@ fn examplePicture(window: *Window, context: *ui.Frame, example: Example, size: [
     if (response.clicked) window.kept.thumbnails.picker.select(context, example.part());
 
     const own_border = if (thumbnail.use_unique_character_border_colors) colors.names.colorFor(arena, example.characterName(), &.{}) else profile.focusedBorderColor();
-    const stage = try picture.open(window, context, key.indexed(1), size, fillOf(thumbnail, own_border), thumbnail.thumbnail_opacity);
+    const stage = try picture.open(window, context, key.indexed(1), size, picture.fillOf(thumbnail, own_border), thumbnail.thumbnail_opacity);
     var name_look = chips.look(window, .character_name, thumbnail.thumbnail_opacity);
     if (name_look.is_shown) {
         name_look.color = sampleNameColor(arena, thumbnail, name_look.color, example.characterName(), colors);
-        try picture.text(context, key.indexed(2), name_look, example.characterName(), size, scale, readableScale(name_look, scale));
+        try picture.text(context, key.indexed(2), name_look, example.characterName(), size, scale, picture.readableScale(name_look, scale));
     }
     var system_look = chips.look(window, .system_name, thumbnail.thumbnail_opacity);
     if (system_look.is_shown and !window.session.global().get("simple_mode")) {
         system_look.color = sampleSystemColor(arena, profile, system_look.color, example.systemName(), colors);
-        try picture.text(context, key.indexed(3), system_look, example.systemName(), size, scale, readableScale(system_look, scale));
+        try picture.text(context, key.indexed(3), system_look, example.systemName(), size, scale, picture.readableScale(system_look, scale));
     }
     if (example == .alert) {
         var alert_look = chips.look(window, .alert, thumbnail.thumbnail_opacity);
         if (profile.notifications.alertFor(.warp_scrambled).text_color) |own_color| alert_look.color = (own_color & 0x00FFFFFF) | (alert_look.color & 0xFF000000);
-        if (alert_look.is_shown) try picture.text(context, key.indexed(4), alert_look, lang.text("Warp Scrambled"), size, scale, readableScale(alert_look, scale));
+        if (alert_look.is_shown) try picture.text(context, key.indexed(4), alert_look, lang.text("Warp Scrambled"), size, scale, picture.readableScale(alert_look, scale));
     }
     if (exampleBorder(profile, example)) |look| try picture.border(context, key.indexed(5), look, size, scale);
     try stage.close(context);
@@ -242,37 +240,16 @@ fn examplePicture(window: *Window, context: *ui.Frame, example: Example, size: [
 /// Null for none.
 fn exampleBorder(profile: *const config.Config, example: Example) ?picture.Border {
     const thumbnail = &profile.thumbnail;
-    const opacity = overlayOpacity(thumbnail);
-    const inactive: ?picture.Border = if (thumbnail.show_border_when_inactive) .{
-        .width = thumbnail.inactive_border_width,
-        .style = thumbnail.inactive_border_style,
-        .color = thumbnail.inactive_border_color,
-        .opacity = opacity,
-    } else null;
     return switch (example) {
-        .other => inactive,
-        .hovered => if (thumbnail.show_border_when_hovered) .{
-            .width = thumbnail.hover_border_width,
-            .style = thumbnail.hover_border_style,
-            .color = thumbnail.hover_border_color,
-            .opacity = opacity,
-        } else inactive,
+        .other => picture.inactiveBorder(thumbnail),
+        .hovered => picture.hoveredBorder(thumbnail),
         .alert => if (profile.notifications.enabled) .{
             .width = thumbnail.border_width,
             .style = thumbnail.border_style,
             .color = profile.notifications.alertFor(.warp_scrambled).border_color orelse palette.ERROR,
-            .opacity = opacity,
-        } else inactive,
+            .opacity = picture.overlayOpacity(thumbnail),
+        } else picture.inactiveBorder(thumbnail),
     };
-}
-
-fn fillOf(thumbnail: *const config.Thumbnail, border_color: u32) picture.Fill {
-    return if (thumbnail.show_live_preview) .live else .{ .blank = thumbnail.blankFill(border_color) };
-}
-
-/// The border fades with the texts, as one layer over the picture.
-fn overlayOpacity(thumbnail: *const config.Thumbnail) f32 {
-    return if (thumbnail.apply_opacity_to_overlay_texts) @as(f32, @floatFromInt(thumbnail.thumbnail_opacity)) / 255.0 else 1;
 }
 
 /// `color`, unless names have their own; keeps its alpha.
@@ -285,10 +262,6 @@ fn sampleNameColor(arena: std.mem.Allocator, thumbnail: *const config.Thumbnail,
 fn sampleSystemColor(arena: std.mem.Allocator, profile: *const config.Config, color: u32, name: []const u8, colors: *SampleColors) u32 {
     const own = profile.findSystemColor(name) orelse if (profile.thumbnail.system_name_text.uses_unique_colors) colors.systems.colorFor(arena, name, &.{}) else return color;
     return (own & 0x00FFFFFF) | (color & 0xFF000000);
-}
-
-fn readableScale(look: chips.Look, scale: f32) f32 {
-    return @max(scale, LEAST_TEXT_SIZE / @as(f32, @floatFromInt(@max(look.font_size, 1))));
 }
 
 /// One of the main picture's texts, dragged to move it or clicked to pick it; one that's off is skipped, or a ghost while it's picked.

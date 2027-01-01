@@ -619,7 +619,7 @@ fn actionHotkey(draft: *Draft, ini: *const Ini, section_name: []const u8, key: [
 fn globalHotkeys(draft: *Draft, ini: *const Ini) !void {
     try actionHotkey(draft, ini, "closeAllHotkeys", "closeAllClients", "hotkeys.hotkeyCloseAll", "Close All Clients");
     try actionHotkey(draft, ini, "minimizeAllHotkeys", "minimizeAllClients", "hotkeys.hotkeyMinimizeAll", "Minimize All Clients");
-    try actionHotkey(draft, ini, "toggleThumbnailsVisibilityHotkeys", "toggleThumbnailsVisibility", "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail/Client List Visibility");
+    try actionHotkey(draft, ini, "toggleThumbnailsVisibilityHotkeys", "toggleThumbnailsVisibility", "hotkeys.hotkeyToggleVisibility", "Toggle Visibility");
     try actionHotkey(draft, ini, "hotkeys", "suspendHotkey", "hotkeys.hotkeySuspend", "Toggle Suspend Hotkeys");
     try draft.setBool("hotkeys.requireEveFocus", qtBool(ini.get("hotkey", "onlyWhenEVEFocused")));
     try draft.setBool("hotkeys.resetGroupIndexOnNonGroupFocus", qtBool(ini.get("hotkey", "resetGroupIndexOnNonGroupFocus")));

@@ -12,6 +12,11 @@ pub fn typedCharacter(vk_code: u32) ?u32 {
     return win32.MapVirtualKeyW(vk_code, win32.MAPVK_VK_TO_CHAR) & ~DEAD_KEY_BIT;
 }
 
+pub fn keyWithScanCode(scan_code: u8) ?u32 {
+    const vk_code = win32.MapVirtualKeyW(scan_code, win32.MAPVK_VSC_TO_VK);
+    return if (vk_code == 0) null else vk_code;
+}
+
 pub fn keyTyping(character: u21) ?u32 {
     if (character > std.math.maxInt(u16)) return null;
     return keyFromScan(@bitCast(win32.VkKeyScanW(@intCast(character))));

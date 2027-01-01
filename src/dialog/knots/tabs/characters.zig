@@ -168,6 +168,7 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character:
     const display_field = try window.widgets.openField(context, .str("knots.character.display_name"), "Display Name", "Shown on the thumbnail and spoken aloud.");
     try window.bind.textBox(context, character, "display_name", "Same as character name");
     try display_field.close(context);
+    try window.hotkey.describeRow(context, &.{character.get("hotkey")}, "");
     const hotkey_field = try window.widgets.openField(context, .str("knots.character.hotkey"), "Direct Hotkey", "Brings this client to the front.");
     try window.hotkey.field(context, character, "hotkey");
     try hotkey_field.close(context);

@@ -614,6 +614,7 @@ pub extern "user32" fn GetSystemMetricsForDpi(nIndex: c_int, dpi: UINT) callconv
 pub extern "user32" fn GetAsyncKeyState(vKey: c_int) callconv(.c) c_short;
 pub extern "user32" fn MapVirtualKeyW(uCode: UINT, uMapType: UINT) callconv(.c) UINT;
 pub extern "user32" fn VkKeyScanW(ch: u16) callconv(.c) c_short;
+pub const MAPVK_VSC_TO_VK: UINT = 1;
 pub const MAPVK_VK_TO_CHAR: UINT = 2;
 pub extern "user32" fn keybd_event(bVk: BYTE, bScan: BYTE, dwFlags: DWORD, dwExtraInfo: usize) callconv(.c) void;
 pub const KEYEVENTF_KEYUP: DWORD = 0x0002;

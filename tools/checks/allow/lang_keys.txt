@@ -16,3 +16,5 @@ raw-text dialog/knots/tabs/about.zig:THANKS  # people's names
 raw-text dialog/knots/bind.zig:FONT_OPTIONS  # fonts' names
 raw-text dialog/knots/tabs/thumbnails/stage.zig:characterName  # made-up characters' names
 raw-text dialog/knots/tabs/thumbnails/stage.zig:systemName  # EVE's systems keep their names
+raw-text dialog/knots/tabs/hotkeys/keyboard.zig:MAIN_ROWS  # Esc reads the same in every language
+raw-text dialog/knots/tabs/hotkeys/keyboard.zig:NUMPAD_ROWS  # the numpad reads the same in every language

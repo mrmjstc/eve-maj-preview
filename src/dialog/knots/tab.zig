@@ -102,7 +102,9 @@ pub const Tab = enum {
             .placement => "Where thumbnails go, and how panels line up.",
             .map => "Your regions, with gates, kills and who's there.",
             .intel => "Reports from your intel channels, on the map and in a panel.",
-            .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+            .hotkeys => "Keys that work anywhere, not just in this window.",
+            .mouse => "What clicking and hovering over a thumbnail does.",
+            .notifications, .event_alerts, .chat_alerts, .notification_history => "",
         };
     }
 
@@ -173,6 +175,7 @@ pub const Page = enum {
     map,
     intel,
     hotkeys,
+    app_hotkeys,
     mouse,
     notifications,
     event_alerts,
@@ -192,7 +195,7 @@ pub const Page = enum {
             .placement => .placement,
             .map => .map,
             .intel => .intel,
-            .hotkeys => .hotkeys,
+            .hotkeys, .app_hotkeys => .hotkeys,
             .mouse => .mouse,
             .notifications => .notifications,
             .event_alerts => .event_alerts,
@@ -209,7 +212,9 @@ pub const Page = enum {
             .about => "About",
             .client_windows => "Windows",
             .window_filters => "Window Filters",
-            .overview, .characters, .hotkey_groups, .performance, .thumbnails, .client_list, .placement, .map, .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
+            .hotkeys => "Clients",
+            .app_hotkeys => "App and Outside EVE",
+            .overview, .characters, .hotkey_groups, .performance, .thumbnails, .client_list, .placement, .map, .intel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => self.tab().label(),
         };
     }
 
@@ -220,8 +225,8 @@ pub const Page = enum {
     /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
     pub fn isOneColumn(self: Page) bool {
         return switch (self) {
-            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement, .map, .intel => false,
-            .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
+            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement, .map, .intel, .hotkeys, .app_hotkeys, .mouse => false,
+            .notifications, .event_alerts, .chat_alerts, .notification_history => true,
         };
     }
 
@@ -229,7 +234,7 @@ pub const Page = enum {
     pub fn fills(self: Page) bool {
         return switch (self) {
             .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .intel, .event_alerts, .chat_alerts => true,
-            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .hotkeys, .mouse, .notifications, .performance => false,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .hotkeys, .app_hotkeys, .mouse, .notifications, .performance => false,
         };
     }
 
@@ -237,7 +242,7 @@ pub const Page = enum {
     fn firstMode(self: Page) Mode {
         return switch (self) {
             .overview, .app, .about, .characters, .thumbnails, .client_list, .hotkeys, .hotkey_groups => .simple,
-            .logs_and_prices, .client_windows, .performance, .placement, .map, .intel, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => .standard,
+            .logs_and_prices, .client_windows, .performance, .placement, .map, .intel, .app_hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => .standard,
             .window_filters => .advanced,
         };
     }

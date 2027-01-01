@@ -520,7 +520,7 @@ fn snapping(draft: *Draft, source: Source) !void {
 }
 
 fn globalHotkeys(draft: *Draft, source: Source) !void {
-    try actionHotkey(draft, firstSetting(&.{ .{ source.global, "HideShowThumbnailsHotkey" }, .{ source.shortcuts, "HideThumbnailsHotkey" } }), "hotkeys.hotkeyToggleVisibility", "Toggle Thumbnail/Client List Visibility");
+    try actionHotkey(draft, firstSetting(&.{ .{ source.global, "HideShowThumbnailsHotkey" }, .{ source.shortcuts, "HideThumbnailsHotkey" } }), "hotkeys.hotkeyToggleVisibility", "Toggle Visibility");
     try actionHotkey(draft, firstSetting(&.{ .{ source.global, "CloseAllClientsHotkey" }, .{ source.shortcuts, "Close_All_EVE_Win_Hotkey" } }), "hotkeys.hotkeyCloseAll", "Close All Clients");
     try actionHotkey(draft, values.get(source.shortcuts, "Close_Active_EVE_Win_Hotkey"), "hotkeys.hotkeyCloseActive", "Close Focused Client");
     try actionHotkey(draft, values.get(source.shortcuts, "Exit_Program_Hotkey"), "hotkeys.hotkeyExitApp", "Exit App");

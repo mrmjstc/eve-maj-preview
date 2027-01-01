@@ -37,6 +37,9 @@ const MIN_KEYS_WIDTH = 48;
 /// The cap standing for the keys showKeys leaves out.
 const LEFT_OUT_CAP = "\u{2026}";
 
+/// What each combo is set for, named as the window shows it.
+pub const Holders = std.array_hash_map.Auto(u32, std.ArrayList([]const u8));
+
 /// A field waiting for a key; the window's input feeds it until something is captured or it's cancelled.
 const Recording = struct {
     id: u64,
@@ -146,6 +149,16 @@ pub const Recorder = struct {
                 return true;
             },
         }
+    }
+
+    /// Explains the row opened next, whose fields hold `keys`: with `hint`, in English, or with what else one of them is set for.
+    pub fn describeRow(self: *Recorder, context: *ui.Frame, keys: []const KeyList, hint: []const u8) !void {
+        for (keys) |list| {
+            for (list.slice()) |combo| {
+                if (std.mem.findScalar(u32, self.conflicts, combo) != null) return self.widgets.warnRow(try conflictText(self.session, context.arena(), combo));
+            }
+        }
+        if (hint.len > 0) self.widgets.describeRow(hint);
     }
 
     /// Each combo as key caps joined by "or", each removable on its own, then + to add one, plus a typing button in Advanced Mode.
@@ -461,17 +474,33 @@ pub fn findConflicts(session: *session_mod.Session, arena: std.mem.Allocator) ![
 
 /// Every hotkey the edited documents register for `combo`, named as the window shows it and joined with ", "; names are made in `arena`.
 pub fn writeHolders(session: *session_mod.Session, arena: std.mem.Allocator, writer: *std.Io.Writer, combo: u32) !void {
-    const settings = planSettings(session);
-    var planned = try plan.build(arena, settings);
-    defer planned.deinit();
-    var names: std.ArrayList([]const u8) = .empty;
-    for (planned.entries.items) |entry| {
-        if (std.mem.findScalar(u32, entry.keys.slice(), combo) != null) try addHolders(arena, &names, settings, entry.action);
-    }
+    const all = try holders(session, arena);
+    const names = all.get(combo) orelse return;
     for (names.items, 0..) |name, index| {
         if (index > 0) try writer.writeAll(", ");
         try writer.writeAll(name);
     }
+}
+
+/// Every combo the edited documents register; allocated in `arena`.
+pub fn holders(session: *session_mod.Session, arena: std.mem.Allocator) !Holders {
+    const settings = planSettings(session);
+    var planned = try plan.build(arena, settings);
+    defer planned.deinit();
+    var found: Holders = .empty;
+    for (planned.entries.items) |entry| {
+        for (entry.keys.slice()) |combo| try addHolders(arena, (try found.getOrPutValue(arena, combo, .empty)).value_ptr, settings, entry.action);
+    }
+    return found;
+}
+
+/// Says what `combo`, one of findConflicts', is set for and that it blocks saving; made in `arena`.
+pub fn conflictText(session: *session_mod.Session, arena: std.mem.Allocator, combo: u32) ![]const u8 {
+    var key_name: std.Io.Writer.Allocating = .init(arena);
+    try writeCombos(&key_name.writer, &.{combo});
+    var names: std.Io.Writer.Allocating = .init(arena);
+    try writeHolders(session, arena, &names.writer, combo);
+    return lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = names.written() });
 }
 
 /// Combos as key_names writes them, e.g. "Ctrl+1, 1".

@@ -200,7 +200,7 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, group: Gro
 
 fn keyRows(window: *Window, context: *ui.Frame, group: GroupRef, comptime keys: []const GroupKey) !void {
     inline for (keys) |key| {
-        window.widgets.describeRow(key.hint);
+        try window.hotkey.describeRow(context, &.{group.get(key.field)}, key.hint);
         const row = try window.widgets.openWrappingBinding(context, .str("knots.groups.key:" ++ key.field), key.label);
         try window.hotkey.field(context, group, key.field);
         try row.close(context);

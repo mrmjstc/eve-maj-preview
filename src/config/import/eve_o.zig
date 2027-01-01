@@ -78,7 +78,7 @@ const WINFORMS_KEYS = [_]struct { []const u8, u32 }{
 /// The app-wide hotkeys: a string in EVE-O Preview Plus, a list in Proopai's version.
 const ACTIONS = [_]Action{
     .{ .keys = &.{ "MinimizeAllClientsHotkeys", "MinimizeAllClientsHotkey" }, .path = "hotkeys.hotkeyMinimizeAll", .label = "Minimize All Clients" },
-    .{ .keys = &.{ "ToggleHideAllPreviewsHotkeys", "ToggleHideActiveClientsHotkey" }, .path = "hotkeys.hotkeyToggleVisibility", .label = "Toggle Thumbnail/Client List Visibility" },
+    .{ .keys = &.{ "ToggleHideAllPreviewsHotkeys", "ToggleHideActiveClientsHotkey" }, .path = "hotkeys.hotkeyToggleVisibility", .label = "Toggle Visibility" },
     .{ .keys = &.{"ToggleHotkeysHotkeys"}, .path = "hotkeys.hotkeySuspend", .label = "Toggle Suspend Hotkeys" },
 };
 

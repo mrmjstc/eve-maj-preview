@@ -318,18 +318,6 @@ pub const Bind = struct {
         return context.arena().dupe(u8, if (context.ui().focused(key.hash())) self.typedText(key) else saved);
     }
 
-    /// For a string that isn't one setting; returns the text once the box loses focus with it changed, borrowed from the frame's arena.
-    pub fn stringBox(self: *Bind, context: *ui.Frame, key: ui.Key, current: []const u8, placeholder: []const u8, box_style: *const ui.Style) !?[]const u8 {
-        const edit: Edit = try .begin(self, context, key);
-        var committed: ?[]const u8 = null;
-        if (edit.left_holding) |left| {
-            if (!std.mem.eql(u8, left, current)) committed = try context.arena().dupe(u8, left);
-        }
-        try edit.follow(committed orelse current);
-        try edit.draw(context, box_style, lang.text(placeholder));
-        return committed;
-    }
-
     /// optionalValueBox with `unit` inside the box, e.g. "px".
     pub fn optionalUnitValueBox(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?i32, placeholder: []const u8, unit: []const u8) !Typed {
         const shown_unit = lang.text(unit);
@@ -387,7 +375,7 @@ pub const Bind = struct {
         const min = options.min orelse if (bounds) |b| b[0] else 0;
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
-        const row = try self.widgets.openSliderBinding(context, key, label);
+        const row = try self.widgets.openBinding(context, key, label);
         if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null, &style.unit_field_input)) |value| {
             ref.set(field, numberFrom(F, value));
         }
@@ -414,7 +402,7 @@ pub const Bind = struct {
         ref.set(field, change.color());
     }
 
-    /// The RGB of an ARGB setting, keeping its alpha, which alphaSlider sets; its Reset restores the default's RGB.
+    /// The RGB of an ARGB setting, keeping its alpha; its Reset restores the default's RGB.
     pub fn rgb(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         const row = try self.widgets.openBinding(context, fieldKey(ref, field), label);
         try self.rgbBox(context, ref, field);
@@ -428,19 +416,10 @@ pub const Bind = struct {
         ref.set(field, (pick.argb & 0x00FFFFFF) | (argb & 0xFF000000));
     }
 
-    /// The alpha of an ARGB setting as a slider row with its % box, keeping its RGB.
-    pub fn alphaSlider(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
-        const key = fieldKey(ref, field).indexed(11);
-        const row = try self.widgets.openBinding(context, key, label);
-        try self.alphaControls(context, ref, field, key, null);
-        try row.close(context);
-    }
-
-    /// alphaSlider with rgb's picker after its % box, on one row; they drop under the label where they don't fit beside it.
+    /// An ARGB setting's opacity and color on one row; they drop under the label where they don't fit beside it.
     pub fn rgbAlpha(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         const key = fieldKey(ref, field).indexed(11);
         const row = try self.widgets.openWrappingBinding(context, key, label);
-        // Fixed even in a field group, to leave room for the swatch.
         self.widgets.useRowPart(lang.text("Opacity"));
         try self.alphaControls(context, ref, field, key, self.widgets.fixedSlider());
         self.widgets.useRowPart(lang.text("Color"));

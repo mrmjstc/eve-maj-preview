@@ -190,6 +190,7 @@ pub const Row = struct {
     controls: ?Rect = null,
     /// openField's hint, already translated, drawn under the controls.
     hint_below: []const u8 = "",
+    hint_below_style: *const ui.Style = &style.row_hint,
 
     pub fn close(self: Row, context: *ui.Frame) !void {
         const open = &self.widgets.open;
@@ -200,8 +201,9 @@ pub const Row = struct {
         open.binding_row = null;
         open.row_label = null;
         open.row_part = null;
+        open.row_room_shares = 1;
         if (self.controls) |controls| try controls.close(context);
-        if (self.hint_below.len > 0) try context.e(Text{ .selectable = false, .key = partKey(self.rect.key, .detail), .content = self.hint_below, .style = &style.row_hint });
+        if (self.hint_below.len > 0) try context.e(Text{ .selectable = false, .key = partKey(self.rect.key, .detail), .content = self.hint_below, .style = self.hint_below_style });
         try self.rect.close(context);
         if (self.divider) |divider| try divider.close(context);
     }
@@ -238,13 +240,14 @@ pub const Columns = struct {
     widgets: *Widgets,
     row: Rect,
     column: Rect,
+    right_style: *const ui.Style,
     /// A search left nothing in the left column, so the right one is drawn in its place.
     is_left_hidden: bool,
 
     /// Closes the left column and opens the right one.
     pub fn next(self: *Columns, context: *ui.Frame) !void {
         try self.column.close(context);
-        self.column = .{ .key = self.row.key.indexed(2), .style = &style.page_column };
+        self.column = .{ .key = self.row.key.indexed(2), .style = self.right_style };
         self.widgets.search.captureColumn(self.column.key.hash());
         _ = try self.column.open(context);
     }
@@ -290,23 +293,6 @@ pub const EmptyState = struct {
     pub fn close(self: EmptyState, context: *ui.Frame) !void {
         try self.actions.close(context);
         try self.state.close(context);
-    }
-};
-
-/// What openFieldGroup returns; closing it puts back the row settings it replaced.
-pub const FieldGroup = struct {
-    /// Borrows the Widgets that opened it.
-    widgets: *Widgets,
-    row: Rect,
-    column: Rect,
-    was_aligned: bool,
-    was_in_field_group: bool,
-
-    pub fn close(self: FieldGroup, context: *ui.Frame) !void {
-        self.widgets.modes.is_aligned = self.was_aligned;
-        self.widgets.modes.is_in_field_group = self.was_in_field_group;
-        try self.column.close(context);
-        try self.row.close(context);
     }
 };
 
@@ -533,12 +519,10 @@ pub const ReorderList = struct {
     }
 };
 
-/// How the rows drawn next look, set by the use*Rows calls and openFieldGroup, each of which the caller puts back.
+/// How the rows drawn next look, set by the use*Rows calls, each of which the caller puts back.
 const Modes = struct {
     /// Set by useAlignedRows: rows put their label left and their control at the right edge.
     is_aligned: bool = false,
-    /// Set by openFieldGroup: its rows go undivided, with softer labels.
-    is_in_field_group: bool = false,
     /// Set by useUndividedRows: rows that belong with the one above go without a divider.
     is_undivided: bool = false,
     /// Set by useRowGroup: what rows put before their label in their controls' names; borrowed for the frame.
@@ -574,6 +558,10 @@ const Open = struct {
     row_part: ?[]const u8 = null,
     /// Set by describeRow for the card row opened next; already translated and borrowed for the frame, empty for none.
     row_hint: []const u8 = "",
+    /// Set by warnRow: `row_hint` is a problem rather than an explanation.
+    is_row_hint_warning: bool = false,
+    /// Set by splitRowRoom: how many equal parts controlsRoom divides the row's room into.
+    row_room_shares: usize = 1,
     /// Set by markRow for the card row opened next.
     row_glyph: ?glyphs.Glyph = null,
     /// Set by usePageWidth, for openColumns.
@@ -673,12 +661,24 @@ pub const Widgets = struct {
     /// Two columns of cards, the left one open, or one under the other where a column would be too narrow; the caller closes it.
     pub fn openColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
         const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
+        return self.openSizedColumns(context, key, column_width >= style.MIN_COLUMN_WIDTH, &style.page_column);
+    }
+
+    /// openColumns whose right column is `right_width` wide beside the left one, for a picture, and whose left one takes the rest.
+    pub fn openUnevenColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, right_width: f32) !Columns {
+        const left_width = self.open.page_width - style.COLUMN_GAP - right_width;
+        const are_side_by_side = left_width >= style.MIN_UNEVEN_COLUMN_WIDTH;
+        return self.openSizedColumns(context, key, are_side_by_side, if (are_side_by_side) try withWidth(context, &style.page_column, right_width) else &style.page_column);
+    }
+
+    fn openSizedColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, are_side_by_side: bool, right_style: *const ui.Style) !Columns {
         const left_key = key.indexed(1);
         const is_left_hidden = !self.search.columnHasMatches(left_key.hash());
         const columns: Columns = .{
             .widgets = self,
-            .row = .{ .key = key, .style = if (column_width < style.MIN_COLUMN_WIDTH) &style.page_columns_stacked else &style.page_columns },
+            .row = .{ .key = key, .style = if (are_side_by_side) &style.page_columns else &style.page_columns_stacked },
             .column = .{ .key = left_key, .style = if (is_left_hidden) &style.page_column_hidden else &style.page_column },
+            .right_style = right_style,
             .is_left_hidden = is_left_hidden,
         };
         self.search.captureColumn(left_key.hash());
@@ -743,14 +743,24 @@ pub const Widgets = struct {
 
     /// Under a card's rows, in English: what none of their hints has room for, then a link to where that's set.
     pub fn cardNote(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, target: ?NoteLink) !void {
+        return self.cardNoteWithLinks(context, key, content, if (target) |to| &.{to} else &.{});
+    }
+
+    /// cardNote for something set in several places.
+    pub fn cardNoteWithLinks(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, targets: []const NoteLink) !void {
         const shown = lang.text(content);
         self.search.captureText(shown);
         const box = Rect{ .key = key, .style = &style.card_note };
         _ = try box.open(context);
         try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = &style.hint });
-        if (target) |to| {
-            const label = try context.arena().print("{s} \u{203A}", .{lang.text(to.label)});
-            if (try link(context, key.indexed(2), label)) self.requestPlace(context, to.place);
+        if (targets.len > 0) {
+            const links = Rect{ .key = key.indexed(2), .style = &style.card_note_links };
+            _ = try links.open(context);
+            for (targets, 0..) |to, index| {
+                const label = try context.arena().print("{s} \u{203A}", .{lang.text(to.label)});
+                if (try link(context, links.key.indexed(index), label)) self.requestPlace(context, to.place);
+            }
+            try links.close(context);
         }
         try box.close(context);
     }
@@ -769,7 +779,14 @@ pub const Widgets = struct {
     /// describeRow with `shown` already translated, e.g. a count; borrowed for the frame.
     pub fn describeRowAs(self: *Widgets, shown: []const u8) void {
         self.open.row_hint = shown;
+        self.open.is_row_hint_warning = false;
         self.search.captureText(shown);
+    }
+
+    /// In place of describeRow: what's wrong with the setting in the card row opened next, already translated; borrowed for the frame.
+    pub fn warnRow(self: *Widgets, shown: []const u8) void {
+        self.open.row_hint = shown;
+        self.open.is_row_hint_warning = true;
     }
 
     /// Puts `glyph` before the label of the card row opened next.
@@ -785,11 +802,6 @@ pub const Widgets = struct {
     /// openSection for a title another section shares, keyed by `name`.
     pub fn openNamedSection(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style) !Section {
         return self.openScopedSection(context, name, title, hint, section_style, .profile, null);
-    }
-
-    /// openSection for settings of `scope`, with `picker` beside its heading when it has one.
-    pub fn openPickerSection(self: *Widgets, context: *ui.Frame, comptime title: []const u8, comptime hint: []const u8, section_style: *const ui.Style, scope: SectionScope, picker: ?HeadingPicker) !Section {
-        return self.openScopedSection(context, title, title, hint, section_style, scope, picker);
     }
 
     /// A label-then-controls row; the caller adds the controls and closes it.
@@ -810,14 +822,18 @@ pub const Widgets = struct {
 
     /// openBinding whose controls drop under the label when they don't fit beside it; aligned rows only, elsewhere it's openBinding.
     pub fn openWrappingBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-        if (!self.modes.is_aligned) return self.openBinding(context, key, label);
+        return self.openNamedWrappingBinding(context, key, lang.text(label));
+    }
+
+    /// openWrappingBinding with `shown` already translated, or the user's own name for it.
+    pub fn openNamedWrappingBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, shown: []const u8) !Row {
+        if (!self.modes.is_aligned) return self.openNamedBinding(context, key, shown);
         const ui_state = context.ui();
         const controls_key = key.indexed(ROW_CONTROLS_INDEX);
         // Unmeasured, the controls stay beside the label for a frame, then move if they don't fit.
         if (ui_state.state.get(.measured, controls_key.hash()) == null) context.requestRedraw();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, controls_key.hash());
-        const shown = lang.text(label);
-        const label_style = try self.alignedLabelStyle(context, shown);
+        const label_style = try alignedLabelStyle(context, shown);
         // The controls fit their content on either line, so last frame's width can't flip the choice back.
         const controls_width = measuredBox(ui_state, controls_key).w();
         const room = measuredBox(ui_state, key).w() - 2 * style.ROW_INSET;
@@ -845,36 +861,6 @@ pub const Widgets = struct {
         _ = try controls.open(context);
         row.controls = controls;
         return row;
-    }
-
-    /// openBinding for a slider; in a field group its label only fits its text, leaving the spare width to the slider.
-    pub fn openSliderBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
-        if (!self.modes.is_in_field_group) return self.openBinding(context, key, label);
-        const row = try self.openSettingsRow(context, key, &style.aligned_row, .settings);
-        const shown = lang.text(label);
-        self.search.captureText(shown);
-        const fitted = try context.arena().create(ui.Style);
-        fitted.* = style.label_aligned_grouped.with(.{ .width = .fixed(@ceil(try textWidth(context, shown, &style.label_aligned_grouped))) });
-        try self.rowLabel(context, key, key.indexed(1), shown, fitted);
-        return row;
-    }
-
-    /// A label beside a column of aligned rows without dividers, e.g. a set of switches; the caller closes it.
-    pub fn openFieldGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !FieldGroup {
-        if (self.modes.is_aligned and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
-        self.open.last_labelled_row = null;
-        const row = Rect{ .key = key, .style = &style.field_group };
-        _ = try row.open(context);
-        const shown = lang.text(label);
-        self.search.captureText(shown);
-        // The group's label sits a row's inset in, so its column is that much narrower.
-        try boxedText(context, key.indexed(1), label, &style.field_group_label, &style.field_group_label_text);
-        const column = Rect{ .key = key.indexed(2), .style = &style.field_group_column };
-        _ = try column.open(context);
-        const group: FieldGroup = .{ .widgets = self, .row = row, .column = column, .was_aligned = self.modes.is_aligned, .was_in_field_group = self.modes.is_in_field_group };
-        self.modes.is_aligned = true;
-        self.modes.is_in_field_group = true;
-        return group;
     }
 
     /// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
@@ -909,7 +895,7 @@ pub const Widgets = struct {
         return fields;
     }
 
-    /// A label over its control over `hint`, e.g. a name among the fields over a list item's cards; the caller adds the control and closes it.
+    /// A label over its control over `hint`, or what warnRow said, e.g. a name among the fields over a list item's cards; the caller adds the control and closes it.
     pub fn openField(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, hint: []const u8) !Row {
         var row = try self.openSettingsRow(context, key, &style.field, .flush);
         const shown = lang.text(label);
@@ -919,6 +905,11 @@ pub const Widgets = struct {
         try self.rowLabel(context, key, key.indexed(1), shown, &style.field_label);
         row.hint_below = lang.text(hint);
         self.search.captureText(row.hint_below);
+        if (self.open.row_hint.len > 0) {
+            row.hint_below = self.open.row_hint;
+            row.hint_below_style = &style.row_hint_warning;
+            self.open.row_hint = "";
+        }
         return row;
     }
 
@@ -1070,16 +1061,20 @@ pub const Widgets = struct {
 
     /// The width laid over a hotkey box in these rows, like slider's track; null keeps it growing.
     pub fn hotkeyWidth(self: *const Widgets) ?*const ui.Style {
-        if (self.modes.is_in_field_group) return &style.hotkey_width_grouped;
-        if (self.modes.is_aligned) return &style.hotkey_width_aligned;
-        return null;
+        return if (self.modes.is_aligned) &style.hotkey_width_aligned else null;
     }
 
     /// The width the open binding row's controls have beside its label on one line, or under it once wrapped; null outside one or before it's measured.
     pub fn controlsRoom(self: *const Widgets, context: *ui.Frame) !?f32 {
         const row = self.open.binding_row orelse return null;
-        const label = row.label orelse return row.room;
-        return row.room - try labelWidth(context, label, row.label_style) - style.aligned_row.gap.?;
+        const room = if (row.label) |label| row.room - try labelWidth(context, label, row.label_style) - style.aligned_row.gap.? else row.room;
+        const shares: f32 = @floatFromInt(self.open.row_room_shares);
+        return (room - style.row_controls.gap.? * (shares - 1)) / shares;
+    }
+
+    /// Gives each of the open binding row's `count` controls an equal part of controlsRoom, until the row closes.
+    pub fn splitRowRoom(self: *Widgets, count: usize) void {
+        self.open.row_room_shares = count;
     }
 
     /// The caller's own cells, spaced and divided like aligned rows; the caller closes it.
@@ -1419,7 +1414,7 @@ pub const Widgets = struct {
 
     /// Returns whether the user moved it this frame.
     pub fn slider(self: *const Widgets, context: *ui.Frame, key: ui.Key, value: *f32, range: SliderRange) !bool {
-        const track_style = if (self.modes.is_in_field_group) &style.slider_box_grouped else if (self.modes.is_aligned) self.fixedSlider() else &style.slider_box;
+        const track_style = if (self.modes.is_aligned) self.fixedSlider() else &style.slider_box;
         return self.sizedSlider(context, key, value, range, track_style);
     }
 
@@ -1459,7 +1454,7 @@ pub const Widgets = struct {
         if (shown.len == 0) return self.toggleSwitch(context, key, is_checked);
 
         const row = try self.openRow(context, key.indexed(9));
-        try self.rowLabel(context, key.indexed(9), key.indexed(8), shown, try self.alignedLabelStyle(context, shown));
+        try self.rowLabel(context, key.indexed(9), key.indexed(8), shown, try alignedLabelStyle(context, shown));
         const is_flipped = try self.toggleSwitch(context, key, is_checked);
         try row.close(context);
         if (is_flipped) return true;
@@ -1750,13 +1745,13 @@ pub const Widgets = struct {
         const column = Rect{ .key = partKey(row_key, .column), .style = column_style };
         _ = try column.open(context);
         try context.e(label);
-        try context.e(Text{ .selectable = false, .key = partKey(row_key, .detail), .content = hint, .style = &style.row_hint });
+        try context.e(Text{ .selectable = false, .key = partKey(row_key, .detail), .content = hint, .style = if (self.open.is_row_hint_warning) &style.row_hint_warning else &style.row_hint });
         try column.close(context);
     }
 
     /// Against the controls when aligned, else in the label column.
     fn rowLabelStyle(self: *Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
-        return if (self.modes.is_aligned) self.alignedLabelStyle(context, shown) else &style.label;
+        return if (self.modes.is_aligned) alignedLabelStyle(context, shown) else &style.label;
     }
 
     /// Widens every list, from the next frame, to fit `footer`'s buttons.
@@ -1778,8 +1773,8 @@ pub const Widgets = struct {
     }
 
     /// Grows against the row's controls but never below `shown`'s longest word, so a crowded row wraps its label between words rather than inside one.
-    fn alignedLabelStyle(self: *const Widgets, context: *ui.Frame, shown: []const u8) !*const ui.Style {
-        const base = if (self.modes.is_in_field_group) &style.label_aligned_grouped else &style.label_aligned;
+    fn alignedLabelStyle(context: *ui.Frame, shown: []const u8) !*const ui.Style {
+        const base = &style.label_aligned;
         var widest: f32 = 0;
         var words = std.mem.tokenizeScalar(u8, shown, ' ');
         while (words.next()) |word| widest = @max(widest, try textWidth(context, word, base));
@@ -1797,7 +1792,7 @@ pub const Widgets = struct {
     /// Counts the row: the section's first has no divider above it.
     fn nextRowHasDivider(self: *Widgets) bool {
         defer self.open.section_row_count += 1;
-        return !self.modes.is_in_field_group and !self.modes.is_undivided and self.open.section != null and self.open.section_row_count > 0;
+        return !self.modes.is_undivided and self.open.section != null and self.open.section_row_count > 0;
     }
 
     /// A settings row is lit anywhere in last frame's box, since knots only hovers the innermost element.

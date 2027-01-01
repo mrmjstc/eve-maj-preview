@@ -123,6 +123,8 @@ const SECTION_GAP = 18;
 const CARD_GAP = 12;
 /// Either side of a tab, its heading and the footer; the scrollbar draws inside the right one, so cards don't shift when a tab scrolls.
 pub const PAGE_MARGIN = 24;
+/// Above a tab's first heading, for a picker beside it to hang into.
+const PAGE_TOP_MARGIN = 12;
 /// Under a tab's last card.
 pub const PAGE_BOTTOM_MARGIN = 16;
 const CARD_BORDER_WIDTH = 1;
@@ -219,7 +221,14 @@ pub const tab_glyph: Style = .{ .width = .fixed(glyphs.TAB_SIZE), .height = .fix
 pub const tab_note: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 
 /// The open tab's name and what it's for, over its settings and out of their scroll pane.
-pub const page_head: Style = .{ .width = .grow(), .height = .fixed(66), .direction = .row, .@"align" = .center, .gap = 14, .padding = .xy(PAGE_MARGIN, 0) };
+pub const page_head: Style = .{
+    .width = .grow(),
+    .height = .{ .kind = .fit, .min = 54 },
+    .direction = .row,
+    .@"align" = .center,
+    .gap = 14,
+    .padding = .init(PAGE_TOP_MARGIN, PAGE_MARGIN, 0, PAGE_MARGIN),
+};
 pub const page_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 1 };
 /// The tab's name, and the switch of the feature it's about.
 pub const page_title_row: Style = .{ .direction = .row, .@"align" = .center, .gap = 12 };
@@ -258,16 +267,16 @@ const page_scroll_pane: Style = .{
 pub const page_scroll: ScrollPane = .{
     .pane = &page_scroll_pane,
     .scrolling = &page_scroll_pane,
-    .content = &.{ .width = .grow(), .direction = .column, .gap = CARD_GAP, .padding = .init(0, 0, PAGE_BOTTOM_MARGIN, 0) },
+    .content = &.{ .width = .grow(), .direction = .column, .gap = CARD_GAP, .padding = .init(PAGE_TOP_MARGIN, 0, PAGE_BOTTOM_MARGIN, 0) },
 };
 /// page_scroll for a tab that isOneColumn, its sections kept as far apart as a detail pane's.
 pub const one_column_scroll: ScrollPane = .{
     .pane = &page_scroll_pane,
     .scrolling = &page_scroll_pane,
-    .content = &.{ .width = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(0, 0, PAGE_BOTTOM_MARGIN, 0) },
+    .content = &.{ .width = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(PAGE_TOP_MARGIN, 0, PAGE_BOTTOM_MARGIN, 0) },
 };
 /// The tab's content when the tab fills it itself; with no right margin, card_columns' detail pane can put its scrollbar where page_scroll's is.
-pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(0, 0, PAGE_BOTTOM_MARGIN, PAGE_MARGIN) };
+pub const content_fill: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = SECTION_GAP, .padding = .init(PAGE_TOP_MARGIN, 0, PAGE_BOTTOM_MARGIN, PAGE_MARGIN) };
 /// The right margin of content_fill's other sections and notices; card_columns' detail pane keeps its own.
 pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(0, PAGE_MARGIN, 0, 0) };
 /// card_columns' heading in content_fill, kept in like fill_tab_inset.
@@ -277,6 +286,8 @@ pub const section_intro_inset: Style = section_intro.with(.{ .padding = fill_tab
 pub const COLUMN_GAP = 20;
 /// Under this, a row's label and hint are left too little room beside its controls, so the columns stack.
 pub const MIN_COLUMN_WIDTH = 364;
+/// MIN_COLUMN_WIDTH for the column beside widgets.openUnevenColumns' picture, whose rows have only switches.
+pub const MIN_UNEVEN_COLUMN_WIDTH = 280;
 pub const page_columns: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = COLUMN_GAP };
 pub const page_columns_stacked: Style = page_columns.with(.{ .direction = .column, .gap = page_column.gap });
 pub const page_column: Style = .{ .width = .grow(), .direction = .column, .gap = 16 };
@@ -299,6 +310,7 @@ pub const card_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{
 /// A row's label over its hint.
 pub const row_text: Style = .{ .direction = .column };
 pub const row_hint: Style = hint.with(.{ .foreground = .{ .color = ROW_HINT_TEXT } });
+pub const row_hint_warning: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// Around a glyph before a row's label, set in from the row's hover fill and a little off the label.
 pub const row_glyph_box: Style = .{ .padding = .xy(4, 0) };
 pub const row_glyph: Style = .{ .width = .fixed(glyphs.ICON_SIZE), .height = .fixed(glyphs.ICON_SIZE) };
@@ -448,14 +460,6 @@ const detail_scroll_pane: Style = .{
     .overflow = .scroll_y,
 };
 
-/// widgets.openFieldGroup's row: its label stays at the top beside a taller column.
-pub const field_group: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = 8 };
-/// Drops the label to line up with the first control's text, and insets it like a row's own label.
-pub const field_group_label: Style = .{ .padding = .init(6, 0, 0, ROW_INSET) };
-/// Short of label's column by its rows' inset, so a group's row labels line up with the controls around it.
-pub const field_group_label_text: Style = label.with(.{ .width = .fixed(LABEL_WIDTH - ROW_INSET) });
-pub const field_group_column: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
-
 pub const text_input: Style = .{
     .width = .grow(),
     .height = .fixed(CONTROL_HEIGHT),
@@ -528,8 +532,6 @@ pub const section_hint_box: Style = .{ .width = .grow() };
 pub const label: Style = .{ .width = .fixed(LABEL_WIDTH), .wrap = true, .foreground = .{ .color = TEXT } };
 /// Grows to push the row's controls to its right edge.
 pub const label_aligned: Style = label.with(.{ .width = .grow() });
-/// A row's label under a field group's own, softer so the group's label leads.
-pub const label_aligned_grouped: Style = label_aligned.with(.{ .foreground = .{ .color = TEXT_SECONDARY } });
 /// widgets.separator's rule, coloured like the dividers between aligned rows.
 pub const separator: Style = .{ .width = .grow(), .height = .fixed(1), .background = .{ .color = DIVIDER } };
 /// Takes a row's spare width, pushing what follows it to the right edge.
@@ -600,8 +602,6 @@ pub const slider_box_short: Style = slider_box_aligned.with(.{ .width = .fixed(1
 pub const slider_box_inspector: Style = slider_box_aligned.with(.{ .width = .fixed(86) });
 /// Takes the room the rest of its row leaves.
 pub const slider_box_filling: Style = slider_box_aligned.with(.{ .width = .grow() });
-/// Takes a field group row's spare width, since a detail pane may be too narrow for slider_box_aligned's.
-pub const slider_box_grouped: Style = slider_box_aligned.with(.{ .width = .grow() });
 
 const SEGMENTED_PADDING = 2;
 pub const segmented: Style = .{
@@ -1071,11 +1071,6 @@ pub const confirm_button: Style = plain_button.with(.{
 pub const button_text: Style = .{ .foreground = .{ .color = TEXT } };
 /// Lines up stacked buttons like Copy to All over Clear All; client_windows.zig widens it for longer translations.
 pub const full_width_button: Style = plain_button.with(.{ .width = .grow() });
-pub const button_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8, .padding = .xy(ROW_INSET, 0) };
-/// button_row at the right edge, under its rows' controls.
-pub const button_row_end: Style = button_row.with(.{ .justify = .end });
-/// One item of a list, e.g. a system colour: its fields then a remove button.
-pub const list_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8, .padding = .xy(ROW_INSET, 0) };
 pub const list: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
 /// What an empty list says, growing to push a button after it to the right edge.
 pub const empty_list_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = MUTED } };
@@ -1214,6 +1209,7 @@ const inspector_rows: Style = .{ .width = .grow(), .height = .grow(), .direction
 pub const inspector_notice_inset: Style = .{ .width = .grow(), .direction = .column, .padding = .init(10, ROW_INSET, 4, ROW_INSET) };
 /// Under rows, saying more of them than a hint can.
 pub const card_note: Style = .{ .width = .grow(), .direction = .column, .@"align" = .start, .gap = 4, .padding = .all(ROW_INSET), .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
+pub const card_note_links: Style = .{ .direction = .row, .gap = 14 };
 /// A heading among a card's rows, whose own border divides it from those above.
 pub const card_subheading_box: Style = .{ .width = .grow(), .padding = .init(12, ROW_INSET, 5, ROW_INSET), .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
 /// position_pad.show's nine places.
@@ -1237,6 +1233,28 @@ pub const position_cell: Style = .{
     .active = &.{ .state_layer = 0 },
 };
 pub const position_cell_selected: Style = position_cell.with(.{ .background = .accent, .hover = &.{ .state_layer = 0 } });
+
+/// The Mouse tab's marks to pick from, beside a sample thumbnail.
+pub const mark_tiles: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
+pub const mark_tile_line: Style = .{ .width = .grow(), .direction = .row, .gap = 6 };
+pub const mark_tile_gap: Style = .{ .width = .grow() };
+/// Two lines of these are as tall as the sample beside them.
+pub const mark_tile: Style = .{
+    .width = .grow(),
+    .height = .fixed(35),
+    .direction = .row,
+    .justify = .center,
+    .@"align" = .center,
+    .padding = .all(0),
+    .background = .{ .color = SURFACE },
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER_STRONG },
+    .radius = .md,
+    .hover = &.{ .background = .{ .color = BORDER }, .state_layer = 0 },
+    .active = &.{ .state_layer = 0 },
+};
+pub const mark_tile_selected: Style = mark_tile.with(.{ .background = .accent, .border_color = .accent, .hover = &.{ .state_layer = 0 } });
+pub const mark_tile_name_box: Style = .{};
 
 /// A section card holding a preview bench, which pads its own parts.
 pub const bench_section: Style = section.with(.{ .padding = .all(0), .gap = 0, .overflow = .hidden });
@@ -1541,8 +1559,6 @@ pub const path_text_empty: Style = .{ .foreground = .{ .color = MUTED } };
 
 /// Laid over a typed hotkey's box in an aligned row: wide enough for a long combo.
 pub const hotkey_width_aligned: Style = .{ .width = .{ .kind = .fit, .min = 130 } };
-/// Narrower, to fit beside its label in a detail pane's field group.
-pub const hotkey_width_grouped: Style = .{ .width = .{ .kind = .fit, .min = 100 } };
 pub const hotkey_prompt: Style = .{ .foreground = .{ .color = MUTED } };
 pub const HOTKEY_REMOVE_SIZE = 14;
 /// How far the remove badge reaches past its combo's top-right corner.
@@ -1576,6 +1592,29 @@ pub const hotkey_row_fit: Style = hotkey_row.with(.{ .width = .fit() });
 pub const hotkey_row_typing: Style = hotkey_row.with(.{ .justify = .start });
 /// Around the + after a hotkey's combos: set further off than the row's gap, so it reads as an action rather than another combo.
 pub const hotkey_add_gap: Style = .{ .padding = .init(0, 0, 0, 8) };
+/// One of a pair's two keys, wide enough for most that the pairs' columns line up from row to row.
+pub const hotkey_pair_cell: Style = .{ .width = .{ .kind = .fit, .min = 116 }, .direction = .row, .@"align" = .center, .justify = .end };
+/// Names the columns over a card's pairs, set in like their rows.
+pub const hotkey_pair_head: Style = .{ .width = .grow(), .direction = .row, .justify = .end, .gap = row_controls.gap, .padding = .init(8, ROW_INSET, 0, ROW_INSET) };
+pub const hotkey_pair_head_text: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
+pub const keyboard_margin: Style = .{ .width = .grow(), .direction = .column, .gap = 8, .padding = .xy(ROW_INSET, SECTION_EDGE) };
+/// The keys drawn on it are placed from its top left corner.
+pub const keyboard: Style = .{ .direction = .column };
+pub const keyboard_key: Style = .{
+    .direction = .row,
+    .@"align" = .center,
+    .justify = .center,
+    .background = .{ .color = PANEL },
+    .border_width = .all(1),
+    .border_color = .{ .color = BORDER },
+    .radius = .sm,
+};
+pub const keyboard_key_taken: Style = keyboard_key.with(.{ .background = .{ .color = SURFACE_ALT }, .border_color = .accent });
+pub const keyboard_key_conflict: Style = keyboard_key.with(.{ .background = .{ .color = ERROR_TINT }, .border_color = .{ .color = ERROR } });
+/// Small enough for a key's longest short name, e.g. PrtSc.
+pub const keyboard_text: Style = .{ .font_size = .{ .px = 10 }, .foreground = .{ .color = MUTED } };
+pub const keyboard_text_taken: Style = keyboard_text.with(.{ .foreground = .{ .color = TEXT } });
+pub const keyboard_text_conflict: Style = keyboard_text.with(.{ .foreground = .{ .color = ERROR } });
 pub const hotkey_edit_on: Style = icon_button.with(.{ .background = .{ .color = SUCCESS }, .border_color = .{ .color = SUCCESS } });
 pub const keycaps: Keycaps = keycapsSized(.{
     .font_size = .xs,

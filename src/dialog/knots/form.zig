@@ -23,6 +23,7 @@ const logs_and_prices = @import("tabs/logs_and_prices.zig");
 const overview = @import("tabs/overview.zig");
 const performance = @import("tabs/performance.zig");
 const hotkeys = @import("tabs/hotkeys.zig");
+const app_hotkeys = @import("tabs/app_hotkeys.zig");
 const hotkey_groups = @import("tabs/hotkey_groups.zig");
 const thumbnails = @import("tabs/thumbnails.zig");
 const characters = @import("tabs/characters.zig");
@@ -201,6 +202,7 @@ fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
         .notification_history => try notification_history.show(window, context),
         .performance => try performance.show(window, context),
         .hotkeys => try hotkeys.show(window, context),
+        .app_hotkeys => try app_hotkeys.show(window, context),
         .hotkey_groups => try hotkey_groups.show(window, context),
     }
 }

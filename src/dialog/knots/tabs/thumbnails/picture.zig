@@ -1,6 +1,7 @@
 //! A thumbnail drawn in miniature for the previews: the game or blank fill behind it, its border and its texts' look; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const config = @import("../../../../config.zig");
 const types = @import("../../../../config/types.zig");
 const draw = @import("../../../../thumbnail/draw.zig");
 const pixel_buffer = @import("../../../../util/pixel_buffer.zig");
@@ -17,12 +18,20 @@ const Window = window_mod.Window;
 const Corners = pixel_buffer.Corners;
 
 const CLIENT_BACKGROUND = 0xFF2A3240;
+/// A text in a small picture is drawn at least this tall, to stay readable.
+const LEAST_TEXT_SIZE: f32 = 10;
 
 /// What the thumbnail shows of its client.
 pub const Fill = union(enum) {
     live,
     /// Drawn opaque, since the real fill ignores alpha.
     blank: u32,
+};
+
+/// What's drawn over a thumbnail whose character is excluded or checked.
+pub const Mark = union(enum) {
+    exclusion: types.ExclusionOverlayStyle,
+    check: types.CheckMarkOverlayStyle,
 };
 
 pub const Border = struct {
@@ -35,6 +44,43 @@ pub const Border = struct {
 /// How much a thumbnail of `size` is shrunk to fit `room`; one that fits isn't enlarged.
 pub fn scaleToFit(size: [2]f32, room: [2]f32) f32 {
     return @min(1, @min(room[0] / size[0], room[1] / size[1]));
+}
+
+/// What the profile's thumbnails show of their clients; `border_color` is what a blank one may take its fill from.
+pub fn fillOf(thumbnail: *const config.Thumbnail, border_color: u32) Fill {
+    return if (thumbnail.show_live_preview) .live else .{ .blank = thumbnail.blankFill(border_color) };
+}
+
+/// The border and marks fade with the texts, as one layer over the picture.
+pub fn overlayOpacity(thumbnail: *const config.Thumbnail) f32 {
+    return if (thumbnail.apply_opacity_to_overlay_texts) @as(f32, @floatFromInt(thumbnail.thumbnail_opacity)) / 255.0 else 1;
+}
+
+/// Around a thumbnail that isn't the focused client's; null for none.
+pub fn inactiveBorder(thumbnail: *const config.Thumbnail) ?Border {
+    if (!thumbnail.show_border_when_inactive) return null;
+    return .{
+        .width = thumbnail.inactive_border_width,
+        .style = thumbnail.inactive_border_style,
+        .color = thumbnail.inactive_border_color,
+        .opacity = overlayOpacity(thumbnail),
+    };
+}
+
+/// Around the thumbnail under the mouse; null for none.
+pub fn hoveredBorder(thumbnail: *const config.Thumbnail) ?Border {
+    if (!thumbnail.show_border_when_hovered) return inactiveBorder(thumbnail);
+    return .{
+        .width = thumbnail.hover_border_width,
+        .style = thumbnail.hover_border_style,
+        .color = thumbnail.hover_border_color,
+        .opacity = overlayOpacity(thumbnail),
+    };
+}
+
+/// A text's scale in a picture at `scale`, kept large enough to read.
+pub fn readableScale(look: chips.Look, scale: f32) f32 {
+    return @max(scale, LEAST_TEXT_SIZE / @as(f32, @floatFromInt(@max(look.font_size, 1))));
 }
 
 /// The thumbnail's own box at `stage_size`, filled; the caller draws the texts and border over it and closes it.
@@ -75,42 +121,33 @@ pub fn backdrop(window: *Window, context: *ui.Frame, key: ui.Key, stage_size: [2
 
 /// Drawn by the thumbnails' own border code over the whole stage, its width scaled with it.
 pub fn border(context: *ui.Frame, key: ui.Key, look: Border, stage_size: [2]f32, scale: f32) !void {
-    const width: usize = @intFromFloat(@max(1, @round(stage_size[0])));
-    const height: usize = @intFromFloat(@max(1, @round(stage_size[1])));
-    const pixels = try context.arena().alloc(u32, width * height);
-    @memset(pixels, 0);
+    const canvas = try clearCanvas(context, stage_size, 1);
     const border_width: usize = @intFromFloat(@max(1, @round(@as(f32, @floatFromInt(look.width)) * scale)));
-    draw.drawBorder(.{ .pixels = pixels, .width = width, .height = height }, border_width, look.color, look.style);
+    draw.drawBorder(canvas, border_width, look.color, look.style);
+    const source = [_]u32{ @intCast(canvas.width), @intCast(canvas.height), @intCast(border_width), look.color, @backingInt(look.style) };
+    try showCanvas(context, key, canvas, &source, stage_size, .{ .position = .absolute, .opacity = look.opacity });
+}
 
-    const source = extern struct { width: u32, height: u32, border_width: u32, color: u32, style: u32 }{
-        .width = @intCast(width),
-        .height = @intCast(height),
-        .border_width = @intCast(border_width),
-        .color = look.color,
-        .style = @backingInt(look.style),
-    };
-    const image_style = try context.arena().create(ui.Style);
-    image_style.* = .{
-        .position = .absolute,
-        .width = .fixed(stage_size[0]),
-        .height = .fixed(stage_size[1]),
-        .opacity = look.opacity,
-    };
-    try context.e(Image{
-        .key = key,
-        .source = .{
-            .pixels = .{
-                .data = std.mem.sliceAsBytes(pixels),
-                .width = source.width,
-                .height = source.height,
-                // 0xAARRGGBB words sit in memory as B, G, R, A.
-                .format = .bgra8_srgb,
-                .upload_policy = .versioned,
-                .version = std.hash.Wyhash.hash(0, std.mem.asBytes(&source)),
-            },
+/// Drawn by the thumbnails' own mark code at `size`.
+/// `argb`: its alpha is how solid the mark is.
+/// `place`: where the mark goes; its size is filled in.
+pub fn mark(context: *ui.Frame, key: ui.Key, look: Mark, argb: u32, size: [2]f32, place: ui.Style) !void {
+    const canvas = try clearCanvas(context, size, context.ui().content_scale);
+    // Drawn solid and faded as a picture, since knots takes an image's colours unmultiplied.
+    const solid = argb | 0xFF000000;
+    const style_index: u32 = switch (look) {
+        .exclusion => |mark_style| blk: {
+            draw.drawExclusionOverlay(canvas, solid, mark_style);
+            break :blk @backingInt(mark_style);
         },
-        .style = image_style,
-    });
+        .check => |mark_style| blk: {
+            draw.drawCheckMarkOverlay(canvas, solid, mark_style);
+            break :blk @backingInt(mark_style);
+        },
+    };
+    const source = [_]u32{ @intCast(canvas.width), @intCast(canvas.height), @backingInt(std.meta.activeTag(look)), solid, style_index };
+    const opacity = (place.opacity orelse 1) * @as(f32, @floatFromInt(argb >> 24)) / 255.0;
+    try showCanvas(context, key, canvas, &source, size, place.with(.{ .opacity = opacity }));
 }
 
 /// One of the thumbnail's texts, where and as `look` has it; `text_scale` can be more than `scale`, to stay readable in a small picture.
@@ -177,4 +214,34 @@ fn scaleAlpha(argb: u32, alpha: f32) ui.Color {
     const base = @as(f32, @floatFromInt(argb >> 24)) / 255.0;
     const combined: u32 = @intFromFloat(@round(base * alpha * 255.0));
     return color_convert.fromArgb((argb & 0x00FFFFFF) | (combined << 24));
+}
+
+/// See-through, with `scale` of its pixels to one of `size`; lives in the frame's arena.
+fn clearCanvas(context: *ui.Frame, size: [2]f32, scale: f32) !pixel_buffer.Canvas {
+    const width: usize = @intFromFloat(@max(1, @round(size[0] * scale)));
+    const height: usize = @intFromFloat(@max(1, @round(size[1] * scale)));
+    const pixels = try context.arena().alloc(u32, width * height);
+    @memset(pixels, 0);
+    return .{ .pixels = pixels, .width = width, .height = height };
+}
+
+/// `source`: everything `canvas` was drawn from, so an unchanged picture isn't uploaded again.
+fn showCanvas(context: *ui.Frame, key: ui.Key, canvas: pixel_buffer.Canvas, source: []const u32, size: [2]f32, place: ui.Style) !void {
+    const image_style = try context.arena().create(ui.Style);
+    image_style.* = place.with(.{ .width = .fixed(size[0]), .height = .fixed(size[1]) });
+    try context.e(Image{
+        .key = key,
+        .source = .{
+            .pixels = .{
+                .data = std.mem.sliceAsBytes(canvas.pixels),
+                .width = @intCast(canvas.width),
+                .height = @intCast(canvas.height),
+                // 0xAARRGGBB words sit in memory as B, G, R, A.
+                .format = .bgra8_srgb,
+                .upload_policy = .versioned,
+                .version = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(source)),
+            },
+        },
+        .style = image_style,
+    });
 }

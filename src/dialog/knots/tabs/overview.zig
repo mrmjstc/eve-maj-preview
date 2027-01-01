@@ -210,12 +210,7 @@ fn needsAttention(window: *Window, context: *ui.Frame, checks_logs: bool) !void 
     const arena = context.arena();
     const conflicts = try hotkey.findConflicts(window.session, arena);
     if (conflicts.len > 0) {
-        var key_name: std.Io.Writer.Allocating = .init(arena);
-        try hotkey.writeCombos(&key_name.writer, conflicts[0..1]);
-        var holders: std.Io.Writer.Allocating = .init(arena);
-        try hotkey.writeHolders(window.session, arena, &holders.writer, conflicts[0]);
-        const content = try lang.format(arena, "{key} is used by {holders}, so changes can't be saved until one is changed.", .{ .key = key_name.written(), .holders = holders.written() });
-        try window.widgets.noticeWithButton(context, .src(@src()), content, "Go to Hotkeys", .{ .page = .hotkeys });
+        try window.widgets.noticeWithButton(context, .src(@src()), try hotkey.conflictText(window.session, arena, conflicts[0]), "Go to Hotkeys", .{ .page = .hotkeys });
     }
     if (checks_logs and window.session.profile().target.notifications.enabled and !window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", chatlog.PLACE);

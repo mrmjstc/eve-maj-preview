@@ -24,6 +24,7 @@ const list_parts_mod = @import("tabs/client_list/parts.zig");
 const client_windows_mod = @import("tabs/client_windows.zig");
 const event_alerts_mod = @import("tabs/event_alerts.zig");
 const hotkeys_mod = @import("tabs/hotkeys.zig");
+const app_hotkeys_mod = @import("tabs/app_hotkeys.zig");
 const hotkey_groups_mod = @import("tabs/hotkey_groups.zig");
 const intel_parts_mod = @import("tabs/intel/parts.zig");
 const map_parts_mod = @import("tabs/map/parts.zig");
@@ -82,6 +83,7 @@ pub const Window = struct {
     backups: backups_mod.State = .{},
     client_windows: client_windows_mod.State = .{},
     hotkeys: hotkeys_mod.State = .{},
+    app_hotkeys: app_hotkeys_mod.State = .{},
     hotkey_groups: hotkey_groups_mod.State = .{},
     placement: placement_mod.State = .{},
     intel_preview: map_preview_mod.State = .{},
@@ -114,7 +116,7 @@ pub const Window = struct {
         self.map_preview.deinit(self.allocator);
         self.intel_preview.deinit(self.allocator);
         self.hotkey_groups.deinit(self.allocator);
-        self.hotkeys.deinit();
+        self.app_hotkeys.deinit(self.allocator);
         self.performance.deinit();
         self.client_windows.deinit();
         self.backups.deinit();

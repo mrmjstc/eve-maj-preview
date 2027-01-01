@@ -3,6 +3,10 @@ pub fn typedCharacter(_: u32) ?u32 {
     return null;
 }
 
+pub fn keyWithScanCode(_: u8) ?u32 {
+    return null;
+}
+
 pub fn keyTyping(_: u21) ?u32 {
     return null;
 }
