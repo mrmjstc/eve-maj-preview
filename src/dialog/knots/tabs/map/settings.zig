@@ -11,7 +11,6 @@ const chatlog = @import("../chatlog.zig");
 const colors = @import("colors.zig");
 const panel_settings = @import("../panel_settings.zig");
 const parts = @import("parts.zig");
-const preview = @import("preview.zig");
 const window_mod = @import("../../window.zig");
 const log = @import("../../../../log.zig");
 
@@ -93,29 +92,29 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         .storms => try storms(window, context, map, map_colors),
         .incursions => {
             try liveDataNotice(window, context, map, part);
-            try colors.color(window, context, map_colors, "incursion_color", "Color", "The systems an incursion infests.");
+            try window.map_preview.colorRow(window, context, map_colors, "incursion_color", "Color", "The systems an incursion infests.");
         },
         .sov_timers => {
             try liveDataNotice(window, context, map, part);
-            try colors.color(window, context, map_colors, "sov_timer_color", "Color", "The square on a contested system, its countdown and its constellation's zone.");
+            try window.map_preview.colorRow(window, context, map_colors, "sov_timer_color", "Color", "The square on a contested system, its countdown and its constellation's zone.");
         },
         .wormholes => {
             try liveDataNotice(window, context, map, part);
-            try colors.color(window, context, map_colors, "wormhole_color", "Color", "The dashed lines marking a wormhole to either, and the ring around Turnur.");
+            try window.map_preview.colorRow(window, context, map_colors, "wormhole_color", "Color", "The dashed lines marking a wormhole to either, and the ring around Turnur.");
         },
         .ansiblex => {
             try eveStarsNotice(window, context, part);
-            try colors.color(window, context, map_colors, "ansiblex_color", "Color", "The arcs between your Eve Stars account's gates.");
+            try window.map_preview.colorRow(window, context, map_colors, "ansiblex_color", "Color", "The arcs between your Eve Stars account's gates.");
             try window.widgets.cardNote(context, .str("knots.map.ansiblex.note"), "Needs an Eve Stars token, which can be read-only.", null);
         },
         .kills => try kills(window, context, map, map_colors),
-        .intel => try intel(window, context, map_colors),
-        .region_dividers => try colors.color(window, context, map_colors, "region_divider_color", "Color", "The lines Region Dividers draws between regions shown together."),
+        .intel => try intel(window, context),
+        .region_dividers => try window.map_preview.colorRow(window, context, map_colors, "region_divider_color", "Color", "The lines Region Dividers draws between regions shown together."),
         .eve_stars => try eveStars(window, context),
         .routes => try routes(window, context, map, map_colors),
         .jump_range => {
-            try colors.color(window, context, map_colors, "jump_range_color", "Jump Range", "Systems a ship can jump to, and the ring around the one it jumps from.");
-            try colors.color(window, context, map_colors, "out_of_range_color", "Out of Jump Range", "Systems the ship can't reach.");
+            try window.map_preview.colorRow(window, context, map_colors, "jump_range_color", "Jump Range", "Systems a ship can jump to, and the ring around the one it jumps from.");
+            try window.map_preview.colorRow(window, context, map_colors, "out_of_range_color", "Out of Jump Range", "Systems the ship can't reach.");
             try window.widgets.cardNote(context, .str("knots.map.range.note"), "Right-click a system on the map and pick Jump Range to choose a ship.", null);
         },
     }
@@ -130,7 +129,7 @@ fn fetchedSwitch(window: *Window, context: *ui.Frame, map: MapRef, comptime fiel
 
 fn layout(window: *Window, context: *ui.Frame, map: MapRef) !void {
     try panel_settings.fontRow(window, context, map, "For the systems' names. Those that don't fit show when you hover their system.");
-    preview.lightRow(window, .system_names);
+    window.map_preview.lightRow(window, .system_names);
     const current: RegionLayout = .current(map);
     window.widgets.describeRow(current.hint());
     const row = try window.widgets.openWrappingBinding(context, .str("knots.map.region_layout"), "Region Layout");
@@ -139,7 +138,7 @@ fn layout(window: *Window, context: *ui.Frame, map: MapRef) !void {
     try row.close(context);
     window.widgets.describeRow("Also shows systems this many jumps into the next regions; 0 shows none.");
     try window.bind.number(context, map, "border_jumps", "Neighboring Systems", .{ .unit = "jumps", .singular_unit = "jump" });
-    preview.lightRow(window, .neighboring_systems);
+    window.map_preview.lightRow(window, .neighboring_systems);
     try window.widgets.cardNote(context, .str("knots.map.border.note"), "Shift+click a gate leading out of the map to show 5 jumps past that border alone. Shift+click it again to hide them.", null);
 }
 
@@ -153,28 +152,26 @@ fn navigation(window: *Window, context: *ui.Frame, map: MapRef) !void {
 
 fn storms(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRef) !void {
     try liveDataNotice(window, context, map, .storms);
-    try colors.color(window, context, map_colors, "electric_storm_color", "Electric Storms", "");
-    try colors.color(window, context, map_colors, "exotic_storm_color", "Exotic Storms", "");
-    try colors.color(window, context, map_colors, "gamma_storm_color", "Gamma Storms", "");
-    try colors.color(window, context, map_colors, "plasma_storm_color", "Plasma Storms", "");
+    try window.map_preview.colorRow(window, context, map_colors, "electric_storm_color", "Electric Storms", "");
+    try window.map_preview.colorRow(window, context, map_colors, "exotic_storm_color", "Exotic Storms", "");
+    try window.map_preview.colorRow(window, context, map_colors, "gamma_storm_color", "Gamma Storms", "");
+    try window.map_preview.colorRow(window, context, map_colors, "plasma_storm_color", "Plasma Storms", "");
     try window.widgets.cardNote(context, .str("knots.map.storms.note"), "Positions come from EVE-Scout's player reports, so they can lag.", null);
 }
 
 fn kills(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRef) !void {
     window.widgets.describeRow("How long a kill stays on the map and in the list.");
     try window.bind.number(context, map, "kill_lifetime_min", "Keep Kills For", .{ .unit = "min" });
-    preview.lightRow(window, .{ .layer = .kills });
-    try colors.color(window, context, map_colors, "kill_color", "Color", "The ripple and fading mark of a kill from zKillboard.");
+    window.map_preview.lightRow(window, .{ .layer = .kills });
+    try window.map_preview.colorRow(window, context, map_colors, "kill_color", "Color", "The ripple and fading mark of a kill from zKillboard.");
     try window.widgets.cardNote(context, .str("knots.map.kills.note"), "The Intel card's zKillboard tab, on the map, lists them too.", null);
 }
 
-fn intel(window: *Window, context: *ui.Frame, map_colors: ColorsRef) !void {
+fn intel(window: *Window, context: *ui.Frame) !void {
     if (!window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .str("knots.map.intel.logs"), "Intel comes from EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
-    try colors.color(window, context, map_colors, "intel_color", "Color", "The circle on a system named in an intel channel.");
-    try colors.color(window, context, map_colors, "clear_intel_color", "Cleared Systems", "The same circle once someone calls the system clear.");
-    try window.widgets.cardNote(context, .str("knots.map.intel.note"), "How long intel stays, and the panel that lists it, are on their own tab.", .toPage(.intel));
+    try window.widgets.cardNote(context, .str("knots.map.intel.note"), "How long intel stays, its colors and the panel that lists it are on their own tab.", .toPage(.intel));
 }
 
 fn eveStars(window: *Window, context: *ui.Frame) !void {
@@ -206,8 +203,8 @@ fn routes(window: *Window, context: *ui.Frame, map: MapRef, map_colors: ColorsRe
     window.widgets.describeRow("Flies the planned route whatever the game's autopilot settings, but takes a little longer to send.");
     try window.bind.toggle(context, map, "route_every_waypoint", "Every System as Waypoint");
     try group.close(context);
-    try colors.color(window, context, map_colors, "route_color", "Planned Routes", "The line under the gates of a route planned with Eve Stars.");
-    try colors.color(window, context, map_colors, "avoided_color", "Avoided Systems", "The cross on systems your routes avoid. Right-click a system on the map to add or remove it.");
+    try window.map_preview.colorRow(window, context, map_colors, "route_color", "Planned Routes", "The line under the gates of a route planned with Eve Stars.");
+    try window.map_preview.colorRow(window, context, map_colors, "avoided_color", "Avoided Systems", "The cross on systems your routes avoid. Right-click a system on the map to add or remove it.");
 }
 
 fn liveDataNotice(window: *Window, context: *ui.Frame, map: MapRef, part: Part) !void {

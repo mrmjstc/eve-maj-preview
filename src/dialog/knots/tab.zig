@@ -101,7 +101,8 @@ pub const Tab = enum {
             .client_list => "A compact panel of client names. Lighter on your PC than thumbnails.",
             .placement => "Where thumbnails go, and how panels line up.",
             .map => "Your regions, with gates, kills and who's there.",
-            .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
+            .intel => "Reports from your intel channels, on the map and in a panel.",
+            .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => "",
         };
     }
 
@@ -219,16 +220,16 @@ pub const Page = enum {
     /// Keeps its settings in one column, with each hint in a tooltip, rather than in columns with the hints under the labels.
     pub fn isOneColumn(self: Page) bool {
         return switch (self) {
-            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement, .map => false,
-            .intel, .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
+            .overview, .app, .logs_and_prices, .about, .characters, .hotkey_groups, .client_windows, .window_filters, .performance, .thumbnails, .client_list, .placement, .map, .intel => false,
+            .hotkeys, .mouse, .notifications, .event_alerts, .chat_alerts, .notification_history => true,
         };
     }
 
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .event_alerts, .chat_alerts => true,
-            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .intel, .hotkeys, .mouse, .notifications, .performance => false,
+            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .intel, .event_alerts, .chat_alerts => true,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .notification_history, .hotkeys, .mouse, .notifications, .performance => false,
         };
     }
 

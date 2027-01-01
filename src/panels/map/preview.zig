@@ -42,6 +42,19 @@ const GHOST_PERCENT = 60;
 /// Reaches past a neighboring system's marker, and round its gates.
 const NEIGHBOR_RADIUS: f32 = 12;
 
+/// What a render shows of the sample.
+pub const View = struct {
+    size: Size,
+    /// What the sample is set up to show while there's no `focus`, e.g. a route.
+    staged: ?Focus = null,
+    /// Everything else is dimmed while there is one.
+    focus: ?Focus = null,
+    /// Only the region the reports are in, leaving out its neighbor.
+    is_one_region: bool = false,
+    /// What's drawn over the map's right side takes this much of it, so the systems keep clear.
+    covered_width: i32 = 0,
+};
+
 /// What one render draws with.
 const Frame = struct {
     /// Borrowed for the render.
@@ -107,10 +120,9 @@ pub const Preview = struct {
         return self.spreads.isWaiting();
     }
 
-    /// The panel at `size`, less its title bar and frame, in premultiplied ARGB; borrowed until the next render.
-    /// `staged`: what the sample is set up to show while there's no `focus`, e.g. a route.
-    /// `focus`: everything else is dimmed while there is one.
-    pub fn render(self: *Preview, io: std.Io, config: *const Config, staged_focus: ?Focus, focus: ?Focus, size: Size) !pixel_buffer.Canvas {
+    /// The panel at `view.size`, less its title bar and frame, in premultiplied ARGB; borrowed until the next render.
+    pub fn render(self: *Preview, io: std.Io, config: *const Config, view: View) !pixel_buffer.Canvas {
+        const size = view.size;
         self.spreads.pump(self.allocator);
         const theme = theme_mod.chosen(config.panel_theme);
         try self.fonts.ensure(self.allocator, theme, &config.map_panel);
@@ -120,7 +132,7 @@ pub const Preview = struct {
         var writer: Writer = .init(shown, theme);
         const body: Rect = .{ .left = 0, .top = 0, .right = size.width, .bottom = size.height };
         var areas: look.Areas = .init(body, palette.CONTROL_HEIGHT, false);
-        areas.map = .{ .left = body.left + NAME_ROOM, .top = body.top, .right = body.right - NAME_ROOM, .bottom = body.bottom };
+        areas.map = .{ .left = body.left + NAME_ROOM, .top = body.top, .right = body.right - view.covered_width - NAME_ROOM, .bottom = body.bottom };
         // Shallow: only stage's own changes are made to it.
         var staged = config.*;
         var frame: Frame = .{
@@ -131,16 +143,16 @@ pub const Preview = struct {
             .is_map_only = isMapOnly(config),
         };
         // A layer that's off is lit from a second render, over the map without it.
-        const is_ghost = if (focus) |pointed| !sample_mod.isFocusShown(&config.map_panel, pointed) else false;
-        try self.sample.stage(self.allocator, self.state, &staged, if (is_ghost) staged_focus else focus orelse staged_focus);
-        self.arrange(io, &frame);
+        const is_ghost = if (view.focus) |pointed| !sample_mod.isFocusShown(&config.map_panel, pointed) else false;
+        try self.stage(&staged, view, if (is_ghost) view.staged else view.focus orelse view.staged);
+        self.arrange(io, &frame, view.covered_width);
         var colors = theme.mapColors(&staged.map_panel.colors);
         self.drawMap(shown, &frame, &colors);
-        if (focus) |pointed| {
+        if (view.focus) |pointed| {
             var lit = shown;
             if (is_ghost) {
-                try self.sample.stage(self.allocator, self.state, &staged, pointed);
-                self.arrange(io, &frame);
+                try self.stage(&staged, view, pointed);
+                self.arrange(io, &frame, view.covered_width);
                 lit = try OverlayBitmap.ensureSize(&self.lit, size.width, size.height);
                 self.drawMap(lit, &frame, &colors);
             }
@@ -149,23 +161,29 @@ pub const Preview = struct {
                 highlight.apply(pixelsOf(shown), pixelsOf(lit), self.weights, background, if (is_ghost) GHOST_PERCENT else 100);
             }
         }
-        if (!frame.is_map_only) self.drawChrome(shown, &frame, &colors);
+        if (!frame.is_map_only) self.drawChrome(shown, &frame, &colors, view.covered_width == 0);
         return shown.canvas();
     }
 
-    /// The title and the zoom buttons, which are all there's room for.
-    fn drawChrome(self: *Preview, bitmap: *const OverlayBitmap, frame: *const Frame, colors: *const MapColors) void {
+    /// Sets `config`, a copy of the settings to preview, and the map to show `focus`.
+    fn stage(self: *Preview, config: *Config, view: View, focus: ?Focus) !void {
+        try self.sample.stage(self.allocator, self.state, config, focus);
+        if (view.is_one_region) self.state.regions = sample_mod.intelRegion();
+    }
+
+    /// The title, and the zoom buttons where nothing covers their corner, which are all there's room for.
+    fn drawChrome(self: *Preview, bitmap: *const OverlayBitmap, frame: *const Frame, colors: *const MapColors, has_zoom_buttons: bool) void {
         const fonts = frame.fonts orelse return;
         var writer: Writer = .init(bitmap, frame.theme);
         writer.select(fonts.heading_font);
         const title = paint.titleText(self.state);
         const title_box = frame.areas.titleBox(writer.width(title.slice()), fonts.heading_height);
         self.painter(frame, colors).drawTitle(bitmap.canvas(), &writer, fonts, title_box, null);
-        look.drawZoomStack(bitmap.canvas(), frame.theme, frame.areas, null);
+        if (has_zoom_buttons) look.drawZoomStack(bitmap.canvas(), frame.theme, frame.areas, null);
     }
 
-    /// Places the staged systems and their names, as the map's window does.
-    fn arrange(self: *Preview, io: std.Io, frame: *const Frame) void {
+    /// Places the staged systems and their names, as the map's window does; see View.covered_width.
+    fn arrange(self: *Preview, io: std.Io, frame: *const Frame, covered_width: i32) void {
         const map_settings = &frame.config.map_panel;
         const map_layout = &self.state.layout;
         map_layout.border = .{ .jumps = @intCast(std.math.clamp(map_settings.border_jumps, 0, layout.MAX_BORDER_JUMPS)) };
@@ -191,7 +209,9 @@ pub const Preview = struct {
         labels.measure(&self.state.label_widths, map_layout, &writer);
         var timed_buffer: [layout.MAX_NODES]bool = undefined;
         const has_timer = labels.timedNodes(map_layout, scene.shownCampaigns(frame.config), &timed_buffer);
-        labels.place(map_layout, &self.state.label_widths, &writer, frame.areas.body, loaded, &.{}, has_timer);
+        var name_area = frame.areas.body;
+        name_area.right -= covered_width;
+        labels.place(map_layout, &self.state.label_widths, &writer, name_area, loaded, &.{}, has_timer);
     }
 
     /// What arrange placed, in `colors`.

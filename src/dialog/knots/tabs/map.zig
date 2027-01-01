@@ -6,7 +6,6 @@ const look = @import("../../../panels/map/look.zig");
 const colors = @import("map/colors.zig");
 const panel_settings = @import("panel_settings.zig");
 const parts = @import("map/parts.zig");
-const preview = @import("map/preview.zig");
 const preview_bench = @import("preview_bench.zig");
 const settings = @import("map/settings.zig");
 const window_mod = @import("../window.zig");
@@ -26,13 +25,17 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try colors.palettePicker(window, context, has_hint_room);
     try panel_settings.themePicker(window, context, .map, has_hint_room);
     try bench.openScene(context);
-    try preview.show(window, context, &bench, if (looks.get(picker.selected).is_shown) picker.selected.focus() else null);
+    // Shallow: only one of its switches changes, as the map hides Ansiblex gates while Eve Stars is off.
+    var shown = window.session.profile().target.*;
+    if (!window.session.global().get("evestars_enabled")) shown.map_panel.show_ansiblex = false;
+    const staged = if (looks.get(picker.selected).is_shown) picker.selected.focus() else null;
+    try window.map_preview.show(window, context, &bench, .{ .config = &shown, .staged = staged });
     try bench.closeStage(context, window.session.profile().target.map_panel.show);
     try picker.grid(window, context, &bench, &parts.GROUPS, &looks, partSwitch);
-    if (picker.lit) |lit| if (lit.focus()) |focus| preview.point(window, focus);
+    if (picker.lit) |lit| if (lit.focus()) |focus| window.map_preview.point(focus);
     try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, partSwitch, partSettings);
     try bench.close(context);
-    preview.settle(window, context);
+    window.map_preview.settle(context);
 }
 
 /// Each dot in the colour its part draws in, where it has one.

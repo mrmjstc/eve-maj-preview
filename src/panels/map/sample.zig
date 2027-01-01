@@ -59,8 +59,14 @@ const RANGE_ORIGIN: System = .r5_xow;
 const IN_RANGE = [_]System{ .v2j_qz, .e_r04n, .y_6hgk, .fq9_u1, .t_b7ke, .j4m_z8, .ga_2nv, .p0_h3s, .n8_twy, .marrow };
 /// Oldest first, as the feed adds them; only the newest shows until kills are pointed out.
 const KILLS = [_]Kill{ .{ .system = .sorrin, .age_minutes = 24 }, .{ .system = .xw7_lq, .age_minutes = 11 }, .{ .system = .fq9_u1, .age_minutes = 1 } };
-/// Only the first shows until intel is pointed out.
-const INTEL = [_]Report{ .{ .system = .j4m_z8, .age_seconds = 20 }, .{ .system = .brisane, .age_seconds = 60, .is_clear = true } };
+/// Newest first; only the first shows on the map until intel is pointed out.
+pub const REPORTS = [_]Report{
+    .{ .system = .j4m_z8, .jumps = 2, .age_seconds = 20, .message = "Sable Orr, Kestrel Vane +1 Loki" },
+    .{ .system = .p0_h3s, .jumps = 4, .age_seconds = 70, .message = "spike 14", .merged_count = 3 },
+    .{ .system = .y_6hgk, .jumps = 2, .age_seconds = 130, .message = "clear", .is_clear = true },
+    .{ .system = .fq9_u1, .jumps = 3, .age_seconds = 200, .message = "Kestrel Vane Ishtar" },
+    .{ .system = .ga_2nv, .jumps = 3, .age_seconds = 12 * std.time.s_per_min, .message = "gate camp, bubble up" },
+};
 const PILOTS = [_]Pilot{
     .{ .name = "Pilot Alpha", .system = .v2j_qz, .is_active = true },
     .{ .name = "Pilot Bravo", .system = .ondvar },
@@ -93,8 +99,19 @@ const CALDARI = [_]System{ .marrow, .ondvar, .brisane };
 const GALLENTE = [_]System{ .sorrin, .ivarra };
 
 const Kill = struct { system: System, age_minutes: i64 };
-const Report = struct { system: System, age_seconds: u64, is_clear: bool = false };
 const Pilot = struct { name: []const u8, system: System, is_active: bool = false };
+
+pub const Report = struct {
+    system: System,
+    /// From the nearest of the sample's pilots.
+    jumps: u8,
+    age_seconds: u64,
+    /// What follows the system's name.
+    message: []const u8,
+    is_clear: bool = false,
+    /// Shown as one row with a count while the Intel Panel merges repeats.
+    merged_count: usize = 1,
+};
 
 /// What the sample shows besides its usual scene while something is pointed out.
 const Staging = union(enum) {
@@ -160,16 +177,17 @@ pub const Sample = struct {
             .layer => |layer| showLayer(map_settings, layer),
             .storm => showLayer(map_settings, .storms),
         }
-        if (focus) |shown| if (shown == .live_data) {
-            map_settings.live_stats = true;
-        };
+        if (focus) |shown| {
+            if (shown == .live_data) map_settings.live_stats = true;
+            if (shown == .color and shown.color == .clear_intel_color) config.intel.show_clear = true;
+        }
 
         self.stats.storms.storms[0] = .init(universe.sampleSystem(STORM_CENTER), if (staging == .storm) staging.storm else .electric, 0);
         self.fillHolders(if (staging == .metric and staging.metric == .sovereignty) &CROWDED_HOLDERS else &COALITIONS);
         self.destinations.routes = if (staging == .routes) sampleRoutes() else null;
         self.destinations.avoid = .{};
         if (staging == .avoided) self.destinations.avoid.listed = setOf(&AVOIDED);
-        self.fillIntel(config, if (isStaged(staging, .intel)) &INTEL else INTEL[0..1]);
+        self.fillIntel(config, if (isStaged(staging, .intel)) &REPORTS else REPORTS[0..1]);
         try self.fillKills(allocator, map_settings.killLifetimeSeconds(), if (isStaged(staging, .kills)) &KILLS else KILLS[KILLS.len - 1 ..]);
 
         state.regions = shownRegions();
@@ -207,7 +225,7 @@ pub const Sample = struct {
         for (reports) |report| {
             const seen_ms = NOW_MS - report.age_seconds * std.time.ms_per_s;
             self.pins.add(universe.sampleSystem(report.system), "", seen_ms);
-            if (report.is_clear) self.pins.markClear(universe.sampleSystem(report.system), "", 1, seen_ms);
+            if (report.is_clear and config.intel.show_clear) self.pins.markClear(universe.sampleSystem(report.system), "", 1, seen_ms);
         }
     }
 
@@ -229,6 +247,11 @@ pub const Sample = struct {
         }
     }
 };
+
+/// The one every report is in.
+pub fn intelRegion() Regions {
+    return .one(universe.sampleRegion(.pale_drift));
+}
 
 /// The two shown together; the third is past their borders.
 pub fn shownRegions() Regions {
@@ -447,7 +470,7 @@ test "one kill and one report show until theirs are pointed out, and none older 
     defer testing.allocator.destroy(state);
     state.* = .{ .regions = shownRegions() };
     var config: Config = .{ .allocator = testing.allocator, .profile_name = "" };
-    const cleared = universe.sampleSystem(INTEL[1].system);
+    const cleared = universe.sampleSystem(.y_6hgk);
     try sample.stage(testing.allocator, state, &config, null);
     try testing.expectEqual(1, sample.kills.count());
     try testing.expect(sample.pins.find(cleared, config.intel.shrinkMs(), NOW_MS) == null);

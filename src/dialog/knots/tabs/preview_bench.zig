@@ -296,17 +296,23 @@ pub fn Picker(comptime Kind: type) type {
 
         /// A panel's header bar, clicked to pick `part`; its texts are in the configuration window's font in either theme.
         pub fn header(self: *Self, context: *ui.Frame, part: Kind, key: ui.Key, look: panel_preview.HeaderLook) !void {
+            const button = try self.openHeader(context, part);
+            try panel_preview.headerBar(context, key, look);
+            try button.close(context);
+        }
+
+        /// What the caller draws in it picks `part`, outlining its panel while hovered; the caller closes it.
+        pub fn openHeader(self: *Self, context: *ui.Frame, part: Kind) !Button {
             const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
             const response = try button.openResponse(context);
             try context.ui().setAccessibilityName(response.id, lang.text(part.label()));
             if (response.hovered) context.ui().requestCursor(.pointer);
-            try panel_preview.headerBar(context, key, look);
-            try button.close(context);
             if (response.clicked) self.select(context, part);
             if (response.hovered != self.is_header_hovered) {
                 self.is_header_hovered = response.hovered;
                 context.requestRedraw();
             }
+            return button;
         }
 
         pub fn offers(self: *const Self, part: Kind) bool {

@@ -794,8 +794,12 @@ pub const Widgets = struct {
 
     /// A label-then-controls row; the caller adds the controls and closes it.
     pub fn openBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8) !Row {
+        return self.openNamedBinding(context, key, lang.text(label));
+    }
+
+    /// openBinding with `shown` already translated, or the user's own name for it.
+    pub fn openNamedBinding(self: *Widgets, context: *ui.Frame, key: ui.Key, shown: []const u8) !Row {
         const row = try self.openSettingsRow(context, key, if (self.modes.is_aligned) &style.aligned_row else &style.binding_row, .settings);
-        const shown = lang.text(label);
         self.search.captureText(shown);
         const label_style = try self.rowLabelStyle(context, shown);
         const room = measuredBox(context.ui(), key).w() - 2 * style.ROW_INSET;
@@ -2149,9 +2153,14 @@ pub fn link(context: *ui.Frame, key: ui.Key, label: []const u8) !bool {
 
 /// knots lays out a Text without padding, border or background, so they go on a surrounding Rect.
 pub fn boxedText(context: *ui.Frame, key: ui.Key, content: []const u8, box_style: *const ui.Style, text_style: *const ui.Style) !void {
+    return boxedShownText(context, key, lang.text(content), box_style, text_style);
+}
+
+/// boxedText with `shown` already translated, or as a panel draws it.
+pub fn boxedShownText(context: *ui.Frame, key: ui.Key, shown: []const u8, box_style: *const ui.Style, text_style: *const ui.Style) !void {
     const box = Rect{ .key = key, .style = box_style };
     _ = try box.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(content), .style = text_style });
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown, .style = text_style });
     try box.close(context);
 }
 

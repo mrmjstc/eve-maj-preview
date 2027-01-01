@@ -8,7 +8,6 @@ const session = @import("../../session.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const panel_settings = @import("../panel_settings.zig");
-const preview = @import("preview.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
@@ -69,12 +68,12 @@ pub fn palettePicker(window: *Window, context: *ui.Frame, has_room: bool) !void 
 }
 
 pub fn backgroundAndNames(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
-    try color(window, context, ref, "background_color", "Background", "Also the dark edge around names, markers and lines.");
-    try color(window, context, ref, "grid_dot_color", "Grid Dots", "The faint dots behind the map.");
-    try color(window, context, ref, "system_name_color", "System Names", "Systems with nothing happening in them, and region names on the New Eden map.");
-    try color(window, context, ref, "highlighted_name_color", "Highlighted System Names", "Systems under the mouse, with a client or intel in them, or in jump range.");
-    try color(window, context, ref, "selected_name_color", "Selected System Name", "The system you clicked.");
-    try color(window, context, ref, "region_name_color", "Region Names", "The large names behind a region's systems.");
+    try window.map_preview.colorRow(window, context, ref, "background_color", "Background", "Also the dark edge around names, markers and lines.");
+    try window.map_preview.colorRow(window, context, ref, "grid_dot_color", "Grid Dots", "The faint dots behind the map.");
+    try window.map_preview.colorRow(window, context, ref, "system_name_color", "System Names", "Systems with nothing happening in them, and region names on the New Eden map.");
+    try window.map_preview.colorRow(window, context, ref, "highlighted_name_color", "Highlighted System Names", "Systems under the mouse, with a client or intel in them, or in jump range.");
+    try window.map_preview.colorRow(window, context, ref, "selected_name_color", "Selected System Name", "The system you clicked.");
+    try window.map_preview.colorRow(window, context, ref, "region_name_color", "Region Names", "The large names behind a region's systems.");
     try window.widgets.cardNote(context, .str("knots.map.palette.note"), "The palette above the map fills in every color at once. Red-Green suits deuteranopia and protanopia, and Blue-Yellow tritanopia. Alliance logos, NPC factions and your characters keep their own colors.", null);
     if (panel_settings.themeOf(window).replaces_defaults) try window.widgets.cardNote(context, .str("knots.map.theme.note"), "With the EVE Theme, the map's gray and white parts take EVE's shades until you change them here.", null);
 }
@@ -82,22 +81,22 @@ pub fn backgroundAndNames(window: *Window, context: *ui.Frame, ref: ColorsRef) !
 pub fn yourCharacters(window: *Window, context: *ui.Frame, map: MapRef, ref: ColorsRef) !void {
     window.widgets.describeRow("Marks the client you're in.");
     try window.bind.optionalColor(context, map, "active_client_color", "Active Client", window.session.profile().target.accent_color);
-    preview.lightColorRow(window, context, map, "active_client_color", .active_client_color);
-    try color(window, context, ref, "client_color", "Clients Without a Color", "Clients whose character has no color of its own.");
+    window.map_preview.lightColorRow(window, context, map, "active_client_color", .active_client_color);
+    try window.map_preview.colorRow(window, context, ref, "client_color", "Clients Without a Color", "Clients whose character has no color of its own.");
     try window.widgets.cardNote(context, .str("knots.map.characters.note"), "A character's own color is set with its other settings.", .toPage(.characters));
 }
 
 pub fn selection(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
-    try color(window, context, ref, "selection_ring_color", "Selection Ring", "The ring around the selected system or region, and the one under the mouse.");
-    try color(window, context, ref, "selected_system_color", "Selection Disc", "The disc behind the system you clicked.");
-    try color(window, context, ref, "highlighted_gate_color", "Highlighted Gates", "Gates of the selected system and the one under the mouse.");
-    try color(window, context, ref, "ping_color", "Locate Ripple", "Points out a system you pick from the search or a list.");
+    try window.map_preview.colorRow(window, context, ref, "selection_ring_color", "Selection Ring", "The ring around the selected system or region, and the one under the mouse.");
+    try window.map_preview.colorRow(window, context, ref, "selected_system_color", "Selection Disc", "The disc behind the system you clicked.");
+    try window.map_preview.colorRow(window, context, ref, "highlighted_gate_color", "Highlighted Gates", "Gates of the selected system and the one under the mouse.");
+    try window.map_preview.colorRow(window, context, ref, "ping_color", "Locate Ripple", "Points out a system you pick from the search or a list.");
 }
 
 pub fn gates(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
-    try color(window, context, ref, "local_gate_color", "Within a Constellation", "Also the lines between regions on the New Eden map.");
-    try color(window, context, ref, "constellation_gate_color", "Between Constellations", "Gates to another constellation in the same region.");
-    try color(window, context, ref, "region_gate_color", "Between Regions", "Gates leading out of a region, and the names beside them.");
+    try window.map_preview.colorRow(window, context, ref, "local_gate_color", "Within a Constellation", "Also the lines between regions on the New Eden map.");
+    try window.map_preview.colorRow(window, context, ref, "constellation_gate_color", "Between Constellations", "Gates to another constellation in the same region.");
+    try window.map_preview.colorRow(window, context, ref, "region_gate_color", "Between Regions", "Gates leading out of a region, and the names beside them.");
     try window.widgets.cardNote(context, .str("knots.map.gates.note"), "Ansiblex Gates and Region Dividers have their color under Layers.", null);
 }
 
@@ -110,26 +109,19 @@ pub fn security(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
 }
 
 pub fn activity(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
-    try color(window, context, ref, "quiet_color", "No Activity", "Also systems nobody holds, and those with no figures yet.");
-    try color(window, context, ref, "low_activity_color", "Low Activity", "The fewest kills or jumps on the map.");
-    try color(window, context, ref, "high_activity_color", "High Activity", "The most kills or jumps on the map.");
-    try color(window, context, ref, "small_drop_color", "Small Drop in NPC Kills", "Slightly fewer NPC kills than the hour before.");
-    try color(window, context, ref, "large_drop_color", "Large Drop in NPC Kills", "The biggest fall in NPC kills since the hour before.");
+    try window.map_preview.colorRow(window, context, ref, "quiet_color", "No Activity", "Also systems nobody holds, and those with no figures yet.");
+    try window.map_preview.colorRow(window, context, ref, "low_activity_color", "Low Activity", "The fewest kills or jumps on the map.");
+    try window.map_preview.colorRow(window, context, ref, "high_activity_color", "High Activity", "The most kills or jumps on the map.");
+    try window.map_preview.colorRow(window, context, ref, "small_drop_color", "Small Drop in NPC Kills", "Slightly fewer NPC kills than the hour before.");
+    try window.map_preview.colorRow(window, context, ref, "large_drop_color", "Large Drop in NPC Kills", "The biggest fall in NPC kills since the hour before.");
 }
 
 pub fn sovereignty(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {
     window.widgets.describeRow("Alliances normally take a color from their logo, or one picked for them if they have none. Those with a gray logo take these in order, the largest on the map first.");
     try swatchRow(window, context, ref, .str("knots.map.alliances"), "Alliances Without a Logo Color", &ALLIANCES, .alliance_colors);
-    try color(window, context, ref, "other_holder_color", "Other Holders", "Alliances left over once those ten colors are used.");
-    try color(window, context, ref, "low_adm_color", "Low ADM", "The weakest sov hubs, at ADM 1.0. Levels in between blend the two colors.");
-    try color(window, context, ref, "high_adm_color", "High ADM", "The strongest sov hubs, at ADM 6.0.");
-}
-
-/// A colour's row, lighting what it draws on the preview; an empty `hint` leaves it out.
-pub fn color(window: *Window, context: *ui.Frame, ref: ColorsRef, comptime field: []const u8, label: []const u8, hint: []const u8) !void {
-    if (hint.len > 0) window.widgets.describeRow(hint);
-    try window.bind.rgb(context, ref, field, label);
-    preview.lightColorRow(window, context, ref, field, .{ .color = @field(highlight.Color, field) });
+    try window.map_preview.colorRow(window, context, ref, "other_holder_color", "Other Holders", "Alliances left over once those ten colors are used.");
+    try window.map_preview.colorRow(window, context, ref, "low_adm_color", "Low ADM", "The weakest sov hubs, at ADM 1.0. Levels in between blend the two colors.");
+    try window.map_preview.colorRow(window, context, ref, "high_adm_color", "High ADM", "The strongest sov hubs, at ADM 6.0.");
 }
 
 fn paletteLabel(palette: Palette) []const u8 {
@@ -164,8 +156,8 @@ fn swatchRow(window: *Window, context: *ui.Frame, ref: ColorsRef, key: ui.Key, l
     window.widgets.useRowPart(null);
     try block.close(context);
     try row.close(context);
-    preview.lightRow(window, focus);
+    window.map_preview.lightRow(window, focus);
     inline for (lines) |swatches| {
-        inline for (swatches) |swatch| preview.lightPicker(window, context, ref, swatch.field, .{ .color = @field(highlight.Color, swatch.field) });
+        inline for (swatches) |swatch| window.map_preview.lightPicker(context, ref, swatch.field, .{ .color = @field(highlight.Color, swatch.field) });
     }
 }
