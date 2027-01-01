@@ -42,15 +42,15 @@ const HIDE_FLAGS = [_]Flag{
     .{ .field = "hide_thumbnail", .label = "Hide Thumbnail", .hint = "Its row in the Client List still shows." },
     .{ .field = "hide_from_client_list", .label = "Hide from Client List", .hint = "Its thumbnail still shows." },
 };
-const LEAVE_OUT_FLAGS = [_]Flag{
-    .{ .field = "exclude_from_auto_move", .label = "Restore Saved Position", .hint = "Its window is never moved." },
-    .{ .field = "exclude_from_minimize", .label = "Auto-Minimize", .hint = "This client is never minimized automatically." },
-    .{ .field = "exclude_from_close_all", .label = "Close All Clients", .hint = "The Close All key leaves it open." },
+const EXCEPTION_FLAGS = [_]Flag{
+    .{ .field = "exclude_from_auto_move", .label = "Never Move Its Window", .hint = "Restore Saved Position skips it." },
+    .{ .field = "exclude_from_minimize", .label = "Never Auto-Minimize", .hint = "It stays open in the background." },
+    .{ .field = "exclude_from_close_all", .label = "Keep Open on Close All", .hint = "The Close All key skips it." },
 } ++ (if (performance.HAS_CPU_PRIORITY) [_]Flag{
-    .{ .field = "exclude_from_cpu_priority", .label = "CPU Priority", .hint = "Never slowed down in the background." },
+    .{ .field = "exclude_from_cpu_priority", .label = "Never Lower CPU Priority", .hint = "It's never slowed down in the background." },
 } else [_]Flag{}) ++ [_]Flag{
-    .{ .field = "notifications_muted", .label = "Alerts", .hint = "No alerts for this character at all." },
-    .{ .field = "exclude_from_chat_alerts", .label = "Chat Alerts", .hint = "It still gets game alerts." },
+    .{ .field = "notifications_muted", .label = "No Alerts", .hint = "Silences game and chat alerts." },
+    .{ .field = "exclude_from_chat_alerts", .label = "No Chat Alerts", .hint = "It still gets game alerts." },
 };
 
 const Flag = struct { field: []const u8, label: []const u8, hint: []const u8 };
@@ -142,9 +142,9 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
         try thumbnail(window, context, character, false);
         try columns.next(context);
         try windowPosition(window, context, character);
-        const leave_out = try window.widgets.openCard(context, "Leave Out Of", .{ .hint = "Actions that apply to every client." });
-        try toggles(window, context, character, &LEAVE_OUT_FLAGS);
-        try leave_out.close(context);
+        const exceptions = try window.widgets.openCard(context, "Exceptions", .{ .hint = "What this client skips, even when it's on for the others." });
+        try toggles(window, context, character, &EXCEPTION_FLAGS);
+        try exceptions.close(context);
         try columns.close(context);
     }
 
