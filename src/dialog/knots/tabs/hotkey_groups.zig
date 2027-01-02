@@ -4,6 +4,7 @@ const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const faces = @import("../faces.zig");
+const glyphs = @import("../glyphs.zig");
 const hotkey = @import("../hotkey.zig");
 const positions = @import("../positions.zig");
 const roster_mod = @import("../roster.zig");
@@ -13,6 +14,7 @@ const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
+const Canvas = ui.component.Canvas;
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const TextInput = ui.component.TextInput;
@@ -63,7 +65,10 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     window.kept.hotkey_groups.selected.clamp(group_count);
     const logged_in_names = try positions.openClients(window.session, context.arena());
     var bench = try window.widgets.openBench(context, "Hotkey Groups");
+    const list_column = try window.widgets.openRosterColumn(context, .str("knots.groups.list_column"));
     try roster(window, context, profile, logged_in_names);
+    if (!window.session.global().get("simple_mode")) try everyGroup(window, context, profile);
+    try list_column.close(context);
     try bench.openDetail(context);
     try detail(window, context, profile, logged_in_names);
     try bench.close(context);
@@ -104,7 +109,7 @@ fn groupName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 
 fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_names: []const []const u8) !void {
     const groups = profile.target.hotkey_groups.items;
-    var list = try window.widgets.openRoster(context, .str("knots.groups.roster"));
+    const list = try window.widgets.openRoster(context, .str("knots.groups.roster"));
     var order: widgets.ReorderList = .begin(&window.widgets, context, GROUP_ROW_KEY, groups.len, 0);
     for (groups, 0..) |*group, index| {
         try window.widgets.reorderRow(context, GROUP_ROW_KEY, index);
@@ -114,12 +119,6 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
         const lifted_style = try order.liftedStyle(context, list.rowsKey(), roster_mod.rowStyle(lifted == window.kept.hotkey_groups.selected.index));
         try groupRow(window, context, &groups[lifted], lifted, logged_in_names, lifted_style);
     }
-    if (!window.session.global().get("simple_mode")) {
-        const shared = try list.openShared(context, "Every group");
-        window.widgets.describeRow("Coming back starts from the top.");
-        try window.bind.toggle(context, profile.child("hotkeys"), "reset_group_index_on_non_group_focus", "Start Over When Leaving");
-        try shared.close(context);
-    }
     const action = try list.close(context, .{ .add_label = "Add Group" });
 
     if (window.widgets.reorderFinish(context, GROUP_ROW_KEY, groups.len)) |moved| {
@@ -128,6 +127,13 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     }
     // After the reorder, which reads `groups`, since adding can move the list.
     if (action == .add) addGroup(window, profile);
+}
+
+fn everyGroup(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
+    const card = try window.widgets.openCard(context, "Every Group", .{});
+    window.widgets.describeRow("Coming back starts from the top.");
+    try window.bind.toggle(context, profile.child("hotkeys"), "reset_group_index_on_non_group_focus", "Start Over When Leaving");
+    try card.close(context);
 }
 
 /// `lifted_style` while it's being dragged, otherwise the roster's own; `logged_in_names` borrows from positions.openClients.
@@ -246,7 +252,7 @@ fn carryToSpaces(profile: ProfileRef, old_name: []const u8, new_name: ?[]const u
 fn memberCard(window: *Window, context: *ui.Frame, group: GroupRef, logged_in_names: []const []const u8, is_simple_mode: bool) !void {
     // Temporary members are assigned while the app runs, so there's no list to edit.
     if (group.get("temporary_membership")) {
-        const card = try window.widgets.openCard(context, "Members", .{});
+        const card = try window.widgets.openCard(context, "Members", .{ .fills_column = true });
         // Simple Mode neither shows nor registers the Assign Group key.
         const how = if (is_simple_mode) "Members are assigned while the app runs, with the Assign Group key. Switch to Standard to set it." else "Members are assigned while the app runs: hover a thumbnail and press the Assign Group key to toggle it in or out.";
         try widgets.cardText(context, .str("knots.group.members.temporary"), &.{how});
@@ -256,8 +262,10 @@ fn memberCard(window: *Window, context: *ui.Frame, group: GroupRef, logged_in_na
     const card = try window.widgets.openCard(context, "Members", .{
         .hint = if (names.len > 1) "Drag to reorder." else "",
         .button = .{ .glyph = .import, .label = "Add Open Clients" },
+        .fills_column = true,
     });
     try memberRows(window, context, group, logged_in_names);
+    try context.e(Rect{ .key = .str("knots.group.members.spacer"), .style = &style.item_spacer });
     try addMemberRow(window, context, group);
     try card.close(context);
     if (card.is_button_clicked) fillFromClients(window, context, group);
@@ -273,10 +281,10 @@ fn memberRows(window: *Window, context: *ui.Frame, group: GroupRef, logged_in_na
     var order: widgets.ReorderList = .begin(&window.widgets, context, MEMBER_ROW_KEY, names.len, 0);
     var removed_index: ?usize = null;
     for (0..names.len) |member_index| {
-        try window.widgets.reorderRowByHandle(context, MEMBER_ROW_KEY, member_index, memberHandleKey(member_index));
+        try window.widgets.reorderRowAroundButton(context, MEMBER_ROW_KEY, member_index, memberRemoveKey(member_index));
         if (!try order.next(context, member_index)) continue;
-        const row_style = if (member_index == 0) &style.item_row else &style.item_row_divided;
-        if (try memberRow(window, context, group, member_index, logged_in_names, row_style)) removed_index = member_index;
+        const is_lit = ui_state.isHoveredWithin(MEMBER_ROW_KEY.indexed(member_index).hash());
+        if (try memberRow(window, context, group, member_index, logged_in_names, memberRowStyle(member_index, is_lit))) removed_index = member_index;
     }
     if (try order.end(context)) |lifted| {
         _ = try memberRow(window, context, group, lifted, logged_in_names, try order.liftedStyle(context, MEMBERS_KEY, &style.item_row));
@@ -290,11 +298,11 @@ fn memberRows(window: *Window, context: *ui.Frame, group: GroupRef, logged_in_na
 fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index: usize, logged_in_names: []const []const u8, row_style: *const ui.Style) !bool {
     const arena = context.arena();
     const key = MEMBER_ROW_KEY.indexed(member_index);
-    const row = Rect{ .key = key, .style = row_style };
+    const row = Rect{ .key = key, .interactive = true, .style = row_style };
     _ = try row.open(context);
     const name = group.target.characters.items[member_index];
     const shown_name = if (name.len > 0) name else try lang.format(arena, "Character {n}", .{ .n = member_index + 1 });
-    try widgets.dragHandle(context, memberHandleKey(member_index), try lang.format(arena, "Move {name}", .{ .name = shown_name }));
+    try context.e(Canvas{ .key = widgets.partKey(key, .grip), .commands = try glyphs.commands(arena, .grip, style.DRAG_GRIP_SIZE, style.MUTED.value), .style = &style.drag_grip });
     const number = Rect{ .key = key.indexed(1), .style = &style.item_number };
     _ = try number.open(context);
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = try arena.print("{d}", .{member_index + 1}), .style = &style.muted_text });
@@ -308,9 +316,14 @@ fn memberRow(window: *Window, context: *ui.Frame, group: GroupRef, member_index:
     const system_name = try positions.systemName(window.session, arena, name);
     if (system_name.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(6), .content = system_name, .style = &style.row_hint });
     try lines.close(context);
-    const is_removed = try widgets.crossButton(context, key.indexed(7), try lang.format(arena, REMOVE_FORMAT, .{ .name = shown_name }));
+    const is_removed = try widgets.crossButton(context, memberRemoveKey(member_index), try lang.format(arena, REMOVE_FORMAT, .{ .name = shown_name }));
     try row.close(context);
     return is_removed;
+}
+
+fn memberRowStyle(member_index: usize, is_lit: bool) *const ui.Style {
+    if (member_index == 0) return if (is_lit) &style.item_row_lit else &style.item_row;
+    return if (is_lit) &style.item_row_divided_lit else &style.item_row_divided;
 }
 
 fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {
@@ -335,8 +348,8 @@ fn addMember(window: *Window, group: GroupRef) void {
     window.hotkey_groups.new_member.clearRetainingCapacity();
 }
 
-fn memberHandleKey(member_index: usize) ui.Key {
-    return ui.Key.str("knots.groups.member.handle").indexed(member_index);
+fn memberRemoveKey(member_index: usize) ui.Key {
+    return MEMBER_ROW_KEY.indexed(member_index).indexed(7);
 }
 
 /// Adds every logged-in client the group doesn't list yet.

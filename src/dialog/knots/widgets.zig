@@ -118,6 +118,8 @@ pub const CardOptions = struct {
     button: ?HeadingButton = null,
     /// Whose settings this card shows some of, linked to by its tab's name at the end of the heading's line.
     link: ?Place = null,
+    /// For the last card in a column of openBench's details: reaches down level with the list, unless the columns stack.
+    fills_column: bool = false,
 };
 
 const BindingRow = struct {
@@ -266,10 +268,15 @@ pub const Bench = struct {
 
     /// Once the list is drawn: the selected item's details, which scroll apart from it.
     pub fn openDetail(self: *Bench, context: *ui.Frame) !void {
-        self.detail = try self.widgets.openScrollPane(context, self.row.key.indexed(1), style.list_bench_detail);
+        // A card under the list is a section of its own, which would otherwise take the details' text.
+        self.widgets.search.resumeSection(self.row.key.hash());
+        const detail = try self.widgets.openScrollPane(context, self.row.key.indexed(1), style.list_bench_detail);
+        self.widgets.open.detail_pane = detail.pane.key;
+        self.detail = detail;
     }
 
     pub fn close(self: Bench, context: *ui.Frame) !void {
+        self.widgets.open.detail_pane = null;
         if (self.detail) |detail| try detail.close(context);
         try self.row.close(context);
     }
@@ -306,29 +313,16 @@ pub const Roster = struct {
     widgets: *Widgets,
     key: ui.Key,
     card: Rect,
-    /// Null once openShared has closed them.
-    rows: ?ScrollPane,
+    rows: ScrollPane,
 
     /// The column holding the rows inside their scroll pane, for ReorderList.liftedStyle.
     pub fn rowsKey(self: Roster) ui.Key {
         return self.paneKey().indexed(1);
     }
 
-    /// Under the rows, settings every one of them shares, as card rows after `label`, which is English; the caller closes it before the list.
-    pub fn openShared(self: *Roster, context: *ui.Frame, label: []const u8) !RosterShared {
-        if (self.rows) |rows| try rows.close(context);
-        self.rows = null;
-        const block = Rect{ .key = self.key.indexed(7), .style = &style.roster_shared };
-        _ = try block.open(context);
-        const shown = lang.text(label);
-        self.widgets.search.captureText(shown);
-        try boxedText(context, block.key.indexed(1), label, &style.roster_shared_label, &style.row_hint);
-        return .{ .widgets = self.widgets, .block = block };
-    }
-
     /// Closes the rows, then draws the footer every list shares; returns which of its buttons was clicked.
     pub fn close(self: Roster, context: *ui.Frame, footer: RosterFooter) !RosterAction {
-        if (self.rows) |rows| try rows.close(context);
+        try self.rows.close(context);
         try self.widgets.fitRoster(context, footer);
         const foot = Rect{ .key = self.key.indexed(2), .style = &style.roster_footer };
         _ = try foot.open(context);
@@ -357,16 +351,6 @@ pub const Roster = struct {
 
     fn paneKey(self: Roster) ui.Key {
         return self.key.indexed(1);
-    }
-};
-
-pub const RosterShared = struct {
-    /// Borrows the Widgets that opened it.
-    widgets: *Widgets,
-    block: Rect,
-
-    pub fn close(self: RosterShared, context: *ui.Frame) !void {
-        try self.block.close(context);
     }
 };
 
@@ -518,6 +502,10 @@ const Open = struct {
     row_glyph: ?RowGlyph = null,
     /// Set by usePageWidth, for openColumns.
     page_width: f32 = 0,
+    /// The scroll pane of openBench's details, while they're open.
+    detail_pane: ?ui.Key = null,
+    /// The columns opened last were too narrow to sit side by side.
+    are_columns_stacked: bool = false,
 };
 
 /// Measured by one frame for the next, which beginFrame hands over.
@@ -633,6 +621,7 @@ pub const Widgets = struct {
             .right_style = right_style,
             .is_left_hidden = is_left_hidden,
         };
+        self.open.are_columns_stacked = !are_side_by_side;
         self.search.captureColumn(left_key.hash());
         _ = try columns.row.open(context);
         _ = try columns.column.open(context);
@@ -669,7 +658,8 @@ pub const Widgets = struct {
         }
         try line.close(context);
 
-        const card = Rect{ .key = .str("knots.card:" ++ name), .style = &style.card };
+        const card_key: ui.Key = .str("knots.card:" ++ name);
+        const card = Rect{ .key = card_key, .style = if (options.fills_column and !is_hidden) try self.fillingCardStyle(context, card_key) else &style.card };
         _ = try card.open(context);
         self.startSection(key.hash());
         return .{ .widgets = self, .block = block, .card = card, .picked = picked, .is_button_clicked = is_button_clicked };
@@ -810,7 +800,7 @@ pub const Widgets = struct {
         self.widenRosters(context, if (badge > 0) needed + gap + badge else needed);
     }
 
-    /// A list beside the selected item's details, filling the tab; the search finds both, bar the details' cards, under `title`.
+    /// A list beside the selected item's details, filling the tab; the search finds both, bar their cards, under `title`.
     pub fn openBench(self: *Widgets, context: *ui.Frame, comptime title: []const u8) !Bench {
         return self.openSizedBench(context, title, self.carried.roster_width);
     }
@@ -851,6 +841,13 @@ pub const Widgets = struct {
         // After its hint is taken, which would otherwise show beside the label.
         try self.rowLabel(context, key, shown, &style.field_label);
         return row;
+    }
+
+    /// For openRoster's list over a card of settings all its rows share; the caller closes it.
+    pub fn openRosterColumn(self: *const Widgets, context: *ui.Frame, key: ui.Key) !Rect {
+        const column = Rect{ .key = key, .style = try withWidth(context, &style.roster_column, self.carried.roster_width) };
+        _ = try column.open(context);
+        return column;
     }
 
     /// A list in its own card, whose rows scroll above its add buttons.
@@ -1128,23 +1125,16 @@ pub const Widgets = struct {
 
     /// Only a press on `handle` starts the drag, for rows whose controls take the press.
     pub fn reorderRowByHandle(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, handle: ui.Key) !void {
+        return self.trackReorderRow(context, base, index, context.ui().leftPressed(handle.hash(), .within));
+    }
+
+    /// reorderRow for an interactive row holding a button keyed `button`, a press on which doesn't start a drag; the move cursor shows over the rest.
+    pub fn reorderRowAroundButton(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, button: ui.Key) !void {
         const ui_state = context.ui();
-        const id = base.indexed(index).hash();
-        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, id);
-        if (ui_state.leftPressed(handle.hash(), .within)) {
-            const box = measuredBox(ui_state, base.indexed(index));
-            const mouse_y = ui_state.input.mouse_pos[1];
-            self.pending.reorder = .{
-                .list = base.hash(),
-                .from_index = index,
-                .start_y = mouse_y,
-                .grab_y = @as(f32, @floatCast(mouse_y)) - box.y(),
-                .row_height = box.h(),
-                .insert_index = index,
-                .drawn_slot_index = index,
-                .measured_slot_index = index,
-            };
-        }
+        const row_id = base.indexed(index).hash();
+        const button_id = button.hash();
+        if (ui_state.isHoveredWithin(row_id) and !ui_state.isHoveredWithin(button_id)) ui_state.requestCursor(.move);
+        return self.trackReorderRow(context, base, index, ui_state.leftPressed(row_id, .within) and !ui_state.leftPressed(button_id, .within));
     }
 
     /// Call once the rows are drawn: follows the drag, and returns the move once it's dropped somewhere new.
@@ -1362,6 +1352,41 @@ pub const Widgets = struct {
         const inset = Rect{ .key = key.indexed(3), .style = inset_style };
         _ = try inset.open(context);
         return inset;
+    }
+
+    /// Measures the row for reorderFinish; `is_pressed` picks it up.
+    fn trackReorderRow(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, is_pressed: bool) !void {
+        const ui_state = context.ui();
+        const key = base.indexed(index);
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+        if (!is_pressed) return;
+        const box = measuredBox(ui_state, key);
+        const mouse_y = ui_state.input.mouse_pos[1];
+        self.pending.reorder = .{
+            .list = base.hash(),
+            .from_index = index,
+            .start_y = mouse_y,
+            .grab_y = @as(f32, @floatCast(mouse_y)) - box.y(),
+            .row_height = box.h(),
+            .insert_index = index,
+            .drawn_slot_index = index,
+            .measured_slot_index = index,
+        };
+    }
+
+    /// For CardOptions.fills_column; the card still grows with its rows past the list's end.
+    fn fillingCardStyle(self: *const Widgets, context: *ui.Frame, key: ui.Key) !*const ui.Style {
+        const pane = self.open.detail_pane orelse return &style.card;
+        if (self.open.are_columns_stacked) return &style.card;
+        const height = try heightBelow(context, pane, key);
+        // Not laid out yet, or hidden by the search until now.
+        if (measuredBox(context.ui(), key).w() == 0) {
+            context.requestRedraw();
+            return &style.card;
+        }
+        const filling = try context.arena().create(ui.Style);
+        filling.* = style.card.with(.{ .height = .{ .kind = .fit, .min = @max(0, height) } });
+        return filling;
     }
 
     /// Adds a section to the search's index; true where the search doesn't match it, so it's laid out of sight.
@@ -1642,13 +1667,7 @@ pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, wi
 
 /// The scrolling page's height left from the top of `key` down, at least `least`, for a list that scrolls by itself.
 pub fn remainingHeight(context: *ui.Frame, key: ui.Key, least: f32) !f32 {
-    const ui_state = context.ui();
-    const pane_height = measuredBox(ui_state, TAB_CONTENT_KEY).h();
-    if (ui_state.state.get(.measured, key.hash()) == null or pane_height == 0) context.requestRedraw();
-    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
-    // From the scrolled content's top, so scrolling the page doesn't resize the list.
-    const top = measuredBox(ui_state, key).y() - measuredBox(ui_state, TAB_CONTENT_KEY.indexed(1)).y();
-    return @max(least, @floor(pane_height - top - style.PAGE_BOTTOM_MARGIN));
+    return @max(least, @floor(try heightBelow(context, TAB_CONTENT_KEY, key) - style.PAGE_BOTTOM_MARGIN));
 }
 
 /// Zero until `key` has been laid out with a measured state.
@@ -1845,21 +1864,6 @@ pub fn openFillingInlineGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool)
     return openAnyGroup(context, key, &style.group_inline_fill, is_enabled);
 }
 
-/// A grip that a row is dragged by, for reorderRowByHandle; `name`, already translated, is for screen readers.
-pub fn dragHandle(context: *ui.Frame, key: ui.Key, name: []const u8) !void {
-    const handle = Button{ .key = key, .style = &style.drag_handle };
-    const response = try handle.openResponse(context);
-    try context.ui().setAccessibilityName(response.id, name);
-    if (response.hovered) context.ui().requestCursor(.move);
-    const glyph_key = partKey(key, .glyph);
-    try context.e(Canvas{
-        .key = glyph_key,
-        .commands = try glyphs.commands(context.arena(), .grip, style.DRAG_GRIP_SIZE, style.MUTED.value),
-        .style = &style.drag_grip,
-    });
-    try handle.close(context);
-}
-
 /// A button whose label starts with a drawn glyph, for symbols Geist lacks; iconButton is for a glyph alone.
 pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool) !bool {
     const shown = lang.text(label);
@@ -1932,6 +1936,17 @@ pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextO
     };
     if (options.is_grown) text_style.width = .grow();
     return text_style;
+}
+
+/// From the top of `key` to the bottom of openScrollPane's `pane`, as last frame laid them out.
+fn heightBelow(context: *ui.Frame, pane: ui.Key, key: ui.Key) !f32 {
+    const ui_state = context.ui();
+    const pane_height = measuredBox(ui_state, pane).h();
+    if (ui_state.state.get(.measured, key.hash()) == null or pane_height == 0) context.requestRedraw();
+    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+    // From the scrolled content's top, so scrolling the pane doesn't change it.
+    const top = measuredBox(ui_state, key).y() - measuredBox(ui_state, pane.indexed(1)).y();
+    return pane_height - top;
 }
 
 /// The least a fillingSegmented option takes, bold as it is while selected so picking it doesn't move the others.

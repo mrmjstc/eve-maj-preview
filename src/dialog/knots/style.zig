@@ -307,6 +307,8 @@ pub const ROSTER_WIDTH = 240;
 pub const ROSTER_MAX_WIDTH = 264;
 /// A list's card beside the selected item's details.
 pub const roster: Style = section.with(.{ .width = .fixed(ROSTER_WIDTH), .height = .grow(), .gap = 2, .padding = .all(7), .overflow = .hidden });
+/// A roster over a card, the roster taking the height the card leaves.
+pub const roster_column: Style = page_column.with(.{ .width = .fixed(ROSTER_WIDTH), .height = .grow() });
 /// A roster's rows, scrolling above its footer.
 pub const roster_rows: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = 2, .overflow = .scroll_y };
 pub const roster_rows_fit: Style = .{ .width = .grow(), .direction = .column, .gap = 2 };
@@ -318,15 +320,6 @@ pub const roster_scroll: ScrollPane = .{
 };
 /// Under a roster's rows: what the list is, where that needs saying, then its add buttons.
 pub const roster_footer: Style = .{ .width = .grow(), .direction = .column, .gap = 8, .padding = .init(4, 0, 0, 0) };
-/// Ruled off from a roster's rows, with settings all of them share.
-pub const roster_shared: Style = .{
-    .width = .grow(),
-    .direction = .column,
-    .padding = .init(ROW_INSET + 1, 0, 0, 0),
-    .border_width = .edges(1, 0, 0, 0),
-    .border_color = .{ .color = DIVIDER },
-};
-pub const roster_shared_label: Style = .{ .width = .grow(), .padding = .xy(ROW_INSET, 0) };
 pub const roster_note: Style = .{ .width = .grow(), .padding = .xy(ROW_INSET, 0) };
 pub const roster_buttons: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 6 };
 
@@ -423,16 +416,7 @@ pub const roster_grip: Style = .{
     .height = .fixed(ROSTER_GRIP_SIZE),
 };
 
-/// widgets.dragHandle: no fill of its own, so it reads as part of its row.
-pub const drag_handle: Style = .{
-    .direction = .row,
-    .@"align" = .center,
-    .padding = .xy(2, 4),
-    .background = .transparent,
-    .radius = .sm,
-    .hover = &.{ .background = .{ .color = SURFACE }, .state_layer = 0 },
-    .active = &.{ .state_layer = 0 },
-};
+/// The dots of a row that can be dragged, outside a roster.
 pub const DRAG_GRIP_SIZE = 12;
 pub const drag_grip: Style = .{ .width = .fixed(DRAG_GRIP_SIZE), .height = .fixed(DRAG_GRIP_SIZE) };
 
@@ -1515,10 +1499,15 @@ pub const item_rows: Style = .{ .width = .grow(), .direction = .column };
 pub const item_row: Style = card_row.with(.{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 10 });
 /// Every item_row but the first.
 pub const item_row_divided: Style = item_row.with(.{ .border_width = .edges(1, 0, 0, 0) });
+/// Under the mouse, like a lit settings row; picked in code, since knots only hovers the innermost element.
+pub const item_row_lit: Style = item_row.with(.{ .background = .{ .color = ROW_HOVER } });
+pub const item_row_divided_lit: Style = item_row_divided.with(.{ .background = .{ .color = ROW_HOVER } });
 /// A row's place in the list, its digits ending where the others' do.
 pub const item_number: Style = .{ .width = .fixed(14), .direction = .row, .justify = .end };
 pub const item_lines: Style = .{ .width = .grow(), .direction = .column };
 pub const item_name: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
+/// Takes a card's spare height, pushing what follows it to the bottom.
+pub const item_spacer: Style = .{ .height = .grow() };
 /// The box and button that add to item_rows, under them.
 pub const item_add_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 6, .padding = .init(8, ROW_INSET, 8, ROW_INSET), .border_color = .{ .color = DIVIDER } };
 pub const item_add_row_divided: Style = item_add_row.with(.{ .border_width = .edges(1, 0, 0, 0) });

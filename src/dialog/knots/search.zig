@@ -36,6 +36,8 @@ pub const Search = struct {
     capture_page: ?Page = null,
     /// The widgets.openColumns column being drawn for the index, or 0 outside one.
     capture_column: u64 = 0,
+    /// The entry captureText adds to.
+    capture_index: usize = 0,
 
     pub fn init(allocator: std.mem.Allocator) Search {
         return .{ .allocator = allocator };
@@ -89,13 +91,23 @@ pub const Search = struct {
         const page = self.capture_page orelse return;
         self.entries.append(self.allocator, .{ .page = page, .id = id, .column = self.capture_column }) catch |err| {
             slog.warn("Failed to index a section for search: {}", .{err});
+            return;
         };
+        self.capture_index = self.entries.items.len - 1;
     }
 
-    /// Adds to the section captureSection named last; does nothing unless the index is being built.
+    /// What's captured next belongs to section `id` of this page again, rather than the one captured last.
+    pub fn resumeSection(self: *Search, id: u64) void {
+        const page = self.capture_page orelse return;
+        for (self.entries.items, 0..) |*entry, index| {
+            if (entry.page == page and entry.id == id) self.capture_index = index;
+        }
+    }
+
+    /// Adds to the section captureSection or resumeSection named last; does nothing unless the index is being built.
     pub fn captureText(self: *Search, text: []const u8) void {
         if (self.capture_page == null or self.entries.items.len == 0) return;
-        const entry = &self.entries.items[self.entries.items.len - 1];
+        const entry = &self.entries.items[self.capture_index];
         entry.text.ensureUnusedCapacity(self.allocator, text.len + 1) catch |err| {
             slog.warn("Failed to index a section for search: {}", .{err});
             return;
@@ -268,6 +280,21 @@ test "a column has matches only while one of its own sections does" {
     search.endIndex();
     try testing.expect(!search.columnHasMatches(20));
     try testing.expect(search.columnHasMatches(21));
+}
+
+test "text captured after resuming a section belongs to it, not the last one captured" {
+    var search = try indexed("group name");
+    defer search.deinit();
+    search.beginCapture(.hotkey_groups);
+    search.captureSection(5);
+    search.captureText("Hotkey Groups");
+    search.captureSection(6);
+    search.captureText("Every Group");
+    search.resumeSection(5);
+    search.captureText("Group Name");
+    search.endIndex();
+    try testing.expect(search.sectionMatches(5));
+    try testing.expect(!search.sectionMatches(6));
 }
 
 test "matching ignores case, also outside ASCII" {
