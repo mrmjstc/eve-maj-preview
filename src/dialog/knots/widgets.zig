@@ -274,8 +274,6 @@ pub const Bench = struct {
 
     /// Once the list is drawn: the selected item's details, which scroll apart from it.
     pub fn openDetail(self: *Bench, context: *ui.Frame) !void {
-        // A card under the list is a section of its own, which would otherwise take the details' text.
-        self.widgets.search.resumeSection(self.row.key.hash());
         const detail = try self.widgets.openScrollPane(context, self.detailKey(), style.list_bench_detail);
         self.widgets.open.detail_pane = detail.pane.key;
         self.detail = detail;

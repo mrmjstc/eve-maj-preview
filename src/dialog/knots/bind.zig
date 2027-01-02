@@ -237,21 +237,12 @@ pub const Bind = struct {
 
     /// An optional text field is unset when left empty.
     pub fn textBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8) !void {
-        const F = FieldOf(@TypeOf(ref), field);
-        const edit: Edit = try .begin(self, context, boxKey(ref, field));
-        if (edit.left_holding) |left| {
-            if (F == ?[]const u8) {
-                ref.set(field, if (left.len == 0) null else left);
-            } else {
-                ref.set(field, left);
-            }
-        }
-        const current: []const u8 = if (F == ?[]const u8) ref.get(field) orelse "" else ref.get(field);
-        try edit.follow(current);
-        const typed_hash = textHash(edit.state.text.items);
-        try edit.draw(context, &style.text_input, lang.text(placeholder));
-        // What shows the typed text above the box, e.g. liveText's list row, catches up on the next frame.
-        if (textHash(edit.state.text.items) != typed_hash) context.requestRedraw();
+        try self.styledTextBox(context, ref, field, placeholder, &style.text_input);
+    }
+
+    /// textBox for widgets.openWrappingBinding's row, whose controls fit their content.
+    pub fn fixedTextBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8) !void {
+        try self.styledTextBox(context, ref, field, placeholder, &style.text_input_fixed);
     }
 
     /// Typed text while the box has focus, else saved; copied to the frame arena, since the box can change it mid-frame.
@@ -500,6 +491,24 @@ pub const Bind = struct {
         try edit.follow(if (shown) |figure| try context.arena().print("{d}", .{figure}) else "");
         try edit.draw(context, &style.unit_field_input, lang.text(placeholder));
         return typed;
+    }
+
+    fn styledTextBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, placeholder: []const u8, box_style: *const ui.Style) !void {
+        const F = FieldOf(@TypeOf(ref), field);
+        const edit: Edit = try .begin(self, context, boxKey(ref, field));
+        if (edit.left_holding) |left| {
+            if (F == ?[]const u8) {
+                ref.set(field, if (left.len == 0) null else left);
+            } else {
+                ref.set(field, left);
+            }
+        }
+        const current: []const u8 = if (F == ?[]const u8) ref.get(field) orelse "" else ref.get(field);
+        try edit.follow(current);
+        const typed_hash = textHash(edit.state.text.items);
+        try edit.draw(context, box_style, lang.text(placeholder));
+        // What shows the typed text above the box, e.g. liveText's list row, catches up on the next frame.
+        if (textHash(edit.state.text.items) != typed_hash) context.requestRedraw();
     }
 
     fn styledNumberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions, box_style: *const ui.Style) !void {

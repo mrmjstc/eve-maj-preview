@@ -1285,7 +1285,7 @@ pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CO
 /// widgets.openBench's list beside the selected item's details.
 pub const list_bench: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = LIST_BENCH_GAP };
 pub const LIST_BENCH_GAP = CARD_GAP;
-/// The details: a head card, then cards in columns, scrolling apart from the list.
+/// The details: cards in columns, under a head card on some tabs, scrolling apart from the list.
 pub const list_bench_detail: ScrollPane = .{
     .pane = &detail_scroll_pane,
     .scrolling = &detail_scroll_pane,

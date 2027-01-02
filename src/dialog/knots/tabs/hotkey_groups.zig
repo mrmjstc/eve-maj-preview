@@ -1,4 +1,4 @@
-//! The configuration window's Hotkey Groups tab: a reorderable list of groups beside the selected group's members, keys and behaviour, of which Simple Mode shows only the members and cycle keys; main thread only.
+//! The configuration window's Hotkey Groups tab: a reorderable list of groups beside the selected group's name, members, keys and behaviour, of which Simple Mode shows only the name, members and cycle keys; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -166,12 +166,11 @@ fn firstKey(keys: config.KeyList) config.KeyList {
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_names: []const []const u8) !void {
     const group = profile.item("hotkey_groups", window.kept.hotkey_groups.selected.index);
-    try identity(window, context, profile, group);
-
     const is_simple_mode = window.session.global().get("simple_mode");
     var columns = try window.widgets.openColumns(context, .str("knots.group.columns"));
     try memberCard(window, context, group, logged_in_names, is_simple_mode);
     try columns.next(context);
+    try groupCard(window, context, profile, group, is_simple_mode);
     const keys = try window.widgets.openCard(context, "Keys", .{});
     try keyRows(window, context, group, &CYCLE_KEYS);
     if (!is_simple_mode) try keyRows(window, context, group, &ACTION_KEYS);
@@ -180,20 +179,22 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     try columns.close(context);
 }
 
-/// The group's name.
-fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, group: GroupRef) !void {
+/// The group's name and the badge that shows it.
+fn groupCard(window: *Window, context: *ui.Frame, profile: ProfileRef, group: GroupRef, is_simple_mode: bool) !void {
     const arena = context.arena();
-    const card = Rect{ .key = .str("knots.group.head"), .style = &style.bench_head };
-    _ = try card.open(context);
-    const name_box = Rect{ .key = .str("knots.group.name_box"), .style = &style.bench_head_name };
-    _ = try name_box.open(context);
+    const card = try window.widgets.openCard(context, "Group", .{});
+    // The heading and the label each hold only half of what people search for.
+    window.search.captureText(lang.text("Group Name"));
     const name_before = try arena.dupe(u8, group.get("name"));
-    const name_field = try window.widgets.openField(context, .str("knots.group.name"), "Group Name", "");
-    try window.bind.textBox(context, group, "name", try lang.format(arena, UNNAMED_GROUP_FORMAT, .{ .n = group.index + 1 }));
-    try name_field.close(context);
-    try name_box.close(context);
-    try card.close(context);
+    const name_row = try window.widgets.openWrappingBinding(context, .str("knots.group.name"), "Name");
+    try window.bind.fixedTextBox(context, group, "name", try lang.format(arena, UNNAMED_GROUP_FORMAT, .{ .n = group.index + 1 }));
+    try name_row.close(context);
     carryToSpaces(profile, name_before, group.get("name"));
+    if (!is_simple_mode) {
+        window.widgets.describeRow("The group's name, on its characters' thumbnails.");
+        try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
+    }
+    try card.close(context);
 }
 
 fn keyRows(window: *Window, context: *ui.Frame, group: GroupRef, comptime keys: []const GroupKey) !void {
@@ -215,8 +216,6 @@ fn behavior(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     try window.bind.toggle(context, group, "same_system_first", "Same System First");
     window.widgets.describeRow("Changes made with Assign Group are undone on restart.");
     try window.bind.toggle(context, group, "temporary_membership", "Temporary Membership");
-    window.widgets.describeRow("The group's name, on its characters' thumbnails.");
-    try window.bind.toggle(context, group, "show_badge", "Show Group Badge on Thumbnails");
     try card.close(context);
 }
 

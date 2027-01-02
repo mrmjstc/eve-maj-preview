@@ -11,7 +11,6 @@ const selection = @import("../selection.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
-const Rect = ui.component.Rect;
 const ProfileRef = session.Ref(config.Config);
 const FilterRef = session.Ref(config.WindowFilter);
 const Window = window_mod.Window;
@@ -95,9 +94,8 @@ fn addFilter(window: *Window, profile: ProfileRef) void {
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
     const filter = profile.item("window_filters", index);
-    try identity(window, context, profile, filter);
-
-    const card = try window.widgets.openCard(context, "What It Matches", .{});
+    const card = try window.widgets.openCard(context, "Filter", .{});
+    try nameRow(window, context, profile, filter);
     window.widgets.describeRow("When off, this filter matches nothing.");
     try window.bind.toggle(context, filter, "enabled", "Enabled");
     window.widgets.describeRow("Leave blank to match by executable alone.");
@@ -123,18 +121,13 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try card.close(context);
 }
 
-/// The filter's name.
-fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !void {
-    const card = Rect{ .key = .str("knots.filter.head"), .style = &style.bench_head };
-    _ = try card.open(context);
-    const name_box = Rect{ .key = .str("knots.filter.name_box"), .style = &style.bench_head_name };
-    _ = try name_box.open(context);
+fn nameRow(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !void {
+    // The heading and the label each hold only half of what people search for.
+    window.search.captureText(lang.text("Filter Name"));
     const name_before = try context.arena().dupe(u8, filter.get("name"));
-    const name_field = try window.widgets.openField(context, .str("knots.filter.name"), "Filter Name", "");
-    try window.bind.textBox(context, filter, "name", "e.g. EVE Online");
-    try name_field.close(context);
-    try name_box.close(context);
-    try card.close(context);
+    const row = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.filter.name").indexed(filter.index), "Name");
+    try window.bind.fixedTextBox(context, filter, "name", "e.g. EVE Online");
+    try row.close(context);
     const name_after = filter.get("name");
     if (!std.mem.eql(u8, name_before, name_after)) carryRename(profile, std.mem.trim(u8, name_before, " "), std.mem.trim(u8, name_after, " "));
 }
