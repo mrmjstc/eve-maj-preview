@@ -359,7 +359,7 @@ fn resolveBorder(config: *const config_mod.Config, subject: *const Subject, stat
     var color = state_config.border_color orelse (if (uses_focused_look) config.focusedBorderColor() else thumbnail_config.inactive_border_color);
     var has_alert_color = false;
     if (newest) |notification| {
-        if (!is_suppressed) {
+        if (!is_suppressed and notification.shows_border) {
             if (notification.border_color_override) |override| {
                 color = override;
                 has_alert_color = true;
@@ -528,6 +528,23 @@ test "an alert without a border colour keeps the character's focused colour" {
     var subject = testSubject(.alert);
     subject.is_focused = true;
     subject.notifications = &notifications;
+    subject.border_colors = .{ .active_border_color = 0xFF00FF00 };
+    try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
+}
+
+test "an alert with its border off keeps the focused colour, whatever border colour it has" {
+    var config = try testConfig();
+    defer config.deinit();
+    var entry = testEntry("Fleet invite");
+    entry.border_color_override = 0xFFFF0000;
+    entry.shows_border = false;
+    const notifications = testStack(entry);
+    var subject = testSubject(.alert);
+    subject.is_focused = true;
+    subject.notifications = &notifications;
+    const settings = renderSettings(&config, &subject);
+    try testing.expect(settings.shows_border);
+    try testing.expectEqual(config.focusedBorderColor(), settings.border_color);
     subject.border_colors = .{ .active_border_color = 0xFF00FF00 };
     try testing.expectEqual(0xFF00FF00, renderSettings(&config, &subject).border_color);
 }
