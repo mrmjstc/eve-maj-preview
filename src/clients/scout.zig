@@ -164,7 +164,10 @@ pub const Scout = struct {
     /// Once per tick; caller deinits the result, and `filters` are only read while scanning.
     pub fn update(self: *Scout, should_scan: bool, filters: []const WindowFilter) UpdateResult {
         self.dropDestroyedWindows();
-        if (should_scan) self.dropClosedWindows();
+        if (should_scan) {
+            self.dropClosedWindows();
+            self.refreshWindowTitles();
+        }
         const closed = self.pending_closed;
         self.pending_closed = .empty;
         const name_changes = self.pending_name_changes;
@@ -175,7 +178,6 @@ pub const Scout = struct {
             self.scanForEveWindows(filters) catch |err| {
                 slog.warn("Failed to scan for windows, retrying on the next scan: {}", .{err});
             };
-            self.refreshUnhookedWindowTitles();
         }
         self.unwatchUnusedProcesses();
 
@@ -393,15 +395,10 @@ pub const Scout = struct {
         }
     }
 
-    /// Only for windows whose process has no title-change hook, since the hook catches every other rename.
-    fn refreshUnhookedWindowTitles(self: *Scout) void {
+    /// Hooked windows too, since a rename the hook missed would otherwise leave a client named "EVE" until the app restarts.
+    fn refreshWindowTitles(self: *Scout) void {
         // Iterating by copy is safe: updateWindowTitle may rename entries but never adds or removes them.
-        for (self.windows.items) |eve_window| {
-            if (self.process_hooks.get(eve_window.process_id)) |hooks| {
-                if (hooks.hearsRenames()) continue;
-            }
-            self.updateWindowTitle(eve_window.window);
-        }
+        for (self.windows.items) |eve_window| self.updateWindowTitle(eve_window.window);
     }
 
     fn indexOf(self: *const Scout, target: WindowId) ?usize {
