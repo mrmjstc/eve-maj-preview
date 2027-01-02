@@ -11,9 +11,10 @@ pub const Selection = struct {
         if (self.index >= count) self.index = count - 1;
     }
 
-    /// Moves onto the item that took `removed_index`'s place, or the new last item; `count` is the list's new length.
+    /// Follows the selected item, or once that's removed, selects what took its place or the new last one; `count` is the new length.
     pub fn afterRemove(self: *Selection, removed_index: usize, count: usize) void {
-        self.index = @min(removed_index, count -| 1);
+        if (removed_index < self.index) self.index -= 1;
+        self.index = @min(self.index, count -| 1);
     }
 
     /// Follows the selected item, not its slot, after the item at `from_index` moved to just before `before_index`.
@@ -43,6 +44,24 @@ test "removing the last item selects the new last one" {
     var selection: Selection = .{ .index = 3 };
     selection.afterRemove(3, 3);
     try testing.expectEqual(2, selection.index);
+}
+
+test "removing the selected item selects the one that took its place" {
+    var selection: Selection = .{ .index = 1 };
+    selection.afterRemove(1, 3);
+    try testing.expectEqual(1, selection.index);
+}
+
+test "removing an item above the selection keeps the same item selected" {
+    var selection: Selection = .{ .index = 2 };
+    selection.afterRemove(0, 2);
+    try testing.expectEqual(1, selection.index);
+}
+
+test "removing an item below the selection leaves it alone" {
+    var selection: Selection = .{ .index = 1 };
+    selection.afterRemove(2, 2);
+    try testing.expectEqual(1, selection.index);
 }
 
 test "removing the only item leaves the selection at 0" {

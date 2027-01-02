@@ -10,7 +10,6 @@ const head = @import("alerts/head.zig");
 const subject_mod = @import("alerts/subject.zig");
 const table = @import("alerts/table.zig");
 const chatlog = @import("chatlog.zig");
-const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
 const ProfileRef = session.Ref(config.Config);
@@ -20,6 +19,13 @@ const Window = window_mod.Window;
 
 const TITLE = "Chat Alerts";
 const ADD_LABEL = "Add Chat Alert";
+
+const TableAction = union(enum) {
+    none,
+    add,
+    /// Once confirmed, the index of the rule.
+    delete: usize,
+};
 
 /// Kept from one opening of the window to the next.
 pub const Kept = struct {
@@ -60,10 +66,10 @@ fn rules(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const column = Rect{ .key = .str("knots.chat_alerts.column"), .style = try widgets.withWidth(context, &style.alert_rules_column, table_width) };
     _ = try column.open(context);
     const left = try window.widgets.openScrollPane(context, .str("knots.chat_alerts.left"), style.alert_rules_scroll);
-    const is_add_clicked = try ruleTable(window, context, profile);
+    const action = try ruleTable(window, context, profile);
     // After the table, whose row clicks change it.
     const selected_index = window.kept.chat_alerts.selected.index;
-    const is_removed = try whatItListensFor(window, context, subject_mod.ruleAt(window, selected_index));
+    try whatItListensFor(window, context, subject_mod.ruleAt(window, selected_index));
     try left.close(context);
     try column.close(context);
     try bench.openDetail(context);
@@ -71,39 +77,44 @@ fn rules(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try cards.show(window, context, "rules", .{ .rule = selected_index });
     try bench.close(context);
 
-    if (is_removed) {
-        profile.remove("chat_alerts", selected_index);
-        window.kept.chat_alerts.selected.afterRemove(selected_index, profile.target.chat_alerts.items.len);
+    // Both change the list, so they come after everything that reads it.
+    switch (action) {
+        .none => {},
+        .add => addRule(window, profile),
+        .delete => |index| {
+            profile.remove("chat_alerts", index);
+            window.kept.chat_alerts.selected.afterRemove(index, profile.target.chat_alerts.items.len);
+        },
     }
-    // Adding can move the list, so it comes after everything that reads it.
-    if (is_add_clicked) addRule(window, profile);
 }
 
-/// Returns whether its add button was clicked.
-fn ruleTable(window: *Window, context: *ui.Frame, profile: ProfileRef) !bool {
+fn ruleTable(window: *Window, context: *ui.Frame, profile: ProfileRef) !TableAction {
     const card = Rect{ .key = .str("knots.chat_alerts.table"), .style = &style.card };
     _ = try card.open(context);
-    try table.header(context, .str("knots.chat_alerts.header"), "Chat Alert", true);
+    try table.header(context, .str("knots.chat_alerts.header"), .{ .title = "Chat Alert", .is_first = true, .has_delete_column = true });
+    var action: TableAction = .none;
     for (0..profile.target.chat_alerts.items.len) |index| {
         const subject: subject_mod.Subject = .{ .rule = index };
-        const is_picked = try table.row(window, context, ui.Key.str("knots.chat_alerts.row").indexed(index), subject, try subject.name(window, context), index == window.kept.chat_alerts.selected.index);
-        if (is_picked) window.kept.chat_alerts.selected.index = index;
+        const row_action = try table.row(window, context, ui.Key.str("knots.chat_alerts.row").indexed(index), subject, try subject.name(window, context), index == window.kept.chat_alerts.selected.index);
+        switch (row_action) {
+            .none => {},
+            .picked => window.kept.chat_alerts.selected.index = index,
+            .deleted => action = .{ .delete = index },
+        }
     }
     const foot = Rect{ .key = .str("knots.chat_alerts.foot"), .style = &style.item_add_row_divided };
     _ = try foot.open(context);
-    const is_add_clicked = try widgets.glyphButton(context, .str("knots.chat_alerts.add"), .add, ADD_LABEL, &style.add_button, false);
+    if (try widgets.glyphButton(context, .str("knots.chat_alerts.add"), .add, ADD_LABEL, &style.add_button, false)) action = .add;
     try foot.close(context);
     try card.close(context);
-    return is_add_clicked;
+    return action;
 }
 
-/// Which messages raise the alert; returns whether removing the rule was confirmed.
-fn whatItListensFor(window: *Window, context: *ui.Frame, rule: RuleRef) !bool {
+/// Which messages raise the alert.
+fn whatItListensFor(window: *Window, context: *ui.Frame, rule: RuleRef) !void {
     const card = try window.widgets.openCard(context, "What It Listens For", .{});
     const name = try window.widgets.openStackedBinding(context, ui.Key.str("knots.chat_alerts.name").indexed(rule.index), "Name");
     try window.bind.textBox(context, rule, "name", "e.g. Home intel");
-    const subject: subject_mod.Subject = .{ .rule = rule.index };
-    const is_removed = try window.widgets.deleteButton(context, .str("knots.chat_alerts.remove"), try lang.format(context.arena(), "Remove {name}", .{ .name = try subject.name(window, context) }));
     try name.close(context);
 
     const kind_before = rule.get("kind");
@@ -125,7 +136,6 @@ fn whatItListensFor(window: *Window, context: *ui.Frame, rule: RuleRef) !bool {
     }
     try listRow(window, context, rule, "exclude", "Exclude", "A message holding any of these never alerts.", "e.g. clr, nv");
     try card.close(context);
-    return is_removed;
 }
 
 /// A text box under its label, for a comma-separated list; `label`, `hint` and `placeholder` are English.

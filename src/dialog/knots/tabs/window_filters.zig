@@ -37,10 +37,12 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     selected.clamp(filters.len);
     if (isBuiltIn(&filters[selected.index])) selected.index = first_index;
     var bench = try window.widgets.openBench(context, TITLE);
-    try roster(window, context, profile);
+    const deleted_index = try roster(window, context, profile);
     try bench.openDetail(context);
     try detail(window, context, profile, selected.index);
     try bench.close(context);
+    // Last, as the details read the filter.
+    if (deleted_index) |index| removeFilter(window, profile, index);
 }
 
 /// Instead of the list and settings, until there's a filter.
@@ -61,21 +63,25 @@ fn isBuiltIn(filter: *const config.WindowFilter) bool {
     return std.mem.eql(u8, filter.name, config.WindowFilter.default.name);
 }
 
-fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
+/// Returns the index of a filter whose deletion was confirmed.
+fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef) !?usize {
     const list = try window.widgets.openRoster(context, .str("knots.filter.roster"));
+    var deleted_index: ?usize = null;
     for (profile.target.window_filters.items, 0..) |*filter, index| {
         if (isBuiltIn(filter)) continue;
         var row: roster_mod.Row = try .open(&window.widgets, context, ui.Key.str("knots.filter.row").indexed(index), index == window.window_filters.selected.index, null);
         if (row.is_picked) window.window_filters.selected.index = index;
         row.is_off = !filter.enabled;
         row.detail = try std.mem.join(context.arena(), ", ", if (filter.executable_names.items.len > 0) filter.executable_names.items else filter.class_names.items);
-        try row.close(context, try filterName(window, context, profile, index), 0, .{ .text = if (filter.enabled) "" else lang.text("Disabled") });
+        const badge: roster_mod.Badge = .{ .text = if (filter.enabled) "" else lang.text("Disabled") };
+        if (try row.close(context, try filterName(window, context, profile, index), 0, badge)) deleted_index = index;
     }
     const action = try list.close(context, .{
         .add_label = "Add Window Filter",
         .note = "Gives other apps thumbnails too.",
     });
     if (action == .add) addFilter(window, profile);
+    return deleted_index;
 }
 
 fn filterName(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) ![]const u8 {
@@ -89,7 +95,7 @@ fn addFilter(window: *Window, profile: ProfileRef) void {
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize) !void {
     const filter = profile.item("window_filters", index);
-    const is_removed = try identity(window, context, profile, filter);
+    try identity(window, context, profile, filter);
 
     const card = try window.widgets.openCard(context, "What It Matches", .{});
     window.widgets.describeRow("When off, this filter matches nothing.");
@@ -115,28 +121,22 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     }
     try pick.close(context);
     try card.close(context);
-
-    if (is_removed) removeFilter(window, profile, index);
 }
 
-/// The filter's name; returns whether removing the filter was confirmed.
-fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !bool {
-    const arena = context.arena();
-    const card = Rect{ .key = .str("knots.filter.head"), .style = &style.bench_head_short };
+/// The filter's name.
+fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !void {
+    const card = Rect{ .key = .str("knots.filter.head"), .style = &style.bench_head };
     _ = try card.open(context);
     const name_box = Rect{ .key = .str("knots.filter.name_box"), .style = &style.bench_head_name };
     _ = try name_box.open(context);
-    const name_before = try arena.dupe(u8, filter.get("name"));
+    const name_before = try context.arena().dupe(u8, filter.get("name"));
     const name_field = try window.widgets.openField(context, .str("knots.filter.name"), "Filter Name", "");
     try window.bind.textBox(context, filter, "name", "e.g. EVE Online");
     try name_field.close(context);
     try name_box.close(context);
+    try card.close(context);
     const name_after = filter.get("name");
     if (!std.mem.eql(u8, name_before, name_after)) carryRename(profile, std.mem.trim(u8, name_before, " "), std.mem.trim(u8, name_after, " "));
-    try context.e(Rect{ .key = .str("knots.filter.head_spacer"), .style = &style.spacer });
-    const is_removed = try window.widgets.deleteButton(context, .str("knots.filter.remove"), try lang.format(arena, "Remove {name}", .{ .name = try filterName(window, context, profile, filter.index) }));
-    try card.close(context);
-    return is_removed;
 }
 
 fn picker(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: FilterRef) !void {

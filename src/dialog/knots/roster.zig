@@ -46,8 +46,14 @@ pub const Row = struct {
     /// `lifted_style` while it's being dragged, otherwise the roster's own.
     pub fn open(widgets: *widgets_mod.Widgets, context: *ui.Frame, key: ui.Key, is_selected: bool, lifted_style: ?*const ui.Style) !Row {
         const button = Button{ .key = key, .style = lifted_style orelse rowStyle(is_selected) };
-        const is_picked = (try widgets_mod.openRosterRow(context, button)).clicked and !is_selected;
-        if (is_picked) context.requestRedraw();
+        const response = try widgets_mod.openRosterRow(context, button);
+        // A click on the row's delete button counts as one on the row too.
+        const is_delete_clicked = context.ui().leftClicked(widgets_mod.rowDeleteKey(key).hash(), .within);
+        const is_picked = response.clicked and !is_selected and !is_delete_clicked;
+        if (is_picked) {
+            widgets.disarmConfirm();
+            context.requestRedraw();
+        }
         return .{ .widgets = widgets, .button = button, .is_selected = is_selected, .is_picked = is_picked };
     }
 
@@ -59,8 +65,9 @@ pub const Row = struct {
         try box.close(context);
     }
 
-    /// Draws `name` and `badge`, then closes the row; `lead_width` is what the caller drew before them, 0 for nothing.
-    pub fn close(self: Row, context: *ui.Frame, name: []const u8, lead_width: f32, badge: Badge) !void {
+    /// Draws `name`, `badge` and a delete button, then closes the row; returns whether deleting its item was confirmed.
+    /// `lead_width`: what the caller drew before them, 0 for nothing.
+    pub fn close(self: Row, context: *ui.Frame, name: []const u8, lead_width: f32, badge: Badge) !bool {
         const key = self.button.key;
         self.widgets.search.captureText(name);
         try context.ui().setAccessibilityName(key.hash(), name);
@@ -102,7 +109,9 @@ pub const Row = struct {
             badge_width += try hotkey.showKeys(context, widgets_mod.partKey(key, .keycap).indexed(index), keys, badge.conflicts, room);
         }
         try self.widgets.fitRosterRow(context, name, lead_width, badge_width);
+        const is_deleted = try self.widgets.rowDeleteButton(context, key, name);
         try self.button.close(context);
+        return is_deleted;
     }
 };
 

@@ -31,6 +31,8 @@
 - Settings window: Map & Intel is now two tabs, Map and Intel; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For
 - Settings window: the Alerts tab's Game Events and Chat Events are now Game Alerts and Chat Alerts
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
+- Settings window: each character, hotkey group, window filter and chat alert has its own remove button on its row
+- Settings window: a hotkey group's member list scrolls on its own and shows more characters at once
 - Settings window: links go straight to the section they name, Save is dimmed until something changes, and the Placement tab's map is larger and names each thumbnail space
 - Hotkeys: keys and mouse buttons have short names in the app's language, such as PgUp, Num 4 and Mouse 4, and Notified Characters is now Alerted Characters
 - Thumbnails: All Texts sets every text's font and background, in place of Same for All Texts; changing one text no longer changes the others

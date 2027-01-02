@@ -67,10 +67,15 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     window.kept.characters.selected.clamp(character_count);
     const logged_in_names = try positions.openClients(window.session, context.arena());
     var bench = try window.widgets.openBench(context, "Characters");
-    try roster(window, context, profile, logged_in_names);
+    const deleted_index = try roster(window, context, profile, logged_in_names);
     try bench.openDetail(context);
     try detail(window, context, profile, logged_in_names);
     try bench.close(context);
+    // Last, as the details read the character.
+    if (deleted_index) |index| {
+        profile.remove("characters", index);
+        window.kept.characters.selected.afterRemove(index, profile.target.characters.items.len);
+    }
 }
 
 /// Instead of the list and details, until there's a character.
@@ -83,17 +88,20 @@ fn emptyState(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     try state.close(context);
 }
 
-fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_names: []const []const u8) !void {
+/// Returns the index of a character whose deletion was confirmed.
+fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_names: []const []const u8) !?usize {
     const characters = profile.target.characters.items;
     const list = try window.widgets.openRoster(context, .str("knots.characters.roster"));
     var order: widgets.ReorderList = .begin(&window.widgets, context, ROW_KEY, characters.len, 0);
+    var deleted_index: ?usize = null;
     for (characters, 0..) |*character, index| {
-        try window.widgets.reorderRow(context, ROW_KEY, index);
-        if (try order.next(context, index)) try characterRow(window, context, character, index, logged_in_names, null);
+        try window.widgets.reorderRowAroundButton(context, ROW_KEY, index, widgets.rowDeleteKey(ROW_KEY.indexed(index)));
+        if (!try order.next(context, index)) continue;
+        if (try characterRow(window, context, character, index, logged_in_names, null)) deleted_index = index;
     }
     if (try order.end(context)) |lifted| {
         const lifted_style = try order.liftedStyle(context, list.rowsKey(), roster_mod.rowStyle(lifted == window.kept.characters.selected.index));
-        try characterRow(window, context, &characters[lifted], lifted, logged_in_names, lifted_style);
+        _ = try characterRow(window, context, &characters[lifted], lifted, logged_in_names, lifted_style);
     }
     const action = try list.close(context, .{
         .add_label = "Add a Character by Name",
@@ -113,15 +121,18 @@ fn roster(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
         },
         .add_open_clients => try populateFromClients(window, context, profile),
     }
+    return deleted_index;
 }
 
-/// `lifted_style` while it's being dragged, otherwise the roster's own; `logged_in_names` borrows from positions.openClients.
-fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Character, index: usize, logged_in_names: []const []const u8, lifted_style: ?*const ui.Style) !void {
+/// Returns whether deleting the character was confirmed.
+/// `logged_in_names`: borrows from positions.openClients.
+/// `lifted_style`: while it's being dragged, otherwise the roster's own.
+fn characterRow(window: *Window, context: *ui.Frame, character: *const config.Character, index: usize, logged_in_names: []const []const u8, lifted_style: ?*const ui.Style) !bool {
     const row: roster_mod.Row = try .open(&window.widgets, context, ROW_KEY.indexed(index), index == window.kept.characters.selected.index, lifted_style);
     if (row.is_picked) window.kept.characters.selected.index = index;
     try row.showGrip(context);
     try faces.show(window, context, ui.Key.str("knots.roster.face").indexed(index), character.name, .small, positions.isListed(logged_in_names, character.name));
-    try row.close(context, try rosterName(window, context, index), ROW_LEAD_WIDTH, .{ .keys = character.hotkey, .conflicts = window.hotkey.conflicts });
+    return row.close(context, try rosterName(window, context, index), ROW_LEAD_WIDTH, .{ .keys = character.hotkey, .conflicts = window.hotkey.conflicts });
 }
 
 fn rosterName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
@@ -130,9 +141,8 @@ fn rosterName(window: *Window, context: *ui.Frame, index: usize) ![]const u8 {
 }
 
 fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_names: []const []const u8) !void {
-    const index = window.kept.characters.selected.index;
-    const character = profile.item("characters", index);
-    const is_removed = try identity(window, context, profile, character, logged_in_names);
+    const character = profile.item("characters", window.kept.characters.selected.index);
+    try identity(window, context, profile, character, logged_in_names);
 
     const is_simple_mode = window.session.global().get("simple_mode");
     var columns = try window.widgets.openColumns(context, .str("knots.character.columns"));
@@ -146,15 +156,10 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
         try exceptions.close(context);
     }
     try columns.close(context);
-
-    if (is_removed) {
-        profile.remove("characters", index);
-        window.kept.characters.selected.afterRemove(index, profile.target.characters.items.len);
-    }
 }
 
-/// The character's face and names; returns whether removing the character was confirmed.
-fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character: CharacterRef, logged_in_names: []const []const u8) !bool {
+/// The character's face and names.
+fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character: CharacterRef, logged_in_names: []const []const u8) !void {
     const arena = context.arena();
     const name = try arena.dupe(u8, character.get("name"));
     const card = Rect{ .key = .str("knots.character.head"), .style = &style.bench_head };
@@ -169,25 +174,11 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character:
     try window.bind.textBox(context, character, "display_name", "Same as character name");
     try display_field.close(context);
     try fields.close(context);
-
-    const shown_name = try rosterName(window, context, character.index);
-    const remove_box = Rect{ .key = .str("knots.character.remove_box"), .style = try removeBoxStyle(context) };
-    _ = try remove_box.open(context);
-    const is_removed = try window.widgets.deleteButton(context, .str("knots.character.remove"), try lang.format(arena, "Remove {name}", .{ .name = shown_name }));
-    try remove_box.close(context);
     try card.close(context);
 
     const name_box = bind.boxKey(character, "name");
     const taken = try characterNames(arena, profile.target.characters.items);
     if (try window.suggest.openClients(window.session, context, name_box, window.bind.typedText(name_box), taken)) |picked| character.set("name", picked);
-    return is_removed;
-}
-
-/// Starts below a field's label, so the button in it is level with the field's box, as on the Hotkey Groups tab.
-fn removeBoxStyle(context: *ui.Frame) !*const ui.Style {
-    const lowered = try context.arena().create(ui.Style);
-    lowered.* = .{ .padding = .init(try widgets.lineHeight(context, &style.field_label) + style.field.gap.?, 0, 0, 0) };
-    return lowered;
 }
 
 /// Borrows each name from `characters`.

@@ -415,6 +415,12 @@ pub const roster_grip: Style = .{
     .height = .fixed(ROSTER_GRIP_SIZE),
 };
 
+/// A list row's delete button, small enough not to heighten the row.
+pub const ROW_DELETE_SIZE = ROSTER_ROW_HEIGHT - 2 * ROSTER_ROW_PADDING_Y;
+/// Without its box until hovered, so a column of them doesn't crowd what's beside them.
+pub const row_delete: Style = icon_button_danger.with(.{ .width = .fixed(ROW_DELETE_SIZE), .height = .fixed(ROW_DELETE_SIZE), .background = .transparent, .border_color = .transparent });
+pub const row_delete_armed: Style = icon_button_confirm.with(.{ .width = .fixed(ROW_DELETE_SIZE), .height = .fixed(ROW_DELETE_SIZE) });
+
 /// The dots of a row that can be dragged, outside a roster.
 pub const DRAG_GRIP_SIZE = 12;
 pub const drag_grip: Style = .{ .width = .fixed(DRAG_GRIP_SIZE), .height = .fixed(DRAG_GRIP_SIZE) };
@@ -1292,9 +1298,7 @@ pub const bench_head: Style = section.with(.{ .direction = .row, .@"align" = .st
 /// A head card's fields, side by side or, in a narrow window, one under the other.
 pub const bench_head_fields: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = 14 };
 pub const bench_head_fields_stacked: Style = bench_head_fields.with(.{ .direction = .column, .@"align" = .stretch, .gap = 10 });
-/// bench_head for one short field, its other parts on the line of the field's box.
-pub const bench_head_short: Style = bench_head.with(.{ .@"align" = .end });
-/// A name among bench_head_short's parts.
+/// The box around a name that's a head card's only field.
 pub const bench_head_name: Style = .{ .width = .{ .kind = .grow, .max = 260 } };
 /// Details narrower than this stack their head card's fields.
 pub const MIN_HEAD_FIELDS_WIDTH = 560;
@@ -1375,6 +1379,9 @@ pub const alert_row_selected: Style = alert_row.with(.{ .background = .{ .color 
 pub const ALERT_COLUMN_WIDTH = 60;
 /// A checkbox under its column's heading.
 pub const alert_cell: Style = .{ .width = .fixed(ALERT_COLUMN_WIDTH), .direction = .row, .justify = .center, .@"align" = .center };
+pub const ALERT_DELETE_WIDTH = ROW_DELETE_SIZE;
+/// Around a chat rule's delete button, and over it in the table's headings.
+pub const alert_delete_cell: Style = .{ .width = .fixed(ALERT_DELETE_WIDTH), .direction = .row, .justify = .end };
 /// Without a fill of its own, as the whole row lights instead.
 pub const alert_name_button: Style = part_row_button.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
 pub const alert_name: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
@@ -1494,23 +1501,31 @@ pub const keycaps_compact: Keycaps = keycapsSized(.{
 pub const add_button: Style = plain_button.with(.{ .gap = 6 });
 /// The roster's own add button, add_button across its footer.
 pub const roster_add: Style = add_button.with(.{ .width = .grow(), .justify = .center });
-/// A list inside a card, its rows touching like the card's settings.
-pub const item_rows: Style = .{ .width = .grow(), .direction = .column };
-/// One of item_rows, as tall as a setting.
+/// A group's members, scrolling by themselves, as far from the card's top as from its sides.
+pub const member_scroll: ScrollPane = .{
+    .pane = &member_rows,
+    .scrolling = &member_rows.with(.{ .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
+    .content = &.{ .width = .grow(), .direction = .column, .padding = .init(SECTION_EDGE - ROW_INSET, 0, 0, 0) },
+};
+const member_rows: Style = .{ .width = .grow(), .direction = .column, .overflow = .scroll_y };
+/// A row of a list inside a card, as tall as a setting.
 pub const item_row: Style = card_row.with(.{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 10 });
 /// Every item_row but the first.
 pub const item_row_divided: Style = item_row.with(.{ .border_width = .edges(1, 0, 0, 0) });
+/// A group's member, as tall and as rounded as a roster's row.
+pub const member_row: Style = item_row.with(.{ .height = .{ .kind = .fit, .min = ROSTER_ROW_HEIGHT }, .padding = .xy(ROW_INSET, ROSTER_ROW_PADDING_Y), .radius = .md });
 /// Under the mouse, like a lit settings row; picked in code, since knots only hovers the innermost element.
-pub const item_row_lit: Style = item_row.with(.{ .background = .{ .color = ROW_HOVER } });
-pub const item_row_divided_lit: Style = item_row_divided.with(.{ .background = .{ .color = ROW_HOVER } });
+pub const member_row_lit: Style = member_row.with(.{ .background = .{ .color = ROW_HOVER } });
 /// A row's place in the list, its digits ending where the others' do.
 pub const item_number: Style = .{ .width = .fixed(14), .direction = .row, .justify = .end };
-pub const item_lines: Style = .{ .width = .grow(), .direction = .column };
 pub const item_name: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
 /// Takes a card's spare height, pushing what follows it to the bottom.
 pub const item_spacer: Style = .{ .height = .grow() };
-/// The box and buttons that add to item_rows, under them.
-pub const item_add_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 6, .padding = .init(8, ROW_INSET, 8, ROW_INSET), .border_color = .{ .color = DIVIDER } };
+const ITEM_ADD_ROW_PADDING_Y = 8;
+/// item_add_row's, with the border of the card it ends.
+pub const ITEM_ADD_ROW_HEIGHT = CONTROL_HEIGHT + 2 * ITEM_ADD_ROW_PADDING_Y + CARD_BORDER_WIDTH;
+/// The box and buttons that add to a list inside a card, under its rows.
+pub const item_add_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 6, .padding = .xy(ROW_INSET, ITEM_ADD_ROW_PADDING_Y), .border_color = .{ .color = DIVIDER } };
 pub const item_add_row_divided: Style = item_add_row.with(.{ .border_width = .edges(1, 0, 0, 0) });
 /// Under this, item_add_row's box shows too little of a name, so Add Open Clients gives up its own.
 pub const MIN_ADD_BOX_WIDTH = 120;

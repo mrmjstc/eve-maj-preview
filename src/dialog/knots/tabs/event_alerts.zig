@@ -44,13 +44,13 @@ fn eventTable(window: *Window, context: *ui.Frame, table_width: f32) !void {
     for (names.GAME_KINDS) |kind| {
         const category = notification.categoryOf(kind);
         if (last_category != category) {
-            try table.header(context, ui.Key.str("knots.events.category").indexed(@backingInt(category)), names.ofCategory(category), last_category == null);
+            try table.header(context, ui.Key.str("knots.events.category").indexed(@backingInt(category)), .{ .title = names.ofCategory(category), .is_first = last_category == null });
             last_category = category;
         }
         // The details name it in full.
         window.search.captureText(lang.text(names.full(kind)));
-        const is_picked = try table.row(window, context, ui.Key.str("knots.events.row").indexed(@backingInt(kind)), .{ .event = kind }, lang.text(names.short(kind)), kind == window.kept.event_alerts.selected);
-        if (is_picked) window.kept.event_alerts.selected = kind;
+        const action = try table.row(window, context, ui.Key.str("knots.events.row").indexed(@backingInt(kind)), .{ .event = kind }, lang.text(names.short(kind)), kind == window.kept.event_alerts.selected);
+        if (action == .picked) window.kept.event_alerts.selected = kind;
     }
     try rows.close(context);
     try card.close(context);

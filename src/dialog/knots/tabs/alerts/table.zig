@@ -18,24 +18,37 @@ const COLUMN_LABELS = [_][]const u8{ "On", "Border", "Sound", "Speak" };
 /// What a table holds beside its names.
 const CHROME_WIDTH = 2 * style.SECTION_EDGE + COLUMN_LABELS.len * style.ALERT_COLUMN_WIDTH + style.ROW_INSET;
 
-/// Fits every game event's name in the chosen language, on both pages, so switching between them moves nothing.
+pub const Header = struct {
+    /// English.
+    title: []const u8,
+    /// Nothing above it to be set apart from.
+    is_first: bool = false,
+    /// Leaves room over the chat rules' delete buttons.
+    has_delete_column: bool = false,
+};
+
+/// `deleted` is only for a chat rule, once confirmed.
+pub const RowAction = enum { none, picked, deleted };
+
+/// Fits every game event's name in the chosen language, on both pages, so switching between them doesn't resize it.
 pub fn width(context: *ui.Frame) !f32 {
     var widest: f32 = 0;
     for (names.GAME_KINDS) |kind| widest = @max(widest, try widgets.textWidth(context, lang.text(names.short(kind)), &style.alert_name_selected));
     return @min(@max(@ceil(widest) + CHROME_WIDTH, style.ALERT_TABLE_WIDTH), style.ALERT_TABLE_MAX_WIDTH);
 }
 
-/// Over a run of rows; `title` is English.
-pub fn header(context: *ui.Frame, key: ui.Key, title: []const u8, is_first: bool) !void {
-    const line = Rect{ .key = key, .style = if (is_first) &style.alert_header else &style.alert_header_next };
+/// Over a run of rows.
+pub fn header(context: *ui.Frame, key: ui.Key, options: Header) !void {
+    const line = Rect{ .key = key, .style = if (options.is_first) &style.alert_header else &style.alert_header_next };
     _ = try line.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(20), .content = lang.text(title), .style = &style.alert_header_title });
+    try context.e(Text{ .selectable = false, .key = key.indexed(20), .content = lang.text(options.title), .style = &style.alert_header_title });
     for (COLUMN_LABELS, 0..) |label, index| try widgets.boxedText(context, key.indexed(21).indexed(index), label, &style.alert_cell, &style.table_heading);
+    if (options.has_delete_column) try context.e(Rect{ .key = key.indexed(22), .style = &style.alert_delete_cell });
     try line.close(context);
 }
 
-/// `name` is already translated; returns whether it was clicked.
-pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, name: []const u8, is_selected: bool) !bool {
+/// `name` is already translated.
+pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, name: []const u8, is_selected: bool) !RowAction {
     const alert = subject.alert(window);
     var is_on = subject.isOn(window);
     const line_style: *const ui.Style = if (is_selected) &style.alert_row_selected else if (context.ui().isHoveredWithin(key.hash())) &style.alert_row_lit else &style.alert_row;
@@ -46,8 +59,12 @@ pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, n
     const response = try widgets.openRosterRow(context, button);
     window.search.captureText(name);
     try context.ui().setAccessibilityName(response.id, name);
+    const delete_width: f32 = switch (subject) {
+        .event => 0,
+        .rule => style.ALERT_DELETE_WIDTH,
+    };
     const name_style: *const ui.Style = if (is_selected) &style.alert_name_selected else if (is_on) &style.alert_name else &style.alert_name_off;
-    const room = try width(context) - CHROME_WIDTH;
+    const room = try width(context) - CHROME_WIDTH - delete_width;
     try context.e(Text{ .selectable = false, .key = button.key.indexed(20), .content = try widgets.fittedText(context, name, name_style, room), .style = name_style });
     try button.close(context);
 
@@ -63,9 +80,23 @@ pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, n
             if (comptime std.mem.eql(u8, field, "sound_enabled")) is_picked = is_picked or (is_checked and alert.get("sound_path") == null);
         }
     }
+    const is_deleted = switch (subject) {
+        .event => false,
+        .rule => try deleteCell(window, context, key, name),
+    };
     try line.close(context);
+    if (is_deleted) return .deleted;
     if (is_picked and !is_selected) context.requestRedraw();
-    return is_picked;
+    return if (is_picked) .picked else .none;
+}
+
+/// Returns whether deleting the rule in the row keyed `row_key` was confirmed.
+fn deleteCell(window: *Window, context: *ui.Frame, row_key: ui.Key, name: []const u8) !bool {
+    const box = Rect{ .key = row_key.indexed(25), .style = &style.alert_delete_cell };
+    _ = try box.open(context);
+    const is_deleted = try window.widgets.rowDeleteButton(context, row_key, name);
+    try box.close(context);
+    return is_deleted;
 }
 
 /// Returns whether its checkbox was clicked.

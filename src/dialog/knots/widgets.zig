@@ -67,7 +67,7 @@ pub const TAB_CONTENT_KEY: ui.Key = .str("knots.content");
 pub const Box = @FieldType(ui.State.Measured, "box");
 
 /// What the dialog draws inside a knots component, keyed by partKey.
-pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, trend_mark, keycap, wrapped, line, grip };
+pub const Part = enum { glyph, label, detail, badge, heading, dot, column, knob, spacer, swatch, chevron, outline, trend_mark, keycap, wrapped, line, grip, delete };
 
 /// Where a link leads.
 pub const Place = struct {
@@ -85,6 +85,13 @@ pub const NoteLink = struct {
     pub fn toPage(page: tab.Page) NoteLink {
         return .{ .label = page.tab().label(), .place = .{ .page = page } };
     }
+};
+
+const DeleteLook = struct {
+    unarmed: *const ui.Style,
+    armed: *const ui.Style,
+    /// The glyph's until it's armed.
+    color: ui.Color,
 };
 
 /// Whose settings a section holds.
@@ -998,6 +1005,12 @@ pub const Widgets = struct {
         (try ui_state.state.getOrCreate(.scroll, ui_state.allocator, TAB_CONTENT_KEY.hash())).offset = .{ 0, offset };
     }
 
+    /// How much of openBench's details shows from the top of `key` down, less `footer_height` and at least `least`, for a list that scrolls by itself.
+    pub fn remainingDetailHeight(self: *const Widgets, context: *ui.Frame, key: ui.Key, footer_height: f32, least: f32) !f32 {
+        const pane = self.open.detail_pane orelse return least;
+        return @max(least, @floor(try heightBelow(context, pane, key) - footer_height));
+    }
+
     /// Keeps a scrollbar gutter only while scrolling, so rows otherwise reach the edge.
     pub fn openScrollPane(self: *Widgets, context: *ui.Frame, key: ui.Key, styles: style.ScrollPane) !ScrollPane {
         const content_key = key.indexed(1);
@@ -1122,17 +1135,12 @@ pub const Widgets = struct {
         return if (is_unset) .cleared else change;
     }
 
-    /// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on it starts dragging it.
-    pub fn reorderRow(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize) !void {
-        try self.reorderRowByHandle(context, base, index, base.indexed(index));
-    }
-
-    /// Only a press on `handle` starts the drag, for rows whose controls take the press.
+    /// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on `handle` starts dragging it.
     pub fn reorderRowByHandle(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, handle: ui.Key) !void {
         return self.trackReorderRow(context, base, index, context.ui().leftPressed(handle.hash(), .within));
     }
 
-    /// reorderRow for an interactive row holding a button keyed `button`, a press on which doesn't start a drag; the move cursor shows over the rest.
+    /// reorderRowByHandle for a row dragged by anything but its button keyed `button`, with the move cursor unless the row sets its own.
     pub fn reorderRowAroundButton(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, button: ui.Key) !void {
         const ui_state = context.ui();
         const row_id = base.indexed(index).hash();
@@ -1192,12 +1200,24 @@ pub const Widgets = struct {
 
     /// A trash button that asks for a second click, red meanwhile; `name`, already translated, says what it removes.
     pub fn deleteButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8) !bool {
+        return self.styledDeleteButton(context, key, name, .{ .unarmed = &style.icon_button_danger, .armed = &style.icon_button_confirm, .color = style.TEXT });
+    }
+
+    /// deleteButton at the end of a list's row keyed `row_key`, without a box until it's hovered; `name` is the item's, already translated.
+    pub fn rowDeleteButton(self: *Widgets, context: *ui.Frame, row_key: ui.Key, name: []const u8) !bool {
+        const key = rowDeleteKey(row_key);
+        const color = if (context.ui().isHoveredWithin(key.hash())) style.DESTRUCTIVE else style.TEXT_SECONDARY;
+        const shown = try lang.format(context.arena(), "Remove {name}", .{ .name = name });
+        return self.styledDeleteButton(context, key, shown, .{ .unarmed = &style.row_delete, .armed = &style.row_delete_armed, .color = color });
+    }
+
+    fn styledDeleteButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8, look: DeleteLook) !bool {
         const button_key = partKey(key, .wrapped);
         const is_armed = self.isConfirmArmed(context, button_key);
         const shown = if (is_armed) try joinedName(context, name, lang.text("Confirm")) else name;
         const tip = Tooltip{ .key = key, .content = if (is_armed) lang.text("Click again to confirm.") else name };
         _ = try tip.open(context);
-        const is_clicked = try tintedGlyphButton(context, button_key, .delete, shown, "", if (is_armed) &style.icon_button_confirm else &style.icon_button_danger, false, if (is_armed) style.WHITE else style.TEXT);
+        const is_clicked = try tintedGlyphButton(context, button_key, .delete, shown, "", if (is_armed) look.armed else look.unarmed, false, if (is_armed) style.WHITE else look.color);
         try tip.close(context);
         return is_clicked and self.takeConfirmClick(context, button_key);
     }
@@ -1350,6 +1370,11 @@ pub const Widgets = struct {
         // This frame already drew it unarmed.
         context.requestRedraw();
         return false;
+    }
+
+    /// Call when the page turns to another item, whose confirm buttons share the last one's keys.
+    pub fn disarmConfirm(self: *Widgets) void {
+        self.pending.confirm_key = null;
     }
 
     /// Keeps a notice in line with the rows or cards around it, where the page or settings column itself leaves no margin; the caller closes it.
@@ -1629,6 +1654,11 @@ pub fn sectionKey(comptime name: []const u8) ui.Key {
 /// Inside the component keyed `key`, apart from what knots keys that component's own parts with.
 pub fn partKey(key: ui.Key, part: Part) ui.Key {
     return key.indexed(PART_NAMESPACE).indexed(@backingInt(part));
+}
+
+/// rowDeleteButton's in the row keyed `row_key`.
+pub fn rowDeleteKey(row_key: ui.Key) ui.Key {
+    return partKey(row_key, .delete);
 }
 
 /// optionalColorBox's picker in `key`'s row.
@@ -2018,12 +2048,13 @@ fn twoLineWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Styl
     return narrowest;
 }
 
-/// How wide a master list must be to show a name `name_width` wide after `lead`, with nothing after it.
+/// How wide a master list must be to show a name `name_width` wide after `lead`, with only the row's delete button after it.
 fn rosterRowWidth(name_width: f32, lead: f32) f32 {
     const card_padding = comptime style.roster.padding.?;
     const row_padding = comptime style.roster_row.padding.?;
-    const width = card_padding.left() + card_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
-    return if (lead > 0) width + lead + comptime style.roster_row.gap.? else width;
+    const row_gap = comptime style.roster_row.gap.?;
+    const width = card_padding.left() + card_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width + row_gap + style.ROW_DELETE_SIZE;
+    return if (lead > 0) width + lead + row_gap else width;
 }
 
 /// Which of style.ACCENT_PRESETS `argb` is, alpha aside since the window draws the accent opaque.
