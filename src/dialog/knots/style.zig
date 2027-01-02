@@ -386,8 +386,8 @@ pub const face_small: Face = faceSized(FACE_SIZE, 5);
 pub const face_large: Face = faceSized(58, RADIUS);
 /// A cycle key's name before its caps.
 pub const cycle_key: Style = .{ .direction = .row, .@"align" = .center, .gap = 2 };
-/// A group's row less its two keys' caps: the row's insets and gaps, the group's name and the keys' own.
-pub const OVERVIEW_GROUP_KEYS_MARGIN = OVERVIEW_GROUP_NAMES_WIDTH + 140;
+/// A group's row less its two keys: the row's insets and gaps, the group's name and a face.
+pub const OVERVIEW_GROUP_KEYS_MARGIN = OVERVIEW_GROUP_NAMES_WIDTH + 68;
 /// Inside a card, around a screen preview.
 pub const overview_screen: Style = .{ .width = .grow(), .direction = .column, .padding = .xy(2, 8) };
 

@@ -216,8 +216,8 @@ fn hotkeyGroup(window: *Window, context: *ui.Frame) !void {
     try name_row.close(context);
     const keys: DraftKeys = .{ .draft = draft };
     inline for (.{
-        .{ "forward_key", "Cycle Forward" },
         .{ "backward_key", "Cycle Backward" },
+        .{ "forward_key", "Cycle Forward" },
     }) |key| {
         const row = try window.widgets.openModalRow(context, .str("knots.setup.key:" ++ key[0]), key[1]);
         try window.hotkey.field(context, keys, key[0]);

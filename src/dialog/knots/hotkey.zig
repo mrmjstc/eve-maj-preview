@@ -573,7 +573,7 @@ fn addHolders(arena: std.mem.Allocator, names: *std.ArrayList([]const u8), setti
             try names.append(arena, try lang.format(arena, "Character '{name}'", .{ .name = settings.characters[index].name }));
         },
         .cycle_group => |chain| for (chain.group_indices) |index| {
-            const label = if (chain.is_forward) "Group '{name}' (forward)" else "Group '{name}' (back)";
+            const label = if (chain.is_forward) "Group '{name}' (forward)" else "Group '{name}' (backward)";
             try names.append(arena, try lang.format(arena, label, .{ .name = settings.groups[index].name }));
         },
         .assign_group => |target| try names.append(arena, try lang.format(arena, "Group '{name}' (assign)", .{ .name = settings.groups[target.group_index].name })),
@@ -594,7 +594,7 @@ fn fixedName(arena: std.mem.Allocator, label: labels.HotkeyLabel) ![]const u8 {
     const action = lang.text(label.text);
     return switch (label.half) {
         .none => action,
-        .back => lang.format(arena, "{action} (back)", .{ .action = action }),
+        .back => lang.format(arena, "{action} (backward)", .{ .action = action }),
         .forward => lang.format(arena, "{action} (forward)", .{ .action = action }),
     };
 }

@@ -264,13 +264,25 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     if (group.backward_key.isEmpty() and group.forward_key.isEmpty()) {
         try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = lang.text("No keys yet"), .style = &style.muted_text });
     } else {
-        // Half each, past their names and the faces' least.
-        const room = (widgets.measuredBox(context.ui(), key).w() - style.OVERVIEW_GROUP_KEYS_MARGIN) / 2;
-        try hotkey_groups.showCycleKey(context, key.indexed(5), "Back", group.backward_key, room);
-        try hotkey_groups.showCycleKey(context, key.indexed(6), "Forward", group.forward_key, room);
+        const halves = [_]struct { []const u8, config.KeyList }{ .{ "Backward", group.backward_key }, .{ "Forward", group.forward_key } };
+        var caps_room = widgets.measuredBox(context.ui(), key).w() - style.OVERVIEW_GROUP_KEYS_MARGIN;
+        for (halves) |half| caps_room -= try widgets.textWidth(context, lang.text(half[0]), &style.muted_text);
+        for (halves, 5..) |half, part_index| try cycleKey(context, key.indexed(part_index), half[0], half[1], caps_room / halves.len);
     }
     try row.close(context);
     return row.is_clicked;
+}
+
+/// Draws only the first of `keys`, and nothing while there are none.
+/// `direction`: in English.
+/// `room`: caps wider than it are drawn compact.
+fn cycleKey(context: *ui.Frame, key: ui.Key, direction: []const u8, keys: config.KeyList, room: f32) !void {
+    if (keys.isEmpty()) return;
+    const labelled = Rect{ .key = key, .style = &style.cycle_key };
+    _ = try labelled.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(direction), .style = &style.muted_text });
+    try hotkey.showCombo(context, key.indexed(2), keys.slice()[0], room);
+    try labelled.close(context);
 }
 
 /// As many of `members` as fit between the group's name and its keys, then how many more there are.

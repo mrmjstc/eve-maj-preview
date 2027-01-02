@@ -5,7 +5,6 @@ const config = @import("../../../config.zig");
 const session = @import("../session.zig");
 const faces = @import("../faces.zig");
 const glyphs = @import("../glyphs.zig");
-const hotkey = @import("../hotkey.zig");
 const positions = @import("../positions.zig");
 const roster_mod = @import("../roster.zig");
 const selection = @import("../selection.zig");
@@ -29,8 +28,8 @@ const ADD_MEMBER_KEY: ui.Key = .str("knots.groups.add_member");
 /// English, for lang.format.
 const REMOVE_FORMAT = "Remove {name}";
 const CYCLE_KEYS = [_]GroupKey{
-    .{ .field = "forward_key", .label = "Cycle Forward", .hint = "Next character in this group." },
     .{ .field = "backward_key", .label = "Cycle Backward", .hint = "Previous character in this group." },
+    .{ .field = "forward_key", .label = "Cycle Forward", .hint = "Next character in this group." },
 };
 /// Left out in Simple Mode.
 const ACTION_KEYS = [_]GroupKey{
@@ -79,16 +78,6 @@ pub fn loggedInCount(arena: std.mem.Allocator, names: []const []const u8, logged
     var online_count: usize = 0;
     for (names) |name| online_count += @intFromBool(positions.isListed(logged_in_names, name));
     return lang.format(arena, "{online} of {total} logged in", .{ .online = online_count, .total = names.len });
-}
-
-/// A cycle key after which way it goes, which is English, or nothing while it isn't set; compact where its caps would be wider than `room`.
-pub fn showCycleKey(context: *ui.Frame, key: ui.Key, direction: []const u8, keys: config.KeyList, room: ?f32) !void {
-    if (keys.isEmpty()) return;
-    const labelled = Rect{ .key = key, .style = &style.cycle_key };
-    _ = try labelled.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(direction), .style = &style.muted_text });
-    try hotkey.showCombo(context, key.indexed(2), keys.slice()[0], room);
-    try labelled.close(context);
 }
 
 /// Instead of the list and details, until there's a group.
