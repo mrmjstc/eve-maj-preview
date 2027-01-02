@@ -87,33 +87,6 @@ pub const Cards = struct {
         panel_chrome.drawScrollbar(bitmap.canvas(), writer.theme, card.view, self.state.isIntelScrollbarLit());
     }
 
-    /// Under their distances' headings while grouped; `writer` draws on the card's listCanvas.
-    fn drawReportRows(self: *const Cards, writer: *Writer, card: *const look.IntelCard, entries: []const history.Entry) void {
-        const text = self.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        writer.select(text.small_font);
-        history_rows.drawDistanceHeadings(writer.pen.canvas, writer, &card.placement.headings, .{
-            .left = left,
-            .right = right,
-            .offset = card.view.offset,
-            .rule_color = writer.theme.controls.divider,
-        });
-        const now: clock.Ticks = .now();
-        const intel_settings = &self.config.intel_panel;
-        for (self.state.intel_rows.items[0..card.placement.row_count], 0..) |row, row_index| {
-            const box = card.rowInList(row_index) orelse continue;
-            history_rows.drawStacked(writer, text, entries, row, &self.config.notifications, .{
-                .left = left,
-                .top = box.top + look.INTEL_PADDING_Y,
-                .right = right,
-                .line_gap = look.TITLE_LINE_GAP,
-                .shows_timestamp = intel_settings.show_timestamp,
-                .shows_leads = intel_settings.color_system_names,
-            }, now);
-        }
-    }
-
     /// A tab per hub, then a line per connection: its system, region, largest ship and hours left.
     pub fn drawWormholeCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
         look.drawListCard(bitmap.canvas(), writer.theme, card, self.state.hoveredRow(.wormhole_row), self.state.hover == .wormhole_header);
@@ -199,6 +172,58 @@ pub const Cards = struct {
         }
     }
 
+    /// A line per route: "Fastest" or the system it goes via, then its jumps and kills.
+    pub fn drawRouteCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
+        const routes = if (scene.destinations.routes) |*shown| shown else return;
+        look.drawClosableCard(bitmap.canvas(), writer.theme, card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);
+
+        const text = self.chrome;
+        const left = card.box.left + look.INTEL_PADDING_X;
+        const right = card.box.right - look.INTEL_PADDING_X;
+        var title_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
+        const title = std.mem.print(&title_buffer, "Route to {s}", .{universe.systemName(routes.to)}) catch unreachable;
+        writer.select(self.strong_font);
+        _ = writer.drawFitted(title, left, look.centredTop(card.header, text.name_height), writer.theme.colors.text, right - look.HEADER_GLYPH_ROOM - left);
+        writer.select(text.name_font);
+        for (card.rows[0..card.row_count], routes.slice()[0..card.row_count]) |box, *route| {
+            const top = look.centredTop(box, text.name_height);
+            var detail_buffer: [ROUTE_DETAIL_MAX]u8 = undefined;
+            const detail = std.mem.print(&detail_buffer, "{d} jumps, {d} kills", .{ route.jumps, route.kills_last_hour }) catch unreachable;
+            const detail_width = writer.width(detail);
+            writer.draw(detail, right - detail_width, top, writer.theme.colors.muted);
+            var name_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
+            const name = if (route.via) |via| std.mem.print(&name_buffer, "Via {s}", .{universe.systemName(via)}) catch unreachable else "Fastest";
+            _ = writer.drawFitted(name, left, top, writer.theme.colors.text, right - detail_width - look.LEGEND_VALUE_GAP - left);
+        }
+    }
+
+    /// Under their distances' headings while grouped; `writer` draws on the card's listCanvas.
+    fn drawReportRows(self: *const Cards, writer: *Writer, card: *const look.IntelCard, entries: []const history.Entry) void {
+        const text = self.chrome;
+        const left = card.box.left + look.INTEL_PADDING_X;
+        const right = card.box.right - look.INTEL_PADDING_X;
+        writer.select(text.small_font);
+        history_rows.drawDistanceHeadings(writer.pen.canvas, writer, &card.placement.headings, .{
+            .left = left,
+            .right = right,
+            .offset = card.view.offset,
+            .rule_color = writer.theme.controls.divider,
+        });
+        const now: clock.Ticks = .now();
+        const intel_settings = &self.config.intel_panel;
+        for (self.state.intel_rows.items[0..card.placement.row_count], 0..) |row, row_index| {
+            const box = card.rowInList(row_index) orelse continue;
+            history_rows.drawStacked(writer, text, entries, row, &self.config.notifications, .{
+                .left = left,
+                .top = box.top + look.INTEL_PADDING_Y,
+                .right = right,
+                .line_gap = look.TITLE_LINE_GAP,
+                .shows_timestamp = intel_settings.show_timestamp,
+                .shows_leads = intel_settings.color_system_names,
+            }, now);
+        }
+    }
+
     /// The system in its security colour, or lit while selected.
     fn drawPlaceRow(self: *const Cards, writer: *Writer, left: i32, right: i32, top: i32, row: PlaceRow) void {
         const detail_width = if (row.detail.len > 0) writer.width(row.detail) else 0;
@@ -231,31 +256,6 @@ pub const Cards = struct {
             writer.draw(system_name, left, second_top, security.securityTextColor(&self.config.map_panel.colors, universe.systemInfo(kill.system).security_tenths));
             const victim_left = left + writer.width(system_name) + look.LABEL_SUFFIX_GAP * 2;
             _ = writer.drawFitted(text_mod.killVictimName(scene.kill_names, kill), victim_left, second_top, writer.theme.colors.muted, right - age_width - look.LEGEND_VALUE_GAP - victim_left);
-        }
-    }
-
-    /// A line per route: "Fastest" or the system it goes via, then its jumps and kills.
-    pub fn drawRouteCard(self: *const Cards, bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.ListCard, scene: Scene) void {
-        const routes = if (scene.destinations.routes) |*shown| shown else return;
-        look.drawClosableCard(bitmap.canvas(), writer.theme, card, self.state.hoveredRow(.route_row), self.state.hover == .route_header);
-
-        const text = self.chrome;
-        const left = card.box.left + look.INTEL_PADDING_X;
-        const right = card.box.right - look.INTEL_PADDING_X;
-        var title_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-        const title = std.mem.print(&title_buffer, "Route to {s}", .{universe.systemName(routes.to)}) catch unreachable;
-        writer.select(self.strong_font);
-        _ = writer.drawFitted(title, left, look.centredTop(card.header, text.name_height), writer.theme.colors.text, right - look.HEADER_GLYPH_ROOM - left);
-        writer.select(text.name_font);
-        for (card.rows[0..card.row_count], routes.slice()[0..card.row_count]) |box, *route| {
-            const top = look.centredTop(box, text.name_height);
-            var detail_buffer: [ROUTE_DETAIL_MAX]u8 = undefined;
-            const detail = std.mem.print(&detail_buffer, "{d} jumps, {d} kills", .{ route.jumps, route.kills_last_hour }) catch unreachable;
-            const detail_width = writer.width(detail);
-            writer.draw(detail, right - detail_width, top, writer.theme.colors.muted);
-            var name_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
-            const name = if (route.via) |via| std.mem.print(&name_buffer, "Via {s}", .{universe.systemName(via)}) catch unreachable else "Fastest";
-            _ = writer.drawFitted(name, left, top, writer.theme.colors.text, right - detail_width - look.LEGEND_VALUE_GAP - left);
         }
     }
 };

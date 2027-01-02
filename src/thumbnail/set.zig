@@ -153,16 +153,6 @@ pub const ThumbnailSet = struct {
         return @min(soonest_ms orelse wait_ms, wait_ms);
     }
 
-    /// Returns the ms until a stale `preview` is due, or null once it's up to date.
-    fn refreshIfDue(self: *ThumbnailSet, preview: *LivePreview, is_shown: bool, now: clock.Ticks) ?u32 {
-        if (!preview.isStale()) return null;
-        const wait_ms = self.preview_pace.msUntilDue(if (is_shown) self.config.thumbnail.preview_frame_rate else null, now);
-        if (wait_ms > 0) return wait_ms;
-        preview.refresh();
-        self.preview_pace.noteRead(is_shown, now);
-        return null;
-    }
-
     /// X11's: hands the event to the live previews, then to the pairs' Handler.
     pub fn handleNativeEvent(self: *ThumbnailSet, event: thumbnail_windows.NativeEvent) void {
         for (self.thumbnails.items) |*thumbnail| {
@@ -179,14 +169,6 @@ pub const ThumbnailSet = struct {
         if (own == thumbnail.windows.picture()) return;
         thumbnail.render_cache.invalidate();
         self.renderThumbnailLogged(thumbnail, "exposed");
-    }
-
-    fn redrawExposedZoom(self: *ThumbnailSet, own: OwnWindow) void {
-        const zoom = &self.renderer.hover_zoom;
-        if (!zoom.ownsOverlay(own)) return;
-        const thumbnail = self.thumbnailBySource(zoom.source_window orelse return) orelse return;
-        const settings = thumbnail.render_cache.settings orelse return;
-        zoom.renderOverlay(&self.renderer.tools, thumbnail, settings, self.config);
     }
 
     /// For the once-a-second forced scan: starts the missing previews, and every lost one once the thumbnail whose turn it is has lost its own.
@@ -273,19 +255,6 @@ pub const ThumbnailSet = struct {
         return self.indexOfSource(source) != null;
     }
 
-    /// Returns whether a reflow is needed to refill the spaces.
-    fn cleanupClosedThumbnails(self: *ThumbnailSet, closed_windows: []const scout.ClosedWindow) bool {
-        // By source window, not name: multiple windows can share a name (e.g. "EVE").
-        var removed_any = false;
-        for (closed_windows) |closed| {
-            const index = self.indexOfSource(closed.window) orelse continue;
-            slog.info("Cleaning up closed thumbnail for {s}", .{self.thumbnails.items[index].character_name});
-            self.removeThumbnailAt(index);
-            removed_any = true;
-        }
-        return removed_any and spaces.anyActive(self.config);
-    }
-
     /// Our own windows only; a source window closing is Scout's to report.
     pub fn removeDestroyedOverlay(self: *ThumbnailSet, destroyed: OwnWindow) void {
         const index = self.indexOfWindow(destroyed) orelse return;
@@ -322,21 +291,6 @@ pub const ThumbnailSet = struct {
             return;
         };
         thumbnail.replaceText(self.allocator, .group_badge_label, new_label);
-    }
-
-    /// Reconciles focus and the client count, then marks thumbnails dirty whose session timer moved on.
-    fn updateThumbnailStates(self: *ThumbnailSet) void {
-        self.reconcileThumbnailStates();
-
-        const now: clock.Ticks = .now();
-        for (self.thumbnails.items) |*thumbnail| {
-            if (thumbnail.is_dragged) continue;
-
-            if (thumbnail.render_cache.settings) |cached| {
-                const session_minutes = self.roster.readingsOf(thumbnail.source_window).sessionMinutes(now);
-                if (cached.shows_session_timer and cached.session_minutes != (session_minutes orelse 0)) thumbnail.needs_render = true;
-            }
-        }
     }
 
     pub fn isListShown(self: *const ThumbnailSet) bool {
@@ -383,16 +337,6 @@ pub const ThumbnailSet = struct {
             if (self.applyAutoVisibility(thumbnail, is_eve_focused)) self.renderHeld(thumbnail, "auto-hide");
         }
         self.applyHeldShows();
-    }
-
-    /// `settings`: the section with hide_when_no_eve_focus and hide_when_one_client.
-    fn autoHide(self: *const ThumbnailSet, settings: anytype, is_eve_focused: bool) state.AutoHide {
-        return .{
-            .hides_without_focus = settings.hide_when_no_eve_focus,
-            .is_eve_focused = is_eve_focused,
-            .hides_with_one_client = settings.hide_when_one_client and !self.is_one_client_forced,
-            .has_several_clients = self.roster.hasSeveralClients(),
-        };
     }
 
     /// The list takes it up on its next render.
@@ -478,32 +422,6 @@ pub const ThumbnailSet = struct {
         if (rendered_count > 0) self.applyHeldShows();
     }
 
-    /// Logins, logouts and renames; returns whether the layout needs a reflow.
-    fn applyNameChanges(self: *ThumbnailSet, name_changes: []const scout.NameChange) bool {
-        var has_login_change = false;
-        for (name_changes) |change| {
-            const thumbnail = self.thumbnailBySource(change.window) orelse continue;
-
-            const was_generic = scout.isGenericCharacterName(change.old_name);
-            const is_now_generic = scout.isGenericCharacterName(change.new_name);
-            // Either direction can move a thumbnail to another space, or change its rank in one.
-            if (was_generic != is_now_generic) has_login_change = true;
-
-            self.rename(thumbnail, change.new_name) catch |err| {
-                slog.err("Failed to rename the thumbnail for '{s}': {}", .{ change.new_name, err });
-                continue;
-            };
-
-            if (was_generic and !is_now_generic) self.onLogin(thumbnail);
-
-            self.renderThumbnailLogged(thumbnail, "name change");
-            slog.info("Updated thumbnail for {s}", .{thumbnail.character_name});
-        }
-
-        if (!spaces.anyActive(self.config)) return false;
-        return has_login_change;
-    }
-
     /// The client whose thumbnail is being dragged; only one is at a time.
     pub fn draggedSource(self: *const ThumbnailSet) ?window_id.WindowId {
         for (self.thumbnails.items) |*thumbnail| {
@@ -575,6 +493,88 @@ pub const ThumbnailSet = struct {
             };
         }
         self.store.setCharacterPositions(entries.items);
+    }
+
+    /// Returns the ms until a stale `preview` is due, or null once it's up to date.
+    fn refreshIfDue(self: *ThumbnailSet, preview: *LivePreview, is_shown: bool, now: clock.Ticks) ?u32 {
+        if (!preview.isStale()) return null;
+        const wait_ms = self.preview_pace.msUntilDue(if (is_shown) self.config.thumbnail.preview_frame_rate else null, now);
+        if (wait_ms > 0) return wait_ms;
+        preview.refresh();
+        self.preview_pace.noteRead(is_shown, now);
+        return null;
+    }
+
+    fn redrawExposedZoom(self: *ThumbnailSet, own: OwnWindow) void {
+        const zoom = &self.renderer.hover_zoom;
+        if (!zoom.ownsOverlay(own)) return;
+        const thumbnail = self.thumbnailBySource(zoom.source_window orelse return) orelse return;
+        const settings = thumbnail.render_cache.settings orelse return;
+        zoom.renderOverlay(&self.renderer.tools, thumbnail, settings, self.config);
+    }
+
+    /// Returns whether a reflow is needed to refill the spaces.
+    fn cleanupClosedThumbnails(self: *ThumbnailSet, closed_windows: []const scout.ClosedWindow) bool {
+        // By source window, not name: multiple windows can share a name (e.g. "EVE").
+        var removed_any = false;
+        for (closed_windows) |closed| {
+            const index = self.indexOfSource(closed.window) orelse continue;
+            slog.info("Cleaning up closed thumbnail for {s}", .{self.thumbnails.items[index].character_name});
+            self.removeThumbnailAt(index);
+            removed_any = true;
+        }
+        return removed_any and spaces.anyActive(self.config);
+    }
+
+    /// Reconciles focus and the client count, then marks thumbnails dirty whose session timer moved on.
+    fn updateThumbnailStates(self: *ThumbnailSet) void {
+        self.reconcileThumbnailStates();
+
+        const now: clock.Ticks = .now();
+        for (self.thumbnails.items) |*thumbnail| {
+            if (thumbnail.is_dragged) continue;
+
+            if (thumbnail.render_cache.settings) |cached| {
+                const session_minutes = self.roster.readingsOf(thumbnail.source_window).sessionMinutes(now);
+                if (cached.shows_session_timer and cached.session_minutes != (session_minutes orelse 0)) thumbnail.needs_render = true;
+            }
+        }
+    }
+
+    /// `settings`: the section with hide_when_no_eve_focus and hide_when_one_client.
+    fn autoHide(self: *const ThumbnailSet, settings: anytype, is_eve_focused: bool) state.AutoHide {
+        return .{
+            .hides_without_focus = settings.hide_when_no_eve_focus,
+            .is_eve_focused = is_eve_focused,
+            .hides_with_one_client = settings.hide_when_one_client and !self.is_one_client_forced,
+            .has_several_clients = self.roster.hasSeveralClients(),
+        };
+    }
+
+    /// Logins, logouts and renames; returns whether the layout needs a reflow.
+    fn applyNameChanges(self: *ThumbnailSet, name_changes: []const scout.NameChange) bool {
+        var has_login_change = false;
+        for (name_changes) |change| {
+            const thumbnail = self.thumbnailBySource(change.window) orelse continue;
+
+            const was_generic = scout.isGenericCharacterName(change.old_name);
+            const is_now_generic = scout.isGenericCharacterName(change.new_name);
+            // Either direction can move a thumbnail to another space, or change its rank in one.
+            if (was_generic != is_now_generic) has_login_change = true;
+
+            self.rename(thumbnail, change.new_name) catch |err| {
+                slog.err("Failed to rename the thumbnail for '{s}': {}", .{ change.new_name, err });
+                continue;
+            };
+
+            if (was_generic and !is_now_generic) self.onLogin(thumbnail);
+
+            self.renderThumbnailLogged(thumbnail, "name change");
+            slog.info("Updated thumbnail for {s}", .{thumbnail.character_name});
+        }
+
+        if (!spaces.anyActive(self.config)) return false;
+        return has_login_change;
     }
 
     fn removeThumbnailAt(self: *ThumbnailSet, index: usize) void {

@@ -170,16 +170,6 @@ pub const Host = struct {
         self.browse(target, "Select Sound File");
     }
 
-    /// Linux without kdialog or zenity says to type the path instead.
-    fn browse(self: *Host, target: pickers_mod.Target, title: []const u8) void {
-        if (!file_picker.isAvailable()) return self.showStatus(.info, "No file picker found: install zenity or kdialog, or type the path", .{});
-        const mailbox = self.session.mailbox() orelse {
-            slog.err("Failed to open a file picker: the main loop isn't ready", .{});
-            return;
-        };
-        self.pickers.browse(self.io, target, title, self.native.pickerOwner(), mailbox);
-    }
-
     /// Starts fetching Jita ore prices; returns false if a fetch is already running or couldn't start.
     pub fn fetchPrices(self: *Host) bool {
         const mailbox = self.session.mailbox() orelse {
@@ -258,6 +248,16 @@ pub const Host = struct {
     pub fn discardChanges(self: *Host) !void {
         try self.session.discard();
         self.setAlwaysOnTop(self.session.appContext().global_settings.always_on_top);
+    }
+
+    /// Linux without kdialog or zenity says to type the path instead.
+    fn browse(self: *Host, target: pickers_mod.Target, title: []const u8) void {
+        if (!file_picker.isAvailable()) return self.showStatus(.info, "No file picker found: install zenity or kdialog, or type the path", .{});
+        const mailbox = self.session.mailbox() orelse {
+            slog.err("Failed to open a file picker: the main loop isn't ready", .{});
+            return;
+        };
+        self.pickers.browse(self.io, target, title, self.native.pickerOwner(), mailbox);
     }
 
     fn open(self: *Host) void {

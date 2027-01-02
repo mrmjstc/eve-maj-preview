@@ -37,6 +37,8 @@ test "parseChatLine reads the system after the colon" { ... }
 4. Constants, then types, then globals, then public functions, then private helpers.
 5. `test` blocks at the bottom. An alias only the tests use (`const testing = std.testing;`) and the constants and helpers they share sit just above them, never between two tests.
 
+Inside a type, its public methods come before its private ones too, apart from the files that group by API area (§8).
+
 Re-exports (`pub const ThumbnailWindow = window_mod.ThumbnailWindow;`) go straight after the aliases, and only when callers really should reach the type through this module.
 
 ## 2. Naming

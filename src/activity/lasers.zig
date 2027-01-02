@@ -134,23 +134,6 @@ pub const Lasers = struct {
         self.learn();
     }
 
-    /// Counts the yield as the laser's that was due, else as a new laser's.
-    fn placeYield(self: *Lasers, now_ms: u64, is_partial: bool) void {
-        const cycle_ms = self.cycle_ms orelse return;
-        if (self.matchingLaser(now_ms, cycle_ms)) |laser| {
-            const interval_ms = now_ms -| laser.last_ms;
-            laser.* = .{ .last_ms = now_ms, .is_confirmed = true };
-            // Leans on the old cycle, so one odd gap barely moves it.
-            self.cycle_ms = (cycle_ms * 85 + interval_ms * 15) / 100;
-            self.last_on_time_ms = now_ms;
-            return;
-        }
-        if (!is_partial) return self.addLaser(now_ms);
-        // A cycle cut short, by a stop or a target change, is a laser already counted.
-        self.last_cut_ms = now_ms;
-        self.retimeMostProgressed(now_ms);
-    }
-
     /// A stop the game logs, such as a full hold's, ends the laser whose yield is nearest it.
     pub fn stop(self: *Lasers, now_ms: u64) void {
         self.last_cut_ms = now_ms;
@@ -224,6 +207,23 @@ pub const Lasers = struct {
     pub fn overdueAfterMs(self: *const Lasers) u64 {
         const cycle_ms = self.cycle_ms orelse 0;
         return cycle_ms + slackMs(cycle_ms);
+    }
+
+    /// Counts the yield as the laser's that was due, else as a new laser's.
+    fn placeYield(self: *Lasers, now_ms: u64, is_partial: bool) void {
+        const cycle_ms = self.cycle_ms orelse return;
+        if (self.matchingLaser(now_ms, cycle_ms)) |laser| {
+            const interval_ms = now_ms -| laser.last_ms;
+            laser.* = .{ .last_ms = now_ms, .is_confirmed = true };
+            // Leans on the old cycle, so one odd gap barely moves it.
+            self.cycle_ms = (cycle_ms * 85 + interval_ms * 15) / 100;
+            self.last_on_time_ms = now_ms;
+            return;
+        }
+        if (!is_partial) return self.addLaser(now_ms);
+        // A cycle cut short, by a stop or a target change, is a laser already counted.
+        self.last_cut_ms = now_ms;
+        self.retimeMostProgressed(now_ms);
     }
 
     fn forgetIdle(self: *Lasers, now_ms: u64, active_count: u8) void {

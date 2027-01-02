@@ -164,14 +164,6 @@ pub const Panels = struct {
         self.followClickThrough(context);
     }
 
-    /// Called before any window is made, so each starts with the right click-through; one already open changes at once.
-    fn followClickThrough(self: *Panels, context: panel_host.Context) void {
-        self.click_through.follow(&context.store.live);
-        self.history.followClickThrough(self.click_through.isActive(.history));
-        self.intel.followClickThrough(self.click_through.isActive(.intel));
-        self.map.followClickThrough(context, self.click_through.isActive(.map));
-    }
-
     /// Accounts for the panel's auto-hide settings and the tray-toggle override.
     pub fn isShown(self: *const Panels, kind: Kind, config: *const config_mod.Config, presence: Presence) bool {
         return switch (kind) {
@@ -192,6 +184,14 @@ pub const Panels = struct {
             if (window.panel.ownWindow() == target) return true;
         }
         return false;
+    }
+
+    /// Called before any window is made, so each starts with the right click-through; one already open changes at once.
+    fn followClickThrough(self: *Panels, context: panel_host.Context) void {
+        self.click_through.follow(&context.store.live);
+        self.history.followClickThrough(self.click_through.isActive(.history));
+        self.intel.followClickThrough(self.click_through.isActive(.intel));
+        self.map.followClickThrough(context, self.click_through.isActive(.map));
     }
 };
 

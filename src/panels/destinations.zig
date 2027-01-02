@@ -119,102 +119,6 @@ pub const Destinations = struct {
         self.continueSpread(allocator, token, now_ms);
     }
 
-    /// Takes any replies and drops an expired notice.
-    fn poll(self: *Destinations, now_ms: u64) void {
-        if (self.feed.characters.take()) |reply| {
-            switch (reply) {
-                .answer => |targets| {
-                    self.targets = targets;
-                    self.has_unnumbered_targets = true;
-                },
-                .failure => |failure| self.showFailure(failure, now_ms),
-            }
-            self.revision +%= 1;
-        }
-        if (self.feed.bridges.take()) |reply| {
-            switch (reply) {
-                .answer => |bridges| {
-                    self.bridges = bridges;
-                    if (!bridges.is_ready) self.bridges_due_ms = now_ms + BRIDGES_RETRY_MS;
-                    self.revision +%= 1;
-                },
-                // The feed logged it; the map keeps the gates it had.
-                .failure => self.bridges_due_ms = now_ms + BRIDGES_RETRY_MS,
-            }
-        }
-        if (self.feed.avoid.take()) |reply| {
-            switch (reply) {
-                .answer => |list| if (self.avoid_read_change_count == self.avoid_change_count and !self.feed.avoid_change.isBusy()) {
-                    self.avoid = list;
-                    self.revision +%= 1;
-                },
-                // The feed logged it; the map keeps the list it had.
-                .failure => {},
-            }
-        }
-        if (self.feed.avoid_change.take()) |reply| {
-            switch (reply) {
-                .answer => |list| self.avoid = list,
-                .failure => |failure| {
-                    self.showFailure(failure, now_ms);
-                    // Reads back what the account holds, undoing the change already shown.
-                    self.avoid_asked_ms = null;
-                },
-            }
-            self.revision +%= 1;
-        }
-        if (self.feed.plan.take()) |reply| {
-            switch (reply) {
-                .answer => |routes| {
-                    if (routes.count == 0) {
-                        self.routes = null;
-                        self.showFailureText(.print("Eve Stars found no route to {s}", .{universe.systemName(routes.to)}), now_ms);
-                    } else if (routes.is_missing_ansiblex) {
-                        self.routes = routes;
-                        self.showInfo(.print("Ansiblex gates weren't loaded, so the routes go without them", .{}), now_ms);
-                    } else {
-                        self.routes = routes;
-                        self.notice = null;
-                    }
-                },
-                .failure => |failure| self.showFailure(failure, now_ms),
-            }
-            self.revision +%= 1;
-        }
-        if (self.feed.send.take()) |reply| {
-            if (self.spread) |*running| {
-                self.takeSpreadReply(running, reply, now_ms);
-            } else switch (reply) {
-                .answer => |outcome| self.showResult(outcome.notice(), now_ms),
-                .failure => |failure| self.showFailure(failure, now_ms),
-            }
-        }
-        if (self.notice != null and now_ms >= self.notice_end_ms) {
-            self.notice = null;
-            self.revision +%= 1;
-        }
-    }
-
-    /// Sends a running spread's next system once the last one has answered.
-    fn continueSpread(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
-        const running = if (self.spread) |*shown| shown else return;
-        if (running.is_sending or running.isDone()) return;
-        const leg = running.plan.slice()[running.next_leg_index];
-        const system_name = universe.systemName(leg.system);
-        const has_started = self.feed.startSend(allocator, token, universe.systemInfo(leg.system).id, running.plan.characterIds(leg), &running.options) catch |err| blk: {
-            slog.err("Failed to set '{s}' as a destination while spreading over '{s}': {}", .{ system_name, running.constellationName(), err });
-            break :blk false;
-        };
-        if (!has_started) {
-            // Stopped at once, rather than retried every pump against a call that won't start.
-            self.showFailureText(.print("Stopped spreading over {s} before {s}", .{ running.constellationName(), system_name }), now_ms);
-            self.spread = null;
-            return;
-        }
-        running.is_sending = true;
-        running.next_leg_index += 1;
-    }
-
     /// Asks for the characters once they're older than `max_age_ms`; the menu shows the newest known until the answer comes.
     pub fn refreshTargets(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, max_age_ms: u64, now_ms: u64) void {
         if (self.targets_asked_ms) |asked_ms| {
@@ -380,6 +284,102 @@ pub const Destinations = struct {
         var notice: Notice = .{ .is_failure = true };
         notice.add(text);
         self.show(notice, FAILURE_NOTICE_MS, now_ms);
+    }
+
+    /// Takes any replies and drops an expired notice.
+    fn poll(self: *Destinations, now_ms: u64) void {
+        if (self.feed.characters.take()) |reply| {
+            switch (reply) {
+                .answer => |targets| {
+                    self.targets = targets;
+                    self.has_unnumbered_targets = true;
+                },
+                .failure => |failure| self.showFailure(failure, now_ms),
+            }
+            self.revision +%= 1;
+        }
+        if (self.feed.bridges.take()) |reply| {
+            switch (reply) {
+                .answer => |bridges| {
+                    self.bridges = bridges;
+                    if (!bridges.is_ready) self.bridges_due_ms = now_ms + BRIDGES_RETRY_MS;
+                    self.revision +%= 1;
+                },
+                // The feed logged it; the map keeps the gates it had.
+                .failure => self.bridges_due_ms = now_ms + BRIDGES_RETRY_MS,
+            }
+        }
+        if (self.feed.avoid.take()) |reply| {
+            switch (reply) {
+                .answer => |list| if (self.avoid_read_change_count == self.avoid_change_count and !self.feed.avoid_change.isBusy()) {
+                    self.avoid = list;
+                    self.revision +%= 1;
+                },
+                // The feed logged it; the map keeps the list it had.
+                .failure => {},
+            }
+        }
+        if (self.feed.avoid_change.take()) |reply| {
+            switch (reply) {
+                .answer => |list| self.avoid = list,
+                .failure => |failure| {
+                    self.showFailure(failure, now_ms);
+                    // Reads back what the account holds, undoing the change already shown.
+                    self.avoid_asked_ms = null;
+                },
+            }
+            self.revision +%= 1;
+        }
+        if (self.feed.plan.take()) |reply| {
+            switch (reply) {
+                .answer => |routes| {
+                    if (routes.count == 0) {
+                        self.routes = null;
+                        self.showFailureText(.print("Eve Stars found no route to {s}", .{universe.systemName(routes.to)}), now_ms);
+                    } else if (routes.is_missing_ansiblex) {
+                        self.routes = routes;
+                        self.showInfo(.print("Ansiblex gates weren't loaded, so the routes go without them", .{}), now_ms);
+                    } else {
+                        self.routes = routes;
+                        self.notice = null;
+                    }
+                },
+                .failure => |failure| self.showFailure(failure, now_ms),
+            }
+            self.revision +%= 1;
+        }
+        if (self.feed.send.take()) |reply| {
+            if (self.spread) |*running| {
+                self.takeSpreadReply(running, reply, now_ms);
+            } else switch (reply) {
+                .answer => |outcome| self.showResult(outcome.notice(), now_ms),
+                .failure => |failure| self.showFailure(failure, now_ms),
+            }
+        }
+        if (self.notice != null and now_ms >= self.notice_end_ms) {
+            self.notice = null;
+            self.revision +%= 1;
+        }
+    }
+
+    /// Sends a running spread's next system once the last one has answered.
+    fn continueSpread(self: *Destinations, allocator: std.mem.Allocator, token: []const u8, now_ms: u64) void {
+        const running = if (self.spread) |*shown| shown else return;
+        if (running.is_sending or running.isDone()) return;
+        const leg = running.plan.slice()[running.next_leg_index];
+        const system_name = universe.systemName(leg.system);
+        const has_started = self.feed.startSend(allocator, token, universe.systemInfo(leg.system).id, running.plan.characterIds(leg), &running.options) catch |err| blk: {
+            slog.err("Failed to set '{s}' as a destination while spreading over '{s}': {}", .{ system_name, running.constellationName(), err });
+            break :blk false;
+        };
+        if (!has_started) {
+            // Stopped at once, rather than retried every pump against a call that won't start.
+            self.showFailureText(.print("Stopped spreading over {s} before {s}", .{ running.constellationName(), system_name }), now_ms);
+            self.spread = null;
+            return;
+        }
+        running.is_sending = true;
+        running.next_leg_index += 1;
     }
 
     /// Sends the first system; continueSpread sends the rest as each answers.

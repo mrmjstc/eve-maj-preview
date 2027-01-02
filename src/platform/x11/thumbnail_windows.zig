@@ -235,11 +235,6 @@ pub const Pair = struct {
         self.drawRows(connection_mod.current() orelse return, bitmap, rows);
     }
 
-    fn drawRows(self: *const Pair, connection: *const Connection, bitmap: *const OverlayBitmap, rows: dirty_rows.Band) void {
-        // Debug only, as it's per render; the last frame stays up until the next one.
-        self.overlay_window.presentRows(connection, bitmap.canvas(), rows) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
-    }
-
     pub fn dpi(self: *const Pair) u32 {
         _ = self;
         return displays.dpi();
@@ -251,6 +246,11 @@ pub const Pair = struct {
 
     pub fn pictureId(self: *const Pair) usize {
         return @backingInt(self.picture.window);
+    }
+
+    fn drawRows(self: *const Pair, connection: *const Connection, bitmap: *const OverlayBitmap, rows: dirty_rows.Band) void {
+        // Debug only, as it's per render; the last frame stays up until the next one.
+        self.overlay_window.presentRows(connection, bitmap.canvas(), rows) catch |err| slog.debug("Failed to present a thumbnail's overlay: {}", .{err});
     }
 
     fn setOnBoth(self: *const Pair, property: xlib.Atom, property_type: xlib.Atom, value: c_ulong) void {

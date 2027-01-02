@@ -61,10 +61,6 @@ pub const PanelMenu = struct {
     picked_font: text.CachedFont = .{},
     small_font: text.CachedFont = .{},
 
-    fn isOpen(self: *const PanelMenu) bool {
-        return self.window != null;
-    }
-
     /// Opens it under `button`, a panel's ⋯ in screen pixels, or closes it if it's open.
     pub fn toggle(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Rect) void {
         if (self.isOpen()) {
@@ -108,6 +104,10 @@ pub const PanelMenu = struct {
         self.render() catch |err| {
             slog.err("Failed to draw a panel menu: {}", .{err});
         };
+    }
+
+    fn isOpen(self: *const PanelMenu) bool {
+        return self.window != null;
     }
 
     fn open(self: *PanelMenu, allocator: std.mem.Allocator, instance: panel_window.Instance, owner: Owner, button: Rect) !void {

@@ -740,6 +740,184 @@ pub const Layout = struct {
         self.bridge_count = count;
     }
 
+    /// The nearest portal within reach of the cursor.
+    pub fn portalAt(self: *const Layout, x: i32, y: i32) ?PortalIndex {
+        const index = nearestInReach(Portal, self.portals[0..self.portal_count], x, y) orelse return null;
+        return .fromInt(index);
+    }
+
+    /// The portal whose name, with its padding, is under the cursor; placed labels never overlap, so the first is the only one.
+    pub fn portalLabelAt(self: *const Layout, x: i32, y: i32) ?PortalIndex {
+        for (self.portals[0..self.portal_count], 0..) |portal, index| {
+            const label = portal.label orelse continue;
+            if (chipBox(label).containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
+        }
+        return null;
+    }
+
+    /// Greedily, the most connected systems first, then exits and portals, `clearance` from their systems, inside `label_area`.
+    /// `covered`: what floats over the map; only the first MAX_COVERED count.
+    pub fn placeLabels(self: *Layout, label_area: Rect, covered: []const Rect, sizes: LabelSizes, line_height: i32, clearance: i32) void {
+        var taken: [TAKEN_CAPACITY]Rect = undefined;
+        var claims: Claims = .{ .area = label_area, .boxes = &taken };
+        takeCovered(&claims, covered);
+        self.takeDividers(&claims);
+        self.takeMarkers(&claims);
+        // A system map's origin, then its rings or rows, as the rest say little without them.
+        const leading_count: usize = @intFromBool(self.system_map != null);
+        self.labelNodes(&claims, self.label_order[0..leading_count], sizes, line_height, clearance);
+        self.labelRings(&claims, sizes.rings, line_height);
+        self.labelJumpRows(&claims, sizes.jump_rows, sizes.jump_row_height);
+        self.labelNodes(&claims, self.label_order[leading_count..self.node_count], sizes, line_height, clearance);
+        self.labelExits(&claims, sizes.exits, line_height);
+        for (self.portals[0..self.portal_count], sizes.portals[0..self.portal_count]) |*portal, width| {
+            portal.label = claims.claim(portal.x, portal.y, width, line_height, NODE_CLEARANCE);
+        }
+    }
+
+    /// After placeLabels, while several groups show: by each group, the first clear spot inside `label_area`, else the least crowded.
+    /// `covered`: kept clear of, like the systems, names, exits and gates.
+    /// `widths`: by place in `groups`.
+    pub fn placeRegionLabels(self: *Layout, label_area: Rect, covered: []const Rect, widths: []const i32, line_height: i32) void {
+        if (self.group_count < 2) return;
+        var taken: [TAKEN_CAPACITY + MAX_GROUPS]Rect = undefined;
+        var claims: Claims = .{ .area = label_area, .boxes = &taken };
+        takeCovered(&claims, covered);
+        self.takeMarkers(&claims);
+        for (self.nodes[0..self.node_count]) |node| {
+            claims.add(node.label orelse continue);
+        }
+        for (self.exits[0..self.exit_count]) |exit| {
+            claims.add(chipBox(exit.label orelse continue));
+        }
+        for (self.portals[0..self.portal_count]) |portal| {
+            claims.add(chipBox(portal.label orelse continue));
+        }
+        for (widths[0..self.group_count], self.region_labels[0..self.group_count], 0..) |width, *region_label, group| {
+            region_label.* = self.leastCrowdedSpot(label_area, group, width, line_height, claims.taken());
+            claims.add(region_label.* orelse continue);
+        }
+    }
+
+    /// The nearest system within reach of the cursor.
+    pub fn nodeAt(self: *const Layout, x: i32, y: i32) ?NodeIndex {
+        const index = nearestInReach(Node, self.nodes[0..self.node_count], x, y) orelse return null;
+        return .fromInt(index);
+    }
+
+    /// The system whose name is under the cursor; placed labels never overlap, so the first is the only one.
+    pub fn labelAt(self: *const Layout, x: i32, y: i32) ?NodeIndex {
+        for (self.nodes[0..self.node_count], 0..) |node, index| {
+            const label = node.label orelse continue;
+            if (label.containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
+        }
+        return null;
+    }
+
+    /// The exit whose name, with its padding, is under the cursor; placed labels never overlap, so the first is the only one.
+    pub fn exitLabelAt(self: *const Layout, x: i32, y: i32) ?ExitIndex {
+        for (self.exits[0..self.exit_count], 0..) |exit, index| {
+            const label = exit.label orelse continue;
+            if (chipBox(label).containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
+        }
+        return null;
+    }
+
+    /// `regions`, then the regions the border systems lie in.
+    pub fn groupRegions(self: *const Layout) []const RegionIndex {
+        return self.groups[0..self.group_count];
+    }
+
+    /// Whether the node at `index` is a border system, outside `regions`.
+    pub fn isBorder(self: *const Layout, index: NodeIndex) bool {
+        return index.toInt() >= self.border_start;
+    }
+
+    /// The region whose name is under the cursor, else the one with the system nearest it; null with no systems.
+    pub fn regionNear(self: *const Layout, x: i32, y: i32) ?RegionIndex {
+        for (self.region_labels[0..self.group_count], self.groupRegions()) |region_label, region| {
+            const label = region_label orelse continue;
+            if (label.containsPoint(.{ .x = x, .y = y })) return region;
+        }
+        const nearest = self.nearestNode(.{ .x = x, .y = y }) orelse return null;
+        return universe.systemInfo(self.nodes[nearest.toInt()].system).region;
+    }
+
+    /// The nearest exit within reach of the cursor.
+    pub fn exitAt(self: *const Layout, x: i32, y: i32) ?ExitIndex {
+        const index = nearestInReach(Exit, self.exits[0..self.exit_count], x, y) orelse return null;
+        return .fromInt(index);
+    }
+
+    pub fn nodeOf(self: *const Layout, system: SystemIndex) ?NodeIndex {
+        const index = self.node_index[system.toInt()];
+        if (index == NO_NODE) return null;
+        return .fromInt(index);
+    }
+
+    /// One number for the systems that `regions` show with `border`, whatever order either's were picked in; from CCP's IDs, so it can be saved.
+    pub fn spreadKey(regions: *const Regions, border: *const Border) u64 {
+        var region_ids: [MAX_REGIONS]u32 = undefined;
+        // Only those that show something here, so peering past another region's border changes nothing.
+        var peered_ids: [MAX_PEERED]u32 = undefined;
+        var peered_count: usize = 0;
+        for (border.peeredSlice()) |system| {
+            if (!regions.isJustPast(system)) continue;
+            peered_ids[peered_count] = universe.systemInfo(system).id;
+            peered_count += 1;
+        }
+        std.mem.sort(u32, peered_ids[0..peered_count], {}, std.sort.asc(u32));
+        var hasher: std.hash.Wyhash = .init(0);
+        hasher.update(std.mem.sliceAsBytes(regions.sortedIds(&region_ids)));
+        hasher.update(std.mem.asBytes(&border.jumps));
+        hasher.update(std.mem.sliceAsBytes(peered_ids[0..peered_count]));
+        return hasher.final();
+    }
+
+    /// CCP's IDs of the systems shown, in the order describe gives them; borrows `buffer`.
+    pub fn systemIds(self: *const Layout, buffer: *[MAX_NODES]u32) []const u32 {
+        const ids = buffer[0..self.node_count];
+        for (ids, self.nodes[0..self.node_count]) |*id, node| id.* = universe.systemInfo(node.system).id;
+        return ids;
+    }
+
+    /// Fills `network` with the systems and gates shown, for spreading; only while they sit on CCP's map.
+    pub fn describe(self: *Layout, network: *spreading.Network) void {
+        self.placeGroupsInSlots();
+        network.system_count = self.node_count;
+        network.region_count = self.regions.count;
+        network.gate_count = self.edge_count;
+        const low = vectorOfPoint(.{ .x = self.bounds.min_x, .y = self.bounds.min_y });
+        const size = @max(Vector{ 1, 1 }, self.bounds.size());
+        for (self.points[0..self.node_count], self.node_groups[0..self.node_count], network.starts[0..self.node_count], network.homes[0..self.node_count]) |point, group, *start, *home| {
+            start.* = (vectorOfPoint(point) - low) / size;
+            home.* = self.group_slots[group];
+        }
+        for (self.edges[0..self.edge_count], network.gates[0..self.edge_count]) |edge, *gate| gate.* = .{ @intCast(edge.first_index.toInt()), @intCast(edge.second_index.toInt()) };
+    }
+
+    /// Empty without dividers.
+    pub fn dividerPieces(self: *const Layout) DividerPieces {
+        return self.dividerPiecesOf(DIVIDER_PIECE_LENGTH);
+    }
+
+    /// Along `edge` as straight pieces joining the points, curved by its bends; `buffer` holds what's returned.
+    pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        return self.curvePoints(edge.first_index, edge.second_index, edge.bends, buffer);
+    }
+
+    /// As edgePoints, along a route's jump between two nodes: by the gate joining them, else the bridge, else straight.
+    pub fn jumpPoints(self: *const Layout, from: NodeIndex, to: NodeIndex, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
+        if (self.edgeBetween(from, to)) |edge| return self.edgePoints(edge, buffer);
+        const bridge = self.bridgeBetween(from, to) orelse return self.curvePoints(from, to, @splat(0), buffer);
+        return self.curvePoints(bridge.first_index, bridge.second_index, bridge.bends, buffer);
+    }
+
+    /// Where `bridge` is `progress` of the way along, from 0 to 1, in sub-pixels.
+    pub fn bridgePlace(self: *const Layout, bridge: Bridge, progress: f32) [2]f32 {
+        return self.curvePlace(bridge.first_index, bridge.second_index, bridge.bends, progress);
+    }
+
     fn hasPortal(self: *const Layout, from: NodeIndex, target: PortalTarget) bool {
         for (self.portals[0..self.portal_count]) |portal| {
             if (portal.from_index == from and portal.target.eql(target)) return true;
@@ -793,21 +971,6 @@ pub const Layout = struct {
         return .{ @cos(middle), @sin(middle) };
     }
 
-    /// The nearest portal within reach of the cursor.
-    pub fn portalAt(self: *const Layout, x: i32, y: i32) ?PortalIndex {
-        const index = nearestInReach(Portal, self.portals[0..self.portal_count], x, y) orelse return null;
-        return .fromInt(index);
-    }
-
-    /// The portal whose name, with its padding, is under the cursor; placed labels never overlap, so the first is the only one.
-    pub fn portalLabelAt(self: *const Layout, x: i32, y: i32) ?PortalIndex {
-        for (self.portals[0..self.portal_count], 0..) |portal, index| {
-            const label = portal.label orelse continue;
-            if (chipBox(label).containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
-        }
-        return null;
-    }
-
     /// Each a short step from its system, like an exit.
     fn placePortals(self: *Layout) void {
         for (self.portals[0..self.portal_count], self.portal_steps[0..self.portal_count]) |*portal, step| {
@@ -815,50 +978,6 @@ pub const Layout = struct {
             portal.x = node.x + @as(i32, @intFromFloat(@round(step[0] * EXIT_LENGTH)));
             portal.y = node.y + @as(i32, @intFromFloat(@round(step[1] * EXIT_LENGTH)));
             portal.label = null;
-        }
-    }
-
-    /// Greedily, the most connected systems first, then exits and portals, `clearance` from their systems, inside `label_area`.
-    /// `covered`: what floats over the map; only the first MAX_COVERED count.
-    pub fn placeLabels(self: *Layout, label_area: Rect, covered: []const Rect, sizes: LabelSizes, line_height: i32, clearance: i32) void {
-        var taken: [TAKEN_CAPACITY]Rect = undefined;
-        var claims: Claims = .{ .area = label_area, .boxes = &taken };
-        takeCovered(&claims, covered);
-        self.takeDividers(&claims);
-        self.takeMarkers(&claims);
-        // A system map's origin, then its rings or rows, as the rest say little without them.
-        const leading_count: usize = @intFromBool(self.system_map != null);
-        self.labelNodes(&claims, self.label_order[0..leading_count], sizes, line_height, clearance);
-        self.labelRings(&claims, sizes.rings, line_height);
-        self.labelJumpRows(&claims, sizes.jump_rows, sizes.jump_row_height);
-        self.labelNodes(&claims, self.label_order[leading_count..self.node_count], sizes, line_height, clearance);
-        self.labelExits(&claims, sizes.exits, line_height);
-        for (self.portals[0..self.portal_count], sizes.portals[0..self.portal_count]) |*portal, width| {
-            portal.label = claims.claim(portal.x, portal.y, width, line_height, NODE_CLEARANCE);
-        }
-    }
-
-    /// After placeLabels, while several groups show: by each group, the first clear spot inside `label_area`, else the least crowded.
-    /// `covered`: kept clear of, like the systems, names, exits and gates.
-    /// `widths`: by place in `groups`.
-    pub fn placeRegionLabels(self: *Layout, label_area: Rect, covered: []const Rect, widths: []const i32, line_height: i32) void {
-        if (self.group_count < 2) return;
-        var taken: [TAKEN_CAPACITY + MAX_GROUPS]Rect = undefined;
-        var claims: Claims = .{ .area = label_area, .boxes = &taken };
-        takeCovered(&claims, covered);
-        self.takeMarkers(&claims);
-        for (self.nodes[0..self.node_count]) |node| {
-            claims.add(node.label orelse continue);
-        }
-        for (self.exits[0..self.exit_count]) |exit| {
-            claims.add(chipBox(exit.label orelse continue));
-        }
-        for (self.portals[0..self.portal_count]) |portal| {
-            claims.add(chipBox(portal.label orelse continue));
-        }
-        for (widths[0..self.group_count], self.region_labels[0..self.group_count], 0..) |width, *region_label, group| {
-            region_label.* = self.leastCrowdedSpot(label_area, group, width, line_height, claims.taken());
-            claims.add(region_label.* orelse continue);
         }
     }
 
@@ -938,50 +1057,6 @@ pub const Layout = struct {
         return count;
     }
 
-    /// The nearest system within reach of the cursor.
-    pub fn nodeAt(self: *const Layout, x: i32, y: i32) ?NodeIndex {
-        const index = nearestInReach(Node, self.nodes[0..self.node_count], x, y) orelse return null;
-        return .fromInt(index);
-    }
-
-    /// The system whose name is under the cursor; placed labels never overlap, so the first is the only one.
-    pub fn labelAt(self: *const Layout, x: i32, y: i32) ?NodeIndex {
-        for (self.nodes[0..self.node_count], 0..) |node, index| {
-            const label = node.label orelse continue;
-            if (label.containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
-        }
-        return null;
-    }
-
-    /// The exit whose name, with its padding, is under the cursor; placed labels never overlap, so the first is the only one.
-    pub fn exitLabelAt(self: *const Layout, x: i32, y: i32) ?ExitIndex {
-        for (self.exits[0..self.exit_count], 0..) |exit, index| {
-            const label = exit.label orelse continue;
-            if (chipBox(label).containsPoint(.{ .x = x, .y = y })) return .fromInt(index);
-        }
-        return null;
-    }
-
-    /// `regions`, then the regions the border systems lie in.
-    pub fn groupRegions(self: *const Layout) []const RegionIndex {
-        return self.groups[0..self.group_count];
-    }
-
-    /// Whether the node at `index` is a border system, outside `regions`.
-    pub fn isBorder(self: *const Layout, index: NodeIndex) bool {
-        return index.toInt() >= self.border_start;
-    }
-
-    /// The region whose name is under the cursor, else the one with the system nearest it; null with no systems.
-    pub fn regionNear(self: *const Layout, x: i32, y: i32) ?RegionIndex {
-        for (self.region_labels[0..self.group_count], self.groupRegions()) |region_label, region| {
-            const label = region_label orelse continue;
-            if (label.containsPoint(.{ .x = x, .y = y })) return region;
-        }
-        const nearest = self.nearestNode(.{ .x = x, .y = y }) orelse return null;
-        return universe.systemInfo(self.nodes[nearest.toInt()].system).region;
-    }
-
     /// However far off; null with no systems.
     fn nearestNode(self: *const Layout, point: geometry.Point) ?NodeIndex {
         var nearest: ?NodeIndex = null;
@@ -993,18 +1068,6 @@ pub const Layout = struct {
             nearest = .fromInt(index);
         }
         return nearest;
-    }
-
-    /// The nearest exit within reach of the cursor.
-    pub fn exitAt(self: *const Layout, x: i32, y: i32) ?ExitIndex {
-        const index = nearestInReach(Exit, self.exits[0..self.exit_count], x, y) orelse return null;
-        return .fromInt(index);
-    }
-
-    pub fn nodeOf(self: *const Layout, system: SystemIndex) ?NodeIndex {
-        const index = self.node_index[system.toInt()];
-        if (index == NO_NODE) return null;
-        return .fromInt(index);
     }
 
     /// The gate between two nodes, either way round; searched linearly, as a route asks this once a jump.
@@ -1110,47 +1173,6 @@ pub const Layout = struct {
             step.* = self.freestStep(exit.from_index);
             self.exit_count += 1;
         }
-    }
-
-    /// One number for the systems that `regions` show with `border`, whatever order either's were picked in; from CCP's IDs, so it can be saved.
-    pub fn spreadKey(regions: *const Regions, border: *const Border) u64 {
-        var region_ids: [MAX_REGIONS]u32 = undefined;
-        // Only those that show something here, so peering past another region's border changes nothing.
-        var peered_ids: [MAX_PEERED]u32 = undefined;
-        var peered_count: usize = 0;
-        for (border.peeredSlice()) |system| {
-            if (!regions.isJustPast(system)) continue;
-            peered_ids[peered_count] = universe.systemInfo(system).id;
-            peered_count += 1;
-        }
-        std.mem.sort(u32, peered_ids[0..peered_count], {}, std.sort.asc(u32));
-        var hasher: std.hash.Wyhash = .init(0);
-        hasher.update(std.mem.sliceAsBytes(regions.sortedIds(&region_ids)));
-        hasher.update(std.mem.asBytes(&border.jumps));
-        hasher.update(std.mem.sliceAsBytes(peered_ids[0..peered_count]));
-        return hasher.final();
-    }
-
-    /// CCP's IDs of the systems shown, in the order describe gives them; borrows `buffer`.
-    pub fn systemIds(self: *const Layout, buffer: *[MAX_NODES]u32) []const u32 {
-        const ids = buffer[0..self.node_count];
-        for (ids, self.nodes[0..self.node_count]) |*id, node| id.* = universe.systemInfo(node.system).id;
-        return ids;
-    }
-
-    /// Fills `network` with the systems and gates shown, for spreading; only while they sit on CCP's map.
-    pub fn describe(self: *Layout, network: *spreading.Network) void {
-        self.placeGroupsInSlots();
-        network.system_count = self.node_count;
-        network.region_count = self.regions.count;
-        network.gate_count = self.edge_count;
-        const low = vectorOfPoint(.{ .x = self.bounds.min_x, .y = self.bounds.min_y });
-        const size = @max(Vector{ 1, 1 }, self.bounds.size());
-        for (self.points[0..self.node_count], self.node_groups[0..self.node_count], network.starts[0..self.node_count], network.homes[0..self.node_count]) |point, group, *start, *home| {
-            start.* = (vectorOfPoint(point) - low) / size;
-            home.* = self.group_slots[group];
-        }
-        for (self.edges[0..self.edge_count], network.gates[0..self.edge_count]) |edge, *gate| gate.* = .{ @intCast(edge.first_index.toInt()), @intCast(edge.second_index.toInt()) };
     }
 
     fn gatherSystemMap(self: *Layout, shown: *const SystemMap) void {
@@ -1424,11 +1446,6 @@ pub const Layout = struct {
         }
     }
 
-    /// Empty without dividers.
-    pub fn dividerPieces(self: *const Layout) DividerPieces {
-        return self.dividerPiecesOf(DIVIDER_PIECE_LENGTH);
-    }
-
     /// `length`: about how long to make each, in pixels.
     fn dividerPiecesOf(self: *const Layout, length: f32) DividerPieces {
         const frame = self.dividerFrame();
@@ -1659,18 +1676,6 @@ pub const Layout = struct {
         return buffer[0..count];
     }
 
-    /// Along `edge` as straight pieces joining the points, curved by its bends; `buffer` holds what's returned.
-    pub fn edgePoints(self: *const Layout, edge: Edge, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
-        return self.curvePoints(edge.first_index, edge.second_index, edge.bends, buffer);
-    }
-
-    /// As edgePoints, along a route's jump between two nodes: by the gate joining them, else the bridge, else straight.
-    pub fn jumpPoints(self: *const Layout, from: NodeIndex, to: NodeIndex, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
-        if (self.edgeBetween(from, to)) |edge| return self.edgePoints(edge, buffer);
-        const bridge = self.bridgeBetween(from, to) orelse return self.curvePoints(from, to, @splat(0), buffer);
-        return self.curvePoints(bridge.first_index, bridge.second_index, bridge.bends, buffer);
-    }
-
     /// As edgePoints, along a line with `bends`.
     fn curvePoints(self: *const Layout, first_index: NodeIndex, second_index: NodeIndex, bends: [2]f32, buffer: *[CURVE_SEGMENTS + 1]geometry.Point) []const geometry.Point {
         const first = self.nodes[first_index.toInt()];
@@ -1685,11 +1690,6 @@ pub const Layout = struct {
             point.* = pixelAt(place);
         }
         return buffer;
-    }
-
-    /// Where `bridge` is `progress` of the way along, from 0 to 1, in sub-pixels.
-    pub fn bridgePlace(self: *const Layout, bridge: Bridge, progress: f32) [2]f32 {
-        return self.curvePlace(bridge.first_index, bridge.second_index, bridge.bends, progress);
     }
 
     /// Where a line with `bends`, as in Edge.bends, is `progress` of the way along, from 0 to 1, in sub-pixels.

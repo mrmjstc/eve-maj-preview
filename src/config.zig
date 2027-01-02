@@ -241,24 +241,12 @@ pub const Config = struct {
         return fromWire(.{}, allocator, profile_name);
     }
 
-    fn characterIndex(self: *const Config, name: []const u8) ?usize {
-        for (self.characters.items, 0..) |character, i| {
-            if (std.mem.eql(u8, character.name, name)) return i;
-        }
-        return null;
-    }
-
     pub fn findCharacter(self: *Config, name: []const u8) ?*Character {
         return &self.characters.items[self.characterIndex(name) orelse return null];
     }
 
     pub fn findCharacterConst(self: *const Config, name: []const u8) ?*const Character {
         return &self.characters.items[self.characterIndex(name) orelse return null];
-    }
-
-    fn characterSetting(self: *const Config, character_name: []const u8, comptime field: []const u8, default: @FieldType(Character, field)) @FieldType(Character, field) {
-        const character = self.findCharacterConst(character_name) orelse return default;
-        return @field(character, field);
     }
 
     pub fn findOrCreateCharacter(self: *Config, name: []const u8) !*Character {
@@ -542,6 +530,18 @@ pub const Config = struct {
         errdefer out.deinit();
         try wire.cloneInto(Config, self, allocator, &out);
         return out;
+    }
+
+    fn characterIndex(self: *const Config, name: []const u8) ?usize {
+        for (self.characters.items, 0..) |character, i| {
+            if (std.mem.eql(u8, character.name, name)) return i;
+        }
+        return null;
+    }
+
+    fn characterSetting(self: *const Config, character_name: []const u8, comptime field: []const u8, default: @FieldType(Character, field)) @FieldType(Character, field) {
+        const character = self.findCharacterConst(character_name) orelse return default;
+        return @field(character, field);
     }
 };
 

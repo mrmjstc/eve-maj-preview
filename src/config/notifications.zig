@@ -38,13 +38,8 @@ pub const Alert = struct {
         return .{ .primary = self.custom_text, .alt = self.custom_text_alt };
     }
 
-    /// Chat alerts have no throttle: it would drop a different message, and each rule has a cooldown instead.
-    fn defaultFor(notification_type: notification.Kind) Alert {
-        if (notification.isUserAction(notification_type)) return .{ .duration_ms = 3000, .throttle_ms = 0 };
-        if (notification_type == .taking_damage) return .{ .throttle_ms = COMBAT_THROTTLE_MS };
-        if (notification_type == .attacked_by_player or notification_type == .energy_neutralized) return .{ .enabled = false, .throttle_ms = COMBAT_THROTTLE_MS };
-        if (notification_type == .mining_compression or notification_type == .docking or notification_type == .stopped_shooting) return .{ .enabled = false };
-        return if (notification.categoryOf(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
+    pub fn validate(self: *Alert) void {
+        ranges_mod.clamp(Alert, self);
     }
 
     /// A const, not a fn: evaluated once instead of per comptime Wire field default, which exceeded the branch quota.
@@ -60,8 +55,13 @@ pub const Alert = struct {
         .sound_volume = ranges_mod.PERCENT,
     };
 
-    pub fn validate(self: *Alert) void {
-        ranges_mod.clamp(Alert, self);
+    /// Chat alerts have no throttle: it would drop a different message, and each rule has a cooldown instead.
+    fn defaultFor(notification_type: notification.Kind) Alert {
+        if (notification.isUserAction(notification_type)) return .{ .duration_ms = 3000, .throttle_ms = 0 };
+        if (notification_type == .taking_damage) return .{ .throttle_ms = COMBAT_THROTTLE_MS };
+        if (notification_type == .attacked_by_player or notification_type == .energy_neutralized) return .{ .enabled = false, .throttle_ms = COMBAT_THROTTLE_MS };
+        if (notification_type == .mining_compression or notification_type == .docking or notification_type == .stopped_shooting) return .{ .enabled = false };
+        return if (notification.categoryOf(notification_type) == .chat) .{ .throttle_ms = 0 } else .{};
     }
 
     pub const Wire = wire.Wire(Alert);

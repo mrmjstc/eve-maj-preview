@@ -195,29 +195,6 @@ pub const Global = struct {
         return key;
     }
 
-    fn read(allocator: std.mem.Allocator, io: std.Io) !Global {
-        const content = files.readSettingsFile(allocator, io, files.GLOBAL_SETTINGS_FILE) catch |err| {
-            if (err == error.FileNotFound) return firstRunSettings(allocator, io);
-            slog.err("Failed to read global settings file, using defaults: {}", .{err});
-            return defaults(allocator, keepUnreadable(io, .unreadable));
-        };
-        defer allocator.free(content);
-
-        var settings = loadFromJson(allocator, content) catch |err| {
-            slog.err("Failed to parse global settings file, using defaults: {}", .{err});
-            return defaults(allocator, keepUnreadable(io, .malformed));
-        };
-        slog.info("Loaded global settings: last profile = {s}", .{settings.last_used_profile});
-        settings.readProtectedToken();
-        const has_chatlog = hasChatlog(allocator, content) catch |err| blk: {
-            slog.warn("Failed to check the global settings for Log Monitoring: {}", .{err});
-            // True keeps what loaded rather than overwriting it from a profile.
-            break :blk true;
-        };
-        settings.load_report.needs_profile_chatlog = !has_chatlog;
-        return settings;
-    }
-
     /// All off in Simple Mode, which hides it, though cpu_priority stays saved.
     pub fn cpuPriorityInEffect(self: *const Global) CpuPriority {
         return if (self.simple_mode) .{} else self.cpu_priority;
@@ -258,6 +235,157 @@ pub const Global = struct {
             };
         }
         self.chatlog.warnUnreachableDirs(io);
+    }
+
+    /// Caller owns the returned slice.
+    pub fn toJsonString(self: *const Global, allocator: std.mem.Allocator) ![]u8 {
+        return wire.toJsonAlloc(allocator, self);
+    }
+
+    /// Refused while an unreadable file couldn't be moved aside, so it survives until a start that can read it.
+    pub fn save(self: *const Global, io: std.Io) !void {
+        if (self.load_report.is_unreadable_file_in_place) {
+            slog.warn("Failed to save the global settings: the unreadable file they'd replace is kept until the next start", .{});
+            return error.UnreadableSettingsKept;
+        }
+        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena_state.deinit();
+        const json = try self.savedJson(arena_state.allocator());
+        if (json.len >= files.MAX_CONFIG_FILE_SIZE) return error.SettingsTooLarge;
+        try atomic_file.write(self.allocator, io, files.GLOBAL_SETTINGS_FILE, json);
+
+        slog.debug("Saved global settings", .{});
+    }
+
+    /// Whether Eve Stars is on and has a token to call it with.
+    pub fn hasEveStars(self: *const Global) bool {
+        return self.evestars_enabled and self.evestars_token.len > 0;
+    }
+
+    pub fn logSettings(self: *const Global) void {
+        var shown = self.*;
+        shown.evestars_token = "";
+        shown.log_name_key = "";
+        wire.logJson(self.allocator, &shown);
+    }
+
+    pub fn updateLastUsed(self: *Global, io: std.Io, profile_name: []const u8) !void {
+        const is_same_profile = self.last_used_profile.len > 0 and std.mem.eql(u8, self.last_used_profile, profile_name);
+        if (is_same_profile) return;
+
+        const new_profile = try self.allocator.dupe(u8, profile_name);
+        self.allocator.free(self.last_used_profile);
+        self.last_used_profile = new_profile;
+
+        try self.save(io);
+    }
+
+    /// After profile `old_name` was renamed `new_name`: its switch hotkeys follow it, saved if any did.
+    pub fn retargetProfileSwitches(self: *Global, io: std.Io, old_name: []const u8, new_name: []const u8) !void {
+        var is_changed = false;
+        for (self.profile_switch_hotkeys.items) |*entry| {
+            if (!std.mem.eql(u8, entry.target_profile, old_name)) continue;
+            const owned = try self.allocator.dupe(u8, new_name);
+            self.allocator.free(entry.target_profile);
+            entry.target_profile = owned;
+            is_changed = true;
+        }
+        if (is_changed) try self.save(io);
+    }
+
+    /// Only while the chatlog worker is stopped; copies `name` if it adds an override.
+    pub fn setOrePrice(self: *Global, name: []const u8, price: f64) !void {
+        for (self.ore_table.items) |*override| {
+            if (std.mem.eql(u8, override.name, name)) {
+                override.price = price;
+                override.validate();
+                return;
+            }
+        }
+        if (ores.find(&ores.CATALOG, name, true)) |entry| {
+            if (entry.price == price) return;
+        }
+        var added: OrePrice = .{ .name = try self.allocator.dupe(u8, name), .price = price };
+        errdefer self.allocator.free(added.name);
+        added.validate();
+        try self.ore_table.append(self.allocator, added);
+    }
+
+    /// Copies `version` and `changes`.
+    pub fn saveLastSeen(self: *Global, io: std.Io, version: []const u8, changes: []const u32) !void {
+        try self.last_seen_changes.ensureTotalCapacity(self.allocator, changes.len);
+        const owned = try self.allocator.dupe(u8, version);
+        self.allocator.free(self.last_seen_version);
+        self.last_seen_version = owned;
+        self.last_seen_changes.clearRetainingCapacity();
+        self.last_seen_changes.appendSliceAssumeCapacity(changes);
+        try self.save(io);
+    }
+
+    /// Copies `tag`.
+    pub fn saveLastAutoUpdateVersion(self: *Global, io: std.Io, tag: []const u8) !void {
+        const owned = try self.allocator.dupe(u8, tag);
+        self.allocator.free(self.last_auto_update_version);
+        self.last_auto_update_version = owned;
+        try self.save(io);
+    }
+
+    pub fn saveDialogPosition(self: *Global, io: std.Io, x: i32, y: i32) !void {
+        self.dialog_x = x;
+        self.dialog_y = y;
+        try self.save(io);
+    }
+
+    /// Takes all but running_fields, leaving `edited` holding the old values to free; only while the chatlog worker is stopped.
+    pub fn adopt(self: *Global, edited: *Global) void {
+        // Log Monitoring set by hand replaces whatever a profile still had to bring.
+        if (!isSameChatlog(&self.chatlog, &edited.chatlog)) self.load_report.needs_profile_chatlog = false;
+        inline for (comptime wire.savedFields(Global)) |field| {
+            if (comptime !isRunningField(field.name)) std.mem.swap(field.type, &@field(self, field.name), &@field(edited, field.name));
+        }
+    }
+
+    pub fn toWire(self: *const Global, allocator: std.mem.Allocator) !Wire {
+        return wire.toWireAlloc(Global, allocator, self);
+    }
+
+    /// The only way a Global is built, so its own strings start out as owned copies (see updateLastUsed).
+    pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Global {
+        var settings: Global = .{ .allocator = allocator };
+        errdefer settings.deinit();
+        try wire.fromWireInto(Global, saved, allocator, &settings);
+        settings.validate();
+        return settings;
+    }
+
+    /// Leaves out load_report.
+    pub fn clone(self: *const Global, allocator: std.mem.Allocator) !Global {
+        var arena: std.heap.ArenaAllocator = .init(allocator);
+        defer arena.deinit();
+        return fromWire(try self.toWire(arena.allocator()), allocator);
+    }
+
+    fn read(allocator: std.mem.Allocator, io: std.Io) !Global {
+        const content = files.readSettingsFile(allocator, io, files.GLOBAL_SETTINGS_FILE) catch |err| {
+            if (err == error.FileNotFound) return firstRunSettings(allocator, io);
+            slog.err("Failed to read global settings file, using defaults: {}", .{err});
+            return defaults(allocator, keepUnreadable(io, .unreadable));
+        };
+        defer allocator.free(content);
+
+        var settings = loadFromJson(allocator, content) catch |err| {
+            slog.err("Failed to parse global settings file, using defaults: {}", .{err});
+            return defaults(allocator, keepUnreadable(io, .malformed));
+        };
+        slog.info("Loaded global settings: last profile = {s}", .{settings.last_used_profile});
+        settings.readProtectedToken();
+        const has_chatlog = hasChatlog(allocator, content) catch |err| blk: {
+            slog.warn("Failed to check the global settings for Log Monitoring: {}", .{err});
+            // True keeps what loaded rather than overwriting it from a profile.
+            break :blk true;
+        };
+        settings.load_report.needs_profile_chatlog = !has_chatlog;
+        return settings;
     }
 
     /// finishLoading saves it only into a file that loaded, so a first run doesn't create the settings file early.
@@ -370,114 +498,6 @@ pub const Global = struct {
         return .fromWire(parsed.value, allocator);
     }
 
-    /// Caller owns the returned slice.
-    pub fn toJsonString(self: *const Global, allocator: std.mem.Allocator) ![]u8 {
-        return wire.toJsonAlloc(allocator, self);
-    }
-
-    /// Refused while an unreadable file couldn't be moved aside, so it survives until a start that can read it.
-    pub fn save(self: *const Global, io: std.Io) !void {
-        if (self.load_report.is_unreadable_file_in_place) {
-            slog.warn("Failed to save the global settings: the unreadable file they'd replace is kept until the next start", .{});
-            return error.UnreadableSettingsKept;
-        }
-        var arena_state: std.heap.ArenaAllocator = .init(self.allocator);
-        defer arena_state.deinit();
-        const json = try self.savedJson(arena_state.allocator());
-        if (json.len >= files.MAX_CONFIG_FILE_SIZE) return error.SettingsTooLarge;
-        try atomic_file.write(self.allocator, io, files.GLOBAL_SETTINGS_FILE, json);
-
-        slog.debug("Saved global settings", .{});
-    }
-
-    /// Whether Eve Stars is on and has a token to call it with.
-    pub fn hasEveStars(self: *const Global) bool {
-        return self.evestars_enabled and self.evestars_token.len > 0;
-    }
-
-    pub fn logSettings(self: *const Global) void {
-        var shown = self.*;
-        shown.evestars_token = "";
-        shown.log_name_key = "";
-        wire.logJson(self.allocator, &shown);
-    }
-
-    pub fn updateLastUsed(self: *Global, io: std.Io, profile_name: []const u8) !void {
-        const is_same_profile = self.last_used_profile.len > 0 and std.mem.eql(u8, self.last_used_profile, profile_name);
-        if (is_same_profile) return;
-
-        const new_profile = try self.allocator.dupe(u8, profile_name);
-        self.allocator.free(self.last_used_profile);
-        self.last_used_profile = new_profile;
-
-        try self.save(io);
-    }
-
-    /// After profile `old_name` was renamed `new_name`: its switch hotkeys follow it, saved if any did.
-    pub fn retargetProfileSwitches(self: *Global, io: std.Io, old_name: []const u8, new_name: []const u8) !void {
-        var is_changed = false;
-        for (self.profile_switch_hotkeys.items) |*entry| {
-            if (!std.mem.eql(u8, entry.target_profile, old_name)) continue;
-            const owned = try self.allocator.dupe(u8, new_name);
-            self.allocator.free(entry.target_profile);
-            entry.target_profile = owned;
-            is_changed = true;
-        }
-        if (is_changed) try self.save(io);
-    }
-
-    /// Only while the chatlog worker is stopped; copies `name` if it adds an override.
-    pub fn setOrePrice(self: *Global, name: []const u8, price: f64) !void {
-        for (self.ore_table.items) |*override| {
-            if (std.mem.eql(u8, override.name, name)) {
-                override.price = price;
-                override.validate();
-                return;
-            }
-        }
-        if (ores.find(&ores.CATALOG, name, true)) |entry| {
-            if (entry.price == price) return;
-        }
-        var added: OrePrice = .{ .name = try self.allocator.dupe(u8, name), .price = price };
-        errdefer self.allocator.free(added.name);
-        added.validate();
-        try self.ore_table.append(self.allocator, added);
-    }
-
-    /// Copies `version` and `changes`.
-    pub fn saveLastSeen(self: *Global, io: std.Io, version: []const u8, changes: []const u32) !void {
-        try self.last_seen_changes.ensureTotalCapacity(self.allocator, changes.len);
-        const owned = try self.allocator.dupe(u8, version);
-        self.allocator.free(self.last_seen_version);
-        self.last_seen_version = owned;
-        self.last_seen_changes.clearRetainingCapacity();
-        self.last_seen_changes.appendSliceAssumeCapacity(changes);
-        try self.save(io);
-    }
-
-    /// Copies `tag`.
-    pub fn saveLastAutoUpdateVersion(self: *Global, io: std.Io, tag: []const u8) !void {
-        const owned = try self.allocator.dupe(u8, tag);
-        self.allocator.free(self.last_auto_update_version);
-        self.last_auto_update_version = owned;
-        try self.save(io);
-    }
-
-    pub fn saveDialogPosition(self: *Global, io: std.Io, x: i32, y: i32) !void {
-        self.dialog_x = x;
-        self.dialog_y = y;
-        try self.save(io);
-    }
-
-    /// Takes all but running_fields, leaving `edited` holding the old values to free; only while the chatlog worker is stopped.
-    pub fn adopt(self: *Global, edited: *Global) void {
-        // Log Monitoring set by hand replaces whatever a profile still had to bring.
-        if (!isSameChatlog(&self.chatlog, &edited.chatlog)) self.load_report.needs_profile_chatlog = false;
-        inline for (comptime wire.savedFields(Global)) |field| {
-            if (comptime !isRunningField(field.name)) std.mem.swap(field.type, &@field(self, field.name), &@field(edited, field.name));
-        }
-    }
-
     /// Encrypts the token where secrets.IS_ENCRYPTED; leaves chatlog out until a profile's is taken, so a failed move is retried.
     fn savedJson(self: *const Global, arena: std.mem.Allocator) ![]const u8 {
         var stored = self.*;
@@ -500,26 +520,6 @@ pub const Global = struct {
     }
 
     pub const Wire = wire.Wire(Global);
-
-    pub fn toWire(self: *const Global, allocator: std.mem.Allocator) !Wire {
-        return wire.toWireAlloc(Global, allocator, self);
-    }
-
-    /// The only way a Global is built, so its own strings start out as owned copies (see updateLastUsed).
-    pub fn fromWire(saved: Wire, allocator: std.mem.Allocator) !Global {
-        var settings: Global = .{ .allocator = allocator };
-        errdefer settings.deinit();
-        try wire.fromWireInto(Global, saved, allocator, &settings);
-        settings.validate();
-        return settings;
-    }
-
-    /// Leaves out load_report.
-    pub fn clone(self: *const Global, allocator: std.mem.Allocator) !Global {
-        var arena: std.heap.ArenaAllocator = .init(allocator);
-        defer arena.deinit();
-        return fromWire(try self.toWire(arena.allocator()), allocator);
-    }
 };
 
 /// True when the global settings file's JSON has the shared chatlog section.

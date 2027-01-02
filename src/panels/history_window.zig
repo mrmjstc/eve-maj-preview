@@ -90,21 +90,6 @@ pub fn HistoryWindow(comptime Content: type) type {
             slot.* = null;
         }
 
-        fn init(context: panel_host.Context, links: Links) !Self {
-            const settings = &@field(context.store.live, Content.section);
-            try Class.register(context.instance);
-            const panel: PanelWindow = try .init(context.allocator, context.instance, Content.class_name, Content.window_title, panel_lifecycle.windowRect(settings), settings.always_on_top);
-            return .{
-                .panel = panel,
-                .store = context.store,
-                .config = &context.store.live,
-                .host = links.host,
-                .instance = context.instance,
-                .history = links.history,
-                .content = .init(links.content),
-            };
-        }
-
         pub fn deinit(self: *Self) void {
             self.menu.deinit(self.panel.panelAllocator());
             if (comptime @hasDecl(Content, "deinit")) Content.deinit(self);
@@ -121,11 +106,6 @@ pub fn HistoryWindow(comptime Content: type) type {
         pub fn hide(self: *Self) void {
             self.closeMenus();
             self.panel.hide();
-        }
-
-        fn closeMenus(self: *Self) void {
-            self.menu.close();
-            if (comptime @hasDecl(Content, "closeMenu")) Content.closeMenu(self);
         }
 
         /// Turned on, it closes the menus and clears the hover, which the panel's own input can no longer do.
@@ -157,12 +137,6 @@ pub fn HistoryWindow(comptime Content: type) type {
             }
             self.redraw();
             self.menu.refresh();
-        }
-
-        /// The ⋯ button in screen pixels.
-        fn menuButton(self: *const Self) ?geometry.Rect {
-            const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
-            return panel_menu.screenBox(&self.panel, button);
         }
 
         pub fn menuContents(self: *const Self) panel_menu_look.Contents {
@@ -230,6 +204,60 @@ pub fn HistoryWindow(comptime Content: type) type {
             return true;
         }
 
+        /// Called every tick; redraws only when the render signature changed.
+        pub fn render(self: *Self) !void {
+            const settings = self.section();
+            self.panel.followTopmost(settings.always_on_top);
+            const theme = theme_mod.chosen(self.config.panel_theme);
+            try panel_chrome.ensureFonts(&self.panel, theme, settings.font_name, settings.font_size, settings.font_weight);
+            try self.name_font.ensure(self.panel.panelAllocator(), Content.name ++ " names", theme.fonts.face(settings.font_name), settings.font_size, theme.fonts.nameWeight(settings.font_weight));
+            try self.header_fonts.ensure(self.panel.panelAllocator(), theme);
+
+            const panel_header_state = self.header();
+            const signature = self.computeRenderSignature(&panel_header_state);
+            if (self.panel.isUnchanged(signature)) return;
+
+            const entries = self.history.entries.items;
+            try Content.buildRows(self, entries);
+            const panel_width: i32 = @max(1, settings.width);
+            const panel_height = panel_header.panelHeight(theme, settings.collapsed, settings.height);
+            var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
+            Content.draw(self, &frame, .{
+                .entries = entries,
+                .width = panel_width,
+                .height = panel_height,
+                .summary_right = panel_header_state.layout.content_right,
+            });
+            panel_chrome.finish(frame.canvas, theme);
+            self.panel.present(settings.opacity, signature);
+        }
+
+        fn init(context: panel_host.Context, links: Links) !Self {
+            const settings = &@field(context.store.live, Content.section);
+            try Class.register(context.instance);
+            const panel: PanelWindow = try .init(context.allocator, context.instance, Content.class_name, Content.window_title, panel_lifecycle.windowRect(settings), settings.always_on_top);
+            return .{
+                .panel = panel,
+                .store = context.store,
+                .config = &context.store.live,
+                .host = links.host,
+                .instance = context.instance,
+                .history = links.history,
+                .content = .init(links.content),
+            };
+        }
+
+        fn closeMenus(self: *Self) void {
+            self.menu.close();
+            if (comptime @hasDecl(Content, "closeMenu")) Content.closeMenu(self);
+        }
+
+        /// The ⋯ button in screen pixels.
+        fn menuButton(self: *const Self) ?geometry.Rect {
+            const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
+            return panel_menu.screenBox(&self.panel, button);
+        }
+
         fn endDrag(self: *Self) bool {
             return if (comptime @hasDecl(Content, "endDrag")) Content.endDrag(self) else false;
         }
@@ -267,34 +295,6 @@ pub fn HistoryWindow(comptime Content: type) type {
             }
             Content.hash(self, &hasher);
             return hasher.final();
-        }
-
-        /// Called every tick; redraws only when the render signature changed.
-        pub fn render(self: *Self) !void {
-            const settings = self.section();
-            self.panel.followTopmost(settings.always_on_top);
-            const theme = theme_mod.chosen(self.config.panel_theme);
-            try panel_chrome.ensureFonts(&self.panel, theme, settings.font_name, settings.font_size, settings.font_weight);
-            try self.name_font.ensure(self.panel.panelAllocator(), Content.name ++ " names", theme.fonts.face(settings.font_name), settings.font_size, theme.fonts.nameWeight(settings.font_weight));
-            try self.header_fonts.ensure(self.panel.panelAllocator(), theme);
-
-            const panel_header_state = self.header();
-            const signature = self.computeRenderSignature(&panel_header_state);
-            if (self.panel.isUnchanged(signature)) return;
-
-            const entries = self.history.entries.items;
-            try Content.buildRows(self, entries);
-            const panel_width: i32 = @max(1, settings.width);
-            const panel_height = panel_header.panelHeight(theme, settings.collapsed, settings.height);
-            var frame = try panel_chrome.beginFrame(&self.panel, &self.header_fonts, &panel_header_state, panel_width, panel_height);
-            Content.draw(self, &frame, .{
-                .entries = entries,
-                .width = panel_width,
-                .height = panel_height,
-                .summary_right = panel_header_state.layout.content_right,
-            });
-            panel_chrome.finish(frame.canvas, theme);
-            self.panel.present(settings.opacity, signature);
         }
     };
 }

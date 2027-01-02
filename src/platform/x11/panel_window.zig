@@ -103,12 +103,6 @@ pub const PanelWindow = struct {
         return initPopup(connection, class_name, title, rect, true);
     }
 
-    fn initPopup(connection: *const Connection, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
-        const window: ArgbWindow = try .init(connection, rect.topLeft(), rect.size(), title, .popup);
-        ceiling.keepClear(connection, window.window);
-        return .{ .window = window, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
-    }
-
     /// The window manager's, without its frame; `client_rect` is the whole window.
     pub fn initNative(instance: Instance, class_name: [*:0]const u8, title: [*:0]const u8, client_rect: geometry.Rect, is_topmost: bool) !PanelWindow {
         _ = instance;
@@ -289,13 +283,6 @@ pub const PanelWindow = struct {
         self.raise(connection);
     }
 
-    /// To the top, or as high as is_beneath_overlays or the window manager lets it.
-    fn raise(self: *const PanelWindow, connection: *const Connection) void {
-        if (self.kind != .popup) return kwin_stack.bringForward(connection, self.window.window);
-        const lowest = if (self.is_beneath_overlays) ceiling.lowestShown(connection, self.window.window) else null;
-        if (lowest) |sibling| topmost.putBehind(connection, self.window.window, sibling) else topmost.raise(connection, self.window.window);
-    }
-
     pub fn present(self: *PanelWindow, opacity: u8) void {
         const connection = connection_mod.current() orelse return;
         if (self.opacity != opacity) {
@@ -371,14 +358,6 @@ pub const PanelWindow = struct {
         mailbox.stopTimer(timer_id);
     }
 
-    /// The last frame again, as X keeps no copy of a window's pixels; nothing before the first frame.
-    fn presentAgain(self: *const PanelWindow) void {
-        const bitmap = if (self.bitmap) |*drawn| drawn else return;
-        const connection = connection_mod.current() orelse return;
-        // Debug only, as it's per frame; the last frame stays up until the next one.
-        self.window.present(connection, bitmap.canvas()) catch |err| slog.debug("Failed to present a panel: {}", .{err});
-    }
-
     /// A managed window stays shown while minimized, as mapping it again would restore it.
     pub fn show(self: *PanelWindow) void {
         if (self.is_shown) return;
@@ -397,16 +376,6 @@ pub const PanelWindow = struct {
         if (place) |rect| self.moveTo(rect.left, rect.top);
     }
 
-    fn rank(self: *const PanelWindow) kwin_stack.Rank {
-        return if (self.is_beneath_overlays) .map else .panel;
-    }
-
-    fn setInitialStates(self: *const PanelWindow, connection: *const Connection) void {
-        const window = self.window.window;
-        if (self.kind == .overlay) return window_manager.setOverlayStates(connection, window, self.is_topmost);
-        window_manager.setInitialStates(connection, window, if (self.is_topmost) &.{connection.atoms.net_wm_state_above} else &.{});
-    }
-
     /// A managed window keeps the size its owner tracks from resized events.
     pub fn sizeFrame(self: *PanelWindow, width: i32, height: i32) !*OverlayBitmap {
         if (self.kind != .managed and (width != self.width or height != self.height)) {
@@ -416,6 +385,37 @@ pub const PanelWindow = struct {
             self.height = height;
         }
         return OverlayBitmap.ensureSize(&self.bitmap, width, height);
+    }
+
+    fn initPopup(connection: *const Connection, class_name: [*:0]const u8, title: [*:0]const u8, rect: geometry.Rect, is_topmost: bool) !PanelWindow {
+        const window: ArgbWindow = try .init(connection, rect.topLeft(), rect.size(), title, .popup);
+        ceiling.keepClear(connection, window.window);
+        return .{ .window = window, .class_name = class_name, .is_topmost = is_topmost, .placed = rect.topLeft() };
+    }
+
+    /// To the top, or as high as is_beneath_overlays or the window manager lets it.
+    fn raise(self: *const PanelWindow, connection: *const Connection) void {
+        if (self.kind != .popup) return kwin_stack.bringForward(connection, self.window.window);
+        const lowest = if (self.is_beneath_overlays) ceiling.lowestShown(connection, self.window.window) else null;
+        if (lowest) |sibling| topmost.putBehind(connection, self.window.window, sibling) else topmost.raise(connection, self.window.window);
+    }
+
+    /// The last frame again, as X keeps no copy of a window's pixels; nothing before the first frame.
+    fn presentAgain(self: *const PanelWindow) void {
+        const bitmap = if (self.bitmap) |*drawn| drawn else return;
+        const connection = connection_mod.current() orelse return;
+        // Debug only, as it's per frame; the last frame stays up until the next one.
+        self.window.present(connection, bitmap.canvas()) catch |err| slog.debug("Failed to present a panel: {}", .{err});
+    }
+
+    fn rank(self: *const PanelWindow) kwin_stack.Rank {
+        return if (self.is_beneath_overlays) .map else .panel;
+    }
+
+    fn setInitialStates(self: *const PanelWindow, connection: *const Connection) void {
+        const window = self.window.window;
+        if (self.kind == .overlay) return window_manager.setOverlayStates(connection, window, self.is_topmost);
+        window_manager.setInitialStates(connection, window, if (self.is_topmost) &.{connection.atoms.net_wm_state_above} else &.{});
     }
 
     /// The event loop's ID for the panel's own timer `id`; attachOwner must have run.

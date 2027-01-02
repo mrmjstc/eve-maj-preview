@@ -48,11 +48,6 @@ pub const Rates = struct {
         return shown(self.bounty_isk_rate);
     }
 
-    fn shown(rate: ?f32) ?f32 {
-        const value = rate orelse return null;
-        return if (value > 0) value else null;
-    }
-
     /// This and the other setters return true when a value is first reported or changes.
     pub fn setDps(self: *Rates, incoming: ?f32, outgoing: ?f32) bool {
         const changed = !self.has_dps or self.incoming_dps != incoming or self.outgoing_dps != outgoing;
@@ -88,6 +83,11 @@ pub const Rates = struct {
         const had_any = self.has_dps or self.has_mining or self.has_bounty;
         self.* = .{};
         return had_any;
+    }
+
+    fn shown(rate: ?f32) ?f32 {
+        const value = rate orelse return null;
+        return if (value > 0) value else null;
     }
 };
 

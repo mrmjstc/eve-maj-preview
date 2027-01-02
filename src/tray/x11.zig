@@ -134,14 +134,6 @@ pub const Icon = struct {
         self.sendNotification(title, body) catch |err| slog.warn("Failed to show the notification '{s}': {}", .{ title, err });
     }
 
-    fn sendNotification(self: *const Icon, title: []const u8, body: []const u8) !void {
-        const terminated_title = try self.allocator.dupeSentinel(u8, title, 0);
-        defer self.allocator.free(terminated_title);
-        const terminated_body = try self.allocator.dupeSentinel(u8, body, 0);
-        defer self.allocator.free(terminated_body);
-        desktop_notification.show(terminated_title, terminated_body, .desktop_default);
-    }
-
     /// The icon window's own events; the menu's reach it through panel_window.
     pub fn handleXEvent(self: *Icon, event: *const xlib.XEvent, app: *App) void {
         if (event.xany.window != self.window.window) return;
@@ -164,6 +156,14 @@ pub const Icon = struct {
             },
             else => {},
         }
+    }
+
+    fn sendNotification(self: *const Icon, title: []const u8, body: []const u8) !void {
+        const terminated_title = try self.allocator.dupeSentinel(u8, title, 0);
+        defer self.allocator.free(terminated_title);
+        const terminated_body = try self.allocator.dupeSentinel(u8, body, 0);
+        defer self.allocator.free(terminated_body);
+        desktop_notification.show(terminated_title, terminated_body, .desktop_default);
     }
 
     fn dock(self: *Icon, connection: *const Connection) void {

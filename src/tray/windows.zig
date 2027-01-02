@@ -122,6 +122,22 @@ pub const Icon = struct {
         if (!win32.toBool(win32.Shell_NotifyIconW(win32.NIM_MODIFY, &data))) slog.warn("Failed to show the notification '{s}'", .{title});
     }
 
+    pub fn handleTrayMessage(self: *Icon, lParam: win32.LPARAM, app: *App) void {
+        if (lParam == win32.WM_RBUTTONUP) {
+            self.showContextMenu(app);
+        } else if (lParam == win32.WM_LBUTTONDBLCLK) {
+            slog.info("Opening configuration dialog from system tray double-click", .{});
+            host.open();
+        } else if (lParam == win32.NIN_BALLOONUSERCLICK) {
+            slog.info("Opening configuration dialog from a clicked notification", .{});
+            host.open();
+        }
+    }
+
+    pub fn handleMenuCommand(self: *const Icon, command_id: u16, app: *App) void {
+        self.commands.run(command_id, app);
+    }
+
     /// NIM_MODIFY catches an add Explorer reported as failed but kept, which happens while it's busy at logon.
     fn show(self: *Icon) void {
         self.last_show_attempt = .now();
@@ -139,22 +155,6 @@ pub const Icon = struct {
         if (!win32.toBool(win32.ChangeWindowMessageFilterEx(self.hwnd, self.taskbar_created_message, win32.MSGFLT_ALLOW, null))) {
             slog.warn("Failed to allow Explorer's restart message through, so a lost tray icon may come back by retry only: error {d}", .{win32.GetLastError()});
         }
-    }
-
-    pub fn handleTrayMessage(self: *Icon, lParam: win32.LPARAM, app: *App) void {
-        if (lParam == win32.WM_RBUTTONUP) {
-            self.showContextMenu(app);
-        } else if (lParam == win32.WM_LBUTTONDBLCLK) {
-            slog.info("Opening configuration dialog from system tray double-click", .{});
-            host.open();
-        } else if (lParam == win32.NIN_BALLOONUSERCLICK) {
-            slog.info("Opening configuration dialog from a clicked notification", .{});
-            host.open();
-        }
-    }
-
-    pub fn handleMenuCommand(self: *const Icon, command_id: u16, app: *App) void {
-        self.commands.run(command_id, app);
     }
 
     fn showContextMenu(self: *Icon, app: *App) void {

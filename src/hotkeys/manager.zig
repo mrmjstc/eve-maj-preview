@@ -71,61 +71,6 @@ pub const HotkeyManager = struct {
         return &self.store.live;
     }
 
-    fn planSettings(self: *const HotkeyManager) plan_mod.Settings {
-        return .{
-            .characters = self.config.characters.items,
-            .groups = self.config.hotkey_groups.items,
-            .hotkeys = &self.config.hotkeys,
-            .global = self.global_settings,
-        };
-    }
-
-    /// For profiles the configuration window never refused, e.g. imports and hand edits.
-    fn warnConflicts(self: *HotkeyManager) void {
-        if (self.has_warned_conflicts) return;
-        self.has_warned_conflicts = true;
-        var arena: std.heap.ArenaAllocator = .init(self.allocator);
-        defer arena.deinit();
-        const found = plan_mod.conflicts(arena.allocator(), self.planSettings()) catch |err| {
-            slog.warn("Failed to check the hotkeys for keys bound twice: {}", .{err});
-            return;
-        };
-        var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
-        for (found) |combo| slog.warn("Hotkey '{s}' is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buffer)});
-    }
-
-    fn formatKeyName(combo: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
-        var writer: std.Io.Writer = .fixed(buffer);
-        vk.writeVirtualKey(&writer, combo) catch |err| {
-            slog.warn("Failed to format virtual key 0x{X}: {}", .{ combo, err });
-            // "VK" and at most 8 hex digits always fit.
-            return std.mem.print(buffer, "VK{X}", .{combo}) catch unreachable;
-        };
-        return writer.buffered();
-    }
-
-    /// Tracks the entry's action once if any key registers, since they all post one ID; logs each failure itself and returns how many failed.
-    fn registerKeys(self: *HotkeyManager, entry: plan_mod.Entry) usize {
-        var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
-        var registered: config_mod.KeyList = .empty;
-        for (entry.keys.slice()) |combo| {
-            hooks.register(self.mailbox, combo, entry.id) catch |err| {
-                slog.err("Failed to register hotkey '{s}' for '{s}': {}", .{ formatKeyName(combo, &key_name_buffer), entry.description, err });
-                continue;
-            };
-            _ = registered.append(combo);
-            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(combo, &key_name_buffer), entry.description });
-        }
-        if (registered.isEmpty()) return entry.keys.count;
-
-        self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
-            slog.err("Failed to track the hotkey for '{s}': {}", .{ entry.description, err });
-            for (registered.slice()) |combo| hooks.unregister(combo);
-            return entry.keys.count;
-        };
-        return entry.keys.count - registered.count;
-    }
-
     /// Replaces whatever is registered with the saved bindings, or while suspended with the suspend hotkey alone; logs its own failures.
     pub fn registerHotkeys(self: *HotkeyManager) void {
         hooks.hold();
@@ -292,5 +237,60 @@ pub const HotkeyManager = struct {
     pub fn deinit(self: *HotkeyManager) void {
         self.unregisterAll();
         self.hotkey_map.deinit(self.allocator);
+    }
+
+    fn planSettings(self: *const HotkeyManager) plan_mod.Settings {
+        return .{
+            .characters = self.config.characters.items,
+            .groups = self.config.hotkey_groups.items,
+            .hotkeys = &self.config.hotkeys,
+            .global = self.global_settings,
+        };
+    }
+
+    /// For profiles the configuration window never refused, e.g. imports and hand edits.
+    fn warnConflicts(self: *HotkeyManager) void {
+        if (self.has_warned_conflicts) return;
+        self.has_warned_conflicts = true;
+        var arena: std.heap.ArenaAllocator = .init(self.allocator);
+        defer arena.deinit();
+        const found = plan_mod.conflicts(arena.allocator(), self.planSettings()) catch |err| {
+            slog.warn("Failed to check the hotkeys for keys bound twice: {}", .{err});
+            return;
+        };
+        var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
+        for (found) |combo| slog.warn("Hotkey '{s}' is bound to actions that can't share it, so only the first to register gets it", .{formatKeyName(combo, &key_name_buffer)});
+    }
+
+    fn formatKeyName(combo: u32, buffer: *[KEY_NAME_SIZE]u8) []const u8 {
+        var writer: std.Io.Writer = .fixed(buffer);
+        vk.writeVirtualKey(&writer, combo) catch |err| {
+            slog.warn("Failed to format virtual key 0x{X}: {}", .{ combo, err });
+            // "VK" and at most 8 hex digits always fit.
+            return std.mem.print(buffer, "VK{X}", .{combo}) catch unreachable;
+        };
+        return writer.buffered();
+    }
+
+    /// Tracks the entry's action once if any key registers, since they all post one ID; logs each failure itself and returns how many failed.
+    fn registerKeys(self: *HotkeyManager, entry: plan_mod.Entry) usize {
+        var key_name_buffer: [KEY_NAME_SIZE]u8 = undefined;
+        var registered: config_mod.KeyList = .empty;
+        for (entry.keys.slice()) |combo| {
+            hooks.register(self.mailbox, combo, entry.id) catch |err| {
+                slog.err("Failed to register hotkey '{s}' for '{s}': {}", .{ formatKeyName(combo, &key_name_buffer), entry.description, err });
+                continue;
+            };
+            _ = registered.append(combo);
+            slog.debug("Registered hotkey: {s} -> {s}", .{ formatKeyName(combo, &key_name_buffer), entry.description });
+        }
+        if (registered.isEmpty()) return entry.keys.count;
+
+        self.hotkey_map.put(self.allocator, entry.id, entry.action) catch |err| {
+            slog.err("Failed to track the hotkey for '{s}': {}", .{ entry.description, err });
+            for (registered.slice()) |combo| hooks.unregister(combo);
+            return entry.keys.count;
+        };
+        return entry.keys.count - registered.count;
     }
 };

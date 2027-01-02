@@ -255,6 +255,87 @@ pub const MapPanel = struct {
         self.redraw();
     }
 
+    /// For panel_lifecycle.
+    pub fn createWindow(self: *MapPanel, context: panel_host.Context) void {
+        // Linked to the panel rather than the window, as the window's input reaches the panel's feeds.
+        const links = self.links orelse {
+            slog.err("Failed to create Map Panel window: the panel wasn't started", .{});
+            return;
+        };
+        const sources: window_mod.Sources = .{
+            .intel_history = &links.intel.history,
+            .global = links.global,
+            .destinations = links.destinations,
+            .pilots = links.pilots,
+        };
+        panel_lifecycle.install(MapPanelWindow, &self.window, initWindow(context, sources, self.is_click_through), self, "Map Panel");
+    }
+
+    /// For panel_lifecycle.
+    pub fn destroyWindow(self: *MapPanel) void {
+        if (self.window) |*window| {
+            input.closeSearch(window, self.inputContext(window), .hand_back);
+            window.deinit();
+        }
+        self.window = null;
+    }
+
+    /// For panel_lifecycle: closes the popups and stops the timers, whose redraws would re-show the hidden panel.
+    pub fn hideWindow(self: *MapPanel) void {
+        const window = if (self.window) |*w| w else return;
+        if (!window.panel.isShown()) return;
+        input.closePopup(window, self.inputContext(window), .keyboard_gone);
+        stopTimers(window);
+        window.hide();
+    }
+
+    /// Not while hidden, as a frame would re-show the panel: a message can follow hideWindow, such as the close button's mouse leave.
+    pub fn redrawAfterInput(self: *MapPanel) void {
+        const window = if (self.window) |*w| w else return;
+        if (!window.panel.isShown()) return;
+        self.redraw();
+    }
+
+    /// False for an event left to the OS.
+    pub fn handle(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
+        if (self.followTitleDrag(window, event)) return true;
+        const bar = window.title_bar.handleEvent(&window.panel, event);
+        if (bar.starts_drag) self.startTitleDrag(window);
+        if (bar.is_handled) {
+            if (bar.needs_redraw) self.redrawAfterInput();
+            return true;
+        }
+        switch (event) {
+            .move_ended => window.afterSizeMove(),
+            .paint => window.panel.paint(),
+            .resized => |size| if (window.onSize(size.width, size.height)) self.redrawAfterInput(),
+            .timer => |id| {
+                switch (id) {
+                    FRAME_TIMER_ID => window.panel.stopTimer(FRAME_TIMER_ID),
+                    PUMP_TIMER_ID => {
+                        const allocator = window.panel.panelAllocator();
+                        const now_ms = clock.Ticks.now().ms;
+                        window.destinations.pump(allocator, window.evestarsToken(), now_ms);
+                        if (self.links) |links| links.pilots.pump(allocator, now_ms);
+                        self.pump(allocator);
+                    },
+                    window_mod.PEEK_TIMER_ID => window.finishPeekWait(),
+                    else => {},
+                }
+                self.redrawAfterInput();
+            },
+            .close_requested => panel_lifecycle.hide(self, window.store),
+            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
+                const response = input.handleEvent(window, self.inputContext(window), event) orelse {
+                    if (bar.needs_redraw) self.redrawAfterInput();
+                    return false;
+                };
+                self.respond(if (bar.needs_redraw and response == .none) .redraw else response);
+            },
+        }
+        return true;
+    }
+
     /// Adds the newest run's kills and names, and drops kills past their lifetime and, past MAX_NAMES, the names they used.
     fn takeKills(self: *MapPanel, allocator: std.mem.Allocator, config: *const config_mod.Config) void {
         const now_ms = clock.Ticks.now().ms;
@@ -279,31 +360,6 @@ pub const MapPanel = struct {
         self.kill_feed.resetAsked(allocator, &self.kill_names) catch |err| {
             slog.warn("Failed to forget the names asked for past kills, so known ones may be asked for again: {}", .{err});
         };
-    }
-
-    /// For panel_lifecycle.
-    pub fn createWindow(self: *MapPanel, context: panel_host.Context) void {
-        // Linked to the panel rather than the window, as the window's input reaches the panel's feeds.
-        const links = self.links orelse {
-            slog.err("Failed to create Map Panel window: the panel wasn't started", .{});
-            return;
-        };
-        const sources: window_mod.Sources = .{
-            .intel_history = &links.intel.history,
-            .global = links.global,
-            .destinations = links.destinations,
-            .pilots = links.pilots,
-        };
-        panel_lifecycle.install(MapPanelWindow, &self.window, initWindow(context, sources, self.is_click_through), self, "Map Panel");
-    }
-
-    /// For panel_lifecycle.
-    pub fn destroyWindow(self: *MapPanel) void {
-        if (self.window) |*window| {
-            input.closeSearch(window, self.inputContext(window), .hand_back);
-            window.deinit();
-        }
-        self.window = null;
     }
 
     /// Per tick, and on the pump timer: Eve Stars' traffic, an open menu's list, and New Eden closing once Ctrl is let go.
@@ -348,22 +404,6 @@ pub const MapPanel = struct {
         setRippling(window, window.hasRipple(scene, clock.Ticks.now().ms));
     }
 
-    /// For panel_lifecycle: closes the popups and stops the timers, whose redraws would re-show the hidden panel.
-    pub fn hideWindow(self: *MapPanel) void {
-        const window = if (self.window) |*w| w else return;
-        if (!window.panel.isShown()) return;
-        input.closePopup(window, self.inputContext(window), .keyboard_gone);
-        stopTimers(window);
-        window.hide();
-    }
-
-    /// Not while hidden, as a frame would re-show the panel: a message can follow hideWindow, such as the close button's mouse leave.
-    pub fn redrawAfterInput(self: *MapPanel) void {
-        const window = if (self.window) |*w| w else return;
-        if (!window.panel.isShown()) return;
-        self.redraw();
-    }
-
     /// For input that can come faster than the screen refreshes; a skipped frame waits for FRAME_TIMER_ID.
     fn redrawPaced(self: *MapPanel) void {
         const window = if (self.window) |*w| w else return;
@@ -380,46 +420,6 @@ pub const MapPanel = struct {
             .redraw => self.redrawAfterInput(),
             .redraw_paced => self.redrawPaced(),
         }
-    }
-
-    /// False for an event left to the OS.
-    pub fn handle(self: *MapPanel, window: *MapPanelWindow, event: WindowEvent) bool {
-        if (self.followTitleDrag(window, event)) return true;
-        const bar = window.title_bar.handleEvent(&window.panel, event);
-        if (bar.starts_drag) self.startTitleDrag(window);
-        if (bar.is_handled) {
-            if (bar.needs_redraw) self.redrawAfterInput();
-            return true;
-        }
-        switch (event) {
-            .move_ended => window.afterSizeMove(),
-            .paint => window.panel.paint(),
-            .resized => |size| if (window.onSize(size.width, size.height)) self.redrawAfterInput(),
-            .timer => |id| {
-                switch (id) {
-                    FRAME_TIMER_ID => window.panel.stopTimer(FRAME_TIMER_ID),
-                    PUMP_TIMER_ID => {
-                        const allocator = window.panel.panelAllocator();
-                        const now_ms = clock.Ticks.now().ms;
-                        window.destinations.pump(allocator, window.evestarsToken(), now_ms);
-                        if (self.links) |links| links.pilots.pump(allocator, now_ms);
-                        self.pump(allocator);
-                    },
-                    window_mod.PEEK_TIMER_ID => window.finishPeekWait(),
-                    else => {},
-                }
-                self.redrawAfterInput();
-            },
-            .close_requested => panel_lifecycle.hide(self, window.store),
-            .pointer_move, .pointer_leave, .left_press, .left_release, .right_press, .right_release, .capture_lost, .wheel, .key_press, .text_input, .focus_lost, .set_cursor, .caption_double_click => {
-                const response = input.handleEvent(window, self.inputContext(window), event) orelse {
-                    if (bar.needs_redraw) self.redrawAfterInput();
-                    return false;
-                };
-                self.respond(if (bar.needs_redraw and response == .none) .redraw else response);
-            },
-        }
-        return true;
     }
 
     /// Unless the map's position is locked; on X11, where the title bar's presses reach the panel.

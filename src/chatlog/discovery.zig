@@ -96,22 +96,6 @@ pub const LogFinder = struct {
         };
     }
 
-    fn newLogs(self: *const LogFinder, watcher: *?FolderWatch, is_new: *bool, dir: []const u8) ?NewLogs {
-        if (watcher.*) |*watch| {
-            if (!watch.hasChanged()) return null;
-            var new_logs: NewLogs = .{};
-            new_logs.is_complete = watch.addCreated(self.allocator, &new_logs.names) catch |err| blk: {
-                slog.warn("Failed to read which logs are new in '{s}', looking for every character's: {}", .{ dir, err });
-                break :blk false;
-            };
-            return new_logs;
-        }
-        watcher.* = FolderWatch.open(self.allocator, dir) orelse return null;
-        is_new.* = true;
-        slog.info("Watching '{s}' for new logs", .{dir});
-        return .{};
-    }
-
     /// Whether `new_logs` may hold one of this character's.
     pub fn mayHaveNew(self: *const LogFinder, new_logs: *const NewLogs, character_name: []const u8, kind: LogKind) bool {
         const id = self.cachedId(self.allocator, character_name);
@@ -163,6 +147,22 @@ pub const LogFinder = struct {
             };
         }
         return logs.items;
+    }
+
+    fn newLogs(self: *const LogFinder, watcher: *?FolderWatch, is_new: *bool, dir: []const u8) ?NewLogs {
+        if (watcher.*) |*watch| {
+            if (!watch.hasChanged()) return null;
+            var new_logs: NewLogs = .{};
+            new_logs.is_complete = watch.addCreated(self.allocator, &new_logs.names) catch |err| blk: {
+                slog.warn("Failed to read which logs are new in '{s}', looking for every character's: {}", .{ dir, err });
+                break :blk false;
+            };
+            return new_logs;
+        }
+        watcher.* = FolderWatch.open(self.allocator, dir) orelse return null;
+        is_new.* = true;
+        slog.info("Watching '{s}' for new logs", .{dir});
+        return .{};
     }
 
     /// Allocated with `allocator`.

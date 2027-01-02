@@ -114,11 +114,6 @@ pub const Mask = struct {
         self.bottom = 0;
     }
 
-    /// An empty mask's bounds run backwards, so check this before looping over them.
-    fn isEmpty(self: *const Mask) bool {
-        return self.right == 0;
-    }
-
     /// Anti-aliased as fillCircle, and clipped to the mask.
     pub fn addDisc(self: *Mask, center_x: i32, center_y: i32, radius: f32) void {
         self.addBand(center_x, center_y, center_x, center_y, radius);
@@ -189,6 +184,11 @@ pub const Mask = struct {
                 }
             }
         }
+    }
+
+    /// An empty mask's bounds run backwards, so check this before looping over them.
+    fn isEmpty(self: *const Mask) bool {
+        return self.right == 0;
     }
 
     fn fillBlock(self: *Mask, grid: *const BlockGrid, block: GridPoint) void {

@@ -53,24 +53,11 @@ pub const AutoMinimizer = struct {
         notifier.notifyAll(.{ .notification_type = .auto_minimize_toggle, .state = if (is_enabled) .on else .off });
     }
 
-    /// Also true when the monitor has no live recorded client, sparing everyone there.
-    fn isLastActiveOnItsMonitor(self: *const AutoMinimizer, clients: []const roster.Client, source: WindowId) bool {
-        const monitor = MonitorId.forWindow(source) orelse return true;
-        const last_active = self.last_focused_by_monitor.get(monitor) orelse return true;
-        if (find(clients, last_active) == null) return true;
-        return last_active == source;
-    }
-
     pub fn isEnabled(self: *const AutoMinimizer, config: *const Config) bool {
         if (!config.allowsAutoMinimize()) return false;
         const setting = config.auto_minimize.enabled;
         const override = self.enabled_override orelse return setting;
         return if (override.was_setting_enabled == setting) override.is_enabled else setting;
-    }
-
-    fn dropStaleOverride(self: *AutoMinimizer, config: *const Config) void {
-        const override = self.enabled_override orelse return;
-        if (override.was_setting_enabled != config.auto_minimize.enabled) self.enabled_override = null;
     }
 
     /// `source` took focus; pass only an EVE client, since focusing a window filter's app counts as EVE losing focus.
@@ -165,6 +152,19 @@ pub const AutoMinimizer = struct {
             client.minimize_requested_at = now;
             slog.info("Auto-minimized {s} (inactive {}ms)", .{ client.character_name, facts.inactive_ms });
         }
+    }
+
+    /// Also true when the monitor has no live recorded client, sparing everyone there.
+    fn isLastActiveOnItsMonitor(self: *const AutoMinimizer, clients: []const roster.Client, source: WindowId) bool {
+        const monitor = MonitorId.forWindow(source) orelse return true;
+        const last_active = self.last_focused_by_monitor.get(monitor) orelse return true;
+        if (find(clients, last_active) == null) return true;
+        return last_active == source;
+    }
+
+    fn dropStaleOverride(self: *AutoMinimizer, config: *const Config) void {
+        const override = self.enabled_override orelse return;
+        if (override.was_setting_enabled != config.auto_minimize.enabled) self.enabled_override = null;
     }
 };
 

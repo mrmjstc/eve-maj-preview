@@ -90,6 +90,19 @@ pub const Store = struct {
         return self.characterColor(config, character_name);
     }
 
+    /// Each tick: writes only once the last client has left the roster, so a session with EVE open never writes.
+    pub fn flushIfNoClients(self: *Store, client_count: usize) void {
+        if (client_count == 0) self.flush();
+    }
+
+    /// Writes at once, for deinit and an exit that skips it.
+    pub fn flush(self: *Store) void {
+        if (!self.system.is_dirty and !self.character.is_dirty) return;
+        self.system.is_dirty = false;
+        self.character.is_dirty = false;
+        self.save();
+    }
+
     /// Shared by the character's name and border; avoids every character's own name and active border colours.
     fn characterColor(self: *Store, config: *const config_mod.Config, character_name: []const u8) u32 {
         self.load();
@@ -142,19 +155,6 @@ pub const Store = struct {
     fn loadEntries(self: *Store, file: File) !void {
         for (file.system_colors) |entry| try self.system.put(self.allocator, entry.name, entry.color.value);
         for (file.character_colors) |entry| try self.character.put(self.allocator, entry.name, entry.color.value);
-    }
-
-    /// Each tick: writes only once the last client has left the roster, so a session with EVE open never writes.
-    pub fn flushIfNoClients(self: *Store, client_count: usize) void {
-        if (client_count == 0) self.flush();
-    }
-
-    /// Writes at once, for deinit and an exit that skips it.
-    pub fn flush(self: *Store) void {
-        if (!self.system.is_dirty and !self.character.is_dirty) return;
-        self.system.is_dirty = false;
-        self.character.is_dirty = false;
-        self.save();
     }
 
     fn save(self: *const Store) void {

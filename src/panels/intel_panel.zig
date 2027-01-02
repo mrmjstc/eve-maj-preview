@@ -337,41 +337,11 @@ const Content = struct {
         return true;
     }
 
-    /// From the last render; null on the scrollbar, a heading and off the list.
-    fn rowAt(window: *const Window, point: Point) ?usize {
-        const content = &window.content;
-        if (content.view.isOnScrollbar(point)) return null;
-        return content.placement.rowAt(content.view.contentY(point.y) orelse return null);
-    }
-
-    fn isScrollbarLit(window: *const Window) bool {
-        return window.content.is_scrollbar_hovered or window.content.scroll_grip != null;
-    }
-
     pub fn onTimer(window: *Window, id: usize) void {
         if (id != PEEK_TIMER_ID) return;
         window.panel.stopTimer(PEEK_TIMER_ID);
         const system = window.content.peek_wait.finish() orelse return;
         window.host.run(.{ .peek_at = system });
-    }
-
-    /// `system` is the one of the row under the pointer, or null off the rows.
-    fn followPeek(window: *Window, system: ?SystemIndex) void {
-        const can_peek = window.section().peek_on_hover and !window.content.menu.isOpen();
-        switch (window.content.peek_wait.follow(if (can_peek) system else null)) {
-            .none => {},
-            .wait_ms => |delay_ms| window.panel.startTimer(PEEK_TIMER_ID, delay_ms) catch |err| slog.warn("Failed to start the timer for peeking at a row's system: {}", .{err}),
-            .end => {
-                window.panel.stopTimer(PEEK_TIMER_ID);
-                window.host.run(.{ .peek_at = null });
-            },
-        }
-    }
-
-    /// The newest notice, if it's about this panel's menu: a pick from it, or what it waits on while it's open.
-    fn shownNotice(window: *const Window) ?*const evestars.Notice {
-        if (!window.content.follows_notice and !window.content.menu.isOpen()) return null;
-        return if (window.content.links.destinations.notice) |*notice| notice else null;
     }
 
     pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
@@ -400,6 +370,36 @@ const Content = struct {
             panel_chrome.drawScrollbar(frame.canvas, theme, content.view, isScrollbarLit(window));
         }
         drawNotice(window, frame, size);
+    }
+
+    /// From the last render; null on the scrollbar, a heading and off the list.
+    fn rowAt(window: *const Window, point: Point) ?usize {
+        const content = &window.content;
+        if (content.view.isOnScrollbar(point)) return null;
+        return content.placement.rowAt(content.view.contentY(point.y) orelse return null);
+    }
+
+    fn isScrollbarLit(window: *const Window) bool {
+        return window.content.is_scrollbar_hovered or window.content.scroll_grip != null;
+    }
+
+    /// `system` is the one of the row under the pointer, or null off the rows.
+    fn followPeek(window: *Window, system: ?SystemIndex) void {
+        const can_peek = window.section().peek_on_hover and !window.content.menu.isOpen();
+        switch (window.content.peek_wait.follow(if (can_peek) system else null)) {
+            .none => {},
+            .wait_ms => |delay_ms| window.panel.startTimer(PEEK_TIMER_ID, delay_ms) catch |err| slog.warn("Failed to start the timer for peeking at a row's system: {}", .{err}),
+            .end => {
+                window.panel.stopTimer(PEEK_TIMER_ID);
+                window.host.run(.{ .peek_at = null });
+            },
+        }
+    }
+
+    /// The newest notice, if it's about this panel's menu: a pick from it, or what it waits on while it's open.
+    fn shownNotice(window: *const Window) ?*const evestars.Notice {
+        if (!window.content.follows_notice and !window.content.menu.isOpen()) return null;
+        return if (window.content.links.destinations.notice) |*notice| notice else null;
     }
 
     /// Where the last render left the list, but back at its top once nobody is at it if a report has come in, so a near one is never missed.

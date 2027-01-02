@@ -38,24 +38,6 @@ pub const FolderWatch = struct {
         };
     }
 
-    fn openFolder(allocator: std.mem.Allocator, dir: []const u8) !FolderWatch {
-        const terminated_dir = try std.unicode.utf8ToUtf16LeAllocZ(allocator, dir);
-        defer allocator.free(terminated_dir);
-        const share_all = win32.FILE_SHARE_READ | win32.FILE_SHARE_WRITE | win32.FILE_SHARE_DELETE;
-        const flags = win32.FILE_FLAG_BACKUP_SEMANTICS | win32.FILE_FLAG_OVERLAPPED;
-        const folder = win32.CreateFileW(terminated_dir.ptr, win32.FILE_LIST_DIRECTORY, share_all, null, win32.OPEN_EXISTING, flags, null);
-        if (folder == win32.INVALID_HANDLE_VALUE) return os_error.last(.debug, error.OpenFailed);
-        errdefer _ = win32.CloseHandle(folder);
-        const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return os_error.last(.debug, error.CreateEventFailed);
-        errdefer _ = win32.CloseHandle(event);
-        const read = try allocator.create(Read);
-        errdefer allocator.destroy(read);
-        read.* = .{ .overlapped = .{ .hEvent = event } };
-        var watch: FolderWatch = .{ .allocator = allocator, .folder = folder, .read = read };
-        if (!watch.startRead()) return os_error.last(.debug, error.ReadFailed);
-        return watch;
-    }
-
     pub fn close(self: *FolderWatch) void {
         if (self.state == .waiting) {
             _ = win32.CancelIoEx(self.folder, &self.read.overlapped);
@@ -113,6 +95,24 @@ pub const FolderWatch = struct {
         if (self.startRead()) return true;
         self.state = .lost;
         return false;
+    }
+
+    fn openFolder(allocator: std.mem.Allocator, dir: []const u8) !FolderWatch {
+        const terminated_dir = try std.unicode.utf8ToUtf16LeAllocZ(allocator, dir);
+        defer allocator.free(terminated_dir);
+        const share_all = win32.FILE_SHARE_READ | win32.FILE_SHARE_WRITE | win32.FILE_SHARE_DELETE;
+        const flags = win32.FILE_FLAG_BACKUP_SEMANTICS | win32.FILE_FLAG_OVERLAPPED;
+        const folder = win32.CreateFileW(terminated_dir.ptr, win32.FILE_LIST_DIRECTORY, share_all, null, win32.OPEN_EXISTING, flags, null);
+        if (folder == win32.INVALID_HANDLE_VALUE) return os_error.last(.debug, error.OpenFailed);
+        errdefer _ = win32.CloseHandle(folder);
+        const event = win32.CreateEventA(null, win32.TRUE, win32.FALSE, null) orelse return os_error.last(.debug, error.CreateEventFailed);
+        errdefer _ = win32.CloseHandle(event);
+        const read = try allocator.create(Read);
+        errdefer allocator.destroy(read);
+        read.* = .{ .overlapped = .{ .hEvent = event } };
+        var watch: FolderWatch = .{ .allocator = allocator, .folder = folder, .read = read };
+        if (!watch.startRead()) return os_error.last(.debug, error.ReadFailed);
+        return watch;
     }
 
     /// Only files being created, renamed or deleted, not written to.
