@@ -20,6 +20,7 @@ const color = @import("../../../../util/color.zig");
 const color_convert = @import("../../color_convert.zig");
 const panel_preview = @import("../panel_preview.zig");
 const preview_bench = @import("../preview_bench.zig");
+const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const window_mod = @import("../../window.zig");
 
@@ -41,14 +42,13 @@ const PANEL_MARGIN: f32 = 12;
 /// How much of the scene's width the panel takes at most, leaving the rest to the map.
 const PANEL_MAX_SHARE = 0.46;
 /// A panel too wide for that is drawn no smaller than this, and narrower instead.
-const LEAST_SCALE = 0.85;
+const MIN_SCALE = 0.85;
 /// The panel's border, which takes no room itself and covers what's under it.
 const FRAME_BORDER: f32 = 1;
 /// The panel's border and its part's outline, on both sides.
 const EDGES: f32 = 2 * (FRAME_BORDER + panel_preview.PART_BORDER);
 /// How far a card's dividers stop short of its sides, as on the map.
 const CARD_DIVIDER_INSET: i32 = 6;
-const SPACER: ui.Style = .{ .width = .grow() };
 
 /// The panel's colours and text sizes, read from the edited settings.
 const Look = struct {
@@ -178,7 +178,7 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
     const theme = theme_mod.chosen(profile.panel_theme);
     const real_width: f32 = @floatFromInt(if (settings.attached) map_look.SEARCH_WIDTH else settings.width);
     const widest = bench.room[0] * PANEL_MAX_SHARE;
-    const scale = std.math.clamp(widest / real_width, LEAST_SCALE, 1);
+    const scale = std.math.clamp(widest / real_width, MIN_SCALE, 1);
     const room = bench.room[1] - 2 * PANEL_MARGIN;
     const height_limit: i32 = @intFromFloat(@max(0, room / scale));
     // A fresh store per frame picks the samples' colours as the app would for these systems.
@@ -239,7 +239,7 @@ fn mapCard(window: *Window, context: *ui.Frame, place: ui.Style, has_kills_tab: 
     _ = try bar.open(context);
     try context.e(Text{ .selectable = false, .key = HEADER_KEY.indexed(1), .content = map_text.cardTabName(.intel), .style = try widgets.textStyle(arena, theme.colors.text, look.scaled(theme.fonts.strong.size), .{ .is_bold = true }) });
     if (has_kills_tab) try context.e(Text{ .selectable = false, .key = HEADER_KEY.indexed(2), .content = map_text.cardTabName(.kills), .style = try widgets.textStyle(arena, theme.colors.muted, look.scaled(theme.fonts.body.size), .{}) });
-    try context.e(Rect{ .key = HEADER_KEY.indexed(3), .style = &SPACER });
+    try context.e(Rect{ .key = HEADER_KEY.indexed(3), .style = &style.spacer });
     try panel_preview.panelGlyph(context, HEADER_KEY.indexed(4), theme.glyphs.card_open, look.scaled(panel_glyphs.SIZE), theme.controls.arrow);
     try bar.close(context);
     try header.close(context);
@@ -294,7 +294,7 @@ fn cardRow(context: *ui.Frame, index: usize, row_height: i32, look: *const Look)
     const muted_style = try widgets.textStyle(arena, theme.colors.muted, look.small_size, .{});
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = systemName(report), .style = try widgets.textStyle(arena, look.system_colors[index], look.name_size, .{}) });
     try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = try arena.print("{d} jumps", .{report.jumps}), .style = muted_style });
-    try context.e(Rect{ .key = key.indexed(4), .style = &SPACER });
+    try context.e(Rect{ .key = key.indexed(4), .style = &style.spacer });
     if (try countText(arena, report, look)) |count| try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = count, .style = muted_style });
     if (try ageText(arena, report, look)) |age| try context.e(Text{ .selectable = false, .key = key.indexed(6), .content = age, .style = muted_style });
     try line.close(context);
@@ -393,7 +393,7 @@ fn rangeBar(context: *ui.Frame, ranges: *const intel_look.RangeLayout, listed_co
         try widgets.boxedShownText(context, bar.key.indexed(index), intel_look.rangeLabel(range), segment_style, label_style);
     }
     try bar.close(context);
-    try context.e(Rect{ .key = RANGE_KEY.indexed(3), .style = &SPACER });
+    try context.e(Rect{ .key = RANGE_KEY.indexed(3), .style = &style.spacer });
     const counted = intel_look.filterText(try arena.create([intel_look.TEXT_MAX]u8), listed_count, REPORTS.len);
     try context.e(Text{ .selectable = false, .key = RANGE_KEY.indexed(4), .content = counted, .style = small_style });
     try strip.close(context);
@@ -462,7 +462,7 @@ fn windowRow(context: *ui.Frame, index: usize, row_height: i32, look: *const Loo
     const message_style = try widgets.textStyle(arena, intel_look.faded(theme, look.message_color, is_old), look.name_size, .{});
     try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = try widgets.fittedText(context, report.message, message_style, @max(1, message_room)), .style = message_style });
     if (count) |shown| {
-        try context.e(Rect{ .key = key.indexed(6), .style = &SPACER });
+        try context.e(Rect{ .key = key.indexed(6), .style = &style.spacer });
         try context.e(Text{ .selectable = false, .key = key.indexed(7), .content = shown, .style = muted_style });
     }
     try texts.close(context);

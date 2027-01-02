@@ -33,7 +33,13 @@ pub const MapPaint = struct {
     /// Borrowed for one render; null until ESI's first figures arrive.
     stats: ?*const Snapshot,
 
-    /// `value` is what `metric` reads for `system`.
+    /// What `metric` reads for `system`, or 0 while no traffic has come.
+    pub fn metricValue(self: *const MapPaint, system: SystemIndex) u32 {
+        const traffic = self.traffic orelse return 0;
+        return metric_segments.metricValue(self.metric, traffic[system.toInt()]);
+    }
+
+    /// `value` is `system`'s metricValue.
     pub fn markerColor(self: *const MapPaint, system: SystemIndex, value: u32) u32 {
         return switch (self.metric) {
             .security => security.securityColor(self.colors, universe.systemInfo(system).security_tenths),

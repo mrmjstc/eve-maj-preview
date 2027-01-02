@@ -20,7 +20,7 @@ const Corners = pixel_buffer.Corners;
 
 const CLIENT_BACKGROUND = 0xFF2A3240;
 /// A text in a small picture is drawn at least this tall, to stay readable.
-const LEAST_TEXT_SIZE: f32 = 10;
+const MIN_TEXT_SIZE: f32 = 10;
 
 /// What the thumbnail shows of its client.
 pub const Fill = union(enum) {
@@ -105,7 +105,7 @@ pub fn alertBorder(profile: *const config.Config, own_color: ?u32) Border {
     };
 }
 
-/// The border color of an alert without one of its own.
+/// The border colour of an alert without one of its own.
 pub fn inheritedAlertColor(profile: *const config.Config) u32 {
     return profile.thumbnail.stateVisual(.alert).border_color orelse profile.focusedBorderColor();
 }
@@ -122,7 +122,7 @@ pub fn hoveredBorder(thumbnail: *const config.Thumbnail) ?Border {
 }
 
 /// System Colors first, as on the thumbnails; keeps `color`'s alpha.
-/// `unique_colors`: picks a color for a system without one, where the profile has each get its own.
+/// `unique_colors`: picks a colour for a system without one, where the profile has each get its own.
 pub fn systemColor(arena: std.mem.Allocator, profile: *const config.Config, color: u32, name: []const u8, unique_colors: *color_mod.AutoColors) u32 {
     const own = profile.findSystemColor(name) orelse if (profile.thumbnail.system_name_text.uses_unique_colors) unique_colors.colorFor(arena, name, &.{}) else return color;
     return color_mod.withRgb(color, own);
@@ -130,7 +130,7 @@ pub fn systemColor(arena: std.mem.Allocator, profile: *const config.Config, colo
 
 /// A text's scale in a picture at `scale`, kept large enough to read.
 pub fn readableScale(look: chips.Look, scale: f32) f32 {
-    return @max(scale, LEAST_TEXT_SIZE / @as(f32, @floatFromInt(@max(look.font_size, 1))));
+    return @max(scale, MIN_TEXT_SIZE / @as(f32, @floatFromInt(@max(look.font_size, 1))));
 }
 
 pub fn openSample(window: *Window, context: *ui.Frame, key: ui.Key, room: [2]f32) !Sample {
@@ -221,7 +221,7 @@ pub fn text(context: *ui.Frame, key: ui.Key, look: chips.Look, content: []const 
     return ledText(context, key, look, .{ .color = look.color }, content, stage_size, scale, text_scale);
 }
 
-/// text whose first `lead.length` bytes have a colour of their own.
+/// `text`, with its first `lead.length` bytes in a colour of their own.
 pub fn ledText(context: *ui.Frame, key: ui.Key, look: chips.Look, lead: Lead, content: []const u8, stage_size: [2]f32, scale: f32, text_scale: f32) !void {
     const arena = context.arena();
     const text_style = try textStyle(arena, look, text_scale, color_convert.fromArgb(look.color));

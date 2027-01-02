@@ -243,7 +243,7 @@ fn addApp(window: *Window, executable_name: []const u8) void {
     added.set("executable_name", executable_name);
 }
 
-/// Opens the row's window picker; returns whether it was clicked.
+/// Returns whether it was clicked; the caller opens the row's window picker.
 fn pickButton(window: *Window, context: *ui.Frame, key: ui.Key) !bool {
     const is_clicked = try widgets.namedIconButton(context, key, .crosshair, "Pick Running Window", &style.icon_button);
     try context.ui().setAccessibilityName(widgets.partKey(key, .wrapped).hash(), try window.widgets.rowAction(context, lang.text("Pick Running Window")));

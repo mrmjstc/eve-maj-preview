@@ -81,6 +81,7 @@ Add a comment only when it explains why something is done, a non-obvious invaria
 - Judge a comment against the whole file and its callers, not the lines around it: what it claims may have changed further down, or a caller may already do what it describes.
 - A doc comment adds only what the name and signature don't say. On `fillTextBackground`, write `/// Clipped to the buffer.`, not `/// Fills a text run's background rect, clipped to the buffer.`
 - If a comment exists only because the code is unclear, fix the code in its own change rather than explaining it.
+- Spell comments and test names the British way (`colour`, `grey`, `centre`, `neighbour`). Code keeps American spelling (`accent_color`), and names shown to the user stay as shown (Blank Color).
 - Quoted game text stays verbatim, however long.
 
 ### Which comment to use

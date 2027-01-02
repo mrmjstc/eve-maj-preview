@@ -190,13 +190,13 @@ const LIMITS: DragLimits = .{ .others = &.{}, .bounds = MONITOR, .min_length = 1
 const METRICS: ControlMetrics = .{ .width = 80, .height = 30, .gap = 8, .margin = 8 };
 
 test "an edge within the snap distance of another region's edge snaps onto it" {
-    const others = [_]Rect{.{ .left = 100, .top = 100, .right = 500, .bottom = 400 }};
+    const others = [_]Rect{REGION};
     try testing.expectEqual(500, snapEdge(505, .x, &others, MONITOR, SNAP_DISTANCE_PX));
     try testing.expectEqual(400, snapEdge(394, .y, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 
 test "an edge past the snap distance stays where it is" {
-    const others = [_]Rect{.{ .left = 100, .top = 100, .right = 500, .bottom = 400 }};
+    const others = [_]Rect{REGION};
     try testing.expectEqual(520, snapEdge(520, .x, &others, MONITOR, SNAP_DISTANCE_PX));
 }
 

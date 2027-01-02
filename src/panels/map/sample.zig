@@ -97,6 +97,8 @@ const CROWDED_HOLDERS = [_][]const System{
 const FIRST_HOLDER_ID = 1_000;
 const CALDARI = [_]System{ .marrow, .ondvar, .brisane };
 const GALLENTE = [_]System{ .sorrin, .ivarra };
+/// For the gates' colours too, which Security leaves as they are, where Sovereignty paints them for their holder.
+const SECURITY_STAGING: Staging = .{ .metric = .security };
 
 const Kill = struct { system: System, age_minutes: i64 };
 const Pilot = struct { name: []const u8, system: System, is_active: bool = false };
@@ -283,8 +285,7 @@ fn stagingOf(focus: Focus) Staging {
         .color => |color| colorStaging(color),
         .alliance_colors => .{ .metric = .sovereignty },
         .layer => |layer| .{ .layer = layer },
-        // Security leaves gates their own colours, where Sovereignty paints them for their holder.
-        .gates, .security => .{ .metric = .security },
+        .gates, .security => SECURITY_STAGING,
         .activity => .{ .metric = .npc_kills },
         .active_client_color, .system_names, .selection, .live_data, .neighboring_systems => .nothing,
     };
@@ -308,7 +309,6 @@ fn colorStaging(color: Color) Staging {
         .highlighted_gate_color,
         => .nothing,
         .ping_color => .ping,
-        // Security leaves gates their own colours, where Sovereignty paints them for their holder.
         .local_gate_color,
         .constellation_gate_color,
         .region_gate_color,
@@ -324,7 +324,7 @@ fn colorStaging(color: Color) Staging {
         .security08_color,
         .security09_color,
         .security10_color,
-        => .{ .metric = .security },
+        => SECURITY_STAGING,
         .quiet_color, .low_activity_color, .high_activity_color => .{ .metric = .npc_kills },
         .small_drop_color, .large_drop_color => .{ .metric = .npc_delta },
         .alliance1_color,

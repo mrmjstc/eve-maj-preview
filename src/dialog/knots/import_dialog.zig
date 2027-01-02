@@ -23,6 +23,7 @@ const slog = log.Scoped("dialog_knots");
 const FILE_HINT = "An EVE-X, EVE-O or EVE-Maj Preview .json file, or an EVE-APM .ini file.";
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const NEW_NAME_KEY: ui.Key = .str("knots.import.new_name");
+const READ_FAILED = "Failed to read or parse the file.";
 
 /// An EVE-Maj profile's sections under one heading.
 const Group = struct { label: []const u8, ids: []const []const u8 };
@@ -135,7 +136,7 @@ pub fn loadFile(window: *Window, path: []const u8) void {
     window.import_dialog.summary = null;
     readFile(window, path) catch |err| {
         slog.err("Failed to read settings file '{s}': {}", .{ path, err });
-        window.import_dialog.file_status = "Failed to read or parse the file.";
+        window.import_dialog.file_status = READ_FAILED;
         return;
     };
     analyze(window, null);
@@ -383,7 +384,7 @@ fn analyze(window: *Window, source_profile: ?[]const u8) void {
     analyzeFile(window, source_profile) catch |err| {
         slog.err("Failed to read settings file '{s}': {}", .{ window.import_dialog.file_name, err });
         window.import_dialog.analysis = null;
-        window.import_dialog.file_status = "Failed to read or parse the file.";
+        window.import_dialog.file_status = READ_FAILED;
     };
 }
 

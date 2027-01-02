@@ -14,7 +14,7 @@ pub const GhostGroup = struct {
 };
 
 /// Saved positions for every character but `exclude_character`, grouped by exact rect (identical x/y/w/h counts as stacked), in `arena`.
-/// `scale_at`: the DPI scale of the monitor nearest a ghost's center.
+/// `scale_at`: the DPI scale of the monitor nearest a ghost's centre.
 pub fn collect(arena: std.mem.Allocator, config: *const Config, exclude_character: []const u8, scale_at: *const fn (point: geometry.Point) f32) ![]const GhostGroup {
     const RawEntry = struct { name: []const u8, rect: geometry.Rect };
 

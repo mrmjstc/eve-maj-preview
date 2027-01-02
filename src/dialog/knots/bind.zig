@@ -210,19 +210,10 @@ pub const Bind = struct {
         const key = fieldKey(ref, name_field);
         const row = try self.widgets.openStackedBinding(context, key, "Font");
         const name = try widgets_mod.openFillingInlineGroup(context, key.indexed(3), is_font_used);
-        try self.styledFontBox(context, ref, name_field, &style.select_fill);
+        try self.fontBox(context, ref, name_field);
         try name.close(context);
         try self.fontSizeBoxes(context, ref, size_field, weight_field);
         try row.close(context);
-    }
-
-    fn styledFontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, select_style: *const ui.Style) !void {
-        const current: []const u8 = ref.get(field);
-        const names = try fontNames(context, current);
-        const selected_index = for (names, 0..) |name, index| {
-            if (std.mem.eql(u8, name, current)) break index;
-        } else 0;
-        if (try self.optionBox(context, boxKey(ref, field), names, selected_index, select_style)) |picked| ref.set(field, names[picked]);
     }
 
     /// A dropdown of `options`, already translated, for a choice that isn't one enum setting; returns the option picked, unless it's `selected_index`.
@@ -242,15 +233,6 @@ pub const Bind = struct {
         try self.widgets.nameSelect(context, key, options[selected_index]);
         const selected = response.selected orelse return null;
         return if (selected.value == selected_index) null else selected.value;
-    }
-
-    /// A font's size and weight, after the row's own box for its name.
-    fn fontSizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
-        defer self.widgets.useRowPart(null);
-        self.widgets.useRowPart(lang.text("Size"));
-        try self.unitNumberBox(context, ref, size_field, "px", .{});
-        self.widgets.useRowPart(lang.text("Weight"));
-        try self.choiceBox(context, ref, weight_field);
     }
 
     /// An optional text field is unset when left empty.
@@ -337,7 +319,7 @@ pub const Bind = struct {
         const max = options.max orelse if (bounds) |b| b[1] else 100;
         const key = fieldKey(ref, field);
         const row = try self.widgets.openBinding(context, key, label);
-        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display, null)) |value| {
+        if (try self.sliderControls(context, key, @floatCast(numberTo(F, ref.get(field))), .{ .min = min, .max = max, .step = options.step }, options.display)) |value| {
             ref.set(field, numberFrom(F, value));
         }
         try row.close(context);
@@ -376,12 +358,12 @@ pub const Bind = struct {
         ref.set(field, color.withRgb(argb, pick.argb));
     }
 
-    /// An ARGB setting's opacity and color on one row; they drop under the label where they don't fit beside it.
+    /// An ARGB setting's opacity and colour on one row; they drop under the label where they don't fit beside it.
     pub fn rgbAlpha(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8) !void {
         const key = fieldKey(ref, field).indexed(11);
         const row = try self.widgets.openWrappingBinding(context, key, label);
         self.widgets.useRowPart(lang.text("Opacity"));
-        try self.alphaControls(context, ref, field, key, self.widgets.fixedSlider());
+        try self.alphaControls(context, ref, field, key);
         self.widgets.useRowPart(lang.text("Color"));
         try self.rgbBox(context, ref, field);
         try row.close(context);
@@ -465,17 +447,35 @@ pub const Bind = struct {
         return state.text.items;
     }
 
+    /// Just the box, without its row; clearing it unsets an optional setting.
+    pub fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
+        try self.styledNumberBox(context, ref, field, options, &style.number_input);
+    }
+
+    fn fontBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
+        const current: []const u8 = ref.get(field);
+        const names = try fontNames(context, current);
+        const selected_index = for (names, 0..) |name, index| {
+            if (std.mem.eql(u8, name, current)) break index;
+        } else 0;
+        if (try self.optionBox(context, boxKey(ref, field), names, selected_index, &style.select_fill)) |picked| ref.set(field, names[picked]);
+    }
+
+    /// A font's size and weight, after the row's own box for its name.
+    fn fontSizeBoxes(self: *Bind, context: *ui.Frame, ref: anytype, comptime size_field: []const u8, comptime weight_field: []const u8) !void {
+        defer self.widgets.useRowPart(null);
+        self.widgets.useRowPart(lang.text("Size"));
+        try self.unitNumberBox(context, ref, size_field, "px", .{});
+        self.widgets.useRowPart(lang.text("Weight"));
+        try self.choiceBox(context, ref, weight_field);
+    }
+
     /// Opens the dropdown keyed `key` when its row's label was clicked; call before drawing it.
     fn claimRowClickForSelect(self: *Bind, context: *ui.Frame, key: ui.Key) void {
         if (!self.widgets.takeRowClick()) return;
         // Drawn every frame, so it has a state by the time its label can be clicked; making one here would skip its initial selection.
         const state = context.ui().state.get(.select_input, key.hash()) orelse return;
         state.open = true;
-    }
-
-    /// Just the box, without its row; clearing it unsets an optional setting.
-    pub fn numberBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, options: NumberOptions) !void {
-        try self.styledNumberBox(context, ref, field, options, &style.number_input);
     }
 
     /// For an optional number that isn't one setting, e.g. half a size override; empty is unset.
@@ -559,19 +559,18 @@ pub const Bind = struct {
         return null;
     }
 
-    /// An ARGB setting's alpha slider and % box, keeping its RGB, in a row the caller opened with `key`; a null `track_style` is the row's usual width.
-    fn alphaControls(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, key: ui.Key, track_style: ?*const ui.Style) !void {
+    /// An ARGB setting's alpha slider and % box, keeping its RGB, in a row the caller opened with `key`.
+    fn alphaControls(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, key: ui.Key) !void {
         const argb: u32 = ref.get(field);
-        const changed = try self.sliderControls(context, key, @floatFromInt(argb >> 24), .{ .min = 0, .max = 255 }, .percent_of_255, track_style) orelse return;
+        const changed = try self.sliderControls(context, key, @floatFromInt(argb >> 24), .{ .min = 0, .max = 255 }, .percent_of_255) orelse return;
         ref.set(field, color.withAlpha(argb, @intFromFloat(@round(changed))));
     }
 
     /// The box takes `display`'s units; returns the new value if it or the slider changed it.
-    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display, track_style: ?*const ui.Style) !?f64 {
+    fn sliderControls(self: *Bind, context: *ui.Frame, key: ui.Key, value: f32, range: widgets_mod.SliderRange, display: Display) !?f64 {
         var slider_value = value;
         var changed: ?f64 = null;
-        const moved = if (track_style) |track| try self.widgets.sizedSlider(context, key.indexed(BOX_INDEX), &slider_value, range, track) else try self.widgets.slider(context, key.indexed(BOX_INDEX), &slider_value, range);
-        if (moved) changed = @round(slider_value);
+        if (try self.widgets.slider(context, key.indexed(BOX_INDEX), &slider_value, range)) changed = @round(slider_value);
         const shown: f64 = switch (display) {
             .value, .percent => @round(slider_value),
             .percent_of_255 => @round(slider_value / 255.0 * 100.0),

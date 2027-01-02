@@ -66,7 +66,7 @@ const PackedImage = struct {
 
 pub const Bundled = enum {
     logo,
-    /// The game behind the thumbnail and map previews, from assets/layout_preview.jpg.
+    /// The game behind every tab's preview, from assets/layout_preview.jpg.
     layout_preview,
     app_mark,
     /// Stands in for a character's portrait until it loads, from assets/default_portrait.jpg.

@@ -263,6 +263,18 @@ pub const Recorder = struct {
         self.redraw();
     }
 
+    /// How wide a field without keys gets while it records one.
+    pub fn recordingWidth(self: *Recorder, context: *ui.Frame) !f32 {
+        const size = style.keycaps.size;
+        const prompt_width = try widgets_mod.textWidth(context, lang.text(RECORDING_PROMPT), &style.hotkey_prompt);
+        return try self.fieldWidth(context, .empty, &style.keycaps) + prompt_width + 2 * size.combo_padding_x + size.combo_gap;
+    }
+
+    /// How wide the buttons that end a field are together, as it lays them out at full size.
+    pub fn buttonsWidth(self: *const Recorder) f32 {
+        return if (self.showsTypingButton()) 2 * style.CONTROL_HEIGHT + style.keycaps.size.combo_gap else style.CONTROL_HEIGHT;
+    }
+
     /// Lit while hovered or focused, like a settings row; its remove badge shows then and whenever `shows_remove`, and Delete on its caps removes it too.
     fn comboControl(self: *Recorder, context: *ui.Frame, key: ui.Key, combo: u32, keycaps: *const style.Keycaps, shows_remove: bool) !ComboAction {
         const ui_state = context.ui();
@@ -321,18 +333,6 @@ pub const Recorder = struct {
             part_count += 1;
         }
         return width + keycaps.size.combo_gap * @as(f32, @floatFromInt(part_count -| 1));
-    }
-
-    /// How wide a field without keys gets while it records one.
-    pub fn recordingWidth(self: *Recorder, context: *ui.Frame) !f32 {
-        const size = style.keycaps.size;
-        const prompt_width = try widgets_mod.textWidth(context, lang.text(RECORDING_PROMPT), &style.hotkey_prompt);
-        return try self.fieldWidth(context, .empty, &style.keycaps) + prompt_width + 2 * size.combo_padding_x + size.combo_gap;
-    }
-
-    /// How wide the buttons that end a field are together, as it lays them out at full size.
-    pub fn buttonsWidth(self: *const Recorder) f32 {
-        return if (self.showsTypingButton()) 2 * style.CONTROL_HEIGHT + style.keycaps.size.combo_gap else style.CONTROL_HEIGHT;
     }
 
     /// Simple Mode hides it even with Advanced Mode on.

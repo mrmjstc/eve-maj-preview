@@ -62,7 +62,7 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try lang.format(context.arena(), "Version {version}", .{ .version = build_options.version }), .style = &style.muted_text });
     try text.close(context);
     try lockup.close(context);
-    // Nothing above it divides the first row from the logo.
+    // A card's first row draws no divider above itself, and here the logo is above it.
     try context.e(Rect{ .key = .src(@src()), .style = &style.separator });
 }
 

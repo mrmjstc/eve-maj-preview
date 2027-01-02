@@ -53,7 +53,7 @@ pub fn isListed(names: []const []const u8, name: []const u8) bool {
     return false;
 }
 
-/// `name`'s live game window, which every character then gets.
+/// Gives every character the position of `name`'s open window.
 pub fn setAll(session: *Session, name: []const u8) !void {
     try setWindowPositions(session, null, try liveWindow(session, name));
 }

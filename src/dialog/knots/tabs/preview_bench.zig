@@ -18,8 +18,9 @@ const Text = ui.component.Text;
 const Part = panel_preview.Part;
 const Window = window_mod.Window;
 
-/// Where a part's row in the grid and its settings start among the keys made from a picker's, past the parts' own on the stage.
+/// Keys a picker's grid of parts, past the parts' own keys on the stage.
 const GRID_INDEX = 1000;
+/// Keys a picker's settings, past its grid.
 const SECTION_INDEX = 2000;
 /// What a settings row's Ref is indexed by, past other tabs' indices for the same settings, as the search draws every tab in one frame.
 const SETTINGS_INDEX = 10;
@@ -181,7 +182,7 @@ pub const GridRow = struct {
         name: []const u8,
         look: Look,
         is_selected: bool,
-        /// False grays the name, as the search doesn't match what the row picks.
+        /// False greys the name, as the search doesn't match what the row picks.
         is_found: bool = true,
         /// The column's; with what follows the name, it decides where a long one is cut short.
         width: f32,
@@ -346,11 +347,6 @@ pub fn Picker(comptime Kind: type) type {
             return self.part_key.indexed(SECTION_INDEX).indexed(@backingInt(part));
         }
 
-        /// What the part's settings rows index their Refs by.
-        fn refIndex(part: Kind) usize {
-            return SETTINGS_INDEX + @as(usize, @backingInt(part));
-        }
-
         pub fn select(self: *Self, context: *ui.Frame, part: Kind) void {
             if (self.selected == part) return;
             self.selected = part;
@@ -394,6 +390,11 @@ pub fn Picker(comptime Kind: type) type {
             for (groups) |group| {
                 for (group.parts) |part| try self.partSettings(window, context, bench, part, looks.get(part).has_switch, draw_switch, draw_settings);
             }
+        }
+
+        /// What the part's settings rows index their Refs by.
+        fn refIndex(part: Kind) usize {
+            return SETTINGS_INDEX + @as(usize, @backingInt(part));
         }
 
         fn partSettings(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, part: Kind, has_switch: bool, comptime draw_switch: PartFn, comptime draw_settings: PartFn) !void {
@@ -444,8 +445,8 @@ pub fn Picker(comptime Kind: type) type {
         /// The switch named after its part, for screen readers and UI tests.
         fn namedSwitch(window: *Window, context: *ui.Frame, part: Kind, place: SwitchPlace, comptime draw_switch: PartFn) !void {
             const previous_name = window.widgets.useControlName(lang.text(part.label()));
+            defer _ = window.widgets.useControlName(previous_name);
             try draw_switch(window, context, part, place.refIndex());
-            _ = window.widgets.useControlName(previous_name);
         }
 
         fn rowSurround(look: Look) f32 {

@@ -26,8 +26,6 @@ const Route = dialog_window.Route;
 const WindowId = window_id.WindowId;
 const slog = log.Scoped("dialog_window");
 
-/// The notification's summary, over each message.
-const APP_NAME = "EVE-Maj Preview";
 /// The window's timer IDs sit here in the main loop, above the app's and the panels' own.
 const TIMER_ID_BASE: usize = 1 << 24;
 /// The most device pixels a corner is rounded by, which bounds roundCorners' rectangles.
@@ -240,7 +238,7 @@ var g_loop_wait: ?LoopWait = null;
 pub fn showError(message: [*:0]const u8) void {
     slog.err("Failed to run the configuration window: {s}", .{message});
     // Kept until it's closed, since it says why something the user asked for didn't happen.
-    desktop_notification.show(APP_NAME, message, .never);
+    desktop_notification.show(dialog_window.ERROR_TITLE, message, .never);
 }
 
 pub fn showStartError(err: anyerror) void {

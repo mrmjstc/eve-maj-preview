@@ -24,6 +24,10 @@ const Scan = struct {
     names: []const []const u8,
     selected_index: u32 = 0,
 
+    fn deinit(self: *Scan) void {
+        self.arena.deinit();
+    }
+
     /// Null with no client open.
     fn selectedName(self: *const Scan) ?[]const u8 {
         if (self.names.len == 0) return null;
@@ -39,7 +43,7 @@ pub const State = struct {
     is_sources_rescan_due: bool = false,
 
     pub fn deinit(self: *State) void {
-        if (self.sources) |*sources| sources.arena.deinit();
+        if (self.sources) |*sources| sources.deinit();
     }
 };
 
@@ -127,7 +131,7 @@ fn savedPositions(window: *Window, context: *ui.Frame) !void {
     if (window.client_windows.sources == null or window.client_windows.is_sources_rescan_due) scanSources(window);
     const card = try window.widgets.openCard(context, "Positions", .{});
     const saved_count = savedPositionCount(window);
-    window.widgets.describeRowAs(try savedCount(window, context.arena(), saved_count));
+    window.widgets.describeRowAs(try savedText(window, context.arena(), saved_count));
     const saved = try window.widgets.openWrappingBinding(context, .str("knots.client_windows.saved"), "Saved Positions");
     try window.widgets.pageLink(context, .src(@src()), .characters);
     if (saved_count == 0) {
@@ -152,7 +156,7 @@ fn savedPositions(window: *Window, context: *ui.Frame) !void {
 }
 
 /// `saved_count` out of the profile's characters, e.g. "4 of 30 characters", in `arena`.
-fn savedCount(window: *Window, arena: std.mem.Allocator, saved_count: usize) ![]const u8 {
+fn savedText(window: *Window, arena: std.mem.Allocator, saved_count: usize) ![]const u8 {
     const total = window.session.profile().target.characters.items.len;
     const format = if (total == 1) "{saved} of {total} character" else "{saved} of {total} characters";
     return lang.format(arena, format, .{ .saved = saved_count, .total = total });
@@ -192,7 +196,7 @@ fn scanSources(window: *Window) void {
         slog.err("Failed to refresh window position source options: {}", .{err});
         return;
     };
-    if (window.client_windows.sources) |*sources| sources.arena.deinit();
+    if (window.client_windows.sources) |*sources| sources.deinit();
     window.client_windows.sources = scanned;
 }
 

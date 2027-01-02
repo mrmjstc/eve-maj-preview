@@ -6,6 +6,7 @@ const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const chatlog = @import("../chatlog.zig");
 const panel_settings = @import("../panel_settings.zig");
+const subject = @import("../alerts/subject.zig");
 const parts = @import("parts.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -16,7 +17,7 @@ const PanelRef = session.Ref(config.IntelPanel);
 const Part = parts.Part;
 const Window = window_mod.Window;
 
-/// Added to the map's Refs' indices, past those of the Map tab's own switch for intel, as the search draws both in one frame.
+/// Keys the map's settings here apart from the Map tab's own intel switch, as the search draws both tabs in one frame.
 const MAP_INDEX_OFFSET = 100;
 
 /// `ref_index` keys the switch apart from the same one drawn elsewhere.
@@ -129,7 +130,7 @@ fn channels(window: *Window, context: *ui.Frame) !void {
         if (rule.kind != .intel) continue;
         if (rule.channels.len > 0) window.widgets.describeRowAs(rule.channels);
         const key = ui.Key.str("knots.intel.rule").indexed(index);
-        const row = try window.widgets.openNamedBinding(context, key, if (rule.name.len > 0) rule.name else lang.text("New Chat Alert"));
+        const row = try window.widgets.openNamedBinding(context, key, if (rule.name.len > 0) rule.name else lang.text(subject.UNNAMED_RULE));
         try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = if (rule.enabled) try reachText(context, rule.max_jumps) else lang.text("Off"), .style = &style.hint_plain });
         try row.close(context);
     }

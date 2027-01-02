@@ -39,7 +39,6 @@ pub const DESTRUCTIVE_FILL_HOVER = color_convert.fromArgb(palette.DESTRUCTIVE_FI
 pub const WHITE = color_convert.fromArgb(palette.WHITE);
 /// Text on the accent: dark on a light accent, light on a dark one.
 pub const INK_DARK = color_convert.fromArgb(palette.INK_DARK);
-pub const INK_LIGHT = color_convert.fromArgb(palette.INK_LIGHT);
 pub const SUCCESS = color_convert.fromArgb(palette.SUCCESS);
 pub const ERROR = color_convert.fromArgb(palette.ERROR);
 /// Behind a hotkey whose combo conflicts.
@@ -1171,14 +1170,15 @@ pub const position_cell: Style = .{
 };
 pub const position_cell_selected: Style = position_cell.with(.{ .background = .accent, .hover = &.{ .state_layer = 0 } });
 
+/// Between two marks, across and down.
+pub const MARK_TILE_GAP = 6;
+pub const MARK_TILE_HEIGHT = 35;
 /// The Mouse tab's marks to pick from, beside a sample thumbnail.
-pub const mark_tiles: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
-pub const mark_tile_line: Style = .{ .width = .grow(), .direction = .row, .gap = 6 };
-pub const mark_tile_gap: Style = .{ .width = .grow() };
-/// Two lines of these are as tall as the sample beside them.
+pub const mark_tiles: Style = .{ .width = .grow(), .direction = .column, .gap = MARK_TILE_GAP };
+pub const mark_tile_line: Style = .{ .width = .grow(), .direction = .row, .gap = MARK_TILE_GAP };
 pub const mark_tile: Style = .{
     .width = .grow(),
-    .height = .fixed(35),
+    .height = .fixed(MARK_TILE_HEIGHT),
     .direction = .row,
     .justify = .center,
     .@"align" = .center,
@@ -1242,8 +1242,8 @@ pub const outline_tag: Style = .{
     .border_color = .{ .color = BORDER_STRONG },
     .radius = .{ .fixed = 9 },
 };
-/// A space's Holds grid of hotkey group pills; the dialog sets its rows.
 pub const GROUP_CHIP_HEIGHT = 26;
+/// A space's Holds grid of hotkey group pills; the dialog sets its rows.
 pub const group_chip_rows: Style = .{ .width = .grow(), .direction = .column, .gap = GROUP_CHIP_GAP };
 pub const group_chip_row: Style = .{ .direction = .row, .gap = GROUP_CHIP_GAP };
 pub const GROUP_CHIP_GAP = 6;
@@ -1566,8 +1566,7 @@ pub const find_box: Style = .{
     .border_color = .{ .color = CARD_BORDER },
     .radius = .md,
 };
-/// A step above the title bar's CHROME, quieter than a setting's text box.
-const FIND_BOX_FILL = color_convert.fromArgb(0xFF17181A);
+const FIND_BOX_FILL = color_convert.fromArgb(palette.FIND_BOX);
 /// How far the box sits from the title bar's top, over the bar's own bottom border.
 pub const FIND_BOX_TOP = (HEADER_HEIGHT - 1 - FIND_BOX_HEIGHT) / 2;
 pub const find_box_focused: Style = find_box.with(.{ .border_color = .accent });

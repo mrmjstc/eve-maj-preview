@@ -23,8 +23,7 @@ const KEYBOARD_KEY: ui.Key = .str("knots.hotkeys.keyboard");
 /// Between a key's edges and its name.
 const NAME_INSET = 1;
 const SMALL_NAME_SIZE = 8;
-/// In Layer's order.
-const LAYER_LABELS = [_][]const u8{ "No Modifier", "Ctrl", "Shift", "Alt", "Win" };
+const LAYER_LABELS: std.EnumArray(Layer, []const u8) = .init(.{ .plain = "No Modifier", .ctrl = "Ctrl", .shift = "Shift", .alt = "Alt", .win = "Win" });
 
 /// Which hotkeys the keyboard shows: those without a modifier, or those with this one.
 pub const Layer = enum {
@@ -33,10 +32,6 @@ pub const Layer = enum {
     shift,
     alt,
     win,
-
-    comptime {
-        std.debug.assert(std.enums.values(Layer).len == LAYER_LABELS.len);
-    }
 
     fn holds(self: Layer, combo: u32) bool {
         const modifiers = vk.extractModifiers(combo);
@@ -59,7 +54,7 @@ const Use = struct {
 
 /// For the heading of the card the keyboard is in; what it picks goes to pickLayer.
 pub fn layerPicker(window: *const Window) widgets.HeadingPicker {
-    return .{ .options = &LAYER_LABELS, .selected = @backingInt(window.hotkeys.layer) };
+    return .{ .options = &LAYER_LABELS.values, .selected = @backingInt(window.hotkeys.layer) };
 }
 
 /// `picked`: which of layerPicker's options.

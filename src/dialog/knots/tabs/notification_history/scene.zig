@@ -294,7 +294,7 @@ fn rows(window: *Window, context: *ui.Frame, shown: []const usize, look: *const 
         row_style.* = rowStyle(look).with(.{ .padding = .xy(look.scaled(theme.padding_x), 0) });
         const row = Rect{ .key = .src(@src()), .style = row_style };
         _ = try row.open(context);
-        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = "All alerts filtered", .style = try widgets.textStyle(arena, theme.colors.muted, look.name_size, .{}) });
+        try context.e(Text{ .selectable = false, .key = .src(@src()), .content = history_look.ALL_FILTERED_TEXT, .style = try widgets.textStyle(arena, theme.colors.muted, look.name_size, .{}) });
         try row.close(context);
     }
     var follows_new = false;

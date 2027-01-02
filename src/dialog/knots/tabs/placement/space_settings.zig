@@ -31,9 +31,6 @@ const Window = window_mod.Window;
 const CHIPS_KEY: ui.Key = .str("knots.placement.holds.groups");
 const FILL_ORDER_KEY: ui.Key = .str("knots.placement.fill_order.ways");
 
-/// A way to fill a space: its picture, and in English the way along a row or column, then the way to the next.
-const FillOrder = struct { direction: FillDirection, glyph: glyphs.Glyph, name: []const u8 };
-
 const FILL_ORDERS = [_]FillOrder{
     .{ .direction = .RowFirst_LTR_TTB, .glyph = .fill_rows_right_down, .name = "Rows \u{2192} \u{2193}" },
     .{ .direction = .RowFirst_RTL_TTB, .glyph = .fill_rows_left_down, .name = "Rows \u{2190} \u{2193}" },
@@ -47,6 +44,9 @@ const FILL_ORDERS = [_]FillOrder{
 comptime {
     std.debug.assert(FILL_ORDERS.len == std.enums.values(FillDirection).len);
 }
+
+/// A way to fill a space: its picture, and in English the way along a row or column, then the way to the next.
+const FillOrder = struct { direction: FillDirection, glyph: glyphs.Glyph, name: []const u8 };
 
 /// A pill in a space's Holds row.
 const Chip = struct {
@@ -63,7 +63,7 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     const profile = window.session.profile();
     const items = profile.target.thumbnail_spaces.items;
     const kept = &window.kept.placement;
-    const index = parts.pickedSpace(kept, items) orelse return;
+    const index = kept.ensurePickedSpace(items) orelse return;
     const space = profile.item("thumbnail_spaces", index);
     const held: ?Destination = .heldBy(space.target);
     const has_region = spaces.rect(space.target) != null;
@@ -76,8 +76,8 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     var inspector = try window.widgets.openInspector(context, kept.picker.sectionOf(.space), name, description, bench.settings_width);
     if (held == null or has_region) {
         const previous_name = window.widgets.useControlName(name);
+        defer _ = window.widgets.useControlName(previous_name);
         try window.bind.switchBox(context, space, "enabled");
-        _ = window.widgets.useControlName(previous_name);
     }
     try inspector.openRows(context);
     const room = bench.settings_width - 2 * style.SECTION_EDGE;

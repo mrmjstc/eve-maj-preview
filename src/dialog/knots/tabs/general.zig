@@ -118,7 +118,7 @@ fn links(window: *Window, context: *ui.Frame) !void {
     if (try window.bind.toggleWithLink(context, global, "auto_register_protocol", "Accept Links From Other Apps", "Learn more")) {
         shell.openUrl(PROTOCOL_DOCS_URL) catch |err| slog.warn("Failed to open '{s}' in the browser: {}", .{ PROTOCOL_DOCS_URL, err });
     }
-    // Not grayed while links aren't registered, since the command line can run them too.
+    // Not greyed while links aren't registered, since the command line can run them too.
     const allowed = global.child("protocol_links");
     window.widgets.describeRow("Closes the same clients as the Close All key.");
     try window.bind.toggle(context, allowed, "allow_close_all", "Links Can Close All Clients");

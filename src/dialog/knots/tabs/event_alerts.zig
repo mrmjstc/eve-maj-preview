@@ -49,7 +49,7 @@ fn eventTable(window: *Window, context: *ui.Frame, table_width: f32) !void {
         }
         // The details name it in full.
         window.search.captureText(lang.text(names.full(kind)));
-        const action = try table.row(window, context, ui.Key.str("knots.events.row").indexed(@backingInt(kind)), .{ .event = kind }, lang.text(names.short(kind)), kind == window.kept.event_alerts.selected);
+        const action = try table.row(window, context, ui.Key.str("knots.events.row").indexed(@backingInt(kind)), .{ .event = kind }, lang.text(names.short(kind)), table_width, kind == window.kept.event_alerts.selected);
         if (action == .picked) window.kept.event_alerts.selected = kind;
     }
     try rows.close(context);

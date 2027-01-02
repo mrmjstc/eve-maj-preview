@@ -330,7 +330,7 @@ pub fn DpsText(comptime default_color: u32, comptime placement: TextPlacement) t
     };
 }
 
-/// Moves placement off the edges its position touches, keeping its own offset on top.
+/// Moves `placement` off the edges its position touches, keeping its own offset on top.
 pub fn inset(placement: TextPlacement) TextPlacement {
     const delta_x: i32 = switch (placement.position) {
         .top_left, .left_center, .bottom_left => TEXT_INSET,

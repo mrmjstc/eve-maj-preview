@@ -465,7 +465,7 @@ pub const ReorderList = struct {
     }
 };
 
-/// How the rows drawn next look, set by the use*Rows calls, each of which the caller puts back.
+/// How the rows drawn next look and are named, until whoever set each puts it back.
 const Modes = struct {
     /// Set by useUndividedRows: rows that belong with the one above go without a divider.
     is_undivided: bool = false,
@@ -598,38 +598,26 @@ pub const Widgets = struct {
 
     /// How wide a row of openColumns' cards is inside its insets, once the columns are open.
     pub fn columnRowRoom(self: *const Widgets) f32 {
-        const column_width = if (self.open.are_columns_stacked) self.open.page_width else (self.open.page_width - style.COLUMN_GAP) / 2;
+        const column_width = if (self.open.are_columns_stacked) self.open.page_width else self.columnWidth();
         return column_width - 2 * style.SECTION_EDGE;
+    }
+
+    /// One of two columns side by side across the page.
+    pub fn columnWidth(self: *const Widgets) f32 {
+        return (self.open.page_width - style.COLUMN_GAP) / 2;
     }
 
     /// Two columns of cards, the left one open, or one under the other where a column would be too narrow; the caller closes it.
     pub fn openColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
-        const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
-        return self.openSizedColumns(context, key, column_width >= style.MIN_COLUMN_WIDTH);
+        return self.openSizedColumns(context, key, self.columnWidth() >= style.MIN_COLUMN_WIDTH);
     }
 
     /// openColumns for rows short enough to sit side by side in less room, e.g. beside a wide list; their sliders are shorter too.
     pub fn openNarrowColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
-        const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
+        const column_width = self.columnWidth();
         const are_side_by_side = column_width >= style.MIN_NARROW_COLUMN_WIDTH;
         self.open.has_short_sliders = are_side_by_side and column_width < style.MIN_COLUMN_WIDTH;
         return self.openSizedColumns(context, key, are_side_by_side);
-    }
-
-    fn openSizedColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, are_side_by_side: bool) !Columns {
-        const left_key = key.indexed(1);
-        const is_left_hidden = !self.search.columnHasMatches(left_key.hash());
-        const columns: Columns = .{
-            .widgets = self,
-            .row = .{ .key = key, .style = if (are_side_by_side) &style.page_columns else &style.page_columns_stacked },
-            .column = .{ .key = left_key, .style = if (is_left_hidden) &style.page_column_hidden else &style.page_column },
-            .is_left_hidden = is_left_hidden,
-        };
-        self.open.are_columns_stacked = !are_side_by_side;
-        self.search.captureColumn(left_key.hash());
-        _ = try columns.row.open(context);
-        _ = try columns.column.open(context);
-        return columns;
     }
 
     /// A card whose rows each say what they do under their label, through describeRow; the caller closes it.
@@ -637,7 +625,7 @@ pub const Widgets = struct {
         return self.openNamedCard(context, title, title, options);
     }
 
-    /// openCard for a title another card shares, on any tab since the search draws them all in one frame, keyed by `name`.
+    /// openCard for a title that a card on any tab already has; `name` keys it apart, as the search draws every tab in one frame.
     pub fn openNamedCard(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, options: CardOptions) !Section {
         const key = sectionKey(name);
         const shown_title = lang.text(title);
@@ -1129,10 +1117,10 @@ pub const Widgets = struct {
         const previous_name = self.useControlName(shown);
         defer _ = self.useControlName(previous_name);
         try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = &style.color_cell_label });
-        const is_unset = current != null and try quietIconButton(context, partKey(key, .glyph), .reset, try self.rowAction(context, lang.text("Reset")), false);
+        const is_cleared = current != null and try quietIconButton(context, partKey(key, .glyph), .reset, try self.rowAction(context, lang.text("Reset")), false);
         const change = try self.optionalColorBox(context, key, current, fallback);
         try cell.close(context);
-        return if (is_unset) .cleared else change;
+        return if (is_cleared) .cleared else change;
     }
 
     /// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on `handle` starts dragging it.
@@ -1187,7 +1175,7 @@ pub const Widgets = struct {
         return group;
     }
 
-    /// The first click arms it and shows `confirm_label`; a second within two seconds returns true.
+    /// The first click arms it and shows `confirm_label`; a second within CONFIRM_TIMEOUT_MS returns true.
     pub fn confirmButton(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, confirm_label: []const u8, button_style: *const ui.Style, armed_style: *const ui.Style) !bool {
         const is_armed = self.isConfirmArmed(context, key);
         const is_clicked = (try context.interact(Button{
@@ -1273,11 +1261,6 @@ pub const Widgets = struct {
         return self.sizedSlider(context, key, value, range, self.fixedSlider());
     }
 
-    /// A slider's track beside other controls.
-    pub fn fixedSlider(self: *const Widgets) *const ui.Style {
-        return if (self.open.is_in_inspector or self.open.has_short_sliders) &style.slider_box_inspector else &style.slider_box;
-    }
-
     /// slider with its own track width, e.g. to leave room for more controls in its row.
     pub fn sizedSlider(self: *const Widgets, context: *ui.Frame, key: ui.Key, value: *f32, range: SliderRange, track_style: *const ui.Style) !bool {
         const track = Rect{ .key = key, .style = track_style };
@@ -1346,6 +1329,27 @@ pub const Widgets = struct {
         const clicked = try self.linkedSwitchRow(context, key, label, shown_link, is_checked);
         if (clicked.is_link_clicked) self.requestPlace(context, place);
         return clicked.is_flipped;
+    }
+
+    fn openSizedColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, are_side_by_side: bool) !Columns {
+        const left_key = key.indexed(1);
+        const is_left_hidden = !self.search.columnHasMatches(left_key.hash());
+        const columns: Columns = .{
+            .widgets = self,
+            .row = .{ .key = key, .style = if (are_side_by_side) &style.page_columns else &style.page_columns_stacked },
+            .column = .{ .key = left_key, .style = if (is_left_hidden) &style.page_column_hidden else &style.page_column },
+            .is_left_hidden = is_left_hidden,
+        };
+        self.open.are_columns_stacked = !are_side_by_side;
+        self.search.captureColumn(left_key.hash());
+        _ = try columns.row.open(context);
+        _ = try columns.column.open(context);
+        return columns;
+    }
+
+    /// A slider's track beside other controls.
+    fn fixedSlider(self: *const Widgets) *const ui.Style {
+        return if (self.open.is_in_inspector or self.open.has_short_sliders) &style.slider_box_inspector else &style.slider_box;
     }
 
     /// Whether the confirm button keyed `key` was clicked once and still waits for the second.

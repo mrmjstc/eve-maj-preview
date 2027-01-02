@@ -242,7 +242,7 @@ fn profileItem(window: *Window, context: *ui.Frame, index: usize, name: []const 
     try swatch_box.close(context);
     try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = shown_name, .style = if (is_running) &style.menu_label_current else if (response.hovered) &style.menu_label_lit else &style.menu_label });
     try button.close(context);
-    return closesMenu(window, context, response.clicked);
+    return closeMenuOnClick(window, context, response.clicked);
 }
 
 /// Returns whether it was clicked, which closes the menu.
@@ -257,7 +257,7 @@ fn menuItem(window: *Window, context: *ui.Frame, item: MenuItem, label: []const 
     const label_style = if (is_disabled) &style.menu_label_disabled else if (is_danger) &style.menu_label_danger else if (response.hovered) &style.menu_label_lit else &style.menu_label;
     try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .label), .content = label, .style = label_style });
     try button.close(context);
-    return closesMenu(window, context, response.clicked and !is_disabled);
+    return closeMenuOnClick(window, context, response.clicked and !is_disabled);
 }
 
 /// A disabled menuItem, saying why on hover.
@@ -268,7 +268,8 @@ fn unavailableMenuItem(window: *Window, context: *ui.Frame, item: MenuItem, labe
     try tip.close(context);
 }
 
-fn closesMenu(window: *Window, context: *ui.Frame, is_clicked: bool) bool {
+/// Returns `is_clicked`.
+fn closeMenuOnClick(window: *Window, context: *ui.Frame, is_clicked: bool) bool {
     if (is_clicked) {
         window.profile_menu.is_menu_open = false;
         context.requestRedraw();

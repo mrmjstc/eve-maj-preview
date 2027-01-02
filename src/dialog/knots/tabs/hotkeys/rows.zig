@@ -25,7 +25,7 @@ pub const Row = union(enum) {
 const PairColumns = struct {
     /// Around a column's name.
     head_cell: *const ui.Style,
-    /// Centers a name over the buttons at the end of its column.
+    /// Centres a name over the buttons at the end of its column.
     name: *const ui.Style,
     /// Around a hotkey, wide enough that recording its first key moves nothing where there's room.
     cell: *const ui.Style,

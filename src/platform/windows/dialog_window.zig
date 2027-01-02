@@ -129,16 +129,6 @@ pub const DialogWindow = struct {
         self.minimum = minimum;
     }
 
-    /// With Windows' frame around it, and capped to the work area of the monitor it's on.
-    fn minimumOuterSize(self: *const DialogWindow, hwnd: win32.HWND) geometry.Size {
-        const dpi = win32.GetDpiForWindow(hwnd);
-        const scale = geometry.dpiToScale(dpi);
-        const outer = panel_window.outerSize(geometry.scalePixels(self.minimum.width, scale), geometry.scalePixels(self.minimum.height, scale), dpi);
-        const monitor: ?monitor_id.MonitorId = .forWindow(handles.windowIdOf(hwnd));
-        const work_area = (if (monitor) |found| found.workRect() else null) orelse return outer;
-        return .{ .width = @min(outer.width, work_area.width()), .height = @min(outer.height, work_area.height()) };
-    }
-
     pub fn topLeft(self: *const DialogWindow) ?geometry.Point {
         const hwnd = self.hwnd orelse return null;
         var rect: geometry.Rect = undefined;
@@ -148,13 +138,23 @@ pub const DialogWindow = struct {
         }
         return rect.topLeft();
     }
+
+    /// With Windows' frame around it, and capped to the work area of the monitor it's on.
+    fn minimumOuterSize(self: *const DialogWindow, hwnd: win32.HWND) geometry.Size {
+        const dpi = win32.GetDpiForWindow(hwnd);
+        const scale = geometry.dpiToScale(dpi);
+        const outer = panel_window.outerSize(geometry.scalePixels(self.minimum.width, scale), geometry.scalePixels(self.minimum.height, scale), dpi);
+        const monitor: ?monitor_id.MonitorId = .forWindow(handles.windowIdOf(hwnd));
+        const work_area = (if (monitor) |found| found.workRect() else null) orelse return outer;
+        return .{ .width = @min(outer.width, work_area.width()), .height = @min(outer.height, work_area.height()) };
+    }
 };
 
 /// The one window subclassed, which its procedure finds through this; main thread only.
 var g_window: ?*DialogWindow = null;
 
 pub fn showError(message: [*:0]const u8) void {
-    _ = win32.MessageBoxA(null, message, "EVE-Maj Preview", win32.MB_OK | win32.MB_ICONERROR);
+    _ = win32.MessageBoxA(null, message, dialog_window.ERROR_TITLE, win32.MB_OK | win32.MB_ICONERROR);
 }
 
 /// One message whatever the error, since a graphics driver update is Windows' fix for each.

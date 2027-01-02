@@ -16,7 +16,8 @@ pub const RuleRef = session.Ref(config.ChatAlert);
 
 /// A chat rule's alert is keyed past every game event's, as the search draws both pages in one frame.
 const RULE_INDEX_BASE = std.enums.values(notification.Kind).len;
-const UNNAMED_RULE = "New Chat Alert";
+/// Shown for a chat rule without a name of its own, in English.
+pub const UNNAMED_RULE = "New Chat Alert";
 
 pub const Subject = union(enum) {
     event: notification.Kind,

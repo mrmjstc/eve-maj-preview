@@ -14,13 +14,13 @@ const Part = parts.Part;
 const Window = window_mod.Window;
 
 /// With less room than this, the palette and the theme have the stage's head to themselves.
-const HINT_LEAST_WIDTH: f32 = 600;
+const MIN_HINT_WIDTH: f32 = 600;
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const picker = &window.kept.map.picker;
     picker.follow(window, &parts.GROUPS);
     const looks = partLooks(window);
-    const has_hint_room = preview_bench.sideWidth(window) >= HINT_LEAST_WIDTH;
+    const has_hint_room = preview_bench.sideWidth(window) >= MIN_HINT_WIDTH;
     var bench: preview_bench.Bench = try .open(window, context, .str("knots.map.bench"), if (has_hint_room) "Pick a part to edit it." else "");
     try colors.palettePicker(window, context, has_hint_room);
     try panel_settings.themePicker(window, context, .map, has_hint_room);

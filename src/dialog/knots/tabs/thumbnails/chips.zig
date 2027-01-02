@@ -271,7 +271,7 @@ pub fn look(window: *Window, comptime part: Part, opacity: u8) Look {
     };
 }
 
-/// What the stage writes for `part`, made in `arena`, as its settings have a thumbnail write it.
+/// `part`'s sample text, written as its settings say and made in `arena`.
 pub fn sampleLines(window: *Window, arena: std.mem.Allocator, comptime part: Part) ![]const []const u8 {
     const chip = comptime CHIPS.get(part);
     var lines: std.ArrayList([]const u8) = .empty;

@@ -120,7 +120,7 @@ pub const Region = struct {
     }
 };
 
-/// The space's rectangle, or null while it's unset, which greys out Edit and Clear.
+/// The space's rectangle, or null while it's unset.
 pub fn rect(session: *Session, space_id: u32) ?geometry.Rect {
     const space = find(session, space_id) orelse return null;
     return spaces.rect(space.target);

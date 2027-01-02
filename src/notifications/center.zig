@@ -23,7 +23,7 @@ pub const Center = struct {
         self.notified_queue.deinit(allocator);
     }
 
-    /// For the thumbnail set to record what it shows; valid as long as the center.
+    /// For the thumbnail set to record what it shows; valid as long as the Center.
     pub fn records(self: *Center) dispatch.Records {
         return .{
             .history = &self.history,

@@ -47,14 +47,14 @@ const Pictures = struct {
 pub const Loaded = struct {
     /// The Portraits' allocator, which the Loaded and what it owns came from.
     allocator: std.mem.Allocator,
-    /// Owned; freed in deinit.
+    /// Owned; freed in destroy.
     id: []const u8,
-    /// Null when it couldn't be read, fetched or decoded; owned, freed in deinit unless taken.
+    /// Null when it couldn't be read, fetched or decoded; owned, freed in destroy unless taken.
     pictures: ?Pictures,
     /// The next result, linked by the loads' queue.
     next: ?*Loaded = null,
 
-    pub fn deinit(self: *Loaded) void {
+    pub fn destroy(self: *Loaded) void {
         if (self.pictures) |*pictures| pictures.deinit(self.allocator);
         self.allocator.free(self.id);
         self.allocator.destroy(self);
@@ -161,7 +161,7 @@ pub const Portraits = struct {
     pub fn store(self: *Portraits, loaded: *Loaded) void {
         self.loading_count -|= 1;
         defer self.startWaiting();
-        defer loaded.deinit();
+        defer loaded.destroy();
         const entry = self.entries.getPtr(loaded.id) orelse return;
         entry.is_loading = false;
         if (entry.pictures != null) return;
@@ -232,7 +232,7 @@ pub const Portraits = struct {
 };
 
 fn destroyLoaded(_: std.mem.Allocator, loaded: *Loaded) void {
-    loaded.deinit();
+    loaded.destroy();
 }
 
 fn loadThread(run: LoadQueue.Run, io: std.Io, mailbox: mailbox_mod.Mailbox, loaded: *Loaded) void {

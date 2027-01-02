@@ -32,8 +32,12 @@ const FoundProfiles = struct {
     arena: std.heap.ArenaAllocator,
     /// Owned by `arena`.
     profiles: []const settings_profiles.Profile,
-    /// Of the dropdown's options, which All Profiles leads when hasAllOption.
+    /// Of the dropdown's options, the first of which is All Profiles while hasAllOption.
     selected_index: u32 = 0,
+
+    fn deinit(self: *FoundProfiles) void {
+        self.arena.deinit();
+    }
 
     fn hasAllOption(self: *const FoundProfiles) bool {
         return self.profiles.len > 1;
@@ -61,6 +65,10 @@ const BackupScan = struct {
     /// Newest first; owned by `arena`.
     backups: []const ultra_potato.Backup,
     is_failed: bool,
+
+    fn deinit(self: *BackupScan) void {
+        self.arena.deinit();
+    }
 };
 
 const LockScan = struct {
@@ -92,10 +100,10 @@ pub const State = struct {
 
     pub fn deinit(self: *State) void {
         switch (self.potato) {
-            .found => |*found| found.arena.deinit(),
+            .found => |*found| found.deinit(),
             .not_scanned, .failed => {},
         }
-        if (self.backups) |*scan| scan.arena.deinit();
+        if (self.backups) |*scan| scan.deinit();
     }
 };
 
@@ -242,7 +250,7 @@ fn scanPotato(window: *Window) void {
         break :blk .failed;
     };
     switch (window.performance.potato) {
-        .found => |*found| found.arena.deinit(),
+        .found => |*found| found.deinit(),
         .not_scanned, .failed => {},
     }
     window.performance.potato = scanned;
@@ -265,7 +273,7 @@ fn scanProfiles(window: *Window) !FoundProfiles {
 /// Done before the rows are drawn, since it frees the paths the last scan drew.
 fn scanBackups(window: *Window, path: []const u8) void {
     window.performance.is_backup_rescan_due = false;
-    if (window.performance.backups) |*scan| scan.arena.deinit();
+    if (window.performance.backups) |*scan| scan.deinit();
     window.performance.backups = null;
     var arena: std.heap.ArenaAllocator = .init(window.allocator);
     const path_copy = arena.allocator().dupe(u8, path) catch |err| {

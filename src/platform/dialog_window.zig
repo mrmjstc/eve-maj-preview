@@ -22,6 +22,8 @@ pub const HOOKS_KNOTS_LOOP: bool = impl.HOOKS_KNOTS_LOOP;
 pub const REPORTS_MOVE_END: bool = impl.REPORTS_MOVE_END;
 /// The window's corners in logical pixels, which X11's backend clips them to.
 pub const CORNER_RADIUS = 8;
+/// Over the message a backend shows when the window fails.
+pub const ERROR_TITLE = "EVE-Maj Preview";
 
 /// What the host sees of the window's input before knots does.
 pub const Input = union(enum) {
@@ -124,7 +126,9 @@ pub fn showStartError(err: anyerror) void {
     impl.showStartError(err);
 }
 
-/// X11 only: knots' event filter, whose `context` is the DialogWindow; whether the route took `event`, an XEvent of knots' connection.
+/// X11 only: knots' event filter; returns whether the app handled the event itself.
+/// `context`: the DialogWindow.
+/// `event`: an XEvent from knots' connection.
 pub fn filterEvent(context: *anyopaque, event: *const anyopaque) bool {
     const window: *DialogWindow = @ptrCast(@alignCast(context));
     return window.impl.filterEvent(event);

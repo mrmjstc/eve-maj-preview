@@ -102,12 +102,6 @@ pub const Layout = struct {
     /// The monitors a saved place is checked against; with none, it's used as it is.
     screens: Screens = .{},
 
-    /// Always null for the generic "not logged in" name, which never has a saved position of its own.
-    fn savedPosition(self: *const Layout, character_name: []const u8) ?config_mod.Position {
-        if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
-        return self.config.characterPosition(character_name);
-    }
-
     pub fn spaceCounts(self: *const Layout) spaces.SpaceCounts {
         var counts: spaces.SpaceCounts = @splat(0);
         for (self.names) |name| {
@@ -154,6 +148,12 @@ pub const Layout = struct {
     /// spawnRect for a picture, which would fill the log as it's drawn every frame.
     pub fn picturedSpawnRect(self: *const Layout, size: geometry.Size, others: []const ?geometry.Rect, monitor_bounds: ?geometry.Rect, scale: f32) geometry.Rect {
         return self.spawnRow(size, monitor_bounds, scale).freeSlot(others);
+    }
+
+    /// Always null for the generic "not logged in" name, which never has a saved position of its own.
+    fn savedPosition(self: *const Layout, character_name: []const u8) ?config_mod.Position {
+        if (scout.isGenericCharacterName(character_name) or !self.config.display.honor_saved_positions) return null;
+        return self.config.characterPosition(character_name);
     }
 
     fn spawnRow(self: *const Layout, size: geometry.Size, monitor_bounds: ?geometry.Rect, scale: f32) SpawnRow {

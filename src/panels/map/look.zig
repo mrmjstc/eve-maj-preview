@@ -426,10 +426,6 @@ pub const IntelCard = struct {
         return null;
     }
 
-    fn frame(self: *const IntelCard) CardFrame {
-        return .{ .box = self.box, .header = self.header, .rows = &.{}, .is_collapsed = self.is_collapsed };
-    }
-
     pub fn hasTabs(self: *const IntelCard) bool {
         return self.tabs.get(.intel).width() > 0;
     }
@@ -438,6 +434,10 @@ pub const IntelCard = struct {
     pub fn rowAt(self: *const IntelCard, x: i32, y: i32) ?usize {
         if (x < self.box.left or x >= self.box.right) return null;
         return self.placement.rowAt(self.view.contentY(y) orelse return null);
+    }
+
+    fn frame(self: *const IntelCard) CardFrame {
+        return .{ .box = self.box, .header = self.header, .rows = &.{}, .is_collapsed = self.is_collapsed };
     }
 };
 
@@ -468,10 +468,6 @@ pub const ListCard = struct {
         return card;
     }
 
-    fn frame(self: *const ListCard) CardFrame {
-        return .{ .box = self.box, .header = self.header, .rows = self.rows[0..self.row_count], .is_collapsed = self.is_collapsed };
-    }
-
     pub fn tabAt(self: *const ListCard, x: i32, y: i32) ?wormholes.Hub {
         for (std.enums.values(wormholes.Hub), self.tabs.values) |hub, box| {
             if (box.containsPoint(.{ .x = x, .y = y })) return hub;
@@ -496,6 +492,10 @@ pub const ListCard = struct {
         const step: i64 = @as(i64, notches) * LIST_SCROLL_STEP;
         const moved = @as(i64, @intCast(scroll)) - step;
         return @intCast(std.math.clamp(moved, 0, @as(i64, @intCast(self.maxScroll(entry_count)))));
+    }
+
+    fn frame(self: *const ListCard) CardFrame {
+        return .{ .box = self.box, .header = self.header, .rows = self.rows[0..self.row_count], .is_collapsed = self.is_collapsed };
     }
 };
 

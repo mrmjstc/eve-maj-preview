@@ -76,7 +76,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 }
 
 /// How many of a group's `names` are logged in, in `arena`.
-pub fn loggedInCount(arena: std.mem.Allocator, names: []const []const u8, logged_in_names: []const []const u8) ![]const u8 {
+pub fn loggedInText(arena: std.mem.Allocator, names: []const []const u8, logged_in_names: []const []const u8) ![]const u8 {
     var online_count: usize = 0;
     for (names) |name| online_count += @intFromBool(positions.isListed(logged_in_names, name));
     return lang.format(arena, "{online} of {total} logged in", .{ .online = online_count, .total = names.len });
@@ -148,7 +148,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
         // The next group's members start from the top.
         if (context.ui().state.get(.scroll, MEMBERS_KEY.hash())) |scroll| scroll.offset = .{ 0, 0 };
     }
-    row.detail = if (group.temporary_membership) lang.text("Temporary") else try loggedInCount(context.arena(), group.characters.items, logged_in_names);
+    row.detail = if (group.temporary_membership) lang.text("Temporary") else try loggedInText(context.arena(), group.characters.items, logged_in_names);
     try row.showGrip(context);
     const has_keys = !group.backward_key.isEmpty() or !group.forward_key.isEmpty();
     return row.close(context, try groupName(window, context, index), style.ROSTER_GRIP_WIDTH, .{

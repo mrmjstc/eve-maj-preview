@@ -1,65 +1,6 @@
 //! The made-up regions the configuration window previews the map with; universe.zig gives them places after New Eden's, with no gates between the two.
 const std = @import("std");
 
-pub const Region = enum {
-    /// Null security, with the storm, the sov timer and the Ansiblex gates.
-    pale_drift,
-    /// Empire space, from 1.0 down to 0.1.
-    ember_reach,
-    /// Shown only as a neighbor of the other two.
-    quiet_basin,
-};
-
-pub const Constellation = enum { drift_west, drift_south, drift_east, drift_end, reach_core, reach_edge, basin_west, basin_east };
-
-pub const System = enum {
-    o7_pvq,
-    kx3_9d,
-    e_r04n,
-    v2j_qz,
-    n8_twy,
-    y_6hgk,
-    fq9_u1,
-    r5_xow,
-    t_b7ke,
-    j4m_z8,
-    ga_2nv,
-    xw7_lq,
-    p0_h3s,
-    u_k9ry,
-    c6z_ne,
-    marrow,
-    tessaly,
-    ondvar,
-    kelhari,
-    brisane,
-    ulvane,
-    sorrin,
-    hathor,
-    dunmere,
-    ivarra,
-    q1_vto,
-    m_e5lw,
-    z9x_kd,
-    h3_rju,
-    r9q_al,
-    e2k_vd,
-    jt7_u0,
-    w_s8pc,
-    l6f_0y,
-    b2_gqm,
-};
-
-pub const Record = struct {
-    name: []const u8,
-    /// On a flattened map like CCP's, in its units, where a gate inside a region is about 65 long.
-    x: i16,
-    /// Grows down the screen.
-    y: i16,
-    constellation: Constellation,
-    security_tenths: i8,
-};
-
 /// Each joins its two systems both ways.
 pub const GATES = [_][2]System{
     .{ .o7_pvq, .kx3_9d },
@@ -150,6 +91,65 @@ const RECORDS: std.EnumArray(System, Record) = .init(.{
 pub const LINK_OFFSETS = linkOffsets();
 /// The places in System each system's gates lead to, the first system's first.
 pub const LINKS = links();
+
+pub const Region = enum {
+    /// Null security, with the storm, the sov timer and the Ansiblex gates.
+    pale_drift,
+    /// Empire space, from 1.0 down to 0.1.
+    ember_reach,
+    /// Shown only as a neighbour of the other two.
+    quiet_basin,
+};
+
+pub const Constellation = enum { drift_west, drift_south, drift_east, drift_end, reach_core, reach_edge, basin_west, basin_east };
+
+pub const System = enum {
+    o7_pvq,
+    kx3_9d,
+    e_r04n,
+    v2j_qz,
+    n8_twy,
+    y_6hgk,
+    fq9_u1,
+    r5_xow,
+    t_b7ke,
+    j4m_z8,
+    ga_2nv,
+    xw7_lq,
+    p0_h3s,
+    u_k9ry,
+    c6z_ne,
+    marrow,
+    tessaly,
+    ondvar,
+    kelhari,
+    brisane,
+    ulvane,
+    sorrin,
+    hathor,
+    dunmere,
+    ivarra,
+    q1_vto,
+    m_e5lw,
+    z9x_kd,
+    h3_rju,
+    r9q_al,
+    e2k_vd,
+    jt7_u0,
+    w_s8pc,
+    l6f_0y,
+    b2_gqm,
+};
+
+pub const Record = struct {
+    name: []const u8,
+    /// On a flattened map like CCP's, in its units, where a gate inside a region is about 65 long.
+    x: i16,
+    /// Grows down the screen.
+    y: i16,
+    constellation: Constellation,
+    security_tenths: i8,
+};
 
 pub fn record(system: System) *const Record {
     return RECORDS.getPtrConst(system);

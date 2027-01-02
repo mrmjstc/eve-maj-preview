@@ -18,7 +18,7 @@ pub const PLACE: widgets.Place = .{ .page = .logs_and_prices, .section = widgets
 const ROWS_KEY: ui.Key = .str("knots.ore.rows");
 const CATEGORY_LABELS: std.EnumArray(ores.Category, []const u8) = .init(.{ .ore = "Ore", .ice = "Ice", .moons = "Moons", .gas = "Gas" });
 /// The price table's least height, where the page scrolls instead, e.g. in a small window.
-const TABLE_LEAST_HEIGHT: f32 = 320;
+const MIN_TABLE_HEIGHT: f32 = 320;
 
 /// Reset each time the window opens.
 pub const State = struct {
@@ -68,10 +68,10 @@ fn refreshing(window: *Window, context: *ui.Frame) !void {
 /// In EVE time (UTC), the clock players already go by.
 fn refreshedLabel(arena: std.mem.Allocator, fetched_at_seconds: i64) ![]const u8 {
     if (fetched_at_seconds <= 0) return "Never refreshed";
-    const day: std.time.epoch.EpochSeconds = .{ .secs = @intCast(fetched_at_seconds) };
-    const year_day = day.getEpochDay().calculateYearDay();
+    const fetched_at: std.time.epoch.EpochSeconds = .{ .secs = @intCast(fetched_at_seconds) };
+    const year_day = fetched_at.getEpochDay().calculateYearDay();
     const month_day = year_day.calculateMonthDay();
-    const time = day.getDaySeconds();
+    const time = fetched_at.getDaySeconds();
     const date = try arena.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}", .{
         year_day.year,
         month_day.month.numeric(),
@@ -106,7 +106,7 @@ fn prices(window: *Window, context: *ui.Frame) !void {
     try price_heading.close(context);
     try header.close(context);
 
-    const height = try widgets.remainingHeight(context, ROWS_KEY, TABLE_LEAST_HEIGHT);
+    const height = try widgets.remainingHeight(context, ROWS_KEY, MIN_TABLE_HEIGHT);
     const rows = try window.widgets.openScrollPane(context, ROWS_KEY, .{
         .pane = try widgets.withMaxHeight(context, style.table_scroll.pane, height),
         .scrolling = try widgets.withMaxHeight(context, style.table_scroll.scrolling, height),
@@ -140,8 +140,10 @@ fn oreRow(window: *Window, context: *ui.Frame, entry: ores.Ore, catalog_index: u
 fn rightAlignedInput(context: *ui.Frame, text: []const u8) !*const ui.Style {
     const padding = comptime style.price_input.padding.?;
     const text_width = try widgets.textWidth(context, text, &style.price_input);
+    // knots draws a text box's border 1 px wide on each side.
+    const borders_width = 2;
     const aligned = try context.arena().create(ui.Style);
-    aligned.* = style.price_input.with(.{ .padding = .init(padding.top(), padding.right(), padding.bottom(), @max(padding.left(), style.PRICE_INPUT_WIDTH - text_width - padding.right() - 2)) });
+    aligned.* = style.price_input.with(.{ .padding = .init(padding.top(), padding.right(), padding.bottom(), @max(padding.left(), style.PRICE_INPUT_WIDTH - text_width - padding.right() - borders_width)) });
     return aligned;
 }
 

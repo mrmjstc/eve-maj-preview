@@ -57,7 +57,7 @@ fn exclusion(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "Character Exclusion", .{});
     window.widgets.describeRow("Shift+click a thumbnail to skip its character when cycling.");
     try window.bind.toggle(context, settings, "enable_shift_click_exclude", "Shift+Click to Exclude");
-    // Not grayed while Shift+Click is off, since a hotkey excludes characters too.
+    // Not greyed while Shift+Click is off, since a hotkey excludes characters too.
     window.widgets.describeRow("Minimizes them straight away, without the delay.");
     try window.bind.toggle(context, settings, "auto_minimize_excluded", "Auto-Minimize Excluded Characters");
     window.widgets.describeRow("So does closing its client.");

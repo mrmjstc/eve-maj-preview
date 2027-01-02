@@ -19,7 +19,7 @@ const Window = window_mod.Window;
 
 const TILES_PER_LINE = 4;
 /// The most room the sample takes, as tall as two lines of buttons.
-const SAMPLE_ROOM = [2]f32{ 136, 76 };
+const SAMPLE_ROOM = [2]f32{ 136, 2 * style.MARK_TILE_HEIGHT + style.MARK_TILE_GAP };
 const SAMPLE_NAME = "Pilot Delta";
 const TILE_MARK_SIZE = [2]f32{ 42, 24 };
 
@@ -61,7 +61,7 @@ fn tiles(window: *Window, context: *ui.Frame, key: ui.Key, comptime kind: std.me
             const tile_key = key.indexed(2).indexed(index);
             // Keeps a short line's buttons as wide as a full one's.
             if (index >= values.len) {
-                try context.e(Rect{ .key = tile_key, .style = &style.mark_tile_gap });
+                try context.e(Rect{ .key = tile_key, .style = &style.spacer });
                 continue;
             }
             const value = values[index];

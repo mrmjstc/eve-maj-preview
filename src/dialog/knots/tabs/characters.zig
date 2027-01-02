@@ -35,7 +35,7 @@ const ROW_KEY: ui.Key = .str("knots.roster.row");
 const ROW_LEAD_WIDTH = style.ROSTER_GRIP_WIDTH + style.roster_row.gap.? + style.FACE_SIZE;
 /// How big, in preview pixels, a saved position is marked when it was saved without a size.
 const POSITION_MARKER_SIZE = 6;
-/// The thumbnail's name colour is saved without alpha, which a swatch reads as transparent.
+/// Added to a colour saved without alpha, which a swatch would show as transparent.
 const OPAQUE = 0xFF000000;
 
 const HIDE_FLAGS = [_]Flag{

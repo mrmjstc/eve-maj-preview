@@ -31,6 +31,8 @@ pub const SEMIBOLD_FACE = fonts.UI_SEMIBOLD_FACE;
 // The colours below are 0xAARRGGBB, not premultiplied.
 /// The window's header bar.
 pub const CHROME: u32 = 0xFF0B0C0D;
+/// The title bar's search box, a step above CHROME and quieter than a setting's text box.
+pub const FIND_BOX: u32 = 0xFF17181A;
 /// Behind the cards.
 pub const BACKGROUND: u32 = 0xFF111214;
 /// Cards, menus and popovers.
@@ -80,9 +82,27 @@ pub const WHITE: u32 = 0xFFFFFFFF;
 pub const INK_DARK: u32 = 0xFF1A1408;
 /// Text on a dark fill.
 pub const INK_LIGHT: u32 = 0xFFF5F0E6;
+/// How bright a fill can be, out of 1000, before dark text reads better on it than light text.
+const MAX_LIGHT_INK_BRIGHTNESS = 550;
 
 comptime {
     // The panels' default font must be the bundled face their headers use.
     std.debug.assert(std.mem.eql(u8, types.DEFAULT_FONT, FACE));
     std.debug.assert(types.DEFAULT_FONT_SIZE == FONT_SIZE);
+}
+
+pub fn inkFor(background: u32) u32 {
+    const r = (background >> 16) & 0xFF;
+    const g = (background >> 8) & 0xFF;
+    const b = background & 0xFF;
+    return if (299 * r + 587 * g + 114 * b > MAX_LIGHT_INK_BRIGHTNESS * 255) INK_DARK else INK_LIGHT;
+}
+
+const testing = std.testing;
+
+test "inkFor picks dark ink on light backgrounds and light ink on dark ones" {
+    try testing.expectEqual(INK_DARK, inkFor(0xFFFFFFFF));
+    try testing.expectEqual(INK_DARK, inkFor(0xFFFFFF00));
+    try testing.expectEqual(INK_LIGHT, inkFor(0xFF000000));
+    try testing.expectEqual(INK_LIGHT, inkFor(0xFF0000FF));
 }

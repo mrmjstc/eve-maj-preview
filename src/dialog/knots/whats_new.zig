@@ -58,7 +58,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const dialog_title = try lang.format(context.arena(), "What's New in v{version}", .{ .version = build_options.version });
     const dialog = try widgets.openModal(context, MODAL_KEY, &notes.is_open, &style.modal_notes, dialog_title);
     const scroll = try window.widgets.openModalScroll(context, MODAL_KEY, .str("knots.whats_new.scroll"), ACTIONS_KEY);
-    // The window's title names a lone version.
+    // With only one version, the window's title already names it.
     const shows_versions = notes.sections.items.len > 1;
     for (notes.sections.items, 0..) |section, index| {
         if (shows_versions) try versionTitle(context, section, index);

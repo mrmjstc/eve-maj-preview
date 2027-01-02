@@ -66,7 +66,7 @@ fn rules(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     const column = Rect{ .key = .str("knots.chat_alerts.column"), .style = try widgets.withWidth(context, &style.alert_rules_column, table_width) };
     _ = try column.open(context);
     const left = try window.widgets.openScrollPane(context, .str("knots.chat_alerts.left"), style.alert_rules_scroll);
-    const action = try ruleTable(window, context, profile);
+    const action = try ruleTable(window, context, profile, table_width);
     // After the table, whose row clicks change it.
     const selected_index = window.kept.chat_alerts.selected.index;
     try whatItListensFor(window, context, subject_mod.ruleAt(window, selected_index));
@@ -88,14 +88,14 @@ fn rules(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     }
 }
 
-fn ruleTable(window: *Window, context: *ui.Frame, profile: ProfileRef) !TableAction {
+fn ruleTable(window: *Window, context: *ui.Frame, profile: ProfileRef, table_width: f32) !TableAction {
     const card = Rect{ .key = .str("knots.chat_alerts.table"), .style = &style.card };
     _ = try card.open(context);
     try table.header(context, .str("knots.chat_alerts.header"), .{ .title = "Chat Alert", .is_first = true, .has_delete_column = true });
     var action: TableAction = .none;
     for (0..profile.target.chat_alerts.items.len) |index| {
         const subject: subject_mod.Subject = .{ .rule = index };
-        const row_action = try table.row(window, context, ui.Key.str("knots.chat_alerts.row").indexed(index), subject, try subject.name(window, context), index == window.kept.chat_alerts.selected.index);
+        const row_action = try table.row(window, context, ui.Key.str("knots.chat_alerts.row").indexed(index), subject, try subject.name(window, context), table_width, index == window.kept.chat_alerts.selected.index);
         switch (row_action) {
             .none => {},
             .picked => window.kept.chat_alerts.selected.index = index,

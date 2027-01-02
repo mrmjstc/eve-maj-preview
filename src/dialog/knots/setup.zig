@@ -30,6 +30,9 @@ const ACTIONS_KEY: ui.Key = .str("knots.setup.actions");
 const NAME_KEY: ui.Key = .str("knots.setup.name");
 const ADD_MEMBER_KEY: ui.Key = .str("knots.setup.add_member");
 const MEMBER_KEY: ui.Key = .str("knots.setup.member");
+const SKIP_LABEL = "Skip Setup";
+const BACK_LABEL = "Back";
+const FINISH_LABEL = "Save and Try It";
 
 pub const Step = enum {
     welcome,
@@ -171,7 +174,7 @@ fn modalStyle(context: *ui.Frame) !*const ui.Style {
     const button_padding = comptime style.plain_button.padding.?;
     const gap = comptime style.modal_actions.gap.?;
     var needed = modal_padding.left() + try widgets.textWidth(context, try positionText(context, comptime Step.placement.number().?), &style.modal_text_inline) + gap + modal_padding.right();
-    for ([_][]const u8{ "Skip Setup", "Back", "Save and Try It" }) |label| {
+    for ([_][]const u8{ SKIP_LABEL, BACK_LABEL, FINISH_LABEL }) |label| {
         needed += gap + button_padding.left() + try widgets.textWidth(context, lang.text(label), &style.button_text) + button_padding.right();
     }
     return widgets.withWidth(context, &style.modal_notes, @max(style.MODAL_WIDE_WIDTH, @ceil(needed)));
@@ -323,14 +326,14 @@ fn actions(window: *Window, context: *ui.Frame) !void {
     if (state.step.number()) |number| {
         try context.e(Text{ .selectable = false, .key = .src(@src()), .content = try positionText(context, number), .style = &style.modal_text_inline });
     }
-    try context.e(Rect{ .key = .src(@src()), .style = &.{ .width = .grow() } });
+    try context.e(Rect{ .key = .src(@src()), .style = &style.spacer });
     switch (state.step) {
         .welcome, .log_monitoring, .hotkey_group, .placement => {
-            if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text("Skip Setup"), .style = &style.plain_button })).clicked) {
+            if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(SKIP_LABEL), .style = &style.plain_button })).clicked) {
                 state.is_open = false;
                 context.requestRedraw();
             }
-            if (state.step != .welcome and (try context.interact(Button{ .key = .src(@src()), .label = lang.text("Back"), .style = &style.outline_button })).clicked) {
+            if (state.step != .welcome and (try context.interact(Button{ .key = .src(@src()), .label = lang.text(BACK_LABEL), .style = &style.outline_button })).clicked) {
                 state.step = switch (state.step) {
                     .placement => .hotkey_group,
                     .hotkey_group => .log_monitoring,
@@ -340,7 +343,7 @@ fn actions(window: *Window, context: *ui.Frame) !void {
             }
             const is_finishing = state.step == .placement;
             // Without a key, the page after has nothing to try.
-            const forward_label = if (!is_finishing) "Next" else if (state.draft.forward_key.isEmpty()) "Save" else "Save and Try It";
+            const forward_label = if (!is_finishing) "Next" else if (state.draft.forward_key.isEmpty()) "Save" else FINISH_LABEL;
             if ((try context.interact(Button{ .key = .src(@src()), .label = lang.text(forward_label), .style = &style.primary_button })).clicked) {
                 if (is_finishing) {
                     finish(window);

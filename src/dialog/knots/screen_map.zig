@@ -46,6 +46,7 @@ pub const Size = enum {
 
     fn maxHeight(self: Size) f32 {
         return switch (self) {
+            // A 16:9 desktop as wide as style.saved_position_map.
             .tiny => 91,
             .small => 120,
             .large => 270,

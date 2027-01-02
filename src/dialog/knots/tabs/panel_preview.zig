@@ -28,13 +28,11 @@ pub const PART_PADDING: i32 = 3;
 /// A part's outline, in real pixels.
 pub const PART_BORDER: f32 = 1;
 const PART_RADIUS: f32 = 3;
-/// Pushes EVE's header glyphs to the right.
-const HEADER_SPACER: ui.Style = .{ .width = .grow() };
 const HEADER_DIVIDER: ui.Style = .{ .width = .grow(), .direction = .row };
 /// Each rate's sample: DPS per second, the rest per minute.
 const SAMPLE_RATES: std.EnumArray(stat_text.Kind, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_volume = 21.4, .mining_isk = 107_000, .bounty_isk = 636_700 });
 
-/// A preview part clicked to select it, which the caller closes; while off, State says whether it's a ghost or unseen.
+/// A preview part that a click selects; the caller closes it.
 pub const Part = struct {
     button: Button,
     state: State,
@@ -235,7 +233,7 @@ pub fn headerBar(context: *ui.Frame, key: ui.Key, look: HeaderLook) !void {
     try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = look.title, .style = title_style });
     if (look.count.len > 0) try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = look.count, .style = try widgets.textStyle(arena, theme.colors.muted, scaled(scale, theme.fonts.small.size), .{}) });
     if (theme.header.kind == .window_buttons) {
-        try context.e(Rect{ .key = key.indexed(5), .style = &HEADER_SPACER });
+        try context.e(Rect{ .key = key.indexed(5), .style = &style.spacer });
         for ([_]glyphs.Glyph{ theme.glyphs.menu, theme.glyphs.unlocked, theme.glyphs.expanded }, 6..) |glyph, index| try headerGlyph(context, key.indexed(index), glyph, look);
     }
     try row.close(context);

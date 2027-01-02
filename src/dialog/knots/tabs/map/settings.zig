@@ -120,7 +120,7 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
     }
 }
 
-/// A layer's switch, grayed while what it's fetched by is off.
+/// A layer's switch, greyed while what it's fetched by is off.
 fn fetchedSwitch(window: *Window, context: *ui.Frame, map: MapRef, comptime field: []const u8, is_fetched: bool) !void {
     const group = try widgets.openInlineGroup(context, ui.Key.str("knots.map.switch:" ++ field).indexed(map.index), is_fetched);
     try window.bind.switchBox(context, map, field);

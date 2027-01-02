@@ -64,7 +64,7 @@ fn aspectRatio(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
     for (RATIOS, labels) |ratio, *label| label.* = lang.text(ratio.label);
     window.widgets.describeRow("Match EVE copies your client.");
     const row = try window.widgets.openBinding(context, .str("knots.thumbnails.ratio"), "Aspect Ratio");
-    const picked = try window.bind.optionBox(context, .str("knots.thumbnails.ratio.options"), labels, currentRatio(thumbnail.get("width"), thumbnail.get("height")), try widgets.rowSelect(context, labels));
+    const picked = try window.bind.optionBox(context, .str("knots.thumbnails.ratio.options"), labels, currentRatioIndex(thumbnail.get("width"), thumbnail.get("height")), try widgets.rowSelect(context, labels));
     try row.close(context);
 
     const index = picked orelse return;
@@ -76,7 +76,7 @@ fn aspectRatio(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !vo
     thumbnail.set("height", @intFromFloat(@round(width / ratio)));
 }
 
-/// The ratio last picked on the slider while the size still matches it, else the size's own ratio.
+/// The ratio the slider last applied while the size still matches it, else the size's own ratio.
 fn sliderRatio(window: *Window, thumbnail: ThumbnailRef) f32 {
     const width = thumbnail.get("width");
     const height = thumbnail.get("height");
@@ -87,7 +87,7 @@ fn sliderRatio(window: *Window, thumbnail: ThumbnailRef) f32 {
 }
 
 /// The preset the size already has, give or take rounding; Custom when none fits.
-fn currentRatio(width: i32, height: i32) usize {
+fn currentRatioIndex(width: i32, height: i32) usize {
     for (RATIOS, 0..) |preset, index| {
         const ratio = preset.ratio orelse continue;
         const fitted: i32 = @intFromFloat(@round(@as(f32, @floatFromInt(width)) / ratio));

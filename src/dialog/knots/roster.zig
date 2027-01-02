@@ -38,7 +38,7 @@ pub const Row = struct {
     is_selected: bool,
     /// Clicked while another row was selected; the caller selects this one.
     is_picked: bool,
-    /// Set before `close` to gray the name of something switched off.
+    /// Set before `close` to grey the name of something switched off.
     is_off: bool = false,
     /// Set before `close` for a line under the name; already translated, borrowed for the frame.
     detail: []const u8 = "",

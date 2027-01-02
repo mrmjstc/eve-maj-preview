@@ -90,19 +90,24 @@ pub const Kept = struct {
     picker: Picker = .{ .part_key = .str("knots.placement.part"), .selected = .space },
     /// The id of the space whose settings are shown; it follows the space through reorders.
     space_id: u32 = 0,
-};
 
-/// The picked space, else the first of the user's own, so a removed or never-picked one still shows settings; null with no spaces at all.
-pub fn pickedSpace(kept: *Kept, items: []const config.ThumbnailSpace) ?usize {
-    if (items.len == 0) return null;
-    for (items, 0..) |space, index| {
-        if (space.id == kept.space_id) return index;
+    /// The picked space's index, after picking the first of the user's own if that one is gone; null with no spaces at all.
+    pub fn ensurePickedSpace(self: *Kept, items: []const config.ThumbnailSpace) ?usize {
+        if (items.len == 0) return null;
+        for (items, 0..) |space, index| {
+            if (space.id == self.space_id) return index;
+        }
+        const first = builtInCount(items);
+        const index = if (first < items.len) first else 0;
+        self.space_id = items[index].id;
+        return index;
     }
-    const first = builtInCount(items);
-    const index = if (first < items.len) first else 0;
-    kept.space_id = items[index].id;
-    return index;
-}
+
+    /// False while another part's settings are shown.
+    pub fn isSpacePicked(self: *const Kept, space: *const config.ThumbnailSpace) bool {
+        return self.picker.selected == .space and self.space_id == space.id;
+    }
+};
 
 /// Login Screen and Unassigned come first in the profile, as config load puts them (see config/spaces.zig).
 pub fn builtInCount(items: []const config.ThumbnailSpace) usize {

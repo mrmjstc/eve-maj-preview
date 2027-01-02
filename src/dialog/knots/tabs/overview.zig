@@ -28,8 +28,6 @@ const Window = window_mod.Window;
 
 /// More groups are counted rather than listed, so the tab fits the window without scrolling.
 const MAX_GROUPS_SHOWN = 3;
-/// Keeps each face's key apart from the next group's.
-const MAX_FACES_SHOWN = 32;
 
 const Step = struct {
     title: []const u8,
@@ -182,9 +180,9 @@ fn stepRow(window: *Window, context: *ui.Frame, step: Step, index: usize) !void 
         const label = lang.text("Set Up");
         const button = key.indexed(6);
         is_clicked = (try context.interact(Button{ .key = button, .label = label, .style = &style.plain_button })).clicked;
-        const previous = window.widgets.useControlName(title);
+        const previous_name = window.widgets.useControlName(title);
+        defer _ = window.widgets.useControlName(previous_name);
         try context.ui().setAccessibilityName(button.hash(), try window.widgets.rowAction(context, label));
-        _ = window.widgets.useControlName(previous);
     }
     try row.close(context);
     if (is_clicked) setup.open(window, step.target);
@@ -256,7 +254,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     const shown_name = try widgets.fittedText(context, name, &style.overview_group_name, style.OVERVIEW_GROUP_NAMES_WIDTH);
     try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = shown_name, .style = &style.overview_group_name });
     const members = group.characters.items;
-    const count_text = try hotkey_groups.loggedInCount(arena, members, logged_in_names);
+    const count_text = try hotkey_groups.loggedInText(arena, members, logged_in_names);
     try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = count_text, .style = &style.overview_group_count });
     try names.close(context);
     try groupFaces(window, context, key.indexed(4), members, logged_in_names);
@@ -297,7 +295,7 @@ fn groupFaces(window: *Window, context: *ui.Frame, key: ui.Key, members: []const
     const gap = comptime style.overview_faces.gap.?;
     const slot_count: usize = @trunc((widgets.measuredBox(ui_state, key).w() + gap) / (style.FACE_SIZE + gap));
     // The last slot counts the members there's no room for.
-    const shown_count = @min(MAX_FACES_SHOWN, if (members.len <= slot_count) members.len else slot_count -| 1);
+    const shown_count = if (members.len <= slot_count) members.len else slot_count -| 1;
     for (members[0..shown_count], 0..) |member, member_index| {
         const face_key = key.indexed(member_index + 1);
         try faces.show(window, context, face_key, member, .small, positions.isListed(logged_in_names, member));

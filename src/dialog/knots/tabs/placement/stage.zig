@@ -163,7 +163,7 @@ fn followMouse(window: *Window, context: *ui.Frame, map: *const ScreenMap, scene
 /// The topmost thing at `point`: the picked region, then the others from the last drawn back, then a thumbnail or panel.
 fn hitAt(window: *Window, map: *const ScreenMap, scene: *const Scene, point: [2]f32) ?Hit {
     const at: geometry.Point = .{ .x = @round(point[0]), .y = @round(point[1]) };
-    const picked = if (scene.layout == .spaces) parts.pickedSpace(&window.kept.placement, scene.items) else null;
+    const picked = if (scene.layout == .spaces) window.kept.placement.ensurePickedSpace(scene.items) else null;
     if (picked) |index| if (handleOf(map, &scene.items[index], at)) |handle| return .{ .space = .{ .index = index, .handle = handle } };
     var index = scene.items.len;
     while (index > 0) {
@@ -212,7 +212,7 @@ fn draggedRegion(arena: std.mem.Allocator, map: *const ScreenMap, items: []const
 /// The picked space goes last, over the others, outlined in the accent.
 fn addSpaces(window: *Window, context: *ui.Frame, map: *ScreenMap, scene: *const Scene) !void {
     const arena = context.arena();
-    const picked = parts.pickedSpace(&window.kept.placement, scene.items);
+    const picked = window.kept.placement.ensurePickedSpace(scene.items);
     const hues = try space_hues.colors(arena, scene.items);
     for (0..scene.items.len) |index| {
         if (index != picked) try addSpace(window, context, map, scene, index, hues[index]);
@@ -233,9 +233,7 @@ fn addSpace(window: *Window, context: *ui.Frame, map: *ScreenMap, scene: *const 
         try map.addTinted(arena, cell, hue, screen_map.CELL_TINT);
         try map.addName(context, cell, desktop_picture.shownCharacterName(spot.character_name), &style.spot_name);
     }
-    const kept = &window.kept.placement;
-    const is_picked = kept.picker.selected == .space and kept.space_id == space.id;
-    if (is_picked or window.placement.lit_space_id == space.id) try map.addOutline(arena, box, accent(context));
+    if (window.kept.placement.isSpacePicked(space) or window.placement.lit_space_id == space.id) try map.addOutline(arena, box, accent(context));
     const own_name = try window.bind.liveText(context, window.session.profile().item("thumbnail_spaces", index), "name");
     try map.addCaption(context, box, desktop_picture.spaceNameWith(space, own_name), if (space.enabled) &style.space_name else &style.space_name_off);
 }

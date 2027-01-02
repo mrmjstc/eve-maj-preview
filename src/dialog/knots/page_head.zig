@@ -22,7 +22,7 @@ const VIEW_MODE_LABEL = "Show Clients As";
 /// In types.PlacementMode's order.
 const PLACEMENT_MODE_LABELS = [_][]const u8{ "By Hand", "By Thumbnail Spaces" };
 /// A page narrower than this leaves out the label before the choice at its right end, which the choices make clear.
-const LABELLED_LEAST_WIDTH: f32 = 860;
+const MIN_LABELLED_WIDTH: f32 = 860;
 
 /// Returns the page picked.
 pub fn show(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !?Page {
@@ -123,9 +123,9 @@ fn modePicker(window: *Window, context: *ui.Frame, comptime field: []const u8, l
     const group = Rect{ .key = .src(@src()), .style = &style.page_head_control };
     _ = try group.open(context);
     const label = lang.text(label_text);
-    if (window.widgets.pageWidth() >= LABELLED_LEAST_WIDTH) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = label, .style = &style.page_head_label });
+    if (window.widgets.pageWidth() >= MIN_LABELLED_WIDTH) try context.e(Text{ .selectable = false, .key = .src(@src()), .content = label, .style = &style.page_head_label });
     const previous_name = window.widgets.useControlName(label);
+    defer _ = window.widgets.useControlName(previous_name);
     try window.bind.segmentedBox(context, display, field, options);
-    _ = window.widgets.useControlName(previous_name);
     try group.close(context);
 }

@@ -47,8 +47,9 @@ pub fn header(context: *ui.Frame, key: ui.Key, options: Header) !void {
     try line.close(context);
 }
 
-/// `name` is already translated.
-pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, name: []const u8, is_selected: bool) !RowAction {
+/// `name`: already translated.
+/// `table_width`: what `width` returned this frame.
+pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, name: []const u8, table_width: f32, is_selected: bool) !RowAction {
     const alert = subject.alert(window);
     var is_on = subject.isOn(window);
     const line_style: *const ui.Style = if (is_selected) &style.alert_row_selected else if (context.ui().isHoveredWithin(key.hash())) &style.alert_row_lit else &style.alert_row;
@@ -64,8 +65,7 @@ pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, n
         .rule => style.ALERT_DELETE_WIDTH,
     };
     const name_style: *const ui.Style = if (is_selected) &style.alert_name_selected else if (is_on) &style.alert_name else &style.alert_name_off;
-    const room = try width(context) - CHROME_WIDTH - delete_width;
-    try context.e(Text{ .selectable = false, .key = button.key.indexed(20), .content = try widgets.fittedText(context, name, name_style, room), .style = name_style });
+    try context.e(Text{ .selectable = false, .key = button.key.indexed(20), .content = try widgets.fittedText(context, name, name_style, table_width - CHROME_WIDTH - delete_width), .style = name_style });
     try button.close(context);
 
     const previous_name = window.widgets.useControlName(name);

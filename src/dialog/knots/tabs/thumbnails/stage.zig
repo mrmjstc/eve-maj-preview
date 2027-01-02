@@ -29,9 +29,9 @@ const STAGE_KEY: ui.Key = .str("knots.stage");
 const EXAMPLE_KEY: ui.Key = .str("knots.stage.example");
 const EXAMPLE_WIDTH: f32 = 148;
 /// Narrower examples show too little, so they're left out.
-const EXAMPLE_LEAST_WIDTH: f32 = 90;
+const MIN_EXAMPLE_WIDTH: f32 = 90;
 /// What the examples leave the main picture at the least.
-const MAIN_LEAST_WIDTH: f32 = 200;
+const MIN_MAIN_WIDTH: f32 = 200;
 /// Within this many stage pixels a dragged chip locks flush to its anchor.
 const SNAP_DISTANCE: f32 = 5;
 
@@ -130,8 +130,7 @@ pub fn show(window: *Window, context: *ui.Frame, room: [2]f32) !void {
 
 /// Simple Mode has no game alerts.
 fn offeredExamples(window: *Window) []const Example {
-    const all = std.enums.values(Example);
-    return if (window.session.global().get("simple_mode")) all[0..2] else all;
+    return if (window.session.global().get("simple_mode")) &.{ .other, .hovered } else std.enums.values(Example);
 }
 
 /// The examples in a column beside the main picture, which takes the rest; `caption_height` is under each.
@@ -141,7 +140,7 @@ fn fit(size: [2]f32, room: [2]f32, caption_height: f32, example_count: usize) La
     const example_scale = @min(EXAMPLE_WIDTH / size[0], example_room / size[1]);
     const example = picture.scaledSize(size, example_scale);
     const beside = room[0] - example[0] - style.preview_pictures.gap.?;
-    const has_examples = example[0] >= EXAMPLE_LEAST_WIDTH and beside >= MAIN_LEAST_WIDTH;
+    const has_examples = example[0] >= MIN_EXAMPLE_WIDTH and beside >= MIN_MAIN_WIDTH;
     const main_room = [2]f32{ if (has_examples) beside else room[0], room[1] - caption_height };
     const scale = @min(preview_bench.MAX_ENLARGEMENT, @min(main_room[0] / size[0], main_room[1] / size[1]));
     return .{ .main = picture.scaledSize(size, scale), .scale = scale, .example = if (has_examples) example else null, .example_scale = example_scale };
@@ -370,7 +369,7 @@ fn dragTarget(mouse: [2]f64, grab: [2]f32, stage_box: Box, chip_size: [2]f32, st
     };
 }
 
-/// The anchor is the third the chip's centre lands in; offsets are the rest, in real pixels.
+/// Anchored to the third of the thumbnail the chip's centre is in, with offsets from there in real pixels.
 fn dropResult(position: [2]f32, chip_size: [2]f32, stage_size: [2]f32, scale: f32, range: [2]f32) chips.TextPlacement {
     const zone = zoneFor(position, chip_size, stage_size);
     const anchor = draw.anchorOrigin(f32, zone, chip_size, stage_size);

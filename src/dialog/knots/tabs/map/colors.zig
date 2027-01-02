@@ -23,13 +23,6 @@ const PALETTE_MAX_WIDTH: f32 = 168;
 /// The palette's while the stage is narrow.
 const PALETTE_NARROW_WIDTH: f32 = 96;
 
-/// One of several colours on a row.
-const Swatch = struct {
-    field: []const u8,
-    /// Under it; the same in every language.
-    caption: []const u8,
-};
-
 const ALLIANCES = [_][]const Swatch{
     &.{ .{ .field = "alliance1_color", .caption = "1" }, .{ .field = "alliance2_color", .caption = "2" }, .{ .field = "alliance3_color", .caption = "3" }, .{ .field = "alliance4_color", .caption = "4" }, .{ .field = "alliance5_color", .caption = "5" } },
     &.{ .{ .field = "alliance6_color", .caption = "6" }, .{ .field = "alliance7_color", .caption = "7" }, .{ .field = "alliance8_color", .caption = "8" }, .{ .field = "alliance9_color", .caption = "9" }, .{ .field = "alliance10_color", .caption = "10" } },
@@ -43,6 +36,13 @@ comptime {
     for (ALLIANCES) |line| count += line.len;
     if (count != config.MapColors.alliance_color_count) @compileError("every alliance colour needs a swatch");
 }
+
+/// One of several colours on a row.
+const Swatch = struct {
+    field: []const u8,
+    /// Under it; the same in every language.
+    caption: []const u8,
+};
 
 /// The stage head's choice of palette, which fills in every colour of the map.
 pub fn palettePicker(window: *Window, context: *ui.Frame, has_room: bool) !void {
@@ -59,12 +59,12 @@ pub fn palettePicker(window: *Window, context: *ui.Frame, has_room: bool) !void 
     window.search.captureText(name);
     try context.e(Text{ .selectable = false, .key = .src(@src()), .content = name, .style = &style.preview_stage_label });
     const previous_name = window.widgets.useControlName(name);
+    defer _ = window.widgets.useControlName(previous_name);
     const select_style = try widgets.cappedSelect(context, labels.items, if (has_room) PALETTE_MAX_WIDTH else PALETTE_NARROW_WIDTH);
     if (try window.bind.optionBox(context, .str("knots.map.palette"), labels.items, selected_index, select_style)) |index| {
         // Custom, past the palettes, is only ever the one already picked.
         if (index < palettes.len) map.set("colors", palettes[index].colors());
     }
-    _ = window.widgets.useControlName(previous_name);
 }
 
 pub fn backgroundAndNames(window: *Window, context: *ui.Frame, ref: ColorsRef) !void {

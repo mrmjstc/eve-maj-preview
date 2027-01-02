@@ -161,10 +161,9 @@ fn howKeysWork(window: *Window, context: *ui.Frame) !void {
         .hint = "Lit keys are taken, red ones twice.",
         .picker = keys_in_use.layerPicker(window),
     });
-    const page_width = window.widgets.pageWidth();
-    const is_beside = page_width - 2 * style.SECTION_EDGE - keys_in_use.WIDTH >= style.MIN_KEY_RULES_WIDTH;
+    const is_beside = window.widgets.pageWidth() - 2 * style.SECTION_EDGE - keys_in_use.WIDTH >= style.MIN_KEY_RULES_WIDTH;
     // In a wide window the keyboard starts where the right column under it does.
-    const right_column_width = (page_width - style.COLUMN_GAP) / 2 - style.ROW_INSET;
+    const right_column_width = window.widgets.columnWidth() - style.ROW_INSET;
     const halves = Rect{ .key = .str("knots.hotkeys.halves"), .style = if (is_beside) &style.key_rules_and_keyboard else &style.key_rules_over_keyboard };
     _ = try halves.open(context);
     try keyRules(window, context);

@@ -137,6 +137,7 @@ test {
     _ = @import("notifications/stack.zig");
     _ = @import("notifications/template.zig");
     _ = @import("notifications/worker.zig");
+    _ = @import("palette.zig");
     _ = @import("panels/click_through.zig");
     _ = @import("panels/destinations.zig");
     _ = @import("panels/glyphs.zig");

@@ -24,6 +24,8 @@ const LANE_COUNT = 8;
 const FAR_OFF: f32 = 1e6;
 /// Keeps the cost of two things in one place finite.
 const LEAST_SQUARES: f32 = 1e-3;
+/// In place of 0, which nothing can be divided by and which has no logarithm.
+const TINY: f32 = 1e-6;
 
 /// What a gate costs per squared length; every length is in units of the map's side per system, about the space between two of them.
 const LENGTH_COST: f32 = 0.35;
@@ -47,19 +49,48 @@ const TRIED_SYSTEMS = 1000;
 /// The junctions are untangled this many times in each, for the best.
 const UNTANGLE_TRIES = 3;
 const UNTANGLE_ROUNDS = 250;
-/// The cost a move may add at first, about; it falls to a hundredth of this.
-const START_HEAT: f32 = 6;
+/// The cost a move may add while untangling, about.
+const UNTANGLE_HEAT: Falling = .{ .first = 6, .last = 0.06 };
+/// How far a junction moves at random while untangling, in map widths: up to half at first, to get clear of the tangle it starts in.
+const UNTANGLE_STEP: Falling = .{ .first = 0.5, .last = 0.025 };
 /// The systems grow by this much between two rounds of settling while they unfold.
 const UNFOLD_GROWTH: f32 = 1.3;
 const UNFOLD_DRIFT_ROUNDS = 8;
 const UNFOLD_SETTLE_ROUNDS = 25;
+/// From the space between two systems, as those just unfolded still need room, to a fifth of it.
+const UNFOLD_STEP: Falling = .{ .first = 1, .last = 0.2 };
 /// How often everything drifts apart and settles once all is unfolded.
 const LOOSENING_COUNT = 4;
 const LOOSENING_DRIFT_ROUNDS = 10;
 const LOOSENING_SETTLE_ROUNDS = 4;
+/// Short all along, as the systems have only drifted from where they last settled.
+const LOOSENING_STEP: Falling = .{ .first = 0.5, .last = 0.3 };
 const FINAL_SETTLE_ROUNDS = 60;
+/// Far enough at first to change places with a neighbour, then fine enough to even out the space between them.
+const FINAL_STEP: Falling = .{ .first = 1.5, .last = 0.05 };
+/// A pushed system moves at least this share of its step; the rest is random, so a move that fails one round may work the next.
+const PUSHED_SHARE: f32 = 0.3;
+/// How near a system hops to those it's linked to; up to HOP_SPARE further at random.
+const NEAREST_HOP: f32 = 0.3;
+const HOP_SPARE: f32 = 1.4;
 /// The furthest a system drifts in one round.
 const DRIFT_STEP: f32 = 0.3;
+/// How far it drifts for how hard it's pushed, up to DRIFT_STEP.
+const DRIFT_GAIN: f32 = 0.15;
+/// What's left of a drift after each try that would cross more gates.
+const DRIFT_SHRINK: f32 = 0.4;
+/// Added to the squared distance of what pushes a system, so one almost on top of it doesn't drown out the rest.
+const CROWDING_SOFTENING: f32 = 0.6;
+/// A dead end is tried up to the space between two systems from its root, and by halves down to this in a crowd.
+const NEAREST_DEAD_END: f32 = 5e-3;
+/// How far a bow's tip is first tried from the line between its ends, as a share of that line's length.
+const WIDEST_BOW: f32 = 0.5;
+/// Below this it runs straight.
+const NARROWEST_BOW: f32 = 1e-3;
+/// What's left of a bow after each try with a system inside.
+const BOW_SHRINK: f32 = 0.7;
+/// How much of the widest clear bow is used, as the tip of that one could touch another system.
+const BOW_SHARE: f32 = 0.6;
 /// Of the grid that stands for the space systems should fill.
 const GRID_COLUMNS = 32;
 const GRID_ROWS = 24;
@@ -67,6 +98,10 @@ const GRID_SQUARES = GRID_COLUMNS * GRID_ROWS;
 /// The regions' parts are sized and centred over this many rounds, the centring in the first of them.
 const DIVIDE_ROUNDS = 400;
 const CENTERING_ROUNDS = 60;
+/// The weight a part gains each round for each system it has no room for.
+const WEIGHT_GAIN: f32 = 0.3;
+/// How much of the way to the middle of its part a centre moves each round.
+const CENTERING_SHARE: f32 = 0.1;
 
 /// A place or direction on the map.
 const Vector = @Vector(2, f32);
@@ -110,6 +145,17 @@ const Costs = struct {
     narrow: f32,
 };
 
+/// Falls from `first` to `last` over some rounds, by the same factor each.
+const Falling = struct {
+    first: f32,
+    last: f32,
+
+    /// `progress`: 0 at the first round, nearly 1 at the last.
+    fn valueAt(self: Falling, progress: f32) f32 {
+        return self.first * std.math.pow(f32, self.last / self.first, progress);
+    }
+};
+
 const Link = struct {
     /// The system it leads to.
     slot: u16,
@@ -150,7 +196,7 @@ const Lines = struct {
     }
 };
 
-/// A place belongs to the region with the least squared distance to its center, less its weight, so every region's part is convex.
+/// A place belongs to the region with the least squared distance to its centre, less its weight, so every region's part is convex.
 const Parts = struct {
     count: usize,
     centers: [MAX_REGIONS]Vector = @splat(@splat(0)),
@@ -249,9 +295,9 @@ pub const Spreader = struct {
                 middles[part] += scaled(place, mass);
             }
             for (0..self.parts.count) |part| {
-                self.parts.weights[part] += 0.3 * (wanted[part] - held[part]);
+                self.parts.weights[part] += WEIGHT_GAIN * (wanted[part] - held[part]);
                 if (round >= CENTERING_ROUNDS or held[part] == 0) continue;
-                self.parts.centers[part] += scaled(scaled(middles[part], 1 / held[part]) - self.parts.centers[part], 0.1);
+                self.parts.centers[part] += scaled(scaled(middles[part], 1 / held[part]) - self.parts.centers[part], CENTERING_SHARE);
             }
         }
     }
@@ -442,8 +488,8 @@ pub const Spreader = struct {
             self.usePlaces(&self.starts);
             for (0..UNTANGLE_ROUNDS) |round| {
                 const progress = @as(f32, @floatFromInt(round)) / UNTANGLE_ROUNDS;
-                const heat = START_HEAT * std.math.pow(f32, 0.01, progress);
-                const step = self.size[0] / 2 * std.math.pow(f32, 0.05, progress);
+                const heat = UNTANGLE_HEAT.valueAt(progress);
+                const step = self.size[0] * UNTANGLE_STEP.valueAt(progress);
                 for (0..self.slot_count) |slot| self.shake(slot, heat, step);
             }
             const crossing_count = self.crossingTotal();
@@ -470,7 +516,7 @@ pub const Spreader = struct {
             const wanted = if (attempt < 3) place + self.randomStep(step * @sqrt(random.float(f32))) else self.linkedMiddle(slot, place) + self.randomStep(2 * self.radii[slot] * random.float(f32));
             const tried = self.keptInPart(self.homes[slot], wanted);
             const tried_cost = self.costAt(slot, tried, UNTANGLING);
-            if (tried_cost - cost >= -heat * @log(@max(1e-6, random.float(f32)))) continue;
+            if (tried_cost - cost >= -heat * @log(@max(TINY, random.float(f32)))) continue;
             place = tried;
             cost = tried_cost;
         }
@@ -480,6 +526,10 @@ pub const Spreader = struct {
     fn randomStep(self: *Spreader, length: f32) Vector {
         const angle = self.random_state.random().float(f32) * 2 * std.math.pi;
         return .{ length * @cos(angle), length * @sin(angle) };
+    }
+
+    fn randomHop(self: *Spreader) Vector {
+        return self.randomStep(NEAREST_HOP + HOP_SPARE * self.random_state.random().float(f32));
     }
 
     /// `alone` for a system with no links.
@@ -499,14 +549,14 @@ pub const Spreader = struct {
             self.slot_count += 1;
             if (@as(f32, @floatFromInt(self.slot_count)) < stage_end) continue;
             self.drift(UNFOLD_DRIFT_ROUNDS);
-            self.settle(UNFOLD_SETTLE_ROUNDS, 1, 0.2);
+            self.settle(UNFOLD_SETTLE_ROUNDS, UNFOLD_STEP);
             stage_end *= UNFOLD_GROWTH;
         }
         for (0..LOOSENING_COUNT) |_| {
             self.drift(LOOSENING_DRIFT_ROUNDS);
-            self.settle(LOOSENING_SETTLE_ROUNDS, 0.5, 0.3);
+            self.settle(LOOSENING_SETTLE_ROUNDS, LOOSENING_STEP);
         }
-        self.settle(FINAL_SETTLE_ROUNDS, 1.5, 0.05);
+        self.settle(FINAL_SETTLE_ROUNDS, FINAL_STEP);
     }
 
     fn unfold(self: *Spreader, slot: usize) void {
@@ -551,13 +601,14 @@ pub const Spreader = struct {
     fn roomiestBeside(self: *const Spreader, root: usize) Vector {
         const from = self.placeOf(root);
         const home = self.homes[root];
+        // Where every way is blocked, a hair off its root, so the two don't share a place.
         var best = from + Vector{ 1e-3, 1e-3 };
         var best_room: f32 = 0;
         const way_count = 24;
         for (0..way_count) |way| {
             const angle = 2 * std.math.pi * @as(f32, @floatFromInt(way)) / way_count;
             var reach: f32 = 1;
-            while (reach > 5e-3) : (reach /= 2) {
+            while (reach > NEAREST_DEAD_END) : (reach /= 2) {
                 const place = from + Vector{ reach * @cos(angle), reach * @sin(angle) };
                 if (!self.isInPart(home, place)) continue;
                 const room = self.roomAt(place);
@@ -576,16 +627,15 @@ pub const Spreader = struct {
         const left: Vector = .{ from[1] - to[1], to[0] - from[0] };
         var best: f32 = 0;
         for ([_]f32{ 1, -1 }) |side| {
-            var share: f32 = 0.5;
-            while (share > 1e-3 and share > @abs(best)) : (share *= 0.7) {
+            var share: f32 = WIDEST_BOW;
+            while (share > NARROWEST_BOW and share > @abs(best)) : (share *= BOW_SHRINK) {
                 const tip = middle + scaled(left, side * share);
                 if (!self.isInPart(self.homes[first], tip) or self.hasSystemBetween(from, to, tip)) continue;
                 best = side * share;
                 break;
             }
         }
-        // Short of the widest clear bow, whose tip could touch another system.
-        return scaled(left, 0.6 * best);
+        return scaled(left, BOW_SHARE * best);
     }
 
     /// Whether any system but those at the corners is inside the triangle.
@@ -605,8 +655,8 @@ pub const Spreader = struct {
             for (self.forces[0..self.slot_count], 0..) |*force, slot| force.* = self.crowdingAt(self.placeOf(slot));
             for (self.forces[0..self.slot_count], 0..) |force, slot| {
                 const from = self.placeOf(slot);
-                const length = @max(1e-6, lengthOf(force));
-                var step = scaled(force, @min(DRIFT_STEP, 0.15 * length) / length);
+                const length = @max(TINY, lengthOf(force));
+                var step = scaled(force, @min(DRIFT_STEP, DRIFT_GAIN * length) / length);
                 self.lift(slot);
                 const crossing_count = self.crossingsAt(slot, from);
                 var place = from;
@@ -616,7 +666,7 @@ pub const Spreader = struct {
                         place = tried;
                         break;
                     }
-                    step = scaled(step, 0.4);
+                    step = scaled(step, DRIFT_SHRINK);
                 }
                 self.setPlace(slot, place);
             }
@@ -625,14 +675,13 @@ pub const Spreader = struct {
 
     /// Which way, and how hard, the systems push away from `place` against the space still to fill.
     fn crowdingAt(self: *const Spreader, place: Vector) Vector {
-        const softening: Lanes = @splat(0.6);
+        const softening = lanes(CROWDING_SOFTENING);
         var push_x: Lanes = @splat(0);
         var push_y: Lanes = @splat(0);
         for (0..blockCount(self.slot_count)) |block| {
             const away_x = lanes(place[0]) - laneBlock(&self.places.x, block);
             const away_y = lanes(place[1]) - laneBlock(&self.places.y, block);
-            const radius = laneBlock(&self.radii, block);
-            const push = lanes(4) * radius * radius / (away_x * away_x + away_y * away_y + softening);
+            const push = massOf(laneBlock(&self.radii, block)) / (away_x * away_x + away_y * away_y + softening);
             push_x += push * away_x;
             push_y += push * away_y;
         }
@@ -646,19 +695,20 @@ pub const Spreader = struct {
         return .{ @reduce(.Add, push_x), @reduce(.Add, push_y) };
     }
 
-    /// Moves each system wherever it costs less, by steps falling from `first_step` to `last_step`.
-    fn settle(self: *Spreader, round_count: usize, first_step: f32, last_step: f32) void {
+    /// Moves each system wherever it costs less.
+    /// `steps`: how far it looks each round, apart from its hops.
+    fn settle(self: *Spreader, round_count: usize, steps: Falling) void {
         const random = self.random_state.random();
         for (0..round_count) |round| {
             const progress = @as(f32, @floatFromInt(round)) / @as(f32, @floatFromInt(round_count));
-            const step = first_step * std.math.pow(f32, last_step / first_step, progress);
+            const step = steps.valueAt(progress);
             for (0..self.slot_count) |slot| {
                 const from = self.placeOf(slot);
                 self.lift(slot);
                 const push = self.pushAt(slot, from);
-                const push_length = @max(1e-6, lengthOf(push));
+                const push_length = @max(TINY, lengthOf(push));
                 var tried: [6]Vector = @splat(from);
-                tried[0] += scaled(push, @min(step, push_length) / push_length * (0.3 + 0.7 * random.float(f32)));
+                tried[0] += scaled(push, @min(step, push_length) / push_length * (PUSHED_SHARE + (1 - PUSHED_SHARE) * random.float(f32)));
                 tried[1] += self.randomStep(step * @sqrt(random.float(f32)));
                 // The others hop out of a crowd, to beside the systems it's linked to.
                 const links = self.linksOf(slot);
@@ -666,8 +716,9 @@ pub const Spreader = struct {
                     const own = links[random.uintLessThan(usize, links.len)];
                     const end = self.placeOf(own.slot);
                     const off = @abs(from - end);
-                    tried[2] = self.linkedMiddle(slot, from) + self.randomStep(0.3 + 1.4 * random.float(f32));
-                    tried[3] = end + self.randomStep(0.3 + 1.4 * random.float(f32));
+                    tried[2] = self.linkedMiddle(slot, from) + self.randomHop();
+                    tried[3] = end + self.randomHop();
+                    // Where its gate would put it on EVE's map, about a space from the other end.
                     tried[4] = end - scaled(own.heading, (0.8 + 0.6 * random.float(f32)) * @sqrt(own.span));
                     // Straight above, below or beside it, whichever is nearer.
                     tried[5] = if (off[0] < off[1]) .{ end[0], from[1] } else .{ from[0], end[1] };
@@ -686,7 +737,7 @@ pub const Spreader = struct {
         }
     }
 
-    /// Which way, and how hard, the other systems and its own links move a lifted system at `place`.
+    /// Which way, and how hard, a lifted system at `place` is pushed: down the slope of closenessAt and of its own links' length cost.
     fn pushAt(self: *const Spreader, slot: usize, place: Vector) Vector {
         var push_x: Lanes = @splat(0);
         var push_y: Lanes = @splat(0);
@@ -720,6 +771,7 @@ pub const Spreader = struct {
         if (costs.narrow > 0) cost += costs.narrow * self.narrowness(slot, place);
         const far_side = self.size - place;
         for ([_]f32{ place[0], place[1], far_side[0], far_side[1] }) |distance| {
+            // Some of its room may hang over the edge, so sitting right on it still has a finite cost.
             const room = distance + radius / 2;
             cost += EDGE_COST * radius * radius / @max(LEAST_SQUARES, room * room);
         }
@@ -763,7 +815,7 @@ pub const Spreader = struct {
     /// The cost of systems being near a gate; the one at `end` adds the same wherever the gate starts.
     fn besideSystems(self: *const Spreader, start: Vector, end: Vector) f32 {
         const along = end - start;
-        const length_squares = lanes(@max(1e-6, squaresOf(along)));
+        const length_squares = lanes(@max(TINY, squaresOf(along)));
         var cost: Lanes = @splat(0);
         for (0..blockCount(self.slot_count)) |block| {
             const from_x = laneBlock(&self.places.x, block) - lanes(start[0]);
@@ -784,7 +836,7 @@ pub const Spreader = struct {
         const along_y = laneBlock(&self.lines.second_y, block) - first_y;
         const from_x = lanes(place[0]) - first_x;
         const from_y = lanes(place[1]) - first_y;
-        const length_squares = @max(along_x * along_x + along_y * along_y, lanes(1e-6));
+        const length_squares = @max(along_x * along_x + along_y * along_y, lanes(TINY));
         const progress = clampedShare((from_x * along_x + from_y * along_y) / length_squares);
         const away_x = from_x - progress * along_x;
         const away_y = from_y - progress * along_y;
@@ -872,6 +924,7 @@ pub const Spreader = struct {
     /// How far `place` is past the edge of `home` toward `other`, less the room kept along it; null inside.
     fn excessOver(self: *const Spreader, home: usize, other: usize, place: Vector) ?Vector {
         const apart = self.parts.centers[other] - self.parts.centers[home];
+        // Two regions can start around the same middle.
         const length = @max(1e-3, lengthOf(apart));
         const unit = scaled(apart, 1 / length);
         const edge = (length * length + self.parts.weights[home] - self.parts.weights[other]) / (2 * length) - REGION_INSET;
@@ -916,13 +969,18 @@ fn blockCount(count: usize) usize {
     return (count + LANE_COUNT - 1) / LANE_COUNT;
 }
 
+/// The mass setMass gave `radius`; 0 for what isn't on the map, unlike `masses`.
+fn massOf(radius: Lanes) Lanes {
+    return lanes(4) * radius * radius;
+}
+
 fn clampedShare(share: Lanes) Lanes {
     return @min(lanes(1), @max(lanes(0), share));
 }
 
 /// Nothing from BESIDE_REACH off, and rising fast from there.
 fn besideCost(squares: Lanes, radius: Lanes) Lanes {
-    const wanted = lanes(4) * radius * radius / @max(squares, lanes(LEAST_SQUARES));
+    const wanted = massOf(radius) / @max(squares, lanes(LEAST_SQUARES));
     return @max(lanes(0), wanted - lanes(1 / (BESIDE_REACH * BESIDE_REACH)));
 }
 
@@ -945,7 +1003,7 @@ fn narrownessOf(first: Vector, second: Vector) f32 {
 
 /// Of length 1, or 0 when `vector` is.
 fn unitOf(vector: Vector) Vector {
-    return scaled(vector, 1 / @max(1e-6, lengthOf(vector)));
+    return scaled(vector, 1 / @max(TINY, lengthOf(vector)));
 }
 
 /// Above 0 when `point` is on one side of the line from `start` to `end`, below on the other.

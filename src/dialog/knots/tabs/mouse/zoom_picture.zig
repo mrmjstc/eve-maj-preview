@@ -20,7 +20,7 @@ const SMALL_ROOM = [2]f32{ 150, 84 };
 const OFF_ROOM = [2]f32{ 120, 68 };
 const OFF_HEIGHT: f32 = OFF_ROOM[1] + 2 * MARGIN;
 /// Narrower thumbnails show too little, so a stronger zoom shrinks to fit instead, as it does on a monitor.
-const SMALL_LEAST_WIDTH: f32 = 72;
+const MIN_SMALL_WIDTH: f32 = 72;
 /// The one in the middle is under the mouse.
 const SAMPLE_NAMES = [_][]const u8{ "Pilot Bravo", "Pilot Alpha", "Pilot Charlie" };
 
@@ -74,7 +74,7 @@ fn smallScale(size: [2]f32, zoom_factor: f32, room: [2]f32) f32 {
     const reach = zoom_factor - 0.5;
     const fitted = [2]f32{ (room[0] / 2 - MARGIN) / reach, (room[1] / 2 - MARGIN) / reach };
     const largest = picture.scaleToFit(size, SMALL_ROOM);
-    return @min(largest, @max(picture.scaleToFit(size, fitted), SMALL_LEAST_WIDTH / size[0]));
+    return @min(largest, @max(picture.scaleToFit(size, fitted), MIN_SMALL_WIDTH / size[0]));
 }
 
 /// `box`: its left, top, right and bottom in the scene.

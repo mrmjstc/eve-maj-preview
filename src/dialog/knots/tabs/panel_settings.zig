@@ -17,7 +17,7 @@ pub const Panel = enum { list, history, map, intel };
 
 /// The stage head's control for every panel's look.
 /// `panel`: keys it apart from the other panels' tabs.
-/// `has_hint_room`: otherwise it leaves out what it applies to.
+/// `has_hint_room`: false leaves out the hint that every panel shares it.
 pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel, has_hint_room: bool) !void {
     const key = ui.Key.str("knots.panel.theme").indexed(@backingInt(panel));
     const label = lang.text("Panel Theme");
@@ -30,8 +30,8 @@ pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel, h
     var profile = window.session.profile();
     profile.index = @backingInt(panel);
     const previous_name = window.widgets.useControlName(label);
+    defer _ = window.widgets.useControlName(previous_name);
     try window.bind.segmentedBox(context, profile, "panel_theme", &.{ "EVE", "EVE-Maj" });
-    _ = window.widgets.useControlName(previous_name);
 }
 
 /// The Window part every panel's tab has: its look, where it opens and when it hides, skipping any setting `ref`'s section lacks.

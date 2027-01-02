@@ -1,6 +1,7 @@
 //! The configuration window's frame: its sidebar, the open page, the Save footer and the unsaved-changes prompts; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const color_convert = @import("color_convert.zig");
 const style = @import("style.zig");
 const widgets = @import("widgets.zig");
 const glyphs = @import("glyphs.zig");
@@ -448,9 +449,7 @@ fn applyAccent(window: *Window, context: *ui.Frame) void {
     const theme = &context.ui().theme;
     theme.primary = .rgba(r, g, b, 255);
     theme.accented = .rgba(towardWhite(r), towardWhite(g), towardWhite(b), 255);
-    const luminance = (0.299 * @as(f32, @floatFromInt(r)) + 0.587 * @as(f32, @floatFromInt(g)) + 0.114 * @as(f32, @floatFromInt(b))) / 255.0;
-    // Past this brightness, dark text reads better on the accent than light text does.
-    theme.on_primary = if (luminance > 0.55) style.INK_DARK else style.INK_LIGHT;
+    theme.on_primary = color_convert.fromArgb(palette.inkFor(argb));
 }
 
 /// The hover shade.

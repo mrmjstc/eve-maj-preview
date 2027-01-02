@@ -105,7 +105,7 @@ pub const Tab = enum {
         };
     }
 
-    /// Any of its pages is.
+    /// True while any of its pages is offered.
     pub fn isOffered(self: Tab, mode: Mode) bool {
         for (std.enums.values(Page)) |page| {
             if (page.tab() == self and page.isOffered(mode)) return true;

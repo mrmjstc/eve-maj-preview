@@ -26,10 +26,10 @@ const BUILT_IN_ROW_KEY: ui.Key = .str("knots.placement.built_in_space");
 const PANE_KEY: ui.Key = .str("knots.placement.spaces");
 /// With more, they scroll.
 const MOST_SHOWN = 6;
-/// What a row's switch indexes its Ref by on top of the space's own index, so it isn't keyed as the one over the settings.
+/// Added to a space's index to key its row's switch apart from the one over its settings.
 const SWITCH_INDEX = spaces.MAX_SPACES;
 
-/// What's become of a space, in its row.
+/// What a space's row says after its name.
 const Note = struct {
     /// Already translated.
     text: []const u8 = "",
@@ -63,7 +63,7 @@ const List = struct {
         const grid_row: GridRow = try .open(context, key, .{
             .name = name,
             .look = .{ .is_shown = space.enabled or !has_switch, .color = self.hues[index] },
-            .is_selected = isPicked(window, space),
+            .is_selected = window.kept.placement.isSpacePicked(space),
             .is_found = window.search.sectionMatches(picker.sectionOf(.space).hash()),
             .width = self.row_width,
             .end_width = (if (has_switch) preview_bench.SWITCH_ROOM else 0) + if (note_room > 0) note_room + style.part_row.gap.? else 0,
@@ -74,8 +74,8 @@ const List = struct {
         if (has_switch) {
             ref.index += SWITCH_INDEX;
             const previous_name = window.widgets.useControlName(name);
+            defer _ = window.widgets.useControlName(previous_name);
             try window.bind.switchBox(context, ref, "enabled");
-            _ = window.widgets.useControlName(previous_name);
         }
         try grid_row.close(context);
         if (grid_row.is_clicked) stage.pickSpace(window, context, space.id);
@@ -113,7 +113,7 @@ pub fn show(window: *Window, context: *ui.Frame, card: preview_bench.Grid, index
         if (try order.next(context, position)) try list.row(context, key, built_in_count + position, null);
     }
     if (try order.end(context)) |lifted| {
-        const line_style = GridRow.lineStyle(.{ .is_selected = isPicked(window, &items[built_in_count + lifted]), .is_lit = true });
+        const line_style = GridRow.lineStyle(.{ .is_selected = window.kept.placement.isSpacePicked(&items[built_in_count + lifted]), .is_lit = true });
         try list.row(context, ROW_KEY.indexed(lifted), built_in_count + lifted, try order.liftedStyle(context, pane.content.key, line_style));
     }
     for (0..built_in_count) |built_in_index| try list.row(context, BUILT_IN_ROW_KEY.indexed(built_in_index), built_in_index, null);
@@ -134,9 +134,4 @@ pub fn show(window: *Window, context: *ui.Frame, card: preview_bench.Grid, index
     const added = profile.append("thumbnail_spaces", .{ .name = lang.text("New Space") }) orelse return;
     stage.pickSpace(window, context, added.get("id"));
     window.widgets.scrollToEnd(context, PANE_KEY);
-}
-
-fn isPicked(window: *const Window, space: *const ThumbnailSpace) bool {
-    const kept = &window.kept.placement;
-    return kept.picker.selected == .space and kept.space_id == space.id;
 }

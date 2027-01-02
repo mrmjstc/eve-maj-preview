@@ -206,6 +206,60 @@ pub const Painter = struct {
         return .{ .paint = paint, .legends = self.legends(scene, &paint) };
     }
 
+    /// The title card in `box`; `accent` is set while it's lit.
+    pub fn drawTitle(self: *const Painter, canvas: pixel_buffer.Canvas, writer: *Writer, fonts: MapFonts, box: Rect, accent: ?u32) void {
+        const theme = writer.theme;
+        const title = titleText(self.state);
+        writer.select(fonts.heading_font);
+        look.drawTitleCard(canvas, theme, box, accent);
+        const x = box.left + look.TITLE_PADDING_X;
+        const y = look.centredTop(box, fonts.heading_height);
+        const room = box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - x;
+        look.drawChevron(canvas, theme, x + @min(writer.width(title.slice()), room) + look.CHEVRON_OFFSET, y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
+        _ = writer.drawFitted(title.slice(), x, y, theme.colors.title, room);
+    }
+
+    /// A pin over each system with clients in it, or each region in New Eden; call once the names on the map are placed.
+    pub fn clientPins(self: *const Painter, paint: *const MapPaint) client_pins.Pins {
+        if (self.state.marks.slice().len == 0) return .{};
+        if (self.state.is_picking_region) return self.regionPins();
+        const layout = &self.state.layout;
+        var places: [marks.MAX_MARKS]client_pins.Place = undefined;
+        var place_count: usize = 0;
+        for (self.state.marks.slice()) |mark| {
+            const node = layout.nodes[(layout.nodeOf(mark.system) orelse continue).toInt()];
+            // In the roster's order, so switching clients moves no pin.
+            if (isPlaced(places[0..place_count], mark.system)) continue;
+            const is_focus = self.state.focus_system == mark.system;
+            const marker_reach = if (is_focus) self.focusRadius(paint, mark.system) else self.markerRadiusOf(paint, mark.system) + PIN_RIM;
+            places[place_count] = .{
+                .mark = self.state.marks.leadOf(mark.system) orelse mark,
+                .client_count = self.state.marks.countAt(mark.system),
+                .x = node.x,
+                .y = node.y,
+                .reach = @intFromFloat(@ceil(marker_reach)),
+            };
+            place_count += 1;
+        }
+        var markers_shown: [layout_mod.MAX_NODES]client_pins.Marker = undefined;
+        for (layout.nodes[0..layout.node_count], markers_shown[0..layout.node_count]) |node, *marker| {
+            marker.* = .{ .x = node.x, .y = node.y, .radius = self.markerRadiusOf(paint, node.system) };
+        }
+        var labels: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_GROUPS]Rect = undefined;
+        var label_count: usize = 0;
+        inline for (.{ layout.nodes[0..layout.node_count], layout.exits[0..layout.exit_count], layout.portals[0..layout.portal_count] }) |placed| {
+            for (placed) |item| {
+                labels[label_count] = item.label orelse continue;
+                label_count += 1;
+            }
+        }
+        for (layout.region_labels[0..layout.group_count]) |region_label| {
+            labels[label_count] = region_label orelse continue;
+            label_count += 1;
+        }
+        return .init(places[0..place_count], .{ .markers = markers_shown[0..layout.node_count], .labels = labels[0..label_count] });
+    }
+
     /// The metric's legend, or the jump range's while one shows, or both in Range View, then any for storms and incursions.
     fn legends(self: *const Painter, scene: Scene, paint: *const MapPaint) Legends {
         var shown: Legends = .{};
@@ -396,19 +450,6 @@ pub const Painter = struct {
         }
     }
 
-    /// The title card in `box`; `accent` is set while it's lit.
-    pub fn drawTitle(self: *const Painter, canvas: pixel_buffer.Canvas, writer: *Writer, fonts: MapFonts, box: Rect, accent: ?u32) void {
-        const theme = writer.theme;
-        const title = titleText(self.state);
-        writer.select(fonts.heading_font);
-        look.drawTitleCard(canvas, theme, box, accent);
-        const x = box.left + look.TITLE_PADDING_X;
-        const y = look.centredTop(box, fonts.heading_height);
-        const room = box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - x;
-        look.drawChevron(canvas, theme, x + @min(writer.width(title.slice()), room) + look.CHEVRON_OFFSET, y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
-        _ = writer.drawFitted(title.slice(), x, y, theme.colors.title, room);
-    }
-
     /// The cards over the map: its title, Reset View, the metric, span and toggle bars, and the map controls.
     fn drawChrome(self: *const Painter, bitmap: *const OverlayBitmap, writer: *Writer, fonts: MapFonts) void {
         const chrome = &self.state.chrome;
@@ -500,47 +541,6 @@ pub const Painter = struct {
         }
     }
 
-    /// A pin over each system with clients in it, or each region in New Eden; call once the names on the map are placed.
-    pub fn clientPins(self: *const Painter, paint: *const MapPaint) client_pins.Pins {
-        if (self.state.marks.slice().len == 0) return .{};
-        if (self.state.is_picking_region) return self.regionPins();
-        const layout = &self.state.layout;
-        var places: [marks.MAX_MARKS]client_pins.Place = undefined;
-        var place_count: usize = 0;
-        for (self.state.marks.slice()) |mark| {
-            const node = layout.nodes[(layout.nodeOf(mark.system) orelse continue).toInt()];
-            // In the roster's order, so switching clients moves no pin.
-            if (isPlaced(places[0..place_count], mark.system)) continue;
-            const is_focus = self.state.focus_system == mark.system;
-            const marker_reach = if (is_focus) self.focusRadius(paint, mark.system) else self.markerRadiusOf(paint, mark.system) + PIN_RIM;
-            places[place_count] = .{
-                .mark = self.state.marks.leadOf(mark.system) orelse mark,
-                .client_count = self.state.marks.countAt(mark.system),
-                .x = node.x,
-                .y = node.y,
-                .reach = @intFromFloat(@ceil(marker_reach)),
-            };
-            place_count += 1;
-        }
-        var markers_shown: [layout_mod.MAX_NODES]client_pins.Marker = undefined;
-        for (layout.nodes[0..layout.node_count], markers_shown[0..layout.node_count]) |node, *marker| {
-            marker.* = .{ .x = node.x, .y = node.y, .radius = self.markerRadiusOf(paint, node.system) };
-        }
-        var labels: [layout_mod.MAX_NODES + layout_mod.MAX_EXITS + layout_mod.MAX_PORTALS + layout_mod.MAX_GROUPS]Rect = undefined;
-        var label_count: usize = 0;
-        inline for (.{ layout.nodes[0..layout.node_count], layout.exits[0..layout.exit_count], layout.portals[0..layout.portal_count] }) |placed| {
-            for (placed) |item| {
-                labels[label_count] = item.label orelse continue;
-                label_count += 1;
-            }
-        }
-        for (layout.region_labels[0..layout.group_count]) |region_label| {
-            labels[label_count] = region_label orelse continue;
-            label_count += 1;
-        }
-        return .init(places[0..place_count], .{ .markers = markers_shown[0..layout.node_count], .labels = labels[0..label_count] });
-    }
-
     fn regionPins(self: *const Painter) client_pins.Pins {
         var places: [universe.REGION_COUNT]client_pins.Place = undefined;
         var place_count: usize = 0;
@@ -591,8 +591,7 @@ pub const Painter = struct {
 
     /// Before any ring, and grown by the system's traffic.
     fn markerRadiusOf(self: *const Painter, paint: *const MapPaint, system: SystemIndex) f32 {
-        const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[system.toInt()]) else 0;
-        return look.markerRadius(value, paint.peak) * look.markerScale(self.state.layout.view.zoom);
+        return look.markerRadius(paint.metricValue(system), paint.peak) * look.markerScale(self.state.layout.view.zoom);
     }
 
     /// The selected system's disc, out past its ring.
@@ -658,7 +657,7 @@ pub const Painter = struct {
         if (self.state.focusNode()) |node| look.drawFocusMark(canvas, node.x, node.y, self.focusRadius(paint, node.system), self.colors.selected_system_color);
 
         for (layout.nodes[0..layout.node_count], 0..) |node, node_index| {
-            const value = if (paint.traffic) |traffic| metric_segments.metricValue(paint.metric, traffic[node.system.toInt()]) else 0;
+            const value = paint.metricValue(node.system);
             const radius = look.markerRadius(value, paint.peak) * scale;
             const ring_radius = radius + markers.RING_GAP;
             const is_focus = self.state.focus_system == node.system;

@@ -602,7 +602,7 @@ fn hotkeyGroups(draft: *Draft, ini: *const Ini) !void {
         try draft.put(fields, "forwardKey", try values.keysValue(draft.arena, group.forward.list));
         try draft.put(fields, "backwardKey", try values.keysValue(draft.arena, group.backward.list));
         if (group.includes_login_clients) |is_included| try draft.put(fields, "includeNotLoggedIn", .{ .bool = is_included });
-        if (group.stops_at_ends) |does_stop| try draft.put(fields, "stopAtEnds", .{ .bool = does_stop });
+        if (group.stops_at_ends) |stops| try draft.put(fields, "stopAtEnds", .{ .bool = stops });
 
         if (!group.forward.list.isEmpty() or !group.backward.list.isEmpty()) try draft.note("Hotkey group \"{name}\": forward/backward key(s) were decoded from EVE-APM Preview's internal hotkey format - please confirm they're correct.", &.{.{ .name = "name", .value = name }});
         if (group.forward.has_unsupported) try draft.note("Hotkey group \"{name}\": forward key can't be represented as a keyboard hotkey (mouse button or unsupported) and was skipped.", &.{.{ .name = "name", .value = name }});

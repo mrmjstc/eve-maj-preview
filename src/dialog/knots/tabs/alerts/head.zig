@@ -89,7 +89,7 @@ fn testAlert(window: *Window, kind: notification.Kind, alert: config.Alert) void
     };
 }
 
-/// A box for what it says, or one after each of a two-state alert's states.
+/// A box for what the alert says; an alert with two states gets one after each state's name.
 fn texts(window: *Window, context: *ui.Frame, key: ui.Key, alert: AlertRef, kind: notification.Kind) !void {
     const fields = [_]TextField{ .custom_text, .custom_text_alt };
     const shown_fields = fields[0..if (notification.altState(kind) == null) 1 else 2];

@@ -18,8 +18,8 @@ pub const GAME_KINDS = blk: {
     break :blk listed;
 };
 
-pub fn full(notification_type: notification.Kind) []const u8 {
-    return switch (notification_type) {
+pub fn full(kind: notification.Kind) []const u8 {
+    return switch (kind) {
         .aggression_cant_jump => "Aggression Can't Jump",
         .ansiblex_low_capacitor => "Ansiblex Low Capacitor",
         .asteroid_depleted => "Asteroid Depleted",
@@ -72,8 +72,8 @@ pub fn full(notification_type: notification.Kind) []const u8 {
 }
 
 /// For the table, whose names have less room than `full`'s.
-pub fn short(notification_type: notification.Kind) []const u8 {
-    return switch (notification_type) {
+pub fn short(kind: notification.Kind) []const u8 {
+    return switch (kind) {
         .aggression_cant_jump => "Aggression Timer",
         .ansiblex_low_capacitor => "Ansiblex Low Cap",
         .asteroid_depleted => "Asteroid Empty",
