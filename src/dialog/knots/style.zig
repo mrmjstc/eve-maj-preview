@@ -1412,7 +1412,7 @@ pub const placeholder_chip: Style = plain_button.with(.{ .height = .fixed(22), .
 
 /// A typed hotkey's box: wide enough for a long combo.
 pub const hotkey_input: Style = text_input.with(.{ .width = .{ .kind = .fit, .min = 130 } });
-pub const hotkey_prompt: Style = .{ .foreground = .{ .color = MUTED } };
+pub const hotkey_prompt: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 pub const HOTKEY_REMOVE_SIZE = 14;
 /// How far the remove badge reaches past its combo's top-right corner.
 pub const HOTKEY_REMOVE_OVERHANG = 3;
@@ -1442,10 +1442,13 @@ pub const hotkey_row: Style = inline_row.with(.{ .width = .fit(), .justify = .en
 /// Around the + after a hotkey's combos: set further off than the row's gap, so it reads as an action rather than another combo.
 pub const hotkey_add_gap: Style = .{ .padding = .init(0, 0, 0, 8) };
 /// One of a pair's two keys, wide enough for most that the pairs' columns line up from row to row.
-pub const hotkey_pair_cell: Style = .{ .width = .{ .kind = .fit, .min = 116 }, .direction = .row, .@"align" = .center, .justify = .end };
+pub const hotkey_pair_cell: Style = .{ .width = .{ .kind = .fit, .min = HOTKEY_PAIR_MIN_WIDTH }, .direction = .row, .@"align" = .center, .justify = .end };
+pub const HOTKEY_PAIR_MIN_WIDTH = 116;
 /// Names the columns over a card's pairs, set in like their rows.
 pub const hotkey_pair_head: Style = .{ .width = .grow(), .direction = .row, .justify = .end, .gap = row_controls.gap, .padding = .init(8, ROW_INSET, 0, ROW_INSET) };
 pub const hotkey_pair_head_text: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
+/// Around a pair column's name, as wide as the widest of the names and the buttons under them.
+pub const hotkey_pair_name: Style = .{ .direction = .row, .justify = .center };
 /// How hotkeys behave beside the keyboard of taken keys, or over it in a narrow window.
 pub const key_rules_and_keyboard: Style = .{ .width = .grow(), .direction = .row, .@"align" = .stretch, .gap = ROW_INSET };
 pub const key_rules_over_keyboard: Style = key_rules_and_keyboard.with(.{ .direction = .column, .gap = 0 });

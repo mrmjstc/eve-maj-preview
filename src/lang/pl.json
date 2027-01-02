@@ -788,7 +788,7 @@
   "Oldest logout first.": "Od najdawniej wylogowanego.",
   "Back to the client you were in before this one.": "Wraca do klienta, w którym byłeś przed tym.",
   "Those with a recent alert.": "Te z niedawnym alertem.",
-  "Only the characters you've excluded.": "Tylko wykluczone postacie.",
+  "Only those you've excluded.": "Tylko wykluczone postacie.",
   "Skips the client you're in when cycling, or stops skipping it.": "Pomija przy przełączaniu klienta, w którym jesteś, albo przestaje go pomijać.",
   "Every EVE client at once.": "Wszystkie klienty EVE naraz.",
   "Hides or shows thumbnails and the Client List.": "Ukrywa lub pokazuje miniatury i listę klientów.",

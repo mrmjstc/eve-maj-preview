@@ -24,7 +24,7 @@ const CYCLING_ROWS = SIMPLE_CYCLING_ROWS ++ [_]Row{
 };
 const SPECIAL_CYCLING_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_previous_notified", .next = "hotkey_cycle_notified", .hint = "Those with a recent alert." } },
-    .{ .pair = .{ .previous = "hotkey_previous_excluded", .next = "hotkey_next_excluded", .hint = "Only the characters you've excluded." } },
+    .{ .pair = .{ .previous = "hotkey_previous_excluded", .next = "hotkey_next_excluded", .hint = "Only those you've excluded." } },
 };
 /// Apart from the other actions, as what Close All leaves open is drawn after them.
 const CLOSE_ROWS = [_]Row{

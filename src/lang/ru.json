@@ -788,7 +788,7 @@
   "Oldest logout first.": "Начиная с самого давнего выхода.",
   "Back to the client you were in before this one.": "Возвращает в клиент, в котором вы были до этого.",
   "Those with a recent alert.": "Те, у кого недавно было оповещение.",
-  "Only the characters you've excluded.": "Только исключённые персонажи.",
+  "Only those you've excluded.": "Только исключённые персонажи.",
   "Skips the client you're in when cycling, or stops skipping it.": "Пропускает при переборе клиент, в котором вы находитесь, или возвращает его.",
   "Every EVE client at once.": "Все клиенты EVE разом.",
   "Hides or shows thumbnails and the Client List.": "Скрывает или показывает миниатюры и список клиентов.",
