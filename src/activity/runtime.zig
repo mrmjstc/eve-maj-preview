@@ -88,6 +88,36 @@ pub const Trackers = struct {
         self.destroy(ping_mod.Tracker, &self.ping, null);
     }
 
+    /// `now` is the tick's start, so the schedule holds however long the work takes.
+    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
+        const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
+        for (std.enums.values(Surface)) |surface| self.pushRates(config, surface, context);
+
+        if (schedule.isDue(now.elapsedSince(self.last_alert_check), ALERT_CHECK_INTERVAL_MS, tick_interval_ms)) {
+            self.last_alert_check = now;
+            self.checkAlerts(notifier, config, windows, now);
+        }
+
+        self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
+        if (self.resources) |tracker| {
+            if (schedule.isDue(now.elapsedSince(self.last_resource_update), config.resources.update_interval_ms, tick_interval_ms)) {
+                self.last_resource_update = now;
+                pushResources(tracker, notifier.roster, windows, now);
+            }
+        }
+
+        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
+        if (self.ping) |tracker| {
+            var has_changed = tracker.poll();
+            if (schedule.isDue(now.elapsedSince(self.last_ping_update), config.ping.update_interval_ms, tick_interval_ms)) {
+                self.last_ping_update = now;
+                tracker.sample(windows);
+                has_changed = true;
+            }
+            if (has_changed) pushPing(tracker, notifier.roster, windows);
+        }
+    }
+
     fn reconcile(self: *Trackers, comptime T: type, slot: *?*T, is_enabled: bool, window_seconds: WindowSeconds, label: []const u8) void {
         if (!is_enabled) {
             self.destroy(T, slot, label);
@@ -130,36 +160,6 @@ pub const Trackers = struct {
         tracker.deinit();
         self.allocator.destroy(tracker);
         if (label) |name| slog.debug("Cleaned up {s} tracker", .{name});
-    }
-
-    /// `now` is the tick's start, so the schedule holds however long the work takes.
-    pub fn tick(self: *Trackers, config: *const Config, windows: []const scout.EveWindow, now: clock.Ticks, tick_interval_ms: u64, notifier: *const Notifier) void {
-        const context: TickContext = .{ .roster = notifier.roster, .windows = windows, .now = now, .tick_interval_ms = tick_interval_ms };
-        for (std.enums.values(Surface)) |surface| self.pushRates(config, surface, context);
-
-        if (schedule.isDue(now.elapsedSince(self.last_alert_check), ALERT_CHECK_INTERVAL_MS, tick_interval_ms)) {
-            self.last_alert_check = now;
-            self.checkAlerts(notifier, config, windows, now);
-        }
-
-        self.setupSampler(resources_mod.ResourceTracker, &self.resources, config.tracksResources(), "Resource usage");
-        if (self.resources) |tracker| {
-            if (schedule.isDue(now.elapsedSince(self.last_resource_update), config.resources.update_interval_ms, tick_interval_ms)) {
-                self.last_resource_update = now;
-                pushResources(tracker, notifier.roster, windows, now);
-            }
-        }
-
-        self.setupSampler(ping_mod.Tracker, &self.ping, config.tracksPing(), "Ping");
-        if (self.ping) |tracker| {
-            var has_changed = tracker.poll();
-            if (schedule.isDue(now.elapsedSince(self.last_ping_update), config.ping.update_interval_ms, tick_interval_ms)) {
-                self.last_ping_update = now;
-                tracker.sample(windows);
-                has_changed = true;
-            }
-            if (has_changed) pushPing(tracker, notifier.roster, windows);
-        }
     }
 
     /// A tracker can be running for its alerts or the other surface alone, when a pushed rate would only cause redraws.

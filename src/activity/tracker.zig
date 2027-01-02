@@ -270,17 +270,6 @@ pub const MiningWindow = struct {
         return if (rate > average_m3 * (1 + STEADY_SHARE)) .up else .steady;
     }
 
-    /// From when the game logs why a laser stopped, or another keeps to a cycle it missed, until every laser mines again.
-    fn hasIdleLaser(self: *MiningWindow, now: Ticks) bool {
-        self.updateIdle(now);
-        return self.logged_stop != null or self.is_miss_proven;
-    }
-
-    /// Warm-up runs to the newest yield, since yields come in cycles.
-    fn computeRate(self: *const MiningWindow, now: Ticks, surface: Surface) ?f32 {
-        return self.ring.rate("m3", now, surface, .to_newest);
-    }
-
     pub fn computeIskRate(self: *const MiningWindow, now: Ticks, surface: Surface) ?f32 {
         return self.ring.rate("isk", now, surface, .to_newest);
     }
@@ -295,6 +284,26 @@ pub const MiningWindow = struct {
         if (self.is_idle_alerted or !self.hasSatIdle(now, idle_ms)) return false;
         self.is_idle_alerted = true;
         return true;
+    }
+
+    /// True once when nothing has been mined for `stopped_window_ms`, or for a whole cycle if that's longer; the next yield re-arms it.
+    pub fn checkStoppedAlert(self: *MiningWindow, now: Ticks, stopped_window_ms: u64) bool {
+        if (self.ring.last_hit.isZero()) return false;
+        if (now.elapsedSince(self.ring.last_hit) < @max(stopped_window_ms, self.lasers.overdueAfterMs())) return false;
+        if (!self.last_stopped_alert.isZero()) return false;
+        self.last_stopped_alert = now;
+        return true;
+    }
+
+    /// From when the game logs why a laser stopped, or another keeps to a cycle it missed, until every laser mines again.
+    fn hasIdleLaser(self: *MiningWindow, now: Ticks) bool {
+        self.updateIdle(now);
+        return self.logged_stop != null or self.is_miss_proven;
+    }
+
+    /// Warm-up runs to the newest yield, since yields come in cycles.
+    fn computeRate(self: *const MiningWindow, now: Ticks, surface: Surface) ?f32 {
+        return self.ring.rate("m3", now, surface, .to_newest);
     }
 
     fn hasSatIdle(self: *const MiningWindow, now: Ticks, idle_ms: u64) bool {
@@ -327,15 +336,6 @@ pub const MiningWindow = struct {
         self.is_idle_alerted = false;
         self.logged_stop = null;
         self.is_miss_proven = false;
-    }
-
-    /// True once when nothing has been mined for `stopped_window_ms`, or for a whole cycle if that's longer; the next yield re-arms it.
-    pub fn checkStoppedAlert(self: *MiningWindow, now: Ticks, stopped_window_ms: u64) bool {
-        if (self.ring.last_hit.isZero()) return false;
-        if (now.elapsedSince(self.ring.last_hit) < @max(stopped_window_ms, self.lasers.overdueAfterMs())) return false;
-        if (!self.last_stopped_alert.isZero()) return false;
-        self.last_stopped_alert = now;
-        return true;
     }
 };
 

@@ -381,13 +381,6 @@ pub const MapState = struct {
         self.startSystemMap(tree.origin);
     }
 
-    fn startSystemMap(self: *MapState, origin: SystemIndex) void {
-        self.layout.view = .{};
-        self.focus_system = origin;
-        self.is_picking_region = false;
-        self.hover = .none;
-    }
-
     /// Back to the regions, without Range View's range, which was asked for only as a circle; a range marked on the regions stays.
     pub fn leaveSystemMap(self: *MapState) void {
         if (!self.hasSystemMap()) return;
@@ -435,16 +428,6 @@ pub const MapState = struct {
         return if (self.chosen_regions) |*chosen| chosen else &self.regions;
     }
 
-    /// Null off the Intel card.
-    fn intelCardHit(self: *const MapState, point: Point) ?Hover {
-        const card = if (self.intel_card) |*shown| shown else return null;
-        if (card.tabAt(point.x, point.y)) |tab| return .{ .card_tab = tab };
-        if (card.header.containsPoint(point)) return .intel_header;
-        if (card.view.isOnScrollbar(point)) return .intel_scrollbar;
-        if (card.rowAt(point.x, point.y)) |row_index| return if (card.tab == .kills) .{ .kill_row = row_index } else .{ .intel_row = row_index };
-        return if (card.box.containsPoint(point)) .intel_body else null;
-    }
-
     /// Takes the hover to the row now under `pointer`, as a new report moves the rows under one that stays still.
     pub fn followIntelRows(self: *MapState, pointer: Point) void {
         if (self.hover != .intel_row and self.hover != .kill_row and self.hover != .intel_body) return;
@@ -465,11 +448,6 @@ pub const MapState = struct {
         // Back at its top, so a near report is never missed.
         if (card.tab == .intel and has_new_report and !is_in_use) return;
         card.view.scrollTo(last.view.offset);
-    }
-
-    fn isIntelCardInUse(self: *const MapState) bool {
-        if (self.scroll_grip != null or self.menu != null) return true;
-        return self.hover == .intel_row or self.hover == .intel_body or self.hover == .intel_scrollbar or self.hover == .intel_header;
     }
 
     /// While a popup is open, only it and the search box can be hit, the popup first as it can lie over the box.
@@ -623,6 +601,28 @@ pub const MapState = struct {
         hasher.update(std.mem.asBytes(&(self.layers_menu != null)));
         if (self.layers_menu) |*layers_menu| layers_menu.hash(hasher);
         self.marks.hash(hasher);
+    }
+
+    fn startSystemMap(self: *MapState, origin: SystemIndex) void {
+        self.layout.view = .{};
+        self.focus_system = origin;
+        self.is_picking_region = false;
+        self.hover = .none;
+    }
+
+    /// Null off the Intel card.
+    fn intelCardHit(self: *const MapState, point: Point) ?Hover {
+        const card = if (self.intel_card) |*shown| shown else return null;
+        if (card.tabAt(point.x, point.y)) |tab| return .{ .card_tab = tab };
+        if (card.header.containsPoint(point)) return .intel_header;
+        if (card.view.isOnScrollbar(point)) return .intel_scrollbar;
+        if (card.rowAt(point.x, point.y)) |row_index| return if (card.tab == .kills) .{ .kill_row = row_index } else .{ .intel_row = row_index };
+        return if (card.box.containsPoint(point)) .intel_body else null;
+    }
+
+    fn isIntelCardInUse(self: *const MapState) bool {
+        if (self.scroll_grip != null or self.menu != null) return true;
+        return self.hover == .intel_row or self.hover == .intel_body or self.hover == .intel_scrollbar or self.hover == .intel_header;
     }
 };
 

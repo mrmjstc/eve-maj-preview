@@ -1199,17 +1199,6 @@ pub const Widgets = struct {
         return self.styledDeleteButton(context, key, shown, .{ .unarmed = &style.row_delete, .armed = &style.row_delete_armed, .color = color });
     }
 
-    fn styledDeleteButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8, look: DeleteLook) !bool {
-        const button_key = partKey(key, .wrapped);
-        const is_armed = self.isConfirmArmed(context, button_key);
-        const shown = if (is_armed) try joinedName(context, name, lang.text("Confirm")) else name;
-        const tip = Tooltip{ .key = key, .content = if (is_armed) lang.text("Click again to confirm.") else name };
-        _ = try tip.open(context);
-        const is_clicked = try tintedGlyphButton(context, button_key, .delete, shown, "", if (is_armed) look.armed else look.unarmed, false, if (is_armed) style.WHITE else look.color);
-        try tip.close(context);
-        return is_clicked and self.takeConfirmClick(context, button_key);
-    }
-
     /// crossButton that asks for a second click, showing OK meanwhile.
     pub fn confirmCrossButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8) !bool {
         if (!self.isConfirmArmed(context, key)) return try crossButton(context, key, name) and self.takeConfirmClick(context, key);
@@ -1331,6 +1320,22 @@ pub const Widgets = struct {
         return clicked.is_flipped;
     }
 
+    /// Call when the page turns to another item, whose confirm buttons share the last one's keys.
+    pub fn disarmConfirm(self: *Widgets) void {
+        self.pending.confirm_key = null;
+    }
+
+    fn styledDeleteButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8, look: DeleteLook) !bool {
+        const button_key = partKey(key, .wrapped);
+        const is_armed = self.isConfirmArmed(context, button_key);
+        const shown = if (is_armed) try joinedName(context, name, lang.text("Confirm")) else name;
+        const tip = Tooltip{ .key = key, .content = if (is_armed) lang.text("Click again to confirm.") else name };
+        _ = try tip.open(context);
+        const is_clicked = try tintedGlyphButton(context, button_key, .delete, shown, "", if (is_armed) look.armed else look.unarmed, false, if (is_armed) style.WHITE else look.color);
+        try tip.close(context);
+        return is_clicked and self.takeConfirmClick(context, button_key);
+    }
+
     fn openSizedColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, are_side_by_side: bool) !Columns {
         const left_key = key.indexed(1);
         const is_left_hidden = !self.search.columnHasMatches(left_key.hash());
@@ -1374,11 +1379,6 @@ pub const Widgets = struct {
         // This frame already drew it unarmed.
         context.requestRedraw();
         return false;
-    }
-
-    /// Call when the page turns to another item, whose confirm buttons share the last one's keys.
-    pub fn disarmConfirm(self: *Widgets) void {
-        self.pending.confirm_key = null;
     }
 
     /// Keeps a notice in line with the rows or cards around it, where the page or settings column itself leaves no margin; the caller closes it.

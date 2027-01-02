@@ -51,17 +51,6 @@ pub const CharacterOrderCache = struct {
         if (self.map) |*map| map.deinit(allocator);
     }
 
-    fn get(self: *CharacterOrderCache, allocator: std.mem.Allocator, configured: []const Character) !*const std.StringHashMapUnmanaged(usize) {
-        const signature = characterOrderSignature(configured);
-        if (self.map == null or self.signature != signature) {
-            const fresh = try characters.buildCharacterOrderMap(configured, allocator);
-            if (self.map) |*old| old.deinit(allocator);
-            self.map = fresh;
-            self.signature = signature;
-        }
-        return &self.map.?;
-    }
-
     /// Caller owns the returned slice; windows for unconfigured characters sort after configured ones, keeping discovery order among themselves.
     pub fn orderedIndices(self: *CharacterOrderCache, allocator: std.mem.Allocator, configured: []const Character, windows: []const scout.EveWindow) ![]usize {
         const order_map = try self.get(allocator, configured);
@@ -80,6 +69,17 @@ pub const CharacterOrderCache = struct {
 
         std.sort.pdq(usize, indices, Context{ .windows = windows, .order_map = order_map }, Context.lessThan);
         return indices;
+    }
+
+    fn get(self: *CharacterOrderCache, allocator: std.mem.Allocator, configured: []const Character) !*const std.StringHashMapUnmanaged(usize) {
+        const signature = characterOrderSignature(configured);
+        if (self.map == null or self.signature != signature) {
+            const fresh = try characters.buildCharacterOrderMap(configured, allocator);
+            if (self.map) |*old| old.deinit(allocator);
+            self.map = fresh;
+            self.signature = signature;
+        }
+        return &self.map.?;
     }
 };
 

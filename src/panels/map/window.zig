@@ -250,43 +250,10 @@ pub const MapPanelWindow = struct {
         return replaced;
     }
 
-    /// Where a normal window's corner goes: the settings' place once that changes, else where the user left it.
-    fn normalTopLeft(self: *const MapPanelWindow) Point {
-        if (!self.panel.isSettledAt(self.settingsPlace())) return .{ .x = self.config.map_panel.x, .y = self.config.map_panel.y };
-        const home = self.panel.home;
-        const overlay = self.overlay orelse return home;
-        return overlay.restored_top_left orelse .{ .x = home.x - panel_window.frameInset(home), .y = home.y };
-    }
-
-    /// Where the settings put `panel`.
-    fn settingsPlace(self: *const MapPanelWindow) Point {
-        const top_left: Point = .{ .x = self.config.map_panel.x, .y = self.config.map_panel.y };
-        return if (self.overlay == null) top_left else overlayPlace(top_left);
-    }
-
     /// Maximized, or an overlay in place of a maximized window.
     pub fn fillsScreen(self: *const MapPanelWindow) bool {
         const overlay = self.overlay orelse return self.panel.isMaximized();
         return overlay.restored_top_left != null;
-    }
-
-    /// Only what's on the map is drawn, over whatever is beneath the window.
-    fn isMapOnly(self: *const MapPanelWindow) bool {
-        return self.overlay != null and self.config.map_panel.map_only;
-    }
-
-    /// The area the map draws.
-    fn drawnSize(self: *const MapPanelWindow) Size {
-        const overlay = self.overlay orelse return self.panel.clientSize();
-        return overlay.size;
-    }
-
-    /// Takes the settings' size once it changes.
-    fn followSize(self: *MapPanelWindow) void {
-        const size = settingsSize(&self.config.map_panel);
-        const overlay = if (self.overlay) |*shown| shown else return self.panel.followSize(size.width, size.height);
-        if (overlay.settled_size.width == size.width and overlay.settled_size.height == size.height) return;
-        overlay.* = .atSettingsSize(&self.config.map_panel);
     }
 
     pub fn followSettings(self: *MapPanelWindow) void {
@@ -308,19 +275,6 @@ pub const MapPanelWindow = struct {
         self.saveWindowPlacement();
         // It may have moved to a screen with another refresh rate.
         self.frame_interval_us = frameIntervalOf(&self.panel);
-    }
-
-    /// A maximized window keeps the size it restores to.
-    fn saveWindowPlacement(self: *MapPanelWindow) void {
-        const map_settings = &self.config.map_panel;
-        if (self.panel.isMaximized()) return;
-        const client_size = self.panel.clientSize();
-        self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
-        const top_left = self.panel.topLeft() orelse return;
-        // False when it was only resized while shown away from its saved place, which is kept.
-        if (!self.panel.noteMoved(top_left)) return;
-        if (!map_settings.remember_position) return;
-        self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
     }
 
     /// Picked by the user, so it's what the panel reopens on.
@@ -372,26 +326,6 @@ pub const MapPanelWindow = struct {
         return true;
     }
 
-    fn saveRegions(self: *MapPanelWindow) void {
-        self.settled_region_ids = regionIds(&self.state.regions);
-        const ids = self.settled_region_ids;
-        self.store.update(.{ .map_panel = .{ .region_id = ids[0], .extra_region_id1 = ids[1], .extra_region_id2 = ids[2], .extra_region_id3 = ids[3] } });
-    }
-
-    /// Keeps Range View, Jump Tree or the regions shown when they hold `system`.
-    fn selectSystem(self: *MapPanelWindow, system: SystemIndex) void {
-        const region = universe.systemInfo(system).region;
-        if (self.isOnMap(system)) {
-            self.state.is_picking_region = false;
-        } else if (self.state.regions.contains(region)) {
-            self.state.is_picking_region = false;
-            self.state.leaveSystemMap();
-        } else {
-            self.chooseRegion(region);
-        }
-        self.state.focus_system = system;
-    }
-
     /// selectSystem, then ripples it once so the eye finds it.
     pub fn pingSystem(self: *MapPanelWindow, system: SystemIndex) void {
         self.selectSystem(system);
@@ -440,6 +374,231 @@ pub const MapPanelWindow = struct {
         return self.endPeek();
     }
 
+    pub fn isCollapsed(self: *const MapPanelWindow, card: state_mod.Card) bool {
+        return self.state.isCollapsed(&self.config.map_panel, card);
+    }
+
+    /// Whether the size changed, and so the panel needs a redraw.
+    pub fn onSize(self: *MapPanelWindow, width: i32, height: i32) bool {
+        // Only a render resizes an overlay, and it mustn't start another.
+        if (self.overlay != null) return false;
+        return self.panel.setClientSize(.{ .width = width, .height = height });
+    }
+
+    /// Whether the last render listed a running sov timer, whose scores are worth fetching live.
+    pub fn listsRunningTimer(self: *const MapPanelWindow, campaigns: *const Campaigns, now_seconds: i64) bool {
+        for (self.state.timer_entries[0..self.state.timer_entry_count]) |entry| {
+            if (entry.index < campaigns.count and campaigns.campaigns[entry.index].hasStarted(now_seconds)) return true;
+        }
+        return false;
+    }
+
+    pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
+        const client_size = self.drawnSize();
+        const bounds: Rect = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = client_size.width, .bottom = client_size.height };
+        return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
+    }
+
+    /// A new pin's or kill's ripple is playing on the map, or a ping's, which wants frames faster than the tick.
+    pub fn hasRipple(self: *const MapPanelWindow, scene: Scene, now_ms: u64) bool {
+        if (self.state.ping) |ping| {
+            if (look.rippleAt(now_ms -| ping.started_ms) != null) return true;
+        }
+        for (&scene.pins.pins) |*pin| {
+            if (pin.seen_ms == 0 or look.rippleAt(now_ms -| pin.seen_ms) == null) continue;
+            if (self.isOnMap(pin.system)) return true;
+        }
+        const kills = scene.kills orelse return false;
+        // Newest first, so the first too old to ripple ends the search.
+        for (0..kills.count()) |index| {
+            const kill = kills.fromNewest(index);
+            if (look.rippleAt(now_ms -| kill.seen_ms) == null) break;
+            if (self.isOnMap(kill.system)) return true;
+        }
+        return false;
+    }
+
+    /// While true, the panel should render more often than the tick, so the spread shows as soon as it's ready.
+    pub fn isAwaitingSpread(self: *const MapPanelWindow) bool {
+        return self.spread_wait_start_ms != null and self.spreads.isWaiting();
+    }
+
+    /// Eve Stars sums the picked metric over longer spans than ESI's hour.
+    pub fn showsSpans(self: *const MapPanelWindow) bool {
+        const map_settings = &self.config.map_panel;
+        return self.hasEveStars() and map_settings.live_stats and metric_segments.isSpannedMetric(map_settings.metric);
+    }
+
+    pub fn hasEveStars(self: *const MapPanelWindow) bool {
+        const settings = self.global orelse return false;
+        return settings.hasEveStars();
+    }
+
+    /// Empty without global settings.
+    pub fn evestarsToken(self: *const MapPanelWindow) []const u8 {
+        const settings = self.global orelse return "";
+        return settings.evestars_token;
+    }
+
+    pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, menu: *const system_menu.Menu) system_menu.Context {
+        const system = menu.system;
+        var context = system_menu_actions.menuContext(self.config, destinations, self.pilots, self.hasEveStars(), menu);
+        context.colors = &self.config.map_panel.colors;
+        context.has_timer = self.state.showsTimerAt(system);
+        context.has_reach = self.state.reach != null and self.state.rangeView() == null;
+        context.is_range_view = self.state.rangeView() != null;
+        context.is_jump_tree = self.state.tree != null;
+        context.is_pinned = pinned_list.isPinned(self.config.map_panel.pinned_system_ids.items, system);
+        return context;
+    }
+
+    /// Called every tick, and on the window's input and timers; redraws only when the render signature changed.
+    pub fn render(self: *MapPanelWindow, scene: Scene) !void {
+        const map_settings = &self.config.map_panel;
+        self.followSize();
+        self.panel.followTopmost(map_settings.always_on_top);
+        self.panel.followAboveOverlays(map_settings.above_overlays);
+        const theme = theme_mod.chosen(self.config.panel_theme);
+        self.panel.followSquareFrame(if (theme.window_radius == 0) theme.colors.border else null);
+        try self.ensureFonts(theme);
+
+        self.spreads.pump(self.panel.panelAllocator());
+        self.updateMarks(scene);
+        self.followActive();
+        self.ensureTimers(scene);
+        self.ensurePinned();
+        self.state.route_count = if (scene.destinations.routes) |*routes| routes.count else 0;
+        const now_ms = clock.Ticks.now().ms;
+        const signature = self.computeRenderSignature(scene, now_ms);
+        if (self.panel.isUnchanged(signature)) return;
+
+        const intel_entries = self.intelEntries();
+        self.last_frame_us = clock.microsecondsNow();
+        const client_size = self.drawnSize();
+        const panel_width: i32 = @max(1, client_size.width);
+        const panel_height: i32 = @max(1, client_size.height);
+        const is_map_only = self.isMapOnly();
+        const colors = self.shownColors();
+        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, colors.background_color);
+        var writer: Writer = .init(bitmap, theme);
+        const areas = self.currentAreas();
+
+        const fonts = self.fonts.loadedFonts(&writer, if (self.state.isPopupOpen()) self.menu_fonts.loadedFonts(theme) else null);
+        if (self.fonts.label.font()) |font| self.label_sprites.useFont(font, fonts_mod.labelFontSignature(self.config));
+        self.ensureLayout(areas);
+        self.ensureBridges(scene);
+        self.ensurePortals(scene);
+        if (self.state.is_picking_region) self.ensureOverview(&writer, areas, fonts);
+        self.updateTitle(scene, now_ms);
+        const painter: paint.Painter = .{
+            .state = &self.state,
+            .config = self.config,
+            .colors = &colors,
+            .areas = areas,
+            .has_eve_stars = self.hasEveStars(),
+            .is_map_only = is_map_only,
+            .menu = if (self.state.menu) |*menu| .{ .menu = menu, .context = self.menuContext(scene.destinations, menu) } else null,
+            .spinner_step = self.spinnerStep(now_ms),
+            .label_sprites = &self.label_sprites,
+            .mask = &self.mask,
+        };
+        const prepared = painter.prepare(scene);
+        const title = paint.titleText(&self.state);
+        if (fonts) |loaded| self.state.chrome = measureChrome(&writer, loaded, areas, .{
+            .title = title.slice(),
+            .shows_reset = !self.state.isDefaultView(),
+            .metric = map_settings.metric,
+            .has_span_room = self.hasEveStars() and map_settings.live_stats,
+            .shows_spans = self.showsSpans(),
+            .legend_width = prepared.legendCardWidth(&writer, loaded.legendFonts()),
+        });
+        self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
+        self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
+        self.state.intel_card = if (fonts) |loaded| try self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
+        self.state.followIntelRows(self.pointer);
+        self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
+        self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
+        self.state.legend_card = if (fonts) |loaded| painter.placeLegendCard(&writer, &prepared, loaded.legendFonts()) else null;
+        var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
+        const covered = if (is_map_only) &.{} else self.coveredBoxes(areas, &covered_buffer);
+        if (self.revealPing(areas, covered, now_ms) or self.revealPeek(areas, covered)) {
+            self.ensureLayout(areas);
+            self.ensurePortals(scene);
+        }
+        self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
+        self.state.pins = painter.clientPins(&prepared.paint);
+        painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, &prepared, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
+        if (!is_map_only) self.drawFrame(bitmap, &writer);
+
+        self.panel.present(map_settings.opacity, signature);
+    }
+
+    /// Where a normal window's corner goes: the settings' place once that changes, else where the user left it.
+    fn normalTopLeft(self: *const MapPanelWindow) Point {
+        if (!self.panel.isSettledAt(self.settingsPlace())) return .{ .x = self.config.map_panel.x, .y = self.config.map_panel.y };
+        const home = self.panel.home;
+        const overlay = self.overlay orelse return home;
+        return overlay.restored_top_left orelse .{ .x = home.x - panel_window.frameInset(home), .y = home.y };
+    }
+
+    /// Where the settings put `panel`.
+    fn settingsPlace(self: *const MapPanelWindow) Point {
+        const top_left: Point = .{ .x = self.config.map_panel.x, .y = self.config.map_panel.y };
+        return if (self.overlay == null) top_left else overlayPlace(top_left);
+    }
+
+    /// Only what's on the map is drawn, over whatever is beneath the window.
+    fn isMapOnly(self: *const MapPanelWindow) bool {
+        return self.overlay != null and self.config.map_panel.map_only;
+    }
+
+    /// The area the map draws.
+    fn drawnSize(self: *const MapPanelWindow) Size {
+        const overlay = self.overlay orelse return self.panel.clientSize();
+        return overlay.size;
+    }
+
+    /// Takes the settings' size once it changes.
+    fn followSize(self: *MapPanelWindow) void {
+        const size = settingsSize(&self.config.map_panel);
+        const overlay = if (self.overlay) |*shown| shown else return self.panel.followSize(size.width, size.height);
+        if (overlay.settled_size.width == size.width and overlay.settled_size.height == size.height) return;
+        overlay.* = .atSettingsSize(&self.config.map_panel);
+    }
+
+    /// A maximized window keeps the size it restores to.
+    fn saveWindowPlacement(self: *MapPanelWindow) void {
+        const map_settings = &self.config.map_panel;
+        if (self.panel.isMaximized()) return;
+        const client_size = self.panel.clientSize();
+        self.store.update(.{ .map_panel = .{ .width = client_size.width, .height = client_size.height } });
+        const top_left = self.panel.topLeft() orelse return;
+        // False when it was only resized while shown away from its saved place, which is kept.
+        if (!self.panel.noteMoved(top_left)) return;
+        if (!map_settings.remember_position) return;
+        self.store.update(.{ .map_panel = .{ .x = top_left.x, .y = top_left.y } });
+    }
+
+    fn saveRegions(self: *MapPanelWindow) void {
+        self.settled_region_ids = regionIds(&self.state.regions);
+        const ids = self.settled_region_ids;
+        self.store.update(.{ .map_panel = .{ .region_id = ids[0], .extra_region_id1 = ids[1], .extra_region_id2 = ids[2], .extra_region_id3 = ids[3] } });
+    }
+
+    /// Keeps Range View, Jump Tree or the regions shown when they hold `system`.
+    fn selectSystem(self: *MapPanelWindow, system: SystemIndex) void {
+        const region = universe.systemInfo(system).region;
+        if (self.isOnMap(system)) {
+            self.state.is_picking_region = false;
+        } else if (self.state.regions.contains(region)) {
+            self.state.is_picking_region = false;
+            self.state.leaveSystemMap();
+        } else {
+            self.chooseRegion(region);
+        }
+        self.state.focus_system = system;
+    }
+
     /// In Range View or Jump Tree, or a region shown or its border systems, as last laid out.
     fn isOnMap(self: *const MapPanelWindow, system: SystemIndex) bool {
         return self.state.layout.nodeOf(system) != null;
@@ -460,17 +619,6 @@ pub const MapPanelWindow = struct {
         if (!self.isIntelInside()) return .kills;
         if (!self.config.map_panel.show_kills) return .intel;
         return self.state.card_tab;
-    }
-
-    pub fn isCollapsed(self: *const MapPanelWindow, card: state_mod.Card) bool {
-        return self.state.isCollapsed(&self.config.map_panel, card);
-    }
-
-    /// Whether the size changed, and so the panel needs a redraw.
-    pub fn onSize(self: *MapPanelWindow, width: i32, height: i32) bool {
-        // Only a render resizes an overlay, and it mustn't start another.
-        if (self.overlay != null) return false;
-        return self.panel.setClientSize(.{ .width = width, .height = height });
     }
 
     /// Empty while the Intel Panel isn't inside the map.
@@ -544,14 +692,6 @@ pub const MapPanelWindow = struct {
     /// While Thera and Turnur show and are fetched.
     fn showsWormholeCard(self: *const MapPanelWindow) bool {
         return self.config.map_panel.show_wormholes and self.config.map_panel.live_stats;
-    }
-
-    /// Whether the last render listed a running sov timer, whose scores are worth fetching live.
-    pub fn listsRunningTimer(self: *const MapPanelWindow, campaigns: *const Campaigns, now_seconds: i64) bool {
-        for (self.state.timer_entries[0..self.state.timer_entry_count]) |entry| {
-            if (entry.index < campaigns.count and campaigns.campaigns[entry.index].hasStarted(now_seconds)) return true;
-        }
-        return false;
     }
 
     /// While a system shown has a sov timer, after ensureTimers.
@@ -669,69 +809,10 @@ pub const MapPanelWindow = struct {
         return count;
     }
 
-    pub fn currentAreas(self: *const MapPanelWindow) look.Areas {
-        const client_size = self.drawnSize();
-        const bounds: Rect = .{ .left = 0, .top = title_bar_mod.HEIGHT, .right = client_size.width, .bottom = client_size.height };
-        return .init(bounds, palette.CONTROL_HEIGHT, self.hasSideCard() or self.showsWormholeCard() or self.showsTimerCard() or self.showsPinnedCard() or self.state.route_count > 0);
-    }
-
-    /// A new pin's or kill's ripple is playing on the map, or a ping's, which wants frames faster than the tick.
-    pub fn hasRipple(self: *const MapPanelWindow, scene: Scene, now_ms: u64) bool {
-        if (self.state.ping) |ping| {
-            if (look.rippleAt(now_ms -| ping.started_ms) != null) return true;
-        }
-        for (&scene.pins.pins) |*pin| {
-            if (pin.seen_ms == 0 or look.rippleAt(now_ms -| pin.seen_ms) == null) continue;
-            if (self.isOnMap(pin.system)) return true;
-        }
-        const kills = scene.kills orelse return false;
-        // Newest first, so the first too old to ripple ends the search.
-        for (0..kills.count()) |index| {
-            const kill = kills.fromNewest(index);
-            if (look.rippleAt(now_ms -| kill.seen_ms) == null) break;
-            if (self.isOnMap(kill.system)) return true;
-        }
-        return false;
-    }
-
-    /// While true, the panel should render more often than the tick, so the spread shows as soon as it's ready.
-    pub fn isAwaitingSpread(self: *const MapPanelWindow) bool {
-        return self.spread_wait_start_ms != null and self.spreads.isWaiting();
-    }
-
     /// Null while there's no wait to show.
     fn spinnerStep(self: *const MapPanelWindow, now_ms: u64) ?usize {
         if (self.state.is_picking_region or !self.spreads.isWaiting()) return null;
         return look.spinnerStepAt(now_ms -| (self.spread_wait_start_ms orelse return null));
-    }
-
-    /// Eve Stars sums the picked metric over longer spans than ESI's hour.
-    pub fn showsSpans(self: *const MapPanelWindow) bool {
-        const map_settings = &self.config.map_panel;
-        return self.hasEveStars() and map_settings.live_stats and metric_segments.isSpannedMetric(map_settings.metric);
-    }
-
-    pub fn hasEveStars(self: *const MapPanelWindow) bool {
-        const settings = self.global orelse return false;
-        return settings.hasEveStars();
-    }
-
-    /// Empty without global settings.
-    pub fn evestarsToken(self: *const MapPanelWindow) []const u8 {
-        const settings = self.global orelse return "";
-        return settings.evestars_token;
-    }
-
-    pub fn menuContext(self: *const MapPanelWindow, destinations: *const Destinations, menu: *const system_menu.Menu) system_menu.Context {
-        const system = menu.system;
-        var context = system_menu_actions.menuContext(self.config, destinations, self.pilots, self.hasEveStars(), menu);
-        context.colors = &self.config.map_panel.colors;
-        context.has_timer = self.state.showsTimerAt(system);
-        context.has_reach = self.state.reach != null and self.state.rangeView() == null;
-        context.is_range_view = self.state.rangeView() != null;
-        context.is_jump_tree = self.state.tree != null;
-        context.is_pinned = pinned_list.isPinned(self.config.map_panel.pinned_system_ids.items, system);
-        return context;
     }
 
     fn updateMarks(self: *MapPanelWindow, scene: Scene) void {
@@ -999,87 +1080,6 @@ pub const MapPanelWindow = struct {
     /// The profile's, with the theme's in place of defaults.
     fn shownColors(self: *const MapPanelWindow) MapColors {
         return theme_mod.chosen(self.config.panel_theme).mapColors(&self.config.map_panel.colors);
-    }
-
-    /// Called every tick, and on the window's input and timers; redraws only when the render signature changed.
-    pub fn render(self: *MapPanelWindow, scene: Scene) !void {
-        const map_settings = &self.config.map_panel;
-        self.followSize();
-        self.panel.followTopmost(map_settings.always_on_top);
-        self.panel.followAboveOverlays(map_settings.above_overlays);
-        const theme = theme_mod.chosen(self.config.panel_theme);
-        self.panel.followSquareFrame(if (theme.window_radius == 0) theme.colors.border else null);
-        try self.ensureFonts(theme);
-
-        self.spreads.pump(self.panel.panelAllocator());
-        self.updateMarks(scene);
-        self.followActive();
-        self.ensureTimers(scene);
-        self.ensurePinned();
-        self.state.route_count = if (scene.destinations.routes) |*routes| routes.count else 0;
-        const now_ms = clock.Ticks.now().ms;
-        const signature = self.computeRenderSignature(scene, now_ms);
-        if (self.panel.isUnchanged(signature)) return;
-
-        const intel_entries = self.intelEntries();
-        self.last_frame_us = clock.microsecondsNow();
-        const client_size = self.drawnSize();
-        const panel_width: i32 = @max(1, client_size.width);
-        const panel_height: i32 = @max(1, client_size.height);
-        const is_map_only = self.isMapOnly();
-        const colors = self.shownColors();
-        const bitmap = if (is_map_only) try self.panel.beginFrame(panel_width, panel_height) else try self.panel.beginFrameFilled(panel_width, panel_height, colors.background_color);
-        var writer: Writer = .init(bitmap, theme);
-        const areas = self.currentAreas();
-
-        const fonts = self.fonts.loadedFonts(&writer, if (self.state.isPopupOpen()) self.menu_fonts.loadedFonts(theme) else null);
-        if (self.fonts.label.font()) |font| self.label_sprites.useFont(font, fonts_mod.labelFontSignature(self.config));
-        self.ensureLayout(areas);
-        self.ensureBridges(scene);
-        self.ensurePortals(scene);
-        if (self.state.is_picking_region) self.ensureOverview(&writer, areas, fonts);
-        self.updateTitle(scene, now_ms);
-        const painter: paint.Painter = .{
-            .state = &self.state,
-            .config = self.config,
-            .colors = &colors,
-            .areas = areas,
-            .has_eve_stars = self.hasEveStars(),
-            .is_map_only = is_map_only,
-            .menu = if (self.state.menu) |*menu| .{ .menu = menu, .context = self.menuContext(scene.destinations, menu) } else null,
-            .spinner_step = self.spinnerStep(now_ms),
-            .label_sprites = &self.label_sprites,
-            .mask = &self.mask,
-        };
-        const prepared = painter.prepare(scene);
-        const title = paint.titleText(&self.state);
-        if (fonts) |loaded| self.state.chrome = measureChrome(&writer, loaded, areas, .{
-            .title = title.slice(),
-            .shows_reset = !self.state.isDefaultView(),
-            .metric = map_settings.metric,
-            .has_span_room = self.hasEveStars() and map_settings.live_stats,
-            .shows_spans = self.showsSpans(),
-            .legend_width = prepared.legendCardWidth(&writer, loaded.legendFonts()),
-        });
-        self.state.route_card = if (fonts) |loaded| self.placeRouteCard(areas, loaded) else null;
-        self.state.pinned_card = if (fonts) |loaded| self.placePinnedCard(areas, loaded) else null;
-        self.state.intel_card = if (fonts) |loaded| try self.placeIntelCard(&writer, areas, loaded, intel_entries, scene) else null;
-        self.state.followIntelRows(self.pointer);
-        self.state.wormhole_card = if (fonts) |loaded| self.placeWormholeCard(&writer, areas, loaded, scene) else null;
-        self.state.timer_card = if (fonts) |loaded| self.placeTimerCard(areas, loaded) else null;
-        self.state.legend_card = if (fonts) |loaded| painter.placeLegendCard(&writer, &prepared, loaded.legendFonts()) else null;
-        var covered_buffer: [layout.MAX_COVERED]Rect = undefined;
-        const covered = if (is_map_only) &.{} else self.coveredBoxes(areas, &covered_buffer);
-        if (self.revealPing(areas, covered, now_ms) or self.revealPeek(areas, covered)) {
-            self.ensureLayout(areas);
-            self.ensurePortals(scene);
-        }
-        self.ensureLabels(&writer, areas, fonts, covered, scene.shownCampaigns(self.config));
-        self.state.pins = painter.clientPins(&prepared.paint);
-        painter.draw(self.panel.panelAllocator(), bitmap, &writer, scene, &prepared, fonts, intel_entries, now_ms, .{ .popup = &self.state.popup, .search_stops = &self.state.search_stops });
-        if (!is_map_only) self.drawFrame(bitmap, &writer);
-
-        self.panel.present(map_settings.opacity, signature);
     }
 
     /// The title bar and the window's edge; last, over any name the map lets overhang its top.

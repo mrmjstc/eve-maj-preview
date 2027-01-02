@@ -21,6 +21,14 @@ pub const HeaderInput = struct {
     /// Presses on the header's drag area.
     double_click: double_click_mod.DoubleClick = .{},
 
+    /// Returns whether a part was lit.
+    pub fn leave(self: *HeaderInput) bool {
+        self.is_tracking_leave = false;
+        const was_lit = self.hovered != null;
+        self.hovered = null;
+        return was_lit;
+    }
+
     /// Returns whether the hovered part changed.
     fn hover(self: *HeaderInput, panel: *const PanelWindow, hit: ?panel_header.Hit) bool {
         if (!self.is_tracking_leave) {
@@ -37,14 +45,6 @@ pub const HeaderInput = struct {
         const ended = self.dragging orelse return false;
         self.dragging = null;
         return ended.has_moved;
-    }
-
-    /// Returns whether a part was lit.
-    pub fn leave(self: *HeaderInput) bool {
-        self.is_tracking_leave = false;
-        const was_lit = self.hovered != null;
-        self.hovered = null;
-        return was_lit;
     }
 };
 

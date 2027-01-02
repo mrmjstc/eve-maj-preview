@@ -63,11 +63,6 @@ pub const Layout = struct {
         return layout;
     }
 
-    fn add(self: *Layout, action: Action) void {
-        self.actions[self.button_count] = action;
-        self.button_count += 1;
-    }
-
     /// Null over the header's empty space, which drags the panel, and below the header.
     pub fn hitAt(self: *const Layout, x: i32, y: i32) ?Hit {
         if (self.collapse.containsPoint(.{ .x = x, .y = y })) return .collapse;
@@ -88,6 +83,11 @@ pub const Layout = struct {
                 return null;
             },
         }
+    }
+
+    fn add(self: *Layout, action: Action) void {
+        self.actions[self.button_count] = action;
+        self.button_count += 1;
     }
 };
 

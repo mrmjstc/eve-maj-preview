@@ -189,12 +189,6 @@ pub const Draft = struct {
         return &list.items[list.items.len - 1].object;
     }
 
-    fn listNamed(self: *Draft, name: []const u8) !*std.json.Array {
-        const entry = try self.root.getOrPut(self.arena, name);
-        if (!entry.found_existing) entry.value_ptr.* = .{ .array = .init(self.arena) };
-        return &entry.value_ptr.array;
-    }
-
     pub fn put(self: *const Draft, fields: *ObjectMap, path: []const u8, value: Value) !void {
         try setIn(self.arena, fields, path, value);
     }
@@ -217,6 +211,12 @@ pub const Draft = struct {
     pub fn putThumbnailSize(self: *const Draft, fields: *ObjectMap, size: [2]f64) !void {
         try self.put(fields, "thumbnailSize.width", values.numberValue(size[0]));
         try self.put(fields, "thumbnailSize.height", values.numberValue(size[1]));
+    }
+
+    fn listNamed(self: *Draft, name: []const u8) !*std.json.Array {
+        const entry = try self.root.getOrPut(self.arena, name);
+        if (!entry.found_existing) entry.value_ptr.* = .{ .array = .init(self.arena) };
+        return &entry.value_ptr.array;
     }
 };
 

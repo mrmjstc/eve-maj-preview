@@ -80,11 +80,6 @@ pub const LogFile = struct {
         self.system_name_buffer.deinit(allocator);
     }
 
-    fn closeFile(self: *LogFile, io: std.Io) void {
-        if (self.file) |file| file.close(io);
-        self.file = null;
-    }
-
     /// A log followed only for its chat, so it says nothing about a character's system.
     pub fn isChannelLog(self: *const LogFile) bool {
         return self.is_chatlog and !std.mem.eql(u8, self.channel_name, lines_mod.LOCAL_CHANNEL);
@@ -123,6 +118,11 @@ pub const LogFile = struct {
             slog.info("Reading '{s}' again after {} failed attempt(s)", .{ self.path, self.failure_count });
             self.failure_count = 0;
         }
+    }
+
+    fn closeFile(self: *LogFile, io: std.Io) void {
+        if (self.file) |file| file.close(io);
+        self.file = null;
     }
 
     /// `handler` has `onLine([]const u8)` and `onLongLine(usize)`.

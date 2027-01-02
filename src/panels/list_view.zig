@@ -227,27 +227,6 @@ pub const ListWindow = struct {
         self.panel.setClickThrough(self.config.interaction.click_through);
     }
 
-    /// From the last render; null over the header or an empty cell.
-    fn rowSourceAt(self: *const ListWindow, x: i32, y: i32) ?WindowId {
-        const list_settings = &self.config.list_view;
-        if (x < 0 or list_settings.collapsed) return null;
-        const line = for (self.lines.items) |candidate| {
-            if (y >= candidate.top and y < candidate.bottom) break candidate;
-        } else return null;
-        if (line.is_heading) return null;
-        const column: usize = @intCast(@divTrunc(x, list_settings.column_width));
-        if (column >= line.row_count) return null;
-        const index = line.first_row_index + column;
-        if (index >= self.row_sources.items.len) return null;
-        return self.row_sources.items[index];
-    }
-
-    fn hoverRow(self: *ListWindow, source: ?WindowId) void {
-        if (self.hovered_source == source) return;
-        self.hovered_source = source;
-        self.redraw();
-    }
-
     /// As last drawn.
     pub fn headerLayout(self: *const ListWindow) panel_header.Layout {
         return .init(theme_mod.chosen(self.config.panel_theme), @max(1, self.panel.clientSize().width), &HEADER_ACTIONS);
@@ -267,12 +246,6 @@ pub const ListWindow = struct {
         }
         self.redraw();
         self.menu.refresh();
-    }
-
-    /// The ⋯ button in screen pixels.
-    fn menuButton(self: *const ListWindow) ?Rect {
-        const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
-        return panel_menu.screenBox(&self.panel, button);
     }
 
     pub fn menuContents(self: *const ListWindow) panel_menu_look.Contents {
@@ -311,21 +284,6 @@ pub const ListWindow = struct {
         };
     }
 
-    fn header(self: *const ListWindow, panel_width: i32, count_text: []const u8) panel_chrome.Header {
-        const list_settings = &self.config.list_view;
-        const theme = theme_mod.chosen(self.config.panel_theme);
-        return .{
-            .theme = theme,
-            .layout = .init(theme, panel_width, &HEADER_ACTIONS),
-            .title = list_look.HEADER_TEXT,
-            .count = count_text,
-            .is_collapsed = list_settings.collapsed,
-            .hovered = self.header_input.hovered,
-            .lit = .init(.{ .pin = list_settings.always_on_top, .lock = list_settings.lock_position }),
-            .accent = self.config.accent_color,
-        };
-    }
-
     pub fn saveWindowPosition(self: *const ListWindow) void {
         panel_section.savePosition(self.store, SETTINGS_SECTION, &self.panel);
     }
@@ -344,92 +302,6 @@ pub const ListWindow = struct {
             .capture_lost, .timer, .move_ended, .caption_double_click, .right_press, .right_release, .wheel, .key_press, .text_input, .focus_lost, .resized, .paint, .close_requested => return false,
         }
         return true;
-    }
-
-    /// Assigns a unique colour the first time a name or system needs one, as the thumbnails do.
-    fn lookOf(self: *const ListWindow, client: *const Client) Look {
-        const config = self.config;
-        const colors = config.listColors();
-        const is_logged_in = !scout.isGenericCharacterName(client.character_name);
-        const border_colors = if (is_logged_in) self.auto_colors.characterBorderColors(config, colors, client.character_name) else null;
-        const own_active_color = if (border_colors) |own| own.active_border_color else null;
-        const system_color = self.auto_colors.systemNameColor(config, colors, client.system_name);
-        return .{
-            .name_color = if (is_logged_in) self.auto_colors.characterNameColor(config, colors, client.character_name) else null,
-            .system_color = list_look.systemColor(theme_mod.chosen(config.panel_theme), system_color),
-            .active_color = own_active_color orelse config.listActiveColor(),
-            .is_hidden = config.isHiddenFromClientList(client.character_name),
-        };
-    }
-
-    /// The system an alert's text starts with, in the list's colour for it; the notification's own is the thumbnails'.
-    fn leadOf(self: *const ListWindow, notification: *const stack.ActiveNotification) ?Lead {
-        const lead = notification.lead orelse return null;
-        const system_color = self.auto_colors.systemNameColor(self.config, self.config.listColors(), notification.text[0..lead.length]);
-        return .{ .length = lead.length, .color = list_look.systemColor(theme_mod.chosen(self.config.panel_theme), system_color) };
-    }
-
-    /// Uses cycling's exclusions, which go by name.
-    fn isExcluded(self: *const ListWindow, client: *const Client) bool {
-        const exclusions = self.host.exclusions() orelse return false;
-        return exclusions.contains(client.character_name);
-    }
-
-    /// Puts `rows` in the configured order and records each row's client.
-    fn sortRows(self: *ListWindow, clients: []const Client) !void {
-        const list_settings = &self.config.list_view;
-        try list_look.orderRows(self.panel.panelAllocator(), self.rows.items, self.names.items, .{
-            .order = list_settings.order,
-            .configured = self.config.characters.items,
-            .groups_by_system = self.config.groupsBySystem(),
-        });
-        try self.row_sources.resize(self.panel.panelAllocator(), self.rows.items.len);
-        for (self.rows.items, self.row_sources.items) |client_index, *source| source.* = clients[client_index].window;
-    }
-
-    /// A hash of everything that affects the rendered pixels, to skip the redraw when nothing changed.
-    fn computeRenderSignature(self: *const ListWindow, clients: []const Client, focus: Focus, panel_header_state: *const panel_chrome.Header) u64 {
-        const list_settings = &self.config.list_view;
-        var hasher: std.hash.Wyhash = .init(0);
-        panel_chrome.hashHeader(&hasher, panel_header_state);
-        hasher.update(std.mem.asBytes(&self.rows.items.len));
-        panel_look.hashSettings(&hasher, list_settings.*);
-        // Simple Mode turns grouping off without changing list_settings.
-        const groups_by_system = self.config.groupsBySystem();
-        hasher.update(std.mem.asBytes(&groups_by_system));
-        const hovered_value: usize = if (self.hovered_source) |hovered| hovered.toInt() else 0;
-        hasher.update(std.mem.asBytes(&hovered_value));
-        // Rows are hashed before they're sorted, so the configured order has to be hashed itself.
-        if (list_settings.order == .configured_characters) {
-            for (self.config.characters.items) |character| hashString(&hasher, character.name);
-        }
-
-        for (self.rows.items) |client_index| {
-            const client = &clients[client_index];
-            const look = &self.looks.items[client_index];
-            const render_state = focus.stateOf(client);
-            hashString(&hasher, client.character_name);
-            hashString(&hasher, client.display_name);
-            hashString(&hasher, client.system_name);
-            hasher.update(std.mem.asBytes(&render_state));
-            hasher.update(std.mem.asBytes(&self.isExcluded(client)));
-            var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
-            panel_look.hashSettings(&hasher, list_look.statReadings(&self.config.list_view, &client.list_rates, &readings_buffer));
-            if (client.system_name.len > 0) hasher.update(std.mem.asBytes(&look.system_color));
-            if (look.name_color) |name_color| hasher.update(std.mem.asBytes(&name_color));
-            if (focus.isActive(client)) hasher.update(std.mem.asBytes(&look.active_color));
-            panel_look.hashSettings(&hasher, focus.alertBorder(client));
-            for (client.notifications.items()) |notification| {
-                hashString(&hasher, notification.text);
-                panel_look.hashSettings(&hasher, notification.border_color_override);
-                panel_look.hashSettings(&hasher, notification.text_color_override);
-                panel_look.hashSettings(&hasher, notification.chip_color_override);
-                hasher.update(std.mem.asBytes(&notification.shows_text));
-                if (self.leadOf(&notification)) |lead| hasher.update(std.mem.asBytes(&lead.color));
-            }
-        }
-
-        return hasher.final();
     }
 
     /// Called every tick; redraws only when the render signature changed.
@@ -533,6 +405,134 @@ pub const ListWindow = struct {
 
         panel_chrome.finish(canvas, theme);
         self.panel.present(list_settings.opacity, signature);
+    }
+
+    /// From the last render; null over the header or an empty cell.
+    fn rowSourceAt(self: *const ListWindow, x: i32, y: i32) ?WindowId {
+        const list_settings = &self.config.list_view;
+        if (x < 0 or list_settings.collapsed) return null;
+        const line = for (self.lines.items) |candidate| {
+            if (y >= candidate.top and y < candidate.bottom) break candidate;
+        } else return null;
+        if (line.is_heading) return null;
+        const column: usize = @intCast(@divTrunc(x, list_settings.column_width));
+        if (column >= line.row_count) return null;
+        const index = line.first_row_index + column;
+        if (index >= self.row_sources.items.len) return null;
+        return self.row_sources.items[index];
+    }
+
+    fn hoverRow(self: *ListWindow, source: ?WindowId) void {
+        if (self.hovered_source == source) return;
+        self.hovered_source = source;
+        self.redraw();
+    }
+
+    /// The ⋯ button in screen pixels.
+    fn menuButton(self: *const ListWindow) ?Rect {
+        const button = self.headerLayout().boxOf(.{ .button = .menu }) orelse return null;
+        return panel_menu.screenBox(&self.panel, button);
+    }
+
+    fn header(self: *const ListWindow, panel_width: i32, count_text: []const u8) panel_chrome.Header {
+        const list_settings = &self.config.list_view;
+        const theme = theme_mod.chosen(self.config.panel_theme);
+        return .{
+            .theme = theme,
+            .layout = .init(theme, panel_width, &HEADER_ACTIONS),
+            .title = list_look.HEADER_TEXT,
+            .count = count_text,
+            .is_collapsed = list_settings.collapsed,
+            .hovered = self.header_input.hovered,
+            .lit = .init(.{ .pin = list_settings.always_on_top, .lock = list_settings.lock_position }),
+            .accent = self.config.accent_color,
+        };
+    }
+
+    /// Assigns a unique colour the first time a name or system needs one, as the thumbnails do.
+    fn lookOf(self: *const ListWindow, client: *const Client) Look {
+        const config = self.config;
+        const colors = config.listColors();
+        const is_logged_in = !scout.isGenericCharacterName(client.character_name);
+        const border_colors = if (is_logged_in) self.auto_colors.characterBorderColors(config, colors, client.character_name) else null;
+        const own_active_color = if (border_colors) |own| own.active_border_color else null;
+        const system_color = self.auto_colors.systemNameColor(config, colors, client.system_name);
+        return .{
+            .name_color = if (is_logged_in) self.auto_colors.characterNameColor(config, colors, client.character_name) else null,
+            .system_color = list_look.systemColor(theme_mod.chosen(config.panel_theme), system_color),
+            .active_color = own_active_color orelse config.listActiveColor(),
+            .is_hidden = config.isHiddenFromClientList(client.character_name),
+        };
+    }
+
+    /// The system an alert's text starts with, in the list's colour for it; the notification's own is the thumbnails'.
+    fn leadOf(self: *const ListWindow, notification: *const stack.ActiveNotification) ?Lead {
+        const lead = notification.lead orelse return null;
+        const system_color = self.auto_colors.systemNameColor(self.config, self.config.listColors(), notification.text[0..lead.length]);
+        return .{ .length = lead.length, .color = list_look.systemColor(theme_mod.chosen(self.config.panel_theme), system_color) };
+    }
+
+    /// Uses cycling's exclusions, which go by name.
+    fn isExcluded(self: *const ListWindow, client: *const Client) bool {
+        const exclusions = self.host.exclusions() orelse return false;
+        return exclusions.contains(client.character_name);
+    }
+
+    /// Puts `rows` in the configured order and records each row's client.
+    fn sortRows(self: *ListWindow, clients: []const Client) !void {
+        const list_settings = &self.config.list_view;
+        try list_look.orderRows(self.panel.panelAllocator(), self.rows.items, self.names.items, .{
+            .order = list_settings.order,
+            .configured = self.config.characters.items,
+            .groups_by_system = self.config.groupsBySystem(),
+        });
+        try self.row_sources.resize(self.panel.panelAllocator(), self.rows.items.len);
+        for (self.rows.items, self.row_sources.items) |client_index, *source| source.* = clients[client_index].window;
+    }
+
+    /// A hash of everything that affects the rendered pixels, to skip the redraw when nothing changed.
+    fn computeRenderSignature(self: *const ListWindow, clients: []const Client, focus: Focus, panel_header_state: *const panel_chrome.Header) u64 {
+        const list_settings = &self.config.list_view;
+        var hasher: std.hash.Wyhash = .init(0);
+        panel_chrome.hashHeader(&hasher, panel_header_state);
+        hasher.update(std.mem.asBytes(&self.rows.items.len));
+        panel_look.hashSettings(&hasher, list_settings.*);
+        // Simple Mode turns grouping off without changing list_settings.
+        const groups_by_system = self.config.groupsBySystem();
+        hasher.update(std.mem.asBytes(&groups_by_system));
+        const hovered_value: usize = if (self.hovered_source) |hovered| hovered.toInt() else 0;
+        hasher.update(std.mem.asBytes(&hovered_value));
+        // Rows are hashed before they're sorted, so the configured order has to be hashed itself.
+        if (list_settings.order == .configured_characters) {
+            for (self.config.characters.items) |character| hashString(&hasher, character.name);
+        }
+
+        for (self.rows.items) |client_index| {
+            const client = &clients[client_index];
+            const look = &self.looks.items[client_index];
+            const render_state = focus.stateOf(client);
+            hashString(&hasher, client.character_name);
+            hashString(&hasher, client.display_name);
+            hashString(&hasher, client.system_name);
+            hasher.update(std.mem.asBytes(&render_state));
+            hasher.update(std.mem.asBytes(&self.isExcluded(client)));
+            var readings_buffer: [list_look.STAT_COUNT]list_look.StatReading = undefined;
+            panel_look.hashSettings(&hasher, list_look.statReadings(&self.config.list_view, &client.list_rates, &readings_buffer));
+            if (client.system_name.len > 0) hasher.update(std.mem.asBytes(&look.system_color));
+            if (look.name_color) |name_color| hasher.update(std.mem.asBytes(&name_color));
+            if (focus.isActive(client)) hasher.update(std.mem.asBytes(&look.active_color));
+            panel_look.hashSettings(&hasher, focus.alertBorder(client));
+            for (client.notifications.items()) |notification| {
+                hashString(&hasher, notification.text);
+                panel_look.hashSettings(&hasher, notification.border_color_override);
+                panel_look.hashSettings(&hasher, notification.text_color_override);
+                panel_look.hashSettings(&hasher, notification.chip_color_override);
+                hasher.update(std.mem.asBytes(&notification.shows_text));
+                if (self.leadOf(&notification)) |lead| hasher.update(std.mem.asBytes(&lead.color));
+            }
+        }
+
+        return hasher.final();
     }
 
     /// The active client, and how many are alerting, after the title of a collapsed list.

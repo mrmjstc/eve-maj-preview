@@ -187,12 +187,6 @@ pub const Monitor = struct {
         self.allocator.destroy(self);
     }
 
-    fn freeKeys(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void)) void {
-        var keys = map.keyIterator();
-        while (keys.next()) |key| allocator.free(key.*);
-        map.deinit(allocator);
-    }
-
     /// Whether this monitor already watches what `chatlog_config` asks for, so a reload can keep it and its scan state.
     pub fn runsWith(self: *const Monitor, chatlog_config: *const config.Chatlog) bool {
         return chatlog_config.enabled and
@@ -263,29 +257,11 @@ pub const Monitor = struct {
         slog.debug("Queued character for worker: {s}", .{character_name});
     }
 
-    fn removeCharacter(self: *Monitor, character_name: []const u8) !void {
-        if (!self.requested.contains(character_name)) return;
-        // Queued first, so a failed push leaves the character still requested, matching what the worker follows.
-        try self.queueCommand(.{ .remove_character = try self.allocator.dupe(u8, character_name) });
-        const entry = self.requested.fetchRemove(character_name) orelse return;
-        self.allocator.free(entry.key);
-    }
-
     /// Main thread only: backfills each character's ID from its existing logs without following them, unlike addCharacter.
     pub fn resolveCharacterIds(self: *Monitor, characters: []const config.Character) void {
         for (characters) |character| self.resolveCharacterId(character.name) catch |err| {
             slog.warn("Failed to queue ID backfill for '{s}': {}", .{ character.name, err });
         };
-    }
-
-    fn resolveCharacterId(self: *Monitor, character_name: []const u8) !void {
-        try self.queueCommand(.{ .resolve_character_id = try self.allocator.dupe(u8, character_name) });
-    }
-
-    /// Wakes the worker, which sleeps while it has nothing to follow.
-    fn queueCommand(self: *Monitor, command: queue.Command) !void {
-        try self.commands.push(command);
-        self.wake_event.set(self.io);
     }
 
     pub fn update(self: *Monitor, scout_result: *const scout.UpdateResult) !void {
@@ -310,6 +286,30 @@ pub const Monitor = struct {
         drainLogged(queue.SessionStart, &self.session_starts, &findings.session_starts, "session starts");
         drainLogged(queue.IntelSighting, &self.intel_sightings, &findings.intel_sightings, "intel sightings");
         return findings;
+    }
+
+    fn freeKeys(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void)) void {
+        var keys = map.keyIterator();
+        while (keys.next()) |key| allocator.free(key.*);
+        map.deinit(allocator);
+    }
+
+    fn removeCharacter(self: *Monitor, character_name: []const u8) !void {
+        if (!self.requested.contains(character_name)) return;
+        // Queued first, so a failed push leaves the character still requested, matching what the worker follows.
+        try self.queueCommand(.{ .remove_character = try self.allocator.dupe(u8, character_name) });
+        const entry = self.requested.fetchRemove(character_name) orelse return;
+        self.allocator.free(entry.key);
+    }
+
+    fn resolveCharacterId(self: *Monitor, character_name: []const u8) !void {
+        try self.queueCommand(.{ .resolve_character_id = try self.allocator.dupe(u8, character_name) });
+    }
+
+    /// Wakes the worker, which sleeps while it has nothing to follow.
+    fn queueCommand(self: *Monitor, command: queue.Command) !void {
+        try self.commands.push(command);
+        self.wake_event.set(self.io);
     }
 
     fn workerMain(self: *Monitor) void {

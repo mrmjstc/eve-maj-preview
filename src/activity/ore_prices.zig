@@ -65,6 +65,16 @@ pub const Fetched = struct {
         };
     }
 
+    /// Into `global` and to disk, only while the chatlog worker, which reads them, is stopped; false once it has logged why it didn't.
+    pub fn save(self: *const Fetched, global: *config.Global, io: std.Io) bool {
+        self.store(global, io) catch |err| {
+            slog.err("Failed to save the refreshed ore prices: {}", .{err});
+            return false;
+        };
+        slog.info("Refreshed {d} of {d} ore price(s)", .{ self.prices.len, NAMES.len });
+        return true;
+    }
+
     /// Whether there are prices to save; logs why not.
     fn hasPrices(self: *const Fetched) bool {
         // The fetch's thread logged the failure.
@@ -73,16 +83,6 @@ pub const Fetched = struct {
             slog.warn("Failed to refresh ore prices: ESI had none of them", .{});
             return false;
         }
-        return true;
-    }
-
-    /// Into `global` and to disk, only while the chatlog worker, which reads them, is stopped; false once it has logged why it didn't.
-    pub fn save(self: *const Fetched, global: *config.Global, io: std.Io) bool {
-        self.store(global, io) catch |err| {
-            slog.err("Failed to save the refreshed ore prices: {}", .{err});
-            return false;
-        };
-        slog.info("Refreshed {d} of {d} ore price(s)", .{ self.prices.len, NAMES.len });
         return true;
     }
 

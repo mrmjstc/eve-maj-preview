@@ -51,23 +51,6 @@ pub const CharacterIds = struct {
         self.map.deinit(self.allocator);
     }
 
-    /// Caller holds mutex, or no other thread has the ids yet.
-    fn putCopy(self: *CharacterIds, name: []const u8, id: []const u8) !void {
-        log.hideName(.character, name);
-        log.hideName(.character_id, id);
-        const name_copy = try self.allocator.dupe(u8, name);
-        errdefer self.allocator.free(name_copy);
-        const id_copy = try self.allocator.dupe(u8, id);
-        errdefer self.allocator.free(id_copy);
-        const entry = try self.map.getOrPut(self.allocator, name_copy);
-        // The map keeps the key it holds, so the new copy goes instead.
-        if (entry.found_existing) {
-            self.allocator.free(name_copy);
-            self.allocator.free(entry.value_ptr.*);
-        }
-        entry.value_ptr.* = id_copy;
-    }
-
     pub fn contains(self: *CharacterIds, name: []const u8) !bool {
         try self.mutex.lock(self.io);
         defer self.mutex.unlock(self.io);
@@ -96,6 +79,23 @@ pub const CharacterIds = struct {
         defer self.allocator.free(json);
         slog.info("Cached character ID: {s} -> {s}", .{ name, id });
         try atomic_file.write(self.allocator, self.io, FILE_NAME, json);
+    }
+
+    /// Caller holds mutex, or no other thread has the ids yet.
+    fn putCopy(self: *CharacterIds, name: []const u8, id: []const u8) !void {
+        log.hideName(.character, name);
+        log.hideName(.character_id, id);
+        const name_copy = try self.allocator.dupe(u8, name);
+        errdefer self.allocator.free(name_copy);
+        const id_copy = try self.allocator.dupe(u8, id);
+        errdefer self.allocator.free(id_copy);
+        const entry = try self.map.getOrPut(self.allocator, name_copy);
+        // The map keeps the key it holds, so the new copy goes instead.
+        if (entry.found_existing) {
+            self.allocator.free(name_copy);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        entry.value_ptr.* = id_copy;
     }
 
     /// `{name: id}`; caller holds mutex.

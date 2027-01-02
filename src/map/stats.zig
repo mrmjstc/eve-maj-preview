@@ -251,15 +251,6 @@ pub const Snapshot = struct {
         self.has_sovereignty = true;
     }
 
-    /// `id`'s place in holder_ids, added there unless it already is; searched linearly, so applySovereignty keeps its own map.
-    fn holderOf(self: *Snapshot, id: u32) !HolderIndex {
-        if (std.mem.findScalar(u32, self.holder_ids.items, id)) |index| return .fromInt(index);
-        try self.holder_ids.ensureUnusedCapacity(self.allocator, 1);
-        try self.holder_names.append(self.allocator, "");
-        self.holder_ids.appendAssumeCapacity(id);
-        return .fromInt(self.holder_ids.items.len - 1);
-    }
-
     /// Borrows from the snapshot; null while unknown.
     pub fn allianceName(self: *const Snapshot, id: u32) ?[]const u8 {
         const index = std.mem.findScalar(u32, self.holder_ids.items, id) orelse return null;
@@ -298,6 +289,15 @@ pub const Snapshot = struct {
         const holder = self.systems[system.toInt()].holder orelse return null;
         const name = self.holder_names.items[holder.toInt()];
         return if (name.len > 0) name else null;
+    }
+
+    /// `id`'s place in holder_ids, added there unless it already is; searched linearly, so applySovereignty keeps its own map.
+    fn holderOf(self: *Snapshot, id: u32) !HolderIndex {
+        if (std.mem.findScalar(u32, self.holder_ids.items, id)) |index| return .fromInt(index);
+        try self.holder_ids.ensureUnusedCapacity(self.allocator, 1);
+        try self.holder_names.append(self.allocator, "");
+        self.holder_ids.appendAssumeCapacity(id);
+        return .fromInt(self.holder_ids.items.len - 1);
     }
 
     fn statsOf(self: *Snapshot, system_id: u32) ?*SystemStats {

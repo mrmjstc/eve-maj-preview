@@ -55,6 +55,16 @@ pub const Tooltips = struct {
     /// Eve Stars' sums for the metric's picked span, null without them; borrowed for one render.
     activity: ?*const Activity,
 
+    pub fn drawTooltip(self: *const Tooltips, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, fonts: Fonts, now_ms: u64) void {
+        const tooltip = self.tooltipFor(scene, now_ms) orelse return;
+        if (tooltip.line_count == 0) return;
+        const shape = tooltipShape(writer, &tooltip, fonts);
+        var anchor = self.hoverAnchor();
+        // Past a pin that leans right, which the tooltip would cover.
+        if (self.hoveredPin()) |pin| anchor.x = @max(anchor.x, pin.headPoint().x);
+        drawTextBox(bitmap, writer, &tooltip, popup_look.tooltipBox(self.areas.body, anchor.x, anchor.y, shape.size.x, shape.size.y), fonts, shape);
+    }
+
     fn tooltipFor(self: *const Tooltips, scene: Scene, now_ms: u64) ?text_mod.Tooltip {
         if (self.state.is_pin_hovered) return self.clientsTooltip();
         const colors = &self.config.map_panel.colors;
@@ -118,16 +128,6 @@ pub const Tooltips = struct {
         if (!layout.isBorder(node) or !layout.regions.isJustPast(system)) return .unavailable;
         const is_peered = std.mem.findScalar(u32, self.config.map_panel.peered_system_ids.items, universe.systemInfo(system).id) != null;
         return if (is_peered) .peered else .available;
-    }
-
-    pub fn drawTooltip(self: *const Tooltips, bitmap: *const OverlayBitmap, writer: *Writer, scene: Scene, fonts: Fonts, now_ms: u64) void {
-        const tooltip = self.tooltipFor(scene, now_ms) orelse return;
-        if (tooltip.line_count == 0) return;
-        const shape = tooltipShape(writer, &tooltip, fonts);
-        var anchor = self.hoverAnchor();
-        // Past a pin that leans right, which the tooltip would cover.
-        if (self.hoveredPin()) |pin| anchor.x = @max(anchor.x, pin.headPoint().x);
-        drawTextBox(bitmap, writer, &tooltip, popup_look.tooltipBox(self.areas.body, anchor.x, anchor.y, shape.size.x, shape.size.y), fonts, shape);
     }
 
     /// The active client first, if it's there; null once they've all left.

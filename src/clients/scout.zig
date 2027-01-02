@@ -103,6 +103,140 @@ pub const Scout = struct {
         };
     }
 
+    /// Points the window events at this Scout, which mustn't move afterwards.
+    pub fn listenForEvents(self: *Scout, on_event: *const fn () void) void {
+        self.on_event = on_event;
+        window_scan.setReports(.{ .context = self, .renamed = onRenamed, .minimized = onMinimized, .destroyed = onDestroyed });
+    }
+
+    pub fn deinit(self: *Scout) void {
+        if (self.on_event != null) window_scan.setReports(null);
+
+        var hooks = self.process_hooks.valueIterator();
+        while (hooks.next()) |process_hooks| process_hooks.close();
+        self.process_hooks.deinit(self.allocator);
+
+        self.pending_destroyed.deinit(self.allocator);
+        freeClosedWindows(self.allocator, &self.pending_closed);
+        freeNameChanges(self.allocator, &self.pending_name_changes);
+
+        for (self.windows.items) |window| self.freeWindow(window);
+        self.windows.deinit(self.allocator);
+        self.rejected_windows.deinit(self.allocator);
+    }
+
+    /// Windows at the login screen, oldest logout first; caller frees with allocator.
+    pub fn notLoggedInWindows(self: *const Scout, allocator: std.mem.Allocator) !std.ArrayList(WindowId) {
+        var logged_out: std.ArrayList(EveWindow) = .empty;
+        defer logged_out.deinit(allocator);
+        for (self.windows.items) |window| {
+            if (window.logged_out_order != 0) try logged_out.append(allocator, window);
+        }
+        std.sort.pdq(EveWindow, logged_out.items, {}, struct {
+            fn lessThan(_: void, first: EveWindow, second: EveWindow) bool {
+                return first.logged_out_order < second.logged_out_order;
+            }
+        }.lessThan);
+
+        var result: std.ArrayList(WindowId) = .empty;
+        errdefer result.deinit(allocator);
+        for (logged_out.items) |window| try result.append(allocator, window.window);
+        return result;
+    }
+
+    /// Tracks the windows `filters` match; borrows `filters` for the call alone.
+    pub fn scanForEveWindows(self: *Scout, filters: []const WindowFilter) !void {
+        const filters_hash = hashFilters(filters);
+        if (filters_hash != self.rejected_filters_hash) {
+            self.rejected_windows.clearRetainingCapacity();
+            self.rejected_filters_hash = filters_hash;
+        }
+        self.scan_count +%= 1;
+        var scan: Scan = .{ .scout = self, .filters = filters };
+        try window_scan.forEachTopLevel(&scan, visitWindow);
+        self.forgetUnseenRejections();
+    }
+
+    pub fn eveWindows(self: *const Scout) []const EveWindow {
+        return self.windows.items;
+    }
+
+    /// Once per tick; caller deinits the result, and `filters` are only read while scanning.
+    pub fn update(self: *Scout, should_scan: bool, filters: []const WindowFilter) UpdateResult {
+        self.dropDestroyedWindows();
+        if (should_scan) self.dropClosedWindows();
+        const closed = self.pending_closed;
+        self.pending_closed = .empty;
+        const name_changes = self.pending_name_changes;
+        self.pending_name_changes = .empty;
+
+        // The only place new windows are found; a creation hook would wake us for every window on the desktop.
+        if (should_scan) {
+            self.scanForEveWindows(filters) catch |err| {
+                slog.warn("Failed to scan for windows, retrying on the next scan: {}", .{err});
+            };
+            self.refreshUnhookedWindowTitles();
+        }
+        self.unwatchUnusedProcesses();
+
+        return .{
+            .windows = self.eveWindows(),
+            .closed_windows = closed,
+            .name_changes = name_changes,
+        };
+    }
+
+    /// Only ever moves the login time earlier, once, and within the client's lifetime; `started_at_seconds` is UTC Unix.
+    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) void {
+        const index = self.indexOf(window) orelse return;
+        const eve_window = &self.windows.items[index];
+        if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return;
+
+        const process_started_seconds = window_scan.processStartSeconds(eve_window.process_id) orelse {
+            slog.warn("Failed to read when the client for '{s}' started, keeping its first-seen login time", .{eve_window.character_name});
+            return;
+        };
+        // Log names are whole seconds.
+        if (started_at_seconds < process_started_seconds - 1 or started_at_seconds > now_seconds) {
+            slog.debug("Ignoring gamelog session start for {s}: outside its client's lifetime", .{eve_window.character_name});
+            return;
+        }
+
+        const session_ms: u64 = @intCast((now_seconds - started_at_seconds) * std.time.ms_per_s);
+        const backdated: clock.Ticks = .{ .ms = clock.Ticks.now().ms -| session_ms };
+        if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return;
+
+        eve_window.logged_in_at = backdated;
+        eve_window.is_login_time_exact = true;
+        slog.info("Backdated login for {s} by {}s to its gamelog's session start", .{ eve_window.character_name, session_ms / std.time.ms_per_s });
+    }
+
+    /// First live window with this name, which a filter's windows and logged-out clients share.
+    pub fn windowByName(self: *const Scout, name: []const u8) ?WindowId {
+        for (self.windows.items) |window| {
+            if (std.mem.eql(u8, window.character_name, name) and window.window.exists()) return window.window;
+        }
+        return null;
+    }
+
+    /// Also renames windows whose filter has a new name; run it after a reload and before thumbnails rebuild, as scans skip tracked windows.
+    pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilter) void {
+        var index: usize = self.windows.items.len;
+        while (index > 0) {
+            index -= 1;
+            const window = &self.windows.items[index];
+            const filter = switch (verdictOf(filters, window.window, window.process_id)) {
+                .matched => |matched| matched,
+                .rejected, .undecided => {
+                    if (!self.reportClosed(window.*)) continue;
+                    self.removeWindowAt(index);
+                    continue;
+                },
+            };
+            if (!window.is_eve_client and !std.mem.eql(u8, window.character_name, filter.name)) self.renameWindow(window, filter.name);
+        }
+    }
+
     fn watchProcess(self: *Scout, window: WindowId, process_id: u32) void {
         if (self.process_hooks.contains(process_id)) return;
 
@@ -138,30 +272,8 @@ pub const Scout = struct {
         return false;
     }
 
-    /// Points the window events at this Scout, which mustn't move afterwards.
-    pub fn listenForEvents(self: *Scout, on_event: *const fn () void) void {
-        self.on_event = on_event;
-        window_scan.setReports(.{ .context = self, .renamed = onRenamed, .minimized = onMinimized, .destroyed = onDestroyed });
-    }
-
     fn reportEvent(self: *const Scout) void {
         if (self.on_event) |on_event| on_event();
-    }
-
-    pub fn deinit(self: *Scout) void {
-        if (self.on_event != null) window_scan.setReports(null);
-
-        var hooks = self.process_hooks.valueIterator();
-        while (hooks.next()) |process_hooks| process_hooks.close();
-        self.process_hooks.deinit(self.allocator);
-
-        self.pending_destroyed.deinit(self.allocator);
-        freeClosedWindows(self.allocator, &self.pending_closed);
-        freeNameChanges(self.allocator, &self.pending_name_changes);
-
-        for (self.windows.items) |window| self.freeWindow(window);
-        self.windows.deinit(self.allocator);
-        self.rejected_windows.deinit(self.allocator);
     }
 
     fn freeWindow(self: *const Scout, window: EveWindow) void {
@@ -193,38 +305,6 @@ pub const Scout = struct {
         return self.next_logout_order;
     }
 
-    /// Windows at the login screen, oldest logout first; caller frees with allocator.
-    pub fn notLoggedInWindows(self: *const Scout, allocator: std.mem.Allocator) !std.ArrayList(WindowId) {
-        var logged_out: std.ArrayList(EveWindow) = .empty;
-        defer logged_out.deinit(allocator);
-        for (self.windows.items) |window| {
-            if (window.logged_out_order != 0) try logged_out.append(allocator, window);
-        }
-        std.sort.pdq(EveWindow, logged_out.items, {}, struct {
-            fn lessThan(_: void, first: EveWindow, second: EveWindow) bool {
-                return first.logged_out_order < second.logged_out_order;
-            }
-        }.lessThan);
-
-        var result: std.ArrayList(WindowId) = .empty;
-        errdefer result.deinit(allocator);
-        for (logged_out.items) |window| try result.append(allocator, window.window);
-        return result;
-    }
-
-    /// Tracks the windows `filters` match; borrows `filters` for the call alone.
-    pub fn scanForEveWindows(self: *Scout, filters: []const WindowFilter) !void {
-        const filters_hash = hashFilters(filters);
-        if (filters_hash != self.rejected_filters_hash) {
-            self.rejected_windows.clearRetainingCapacity();
-            self.rejected_filters_hash = filters_hash;
-        }
-        self.scan_count +%= 1;
-        var scan: Scan = .{ .scout = self, .filters = filters };
-        try window_scan.forEachTopLevel(&scan, visitWindow);
-        self.forgetUnseenRejections();
-    }
-
     fn rejectWindow(self: *Scout, window: WindowId) void {
         self.rejected_windows.put(self.allocator, window, self.scan_count) catch |err| {
             slog.warn("Failed to remember a window the filters rejected, so the next scan checks it again: {}", .{err});
@@ -238,10 +318,6 @@ pub const Scout = struct {
             index -= 1;
             if (self.rejected_windows.values()[index] != self.scan_count) self.rejected_windows.swapRemoveAt(index);
         }
-    }
-
-    pub fn eveWindows(self: *const Scout) []const EveWindow {
-        return self.windows.items;
     }
 
     fn updateWindowTitle(self: *Scout, window: WindowId) void {
@@ -328,87 +404,11 @@ pub const Scout = struct {
         }
     }
 
-    /// Once per tick; caller deinits the result, and `filters` are only read while scanning.
-    pub fn update(self: *Scout, should_scan: bool, filters: []const WindowFilter) UpdateResult {
-        self.dropDestroyedWindows();
-        if (should_scan) self.dropClosedWindows();
-        const closed = self.pending_closed;
-        self.pending_closed = .empty;
-        const name_changes = self.pending_name_changes;
-        self.pending_name_changes = .empty;
-
-        // The only place new windows are found; a creation hook would wake us for every window on the desktop.
-        if (should_scan) {
-            self.scanForEveWindows(filters) catch |err| {
-                slog.warn("Failed to scan for windows, retrying on the next scan: {}", .{err});
-            };
-            self.refreshUnhookedWindowTitles();
-        }
-        self.unwatchUnusedProcesses();
-
-        return .{
-            .windows = self.eveWindows(),
-            .closed_windows = closed,
-            .name_changes = name_changes,
-        };
-    }
-
-    /// Only ever moves the login time earlier, once, and within the client's lifetime; `started_at_seconds` is UTC Unix.
-    pub fn backdateLogin(self: *Scout, window: WindowId, started_at_seconds: i64, now_seconds: i64) void {
-        const index = self.indexOf(window) orelse return;
-        const eve_window = &self.windows.items[index];
-        if (eve_window.logged_in_at.isZero() or eve_window.is_login_time_exact) return;
-
-        const process_started_seconds = window_scan.processStartSeconds(eve_window.process_id) orelse {
-            slog.warn("Failed to read when the client for '{s}' started, keeping its first-seen login time", .{eve_window.character_name});
-            return;
-        };
-        // Log names are whole seconds.
-        if (started_at_seconds < process_started_seconds - 1 or started_at_seconds > now_seconds) {
-            slog.debug("Ignoring gamelog session start for {s}: outside its client's lifetime", .{eve_window.character_name});
-            return;
-        }
-
-        const session_ms: u64 = @intCast((now_seconds - started_at_seconds) * std.time.ms_per_s);
-        const backdated: clock.Ticks = .{ .ms = clock.Ticks.now().ms -| session_ms };
-        if (backdated.isZero() or backdated.ms >= eve_window.logged_in_at.ms) return;
-
-        eve_window.logged_in_at = backdated;
-        eve_window.is_login_time_exact = true;
-        slog.info("Backdated login for {s} by {}s to its gamelog's session start", .{ eve_window.character_name, session_ms / std.time.ms_per_s });
-    }
-
-    /// First live window with this name, which a filter's windows and logged-out clients share.
-    pub fn windowByName(self: *const Scout, name: []const u8) ?WindowId {
-        for (self.windows.items) |window| {
-            if (std.mem.eql(u8, window.character_name, name) and window.window.exists()) return window.window;
-        }
-        return null;
-    }
-
     fn indexOf(self: *const Scout, target: WindowId) ?usize {
         for (self.windows.items, 0..) |window, index| {
             if (window.window == target) return index;
         }
         return null;
-    }
-
-    /// Also renames windows whose filter has a new name; run it after a reload and before thumbnails rebuild, as scans skip tracked windows.
-    pub fn pruneNonMatchingWindows(self: *Scout, filters: []const WindowFilter) void {
-        var index: usize = self.windows.items.len;
-        while (index > 0) {
-            index -= 1;
-            const window = &self.windows.items[index];
-            const filter = switch (verdictOf(filters, window.window, window.process_id)) {
-                .matched => |matched| matched,
-                .rejected, .undecided => {
-                    if (!self.reportClosed(window.*)) continue;
-                    self.removeWindowAt(index);
-                    continue;
-                },
-            };
-            if (!window.is_eve_client and !std.mem.eql(u8, window.character_name, filter.name)) self.renameWindow(window, filter.name);
-        }
     }
 };
 

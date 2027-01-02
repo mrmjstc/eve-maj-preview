@@ -230,6 +230,12 @@ pub const Batch = struct {
         return self.advance(if (after_overlay) |next| deferHide(next, pair.picture) else null);
     }
 
+    pub fn end(self: *const Batch) void {
+        const hdwp = self.hdwp orelse return;
+        _ = win32.EndDeferWindowPos(hdwp);
+        topmost.restoreFront();
+    }
+
     fn deferRaise(self: *const Batch, hdwp: win32.HDWP, hwnd: win32.HWND, show_flag: win32.UINT) ?win32.HDWP {
         return win32.DeferWindowPos(hdwp, hwnd, self.insert_after, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE | show_flag);
     }
@@ -244,12 +250,6 @@ pub const Batch = struct {
         if (next != null) return true;
         slog.warn("Failed to move, raise, show or hide the thumbnails together: error {d}", .{win32.GetLastError()});
         return false;
-    }
-
-    pub fn end(self: *const Batch) void {
-        const hdwp = self.hdwp orelse return;
-        _ = win32.EndDeferWindowPos(hdwp);
-        topmost.restoreFront();
     }
 };
 

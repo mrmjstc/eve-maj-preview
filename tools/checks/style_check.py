@@ -34,6 +34,8 @@ BANNED_PARTS = {"ts", "cnt", "ctx", "idx", "tmp", "exe", "cfg", "mgr", "btn", "w
 BANNED_SUFFIXES = ("_len", "_z", "_w")
 # §8: files mirroring a C header's names and grouping, which keep its constants' case and its order.
 HEADER_FILES = {"platform/windows/win32.zig", "platform/x11/xlib.zig", "platform/x11/xcb.zig", "platform/freetype/freetype.zig", "platform/linux/curl.zig", "platform/linux/dbus.zig"}
+# §1: the last line of a type's opening, as zig fmt leaves it.
+TYPE_OPENING = re.compile(r"\b(?:struct|enum|union|opaque)(?:\([\w.()]*\))? \{$")
 # §2: Win32 message parameters keep their Win32 spelling.
 WIN32_PARAM_MISSPELLINGS = {"lparam": "lParam", "wparam": "wParam", "ncode": "nCode", "l_param": "lParam", "w_param": "wParam"}
 WIN32_PARAM_NAMES = {"wParam", "lParam", "nCode"}
@@ -329,6 +331,28 @@ def check_layout(s):
                 s.add(i, "decl-order", f"a {kind.replace('_', ' ')} after a {seen_highest.replace('_', ' ')}: the order is imports, aliases, constants, types, globals, public functions, private functions, tests")
         if seen_highest is None or rank[kind] > rank[seen_highest]:
             seen_highest = kind
+
+
+def check_method_order(s):
+    """§1: a type's public methods come before its private ones; header files group by API area (§8)."""
+    if s.path in HEADER_FILES:
+        return
+    # Each type open here: how far it's indented, and its first private method's name.
+    open_types = []
+    for i, code in enumerate(s.codes):
+        if not code.strip():
+            continue
+        indent = len(code) - len(code.lstrip())
+        while open_types and indent <= open_types[-1][0]:
+            open_types.pop()
+        m = re.match(r"^\s+(pub )?(?:inline |export )?fn (\w+)\(", code)
+        if m and open_types and indent == open_types[-1][0] + 4:
+            if not m.group(1):
+                open_types[-1][1] = open_types[-1][1] or m.group(2)
+            elif open_types[-1][1]:
+                s.add(i, "method-order", f"public method '{m.group(2)}' after the private '{open_types[-1][1]}': a type's public methods come first (§1)")
+        if TYPE_OPENING.search(code.rstrip()):
+            open_types.append([indent, None])
 
 
 def check_names(s):
@@ -1278,6 +1302,7 @@ def check_file(path, text, tests_imports, allowed, used):
     """The findings for one file, in line order; adds the allowlist entries that hid one to `used`."""
     s = Source(path, text, allowed, used)
     check_layout(s)
+    check_method_order(s)
     check_names(s)
     check_comments(s)
     check_errors(s)

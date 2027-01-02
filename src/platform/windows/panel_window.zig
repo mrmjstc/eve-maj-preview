@@ -206,11 +206,6 @@ pub const PanelWindow = struct {
         topmost.restoreFront();
     }
 
-    /// Posted as Windows' own buttons send it, so the window acts on it once the current message is done.
-    fn postCommand(self: *const PanelWindow, command: win32.WPARAM) void {
-        if (!win32.toBool(win32.PostMessageA(self.hwnd, win32.WM_SYSCOMMAND, command, 0))) slog.warn("Failed to send a panel window command {d}: error {d}", .{ command, win32.GetLastError() });
-    }
-
     pub fn followTopmost(self: *PanelWindow, is_topmost: bool) void {
         if (self.is_topmost == is_topmost) return;
         self.is_topmost = is_topmost;
@@ -271,12 +266,6 @@ pub const PanelWindow = struct {
         return OverlayBitmap.ensureSize(&self.bitmap, width, height);
     }
 
-    /// An overlay on top is raised again as it's moved or sized; anything else keeps its place.
-    fn zOrderOnMove(self: *const PanelWindow) ZOrder {
-        if (self.native == null and self.is_topmost) return .{ .insert_after = topmost.insertAfter(), .flags = 0 };
-        return .{ .insert_after = win32.HWND_NOTOPMOST, .flags = win32.SWP_NOZORDER };
-    }
-
     pub fn present(self: *PanelWindow, opacity: u8) void {
         if (self.native) |*native| {
             if (native.opacity != opacity) {
@@ -315,24 +304,6 @@ pub const PanelWindow = struct {
         } else if (win32.isWindowIconic(self.hwnd)) {
             _ = win32.ShowWindow(self.hwnd, win32.SW_SHOWNOACTIVATE);
         }
-    }
-
-    /// Windows paints a window only once it's shown, so it stays see-through until then rather than flash up blank.
-    fn showPainted(self: *const PanelWindow, opacity: u8) void {
-        _ = win32.SetLayeredWindowAttributes(self.hwnd, 0, 0, win32.LWA_ALPHA);
-        // Windows would fade it in, letting what's behind through.
-        self.setAnimated(false);
-        topmost.show(self.hwnd, win32.SW_SHOWNA);
-        _ = win32.UpdateWindow(self.hwnd);
-        _ = win32.SetLayeredWindowAttributes(self.hwnd, 0, opacity, win32.LWA_ALPHA);
-        // Waits for it to be on screen, so a window it replaces can go without a gap between them.
-        _ = win32.DwmFlush();
-        self.setAnimated(true);
-    }
-
-    fn setAnimated(self: *const PanelWindow, is_animated: bool) void {
-        const is_disabled: win32.BOOL = if (is_animated) win32.FALSE else win32.TRUE;
-        _ = win32.DwmSetWindowAttribute(self.hwnd, win32.DWMWA_TRANSITIONS_FORCEDISABLED, &is_disabled, @sizeOf(win32.BOOL));
     }
 
     /// Called every tick while hidden, like `show`.
@@ -388,6 +359,35 @@ pub const PanelWindow = struct {
 
     pub fn stopTimer(self: *const PanelWindow, id: usize) void {
         _ = win32.KillTimer(self.hwnd, id);
+    }
+
+    /// Posted as Windows' own buttons send it, so the window acts on it once the current message is done.
+    fn postCommand(self: *const PanelWindow, command: win32.WPARAM) void {
+        if (!win32.toBool(win32.PostMessageA(self.hwnd, win32.WM_SYSCOMMAND, command, 0))) slog.warn("Failed to send a panel window command {d}: error {d}", .{ command, win32.GetLastError() });
+    }
+
+    /// An overlay on top is raised again as it's moved or sized; anything else keeps its place.
+    fn zOrderOnMove(self: *const PanelWindow) ZOrder {
+        if (self.native == null and self.is_topmost) return .{ .insert_after = topmost.insertAfter(), .flags = 0 };
+        return .{ .insert_after = win32.HWND_NOTOPMOST, .flags = win32.SWP_NOZORDER };
+    }
+
+    /// Windows paints a window only once it's shown, so it stays see-through until then rather than flash up blank.
+    fn showPainted(self: *const PanelWindow, opacity: u8) void {
+        _ = win32.SetLayeredWindowAttributes(self.hwnd, 0, 0, win32.LWA_ALPHA);
+        // Windows would fade it in, letting what's behind through.
+        self.setAnimated(false);
+        topmost.show(self.hwnd, win32.SW_SHOWNA);
+        _ = win32.UpdateWindow(self.hwnd);
+        _ = win32.SetLayeredWindowAttributes(self.hwnd, 0, opacity, win32.LWA_ALPHA);
+        // Waits for it to be on screen, so a window it replaces can go without a gap between them.
+        _ = win32.DwmFlush();
+        self.setAnimated(true);
+    }
+
+    fn setAnimated(self: *const PanelWindow, is_animated: bool) void {
+        const is_disabled: win32.BOOL = if (is_animated) win32.FALSE else win32.TRUE;
+        _ = win32.DwmSetWindowAttribute(self.hwnd, win32.DWMWA_TRANSITIONS_FORCEDISABLED, &is_disabled, @sizeOf(win32.BOOL));
     }
 };
 
