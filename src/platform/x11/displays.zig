@@ -96,7 +96,9 @@ pub fn workArea(rect: geometry.Rect) geometry.Rect {
     var sides: [4]i32 = undefined;
     for (values[0..4], &sides) |value, *side| side.* = std.math.cast(i32, value) orelse return rect;
     // Left, top, width and height, in that order.
-    return rect.clampTo(.fromSized(.{ .left = sides[0], .top = sides[1], .width = sides[2], .height = sides[3] }));
+    const area = rect.clampTo(.fromSized(.{ .left = sides[0], .top = sides[1], .width = sides[2], .height = sides[3] }));
+    // Empty when the area reported leaves this monitor out.
+    return if (area.width() > 0 and area.height() > 0) area else rect;
 }
 
 /// The whole screen, every monitor included.
