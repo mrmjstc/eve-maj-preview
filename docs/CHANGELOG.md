@@ -29,6 +29,7 @@
 - Map: gates leaving a constellation or region are dashed, Ansiblex gates are solid arcs, and picking a system already in view no longer moves the map
 - Hiding the Intel Panel or Alert History no longer turns it off in the settings
 - Settings window: Map & Intel is now two tabs, Map and Intel; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For
+- Settings window: the Alerts tab's Game Events and Chat Events are now Game Alerts and Chat Alerts
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: links go straight to the section they name, Save is dimmed until something changes, and the Placement tab's map is larger and names each thumbnail space
 - Hotkeys: keys and mouse buttons have short names in the app's language, such as PgUp, Num 4 and Mouse 4, and Notified Characters is now Alerted Characters

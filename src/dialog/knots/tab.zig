@@ -207,8 +207,8 @@ pub const Page = enum {
             .window_filters => "Window Filters",
             .hotkeys => "Clients",
             .app_hotkeys => "App and Outside EVE",
-            .event_alerts => "Game Events",
-            .chat_alerts => "Chat Events",
+            .event_alerts => "Game Alerts",
+            .chat_alerts => "Chat Alerts",
             .alert_options => "Timing and Voice",
             .overview, .characters, .hotkey_groups, .performance, .thumbnails, .client_list, .placement, .map, .intel, .mouse, .notification_history => self.tab().label(),
         };

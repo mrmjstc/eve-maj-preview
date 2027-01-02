@@ -1,4 +1,4 @@
-//! The Alerts tab's Game Events page: a table of what can happen in the game, by category, beside the selected event's settings; main thread only.
+//! The Alerts tab's Game Alerts page: a table of what can happen in the game, by category, beside the selected event's settings; main thread only.
 const ui = @import("ui");
 const notification = @import("../../../notifications/notification.zig");
 const style = @import("../style.zig");
@@ -24,7 +24,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try alert_options.logsNotice(window, context, .str("knots.events.logs"));
     const options = try window.widgets.openPageGroup(context, .str("knots.events.all"), window.session.profile().target.notifications.enabled);
     const table_width = try table.width(context);
-    var bench = try window.widgets.openSizedBench(context, "Game Events", table_width);
+    var bench = try window.widgets.openSizedBench(context, "Game Alerts", table_width);
     triggers.captureLabels(window);
     try eventTable(window, context, table_width);
     try bench.openDetail(context);

@@ -69,7 +69,7 @@ fn notice(window: *Window, context: *ui.Frame, part: Part) !void {
         return window.widgets.noticeWithButton(context, key, "Needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
     if (!hasIntelRule(profile)) {
-        return window.widgets.noticeWithButton(context, key, "Needs an Intel chat event.", "Go to Chat Events", .{ .page = .chat_alerts });
+        return window.widgets.noticeWithButton(context, key, "Needs an Intel chat alert.", "Go to Chat Alerts", .{ .page = .chat_alerts });
     }
     const needs_map = switch (part) {
         .marked_systems, .cleared_systems => true,
@@ -123,7 +123,7 @@ fn reports(window: *Window, context: *ui.Frame, panel: PanelRef) !void {
     try font.close(context);
 }
 
-/// A row for each rule that reads intel, which the Chat Events tab edits.
+/// A row for each rule that reads intel, which the Chat Alerts page edits.
 fn channels(window: *Window, context: *ui.Frame) !void {
     for (window.session.profile().target.chat_alerts.items, 0..) |*rule, index| {
         if (rule.kind != .intel) continue;
@@ -133,7 +133,7 @@ fn channels(window: *Window, context: *ui.Frame) !void {
         try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = if (rule.enabled) try reachText(context, rule.max_jumps) else lang.text("Off"), .style = &style.hint_plain });
         try row.close(context);
     }
-    try window.widgets.cardNote(context, .str("knots.intel.channels.note"), "Reports from these alerts' channels show at any distance.", .{ .label = "Chat Events", .place = .{ .page = .chat_alerts } });
+    try window.widgets.cardNote(context, .str("knots.intel.channels.note"), "Reports from these alerts' channels show at any distance.", .{ .label = "Chat Alerts", .place = .{ .page = .chat_alerts } });
 }
 
 /// How near a report has to be for its rule to alert too.

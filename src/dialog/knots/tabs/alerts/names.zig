@@ -1,8 +1,8 @@
-//! Which alerts the Game Events page lists, and what the Alerts tab calls them, in English.
+//! Which alerts the Game Alerts page lists, and what the Alerts tab calls them, in English.
 const std = @import("std");
 const notification = @import("../../../../notifications/notification.zig");
 
-/// By category, then as declared, except the chat ones, which the Chat Events page's rules set.
+/// By category, then as declared, except the chat ones, which the Chat Alerts page's rules set.
 pub const GAME_KINDS = blk: {
     var ordered: [std.enums.values(notification.Kind).len]notification.Kind = undefined;
     var listed_count: usize = 0;

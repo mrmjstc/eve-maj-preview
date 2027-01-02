@@ -1,4 +1,4 @@
-//! The Alerts tab's Chat Events page: a table of rules for which chat messages raise an alert, beside the selected rule's settings; main thread only.
+//! The Alerts tab's Chat Alerts page: a table of rules for which chat messages raise an alert, beside the selected rule's settings; main thread only.
 const ui = @import("ui");
 const config = @import("../../../config.zig");
 const session = @import("../session.zig");
@@ -18,7 +18,7 @@ const Rect = ui.component.Rect;
 const RuleRef = subject_mod.RuleRef;
 const Window = window_mod.Window;
 
-const TITLE = "Chat Events";
+const TITLE = "Chat Alerts";
 const ADD_LABEL = "Add Chat Alert";
 
 /// Kept from one opening of the window to the next.
@@ -29,7 +29,7 @@ pub const Kept = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile = window.session.profile();
     if (!window.session.global().target.chatlog.enabled) {
-        try window.widgets.noticeWithButton(context, .str("knots.chat_alerts.logs"), "Chat Events reads EVE's chat logs, so it needs Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
+        try window.widgets.noticeWithButton(context, .str("knots.chat_alerts.logs"), "Chat alerts come from EVE's chat logs, so they need Log Monitoring.", "Go to Log Monitoring", chatlog.PLACE);
     }
     const options = try window.widgets.openPageGroup(context, .str("knots.chat_alerts.all"), profile.target.notifications.enabled);
     const rule_count = profile.target.chat_alerts.items.len;

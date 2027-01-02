@@ -34,7 +34,7 @@ It's **never** going to let you input broadcast, display cropped portions of you
 - **Alert History**: A panel of recent alerts, so one you missed is still there
 - **Multi-Application Support**: Configurable window filters to track any app
 - **Alerts**: Per-type game event alerts with suppression, border color/flash, and text-to-speech options
-- **Chat Events**: Alerts on messages in the chat channels you choose
+- **Chat Alerts**: Alerts on messages in the chat channels you choose
 - **Text-to-Speech Alerts**: Speaks notifications via Windows SAPI or Speech Dispatcher on Linux, with per-type opt-in and adjustable volume/rate
 - **Profile System**: Multiple configs with hotkey-based cycling
 - **Import Settings**: Bring settings over from EVE-O Preview, EVE-X Preview, EVE-MultiPreview and EVE-APM Preview
