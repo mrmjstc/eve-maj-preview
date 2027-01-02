@@ -32,7 +32,7 @@ const CYCLE_KEYS = [_]GroupKey{
     .{ .field = "forward_key", .label = "Cycle Forward", .hint = "Next character in this group." },
 };
 /// Left out in Simple Mode.
-const ACTION_KEYS = [_]GroupKey{
+pub const ACTION_KEYS = [_]GroupKey{
     .{ .field = "assign_key", .label = "Assign Group", .hint = "Adds or removes the character under the mouse." },
     .{ .field = "minimize_key", .label = "Minimize Group", .hint = "Minimizes every open client in this group." },
     .{ .field = "close_key", .label = "Close Group", .hint = "Closes every open client in this group." },
@@ -80,6 +80,11 @@ pub fn loggedInText(arena: std.mem.Allocator, names: []const []const u8, logged_
     var online_count: usize = 0;
     for (names) |name| online_count += @intFromBool(positions.isListed(logged_in_names, name));
     return lang.format(arena, "{online} of {total} logged in", .{ .online = online_count, .total = names.len });
+}
+
+/// Its name, or one counting from 1 at `index` while it has none, in `arena`.
+pub fn shownName(arena: std.mem.Allocator, group: *const config.HotkeyGroup, index: usize) ![]const u8 {
+    return if (group.name.len > 0) group.name else try lang.format(arena, UNNAMED_GROUP_FORMAT, .{ .n = index + 1 });
 }
 
 /// Instead of the list and details, until there's a group.

@@ -1069,6 +1069,16 @@ pub const Widgets = struct {
         return .{ .pane = pane, .content = content };
     }
 
+    /// A table's rows, scrolling by themselves in the height the page has left for them, at least `least`.
+    pub fn openTableScroll(self: *Widgets, context: *ui.Frame, key: ui.Key, least: f32) !ScrollPane {
+        const height = try remainingHeight(context, key, least);
+        return self.openScrollPane(context, key, .{
+            .pane = try withMaxHeight(context, style.table_scroll.pane, height),
+            .scrolling = try withMaxHeight(context, style.table_scroll.scrolling, height),
+            .content = style.table_scroll.content,
+        });
+    }
+
     /// A scrolling middle for openModal's `modal_key` prompt, short enough that `footer`, its last row, stays in the window.
     pub fn openModalScroll(self: *Widgets, context: *ui.Frame, modal_key: ui.Key, key: ui.Key, footer: ui.Key) !ScrollPane {
         const ui_state = context.ui();
@@ -1282,6 +1292,11 @@ pub const Widgets = struct {
 
     /// A warning above a tab's sections that something is off; its button opens `target`, which turns it on.
     pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: Place) !void {
+        if (try self.noticeWithAction(context, key, content, button_label)) self.requestPlace(context, target);
+    }
+
+    /// noticeWithButton for a button that puts it right on the spot; returns whether it was clicked.
+    pub fn noticeWithAction(self: *const Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8) !bool {
         const inset = try self.openNoticeInset(context, key);
         const box = Rect{ .key = key, .style = &style.notice_with_button };
         _ = try box.open(context);
@@ -1289,7 +1304,7 @@ pub const Widgets = struct {
         const is_clicked = (try context.interact(Button{ .key = key.indexed(2), .label = lang.text(button_label), .style = &style.notice_button })).clicked;
         try box.close(context);
         if (inset) |opened| try opened.close(context);
-        if (is_clicked) self.requestPlace(context, target);
+        return is_clicked;
     }
 
     /// Opens `target` once this frame's page is drawn.
@@ -1840,11 +1855,6 @@ pub fn openMenu(context: *ui.Frame, key: ui.Key, is_open: *bool, anchor: Box, wi
     return dialog;
 }
 
-/// The scrolling page's height left from the top of `key` down, at least `least`, for a list that scrolls by itself.
-pub fn remainingHeight(context: *ui.Frame, key: ui.Key, least: f32) !f32 {
-    return @max(least, @floor(try heightBelow(context, TAB_CONTENT_KEY, key) - style.PAGE_BOTTOM_MARGIN));
-}
-
 /// Zero until `key` has been laid out with a measured state.
 pub fn measuredBox(ui_state: *ui.UI, key: ui.Key) Box {
     const measured = ui_state.state.get(.measured, key.hash()) orelse return .zero;
@@ -2149,6 +2159,11 @@ fn shownCardHeading(context: *ui.Frame, key: ui.Key, shown_title: []const u8, ti
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown_title, .style = title_style });
     if (hint.len > 0) try boxedText(context, key.indexed(2), hint, &style.card_hint_box, &style.hint);
     try line.close(context);
+}
+
+/// The scrolling page's height left from the top of `key` down, at least `least`, for a list that scrolls by itself.
+fn remainingHeight(context: *ui.Frame, key: ui.Key, least: f32) !f32 {
+    return @max(least, @floor(try heightBelow(context, TAB_CONTENT_KEY, key) - style.PAGE_BOTTOM_MARGIN));
 }
 
 /// From the top of `key` to the bottom of openScrollPane's `pane`, as last frame laid them out.

@@ -1,4 +1,4 @@
-//! The configuration window's Overview tab: what needs attention and what's left to set up, then which features are on, the hotkey groups and the screen, fewer of each in Simple Mode; main thread only.
+//! The configuration window's Overview tab: what needs attention and what's left to set up, then which features are on, the hotkey groups and every hotkey that's set, fewer of each in Simple Mode; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -15,7 +15,7 @@ const intel = @import("intel.zig");
 const performance = @import("performance.zig");
 const setup = @import("../setup.zig");
 const import_dialog = @import("../import_dialog.zig");
-const your_screen = @import("your_screen.zig");
+const your_hotkeys = @import("your_hotkeys.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
@@ -28,6 +28,20 @@ const Window = window_mod.Window;
 
 /// More groups are counted rather than listed, so the tab fits the window without scrolling.
 const MAX_GROUPS_SHOWN = 3;
+
+/// What the tab is laid out for.
+const Stage = enum {
+    /// Simple Mode, which ignores what setup turns on, so it never offers it.
+    simple,
+    /// Something's left to set up.
+    first_run,
+    set_up,
+
+    fn current(window: *Window) Stage {
+        if (window.session.global().get("simple_mode")) return .simple;
+        return if (isSetUp(window.session.profile().target)) .set_up else .first_run;
+    }
+};
 
 const Step = struct {
     title: []const u8,
@@ -119,24 +133,25 @@ const Feature = enum {
 };
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const is_simple_mode = window.session.global().get("simple_mode");
-    // Setup turns on Log Monitoring and its overlays, which Simple Mode ignores.
-    const is_first_run = !is_simple_mode and !isSetUp(window.session.profile().target);
-    try needsAttention(window, context, !is_simple_mode and !is_first_run);
+    const stage: Stage = .current(window);
+    try needsAttention(window, context, stage);
     var columns = try window.widgets.openColumns(context, .src(@src()));
-    if (is_first_run) {
-        try gettingStarted(window, context);
-        try comingFromAnotherTool(window, context);
-        try columns.next(context);
-        try whatsOn(window, context, is_simple_mode);
-        // Empty, it would only repeat Get Started's second step.
-        if (window.session.profile().target.hotkey_groups.items.len > 0) try yourGroups(window, context);
-    } else {
-        try whatsOn(window, context, is_simple_mode);
-        try columns.next(context);
-        try yourGroups(window, context);
-        // Simple Mode has no panels, and no Placement tab to change the thumbnails' places on.
-        if (!is_simple_mode) try your_screen.show(window, context);
+    switch (stage) {
+        .first_run => {
+            try gettingStarted(window, context);
+            try comingFromAnotherTool(window, context);
+            try your_hotkeys.show(window, context);
+            try columns.next(context);
+            try whatsOn(window, context, stage);
+            // Empty, it would only repeat Get Started's second step.
+            if (window.session.profile().target.hotkey_groups.items.len > 0) try yourGroups(window, context);
+        },
+        .simple, .set_up => {
+            try whatsOn(window, context, stage);
+            try columns.next(context);
+            try yourGroups(window, context);
+            try your_hotkeys.show(window, context);
+        },
     }
     try columns.close(context);
 }
@@ -203,14 +218,26 @@ fn isSetUp(profile: *const config.Config) bool {
     return hasCyclingGroup(profile) and (setup.isPlaced(profile) or !profile.display.view_mode.showsThumbnails());
 }
 
-/// Notices for what won't work as it's set up, alerts without logs only when `checks_logs`.
-fn needsAttention(window: *Window, context: *ui.Frame, checks_logs: bool) !void {
+/// Notices for what's paused, and for what won't work as it's set up.
+fn needsAttention(window: *Window, context: *ui.Frame, stage: Stage) !void {
     const arena = context.arena();
+    const paused = window.session.paused();
+    // Simple Mode has no alerts.
+    const are_alerts_on = stage != .simple and window.session.profile().target.notifications.enabled;
+    if (paused.are_hotkeys_suspended and try window.widgets.noticeWithAction(context, .src(@src()), "Hotkeys are suspended, so none of them work until you resume them.", "Resume Hotkeys")) {
+        window.session.run(.resume_hotkeys);
+        context.requestRedraw();
+    }
+    if (are_alerts_on and paused.is_alert_audio_muted and try window.widgets.noticeWithAction(context, .src(@src()), "Audio alerts are muted, so alerts don't play sounds or speak.", "Unmute Alerts")) {
+        window.session.run(.unmute_alert_audio);
+        context.requestRedraw();
+    }
     const conflicts = try hotkey.findConflicts(window.session, arena);
     if (conflicts.len > 0) {
         try window.widgets.noticeWithButton(context, .src(@src()), try hotkey.conflictText(window.session, arena, conflicts[0]), "Go to Hotkeys", .{ .page = .hotkeys });
     }
-    if (checks_logs and window.session.profile().target.notifications.enabled and !window.session.global().target.chatlog.enabled) {
+    // Get Started asks for it until then.
+    if (stage == .set_up and are_alerts_on and !window.session.global().target.chatlog.enabled) {
         try window.widgets.noticeWithButton(context, .src(@src()), "Alerts are on, but Log Monitoring is off, so game events can't alert you.", "Go to Log Monitoring", chatlog.PLACE);
     }
 }
@@ -248,7 +275,7 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     const key = ui.Key.str("knots.overview.group").indexed(index);
     const row = try window.widgets.openRow(context, key);
     if (window.widgets.isRowLit()) context.ui().requestCursor(.pointer);
-    const name = if (group.name.len > 0) group.name else try lang.format(arena, hotkey_groups.UNNAMED_GROUP_FORMAT, .{ .n = index + 1 });
+    const name = try hotkey_groups.shownName(arena, group, index);
     const names = Rect{ .key = key.indexed(1), .style = &style.overview_group_names };
     _ = try names.open(context);
     const shown_name = try widgets.fittedText(context, name, &style.overview_group_name, style.OVERVIEW_GROUP_NAMES_WIDTH);
@@ -259,31 +286,15 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     try names.close(context);
     try groupFaces(window, context, key.indexed(4), members, logged_in_names);
 
+    // your_hotkeys lists the keys it has.
     if (group.backward_key.isEmpty() and group.forward_key.isEmpty()) {
         try context.e(Text{ .selectable = false, .key = key.indexed(5), .content = lang.text("No keys yet"), .style = &style.muted_text });
-    } else {
-        const halves = [_]struct { []const u8, config.KeyList }{ .{ "Backward", group.backward_key }, .{ "Forward", group.forward_key } };
-        var caps_room = widgets.measuredBox(context.ui(), key).w() - style.OVERVIEW_GROUP_KEYS_MARGIN;
-        for (halves) |half| caps_room -= try widgets.textWidth(context, lang.text(half[0]), &style.muted_text);
-        for (halves, 5..) |half, part_index| try cycleKey(context, key.indexed(part_index), half[0], half[1], caps_room / halves.len);
     }
     try row.close(context);
     return row.is_clicked;
 }
 
-/// Draws only the first of `keys`, and nothing while there are none.
-/// `direction`: in English.
-/// `room`: caps wider than it are drawn compact.
-fn cycleKey(context: *ui.Frame, key: ui.Key, direction: []const u8, keys: config.KeyList, room: f32) !void {
-    if (keys.isEmpty()) return;
-    const labeled = Rect{ .key = key, .style = &style.cycle_key };
-    _ = try labeled.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(direction), .style = &style.muted_text });
-    try hotkey.showCombo(context, key.indexed(2), keys.slice()[0], room);
-    try labeled.close(context);
-}
-
-/// As many of `members` as fit between the group's name and its keys, then how many more there are.
+/// As many of `members` as fit after the group's name, then how many more there are.
 fn groupFaces(window: *Window, context: *ui.Frame, key: ui.Key, members: []const []const u8, logged_in_names: []const []const u8) !void {
     const arena = context.arena();
     const ui_state = context.ui();
@@ -306,11 +317,11 @@ fn groupFaces(window: *Window, context: *ui.Frame, key: ui.Key, members: []const
     try row.close(context);
 }
 
-fn whatsOn(window: *Window, context: *ui.Frame, is_simple_mode: bool) !void {
+fn whatsOn(window: *Window, context: *ui.Frame, stage: Stage) !void {
     const card = try window.widgets.openCard(context, "What's On", .{});
     for (std.enums.values(Feature)) |feature| {
         if (feature == .cpu_priority and !performance.HAS_CPU_PRIORITY) continue;
-        if (is_simple_mode and !feature.isSimple()) continue;
+        if (stage == .simple and !feature.isSimple()) continue;
         var is_on = isOn(window, feature);
         const key = ui.Key.str("knots.overview.feature").indexed(@backingInt(feature));
         window.widgets.markRow(feature.glyph(), style.MUTED);

@@ -19,8 +19,15 @@ const ThumbnailSet = set.ThumbnailSet;
 /// How far a live profile edit moves thumbnails; `spaces` reflows only active spaces.
 pub const LiveLayout = enum { none, spaces, all };
 
-/// A panel with a window of its own, which the Overview draws on its picture of the screen.
+/// A panel with a window of its own, which the Placement tab draws on its picture of the screen.
 pub const Panel = enum { client_list, map, intel, history };
+
+/// Switched off by the user until they undo it or restart the app; no setting shows it.
+pub const Paused = struct {
+    are_hotkeys_suspended: bool = false,
+    /// Alerts neither play their sounds nor speak.
+    is_alert_audio_muted: bool = false,
+};
 
 /// What the window is built from, lent by App, which outlives every window.
 pub const Context = struct {
@@ -48,6 +55,10 @@ pub const Request = union(enum) {
     /// While the window records a hotkey.
     suspend_hotkeys_for_recording,
     resume_hotkeys_for_recording,
+    /// Ends the user's own suspension; does nothing without one.
+    resume_hotkeys,
+    /// Does nothing while alert audio isn't muted.
+    unmute_alert_audio,
     /// The user closed the window, and the app goes on without it.
     window_closed,
     /// The app's exit, once the window has closed for it.
@@ -71,6 +82,7 @@ pub const Host = struct {
     mailbox: *const fn () ?mailbox_mod.Mailbox,
     /// Where the panel's window is on the desktop, hidden or not; null while it has none.
     panel_rect: *const fn (panel: Panel) ?geometry.Rect,
+    paused: *const fn () Paused,
     /// Commits the profile, restarts what reads settings only at setup, then writes and applies the global settings.
     save: *const fn (save: Save) anyerror!void,
     /// Done before returning, unlike a hotkey's switch; `profile_name` is borrowed for the call.

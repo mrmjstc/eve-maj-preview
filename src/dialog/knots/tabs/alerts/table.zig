@@ -35,9 +35,9 @@ pub fn width(context: *ui.Frame) !f32 {
 
 /// Over a run of rows.
 pub fn header(context: *ui.Frame, key: ui.Key, options: Header) !void {
-    const line = Rect{ .key = key, .style = if (options.is_first) &style.alert_header else &style.alert_header_next };
+    const line = Rect{ .key = key, .style = if (options.is_first) &style.table_group_header else &style.table_group_header_next };
     _ = try line.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(20), .content = lang.text(options.title), .style = &style.alert_header_title });
+    try context.e(Text{ .selectable = false, .key = key.indexed(20), .content = lang.text(options.title), .style = &style.table_group_title });
     for (COLUMN_LABELS, 0..) |label, index| try widgets.boxedText(context, key.indexed(21).indexed(index), label, &style.alert_cell, &style.table_heading);
     try line.close(context);
 }

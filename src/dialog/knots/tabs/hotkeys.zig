@@ -41,6 +41,12 @@ const ACTION_ROWS = SIMPLE_ACTION_ROWS ++ [_]Row{
     .{ .binding = .{ .field = "hotkey_move_to_saved_positions", .hint = "The positions saved on Characters." } },
 };
 
+/// Every fixed hotkey on the tab's Clients page.
+pub const CARDS = [_]rows.Card{ CYCLING_CARD, SPECIAL_CYCLING_CARD, ACTIONS_CARD };
+const CYCLING_CARD: rows.Card = .{ .title = "Client Cycling", .is_global_setting = true, .rows = &CYCLING_ROWS };
+const SPECIAL_CYCLING_CARD: rows.Card = .{ .title = "Special Cycling", .rows = &SPECIAL_CYCLING_ROWS };
+const ACTIONS_CARD: rows.Card = .{ .title = "Client Actions", .rows = &(CLOSE_ROWS ++ ACTION_ROWS) };
+
 // Simple Mode's page offers exactly the hotkeys that stay registered in it.
 comptime {
     var shown_count = 0;
@@ -76,7 +82,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const profile_hotkeys = window.session.profile().child("hotkeys");
     var columns = try window.widgets.openColumns(context, .str("knots.hotkeys.columns"));
     if (isCardShown(window, rows.setCount(global, &CYCLING_ROWS))) {
-        const card = try window.widgets.openCard(context, "Client Cycling", .{ .scope = .all_profiles });
+        const card = try window.widgets.openCard(context, CYCLING_CARD.title, .{ .scope = .all_profiles });
         try rows.show(window, context, global, &CYCLING_ROWS);
         if (!window.hotkeys.is_set_only) {
             window.widgets.describeRow("Leaves out characters you've excluded.");
@@ -85,13 +91,13 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
         try card.close(context);
     }
     if (isCardShown(window, rows.setCount(profile_hotkeys, &SPECIAL_CYCLING_ROWS))) {
-        const card = try window.widgets.openCard(context, "Special Cycling", .{});
+        const card = try window.widgets.openCard(context, SPECIAL_CYCLING_CARD.title, .{});
         try rows.show(window, context, profile_hotkeys, &SPECIAL_CYCLING_ROWS);
         try card.close(context);
     }
     try columns.next(context);
     if (isCardShown(window, rows.setCount(profile_hotkeys, &CLOSE_ROWS) + rows.setCount(profile_hotkeys, &ACTION_ROWS))) {
-        const card = try window.widgets.openCard(context, "Client Actions", .{});
+        const card = try window.widgets.openCard(context, ACTIONS_CARD.title, .{});
         try rows.show(window, context, profile_hotkeys, &CLOSE_ROWS);
         if (!window.hotkeys.is_set_only or rows.isSet(profile_hotkeys, "hotkey_close_all")) {
             window.widgets.describeRow("Clients it doesn't close.");
@@ -124,32 +130,25 @@ pub fn noneSet(window: *Window, context: *ui.Frame) !void {
 
 fn setCount(window: *Window, page: tab.Page) usize {
     if (page == .app_hotkeys) return app_hotkeys.setCount(window);
-    const profile_hotkeys = window.session.profile().child("hotkeys");
-    return rows.setCount(window.session.global(), &CYCLING_ROWS) + rows.setCount(profile_hotkeys, &SPECIAL_CYCLING_ROWS) +
-        rows.setCount(profile_hotkeys, &CLOSE_ROWS) + rows.setCount(profile_hotkeys, &ACTION_ROWS);
+    return rows.cardsSetCount(window, &CARDS);
 }
 
 fn assertSimple(comptime field: []const u8) void {
-    for (bindings.GLOBAL_BINDINGS) |global_binding| {
-        if (!std.mem.eql(u8, global_binding.field, field)) continue;
-        if (!global_binding.is_simple) @compileError(field ++ " is on Simple Mode's page but isn't registered there");
-        return;
-    }
-    @compileError(field ++ " isn't a global binding");
+    if (!bindings.bindingOf(field).is_simple) @compileError(field ++ " is on Simple Mode's page but isn't registered there");
 }
 
 /// Simple Mode's few hotkeys, from both of Standard's pages.
 fn showSimple(window: *Window, context: *ui.Frame) !void {
     const profile_hotkeys = window.session.profile().child("hotkeys");
     var columns = try window.widgets.openColumns(context, .str("knots.hotkeys.simple"));
-    const cycling = try window.widgets.openCard(context, "Client Cycling", .{ .scope = .all_profiles });
+    const cycling = try window.widgets.openCard(context, CYCLING_CARD.title, .{ .scope = .all_profiles });
     try rows.show(window, context, window.session.global(), &SIMPLE_CYCLING_ROWS);
     try cycling.close(context);
     const suspending = try window.widgets.openCard(context, "Suspend Hotkeys", .{});
     try rows.show(window, context, profile_hotkeys, &app_hotkeys.SIMPLE_APP_ROWS);
     try suspending.close(context);
     try columns.next(context);
-    const actions = try window.widgets.openCard(context, "Client Actions", .{});
+    const actions = try window.widgets.openCard(context, ACTIONS_CARD.title, .{});
     try rows.show(window, context, profile_hotkeys, &SIMPLE_ACTION_ROWS);
     try actions.close(context);
     try columns.close(context);

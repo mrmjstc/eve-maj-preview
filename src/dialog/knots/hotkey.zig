@@ -55,6 +55,14 @@ const Recording = struct {
     is_shift_faked: bool = false,
 };
 
+/// How showKeys draws a hotkey in the room it has.
+const FittedCombos = struct {
+    /// The first of the hotkey's combos, which it borrows; a … cap stands for the rest.
+    shown: []const u32,
+    keycaps: *const style.Keycaps,
+    width: f32,
+};
+
 /// What a combo's caps or remove button asked for this frame.
 const ComboAction = enum { none, replace, remove };
 
@@ -526,13 +534,11 @@ pub fn writeCombos(writer: *std.Io.Writer, combos: []const u32) !void {
     }
 }
 
-/// `combo`'s caps, read-only, e.g. a group's cycle key in the Overview; compact where they'd be wider than `room`.
-pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32, room: ?f32) !void {
-    const is_fitting = if (room) |width| try comboWidth(context, combo, &style.keycaps) + 2 * style.keycaps.size.combo_padding_x <= width else true;
-    const keycaps = if (is_fitting) &style.keycaps else &style.keycaps_compact;
-    const holder = Rect{ .key = key, .style = &keycaps.combo };
+/// `combo`'s caps, read-only, e.g. the settings search's shortcut in its box.
+pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
+    const holder = Rect{ .key = key, .style = &style.keycaps.combo };
     _ = try holder.open(context);
-    try comboCaps(context, key.indexed(1), combo, keycaps, false);
+    try comboCaps(context, key.indexed(1), combo, &style.keycaps, false);
     try holder.close(context);
 }
 
@@ -541,29 +547,27 @@ pub fn compactWidth(context: *ui.Frame, keys: KeyList) !f32 {
     return combosWidth(context, keys.slice(), &style.keycaps_compact);
 }
 
-/// Read-only caps after a roster row's name; returns their width.
+/// How wide showKeys draws `keys` in `room`.
+pub fn shownWidth(context: *ui.Frame, keys: KeyList, room: f32) !f32 {
+    return (try fittedCombos(context, keys.slice(), room)).width;
+}
+
+/// Read-only caps after a row's name; returns their width.
 /// `conflicts`: findConflicts', drawn as clashing.
 /// `room`: caps wider than it are drawn compact, and keys still past it make way for a … cap whose tooltip names them all.
 pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, conflicts: []const u32, room: f32) !f32 {
-    var shown = keys.slice();
-    const keycaps = if (try combosWidth(context, shown, &style.keycaps) <= room) &style.keycaps else &style.keycaps_compact;
-    const combo_gap = keycaps.size.combo_gap;
-    var width = try combosWidth(context, shown, keycaps);
-    while (shown.len > 0 and width > @max(room, MIN_KEYS_WIDTH)) {
-        shown = shown[0 .. shown.len - 1];
-        width = try capWidth(context, LEFT_OUT_CAP, keycaps);
-        if (shown.len > 0) width += try combosWidth(context, shown, keycaps) + combo_gap;
-    }
-    const holder = Rect{ .key = key, .style = try withGap(context, &style.roster_keys, combo_gap) };
+    const fitted = try fittedCombos(context, keys.slice(), room);
+    const keycaps = fitted.keycaps;
+    const holder = Rect{ .key = key, .style = try withGap(context, &style.roster_keys, keycaps.size.combo_gap) };
     _ = try holder.open(context);
-    for (shown, 0..) |combo, index| {
+    for (fitted.shown, 0..) |combo, index| {
         if (index > 0) try orText(context, key.indexed(OR_KEY_BASE + index), keycaps);
         const caps = Rect{ .key = key.indexed(COMBO_KEY_BASE + index), .style = &keycaps.caps };
         _ = try caps.open(context);
         try comboCaps(context, caps.key, combo, keycaps, std.mem.findScalar(u32, conflicts, combo) != null);
         try caps.close(context);
     }
-    if (shown.len < keys.count) {
+    if (fitted.shown.len < keys.count) {
         var names: std.Io.Writer.Allocating = .init(context.arena());
         try writeKeys(&names.writer, keys);
         const tip = Tooltip{ .key = key.indexed(1), .content = names.written() };
@@ -572,7 +576,19 @@ pub fn showKeys(context: *ui.Frame, key: ui.Key, keys: KeyList, conflicts: []con
         try tip.close(context);
     }
     try holder.close(context);
-    return width;
+    return fitted.width;
+}
+
+fn fittedCombos(context: *ui.Frame, combos: []const u32, room: f32) !FittedCombos {
+    var shown = combos;
+    const keycaps = if (try combosWidth(context, shown, &style.keycaps) <= room) &style.keycaps else &style.keycaps_compact;
+    var width = try combosWidth(context, shown, keycaps);
+    while (shown.len > 0 and width > @max(room, MIN_KEYS_WIDTH)) {
+        shown = shown[0 .. shown.len - 1];
+        width = try capWidth(context, LEFT_OUT_CAP, keycaps);
+        if (shown.len > 0) width += try combosWidth(context, shown, keycaps) + keycaps.size.combo_gap;
+    }
+    return .{ .shown = shown, .keycaps = keycaps, .width = width };
 }
 
 fn planSettings(session: *session_mod.Session) plan.Settings {

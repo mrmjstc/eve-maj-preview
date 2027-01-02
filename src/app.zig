@@ -87,6 +87,7 @@ pub const DIALOG_HOST: dialog_host.Host = .{
     .notifier = currentNotifier,
     .mailbox = currentMailbox,
     .panel_rect = currentPanelRect,
+    .paused = currentPaused,
     .save = saveDialogSettings,
     .switch_profile = switchDialogProfile,
     .run = runDialogRequest,
@@ -899,6 +900,15 @@ fn currentPanelRect(which: dialog_host.Panel) ?geometry.Rect {
     return panel.bounds();
 }
 
+/// For the configuration window.
+fn currentPaused() dialog_host.Paused {
+    const app = g_app orelse return .{};
+    return .{
+        .are_hotkeys_suspended = if (app.rebuilt.hotkey_manager) |manager| manager.areHotkeysSuspended() else false,
+        .is_alert_audio_muted = app.persistent.notifications.alert_effects.is_muted,
+    };
+}
+
 /// For the configuration window, which reaches App only through DIALOG_HOST.
 fn runDialogRequest(request: dialog_host.Request) void {
     const app = g_app orelse return;
@@ -906,6 +916,13 @@ fn runDialogRequest(request: dialog_host.Request) void {
         .live_profile_edited => |layout| app.onLiveProfileEdited(layout),
         .suspend_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogSuspendHotkeys(),
         .resume_hotkeys_for_recording => if (app.rebuilt.hotkey_manager) |manager| manager.dialogResumeHotkeys(),
+        .resume_hotkeys => if (app.rebuilt.hotkey_manager) |manager| {
+            if (manager.areHotkeysSuspended()) manager.toggleSuspend();
+        },
+        .unmute_alert_audio => {
+            const effects = &app.persistent.notifications.alert_effects;
+            if (effects.is_muted) effects.toggleMuted();
+        },
         .window_closed => if (app.tray_icon) |*icon| notice.showOnce(icon, &app.global_settings, app.io),
         .quit => app.mailbox().requestQuit(),
     }

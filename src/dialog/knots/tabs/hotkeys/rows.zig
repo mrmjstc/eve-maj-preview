@@ -1,6 +1,8 @@
 //! The Hotkeys tab's fixed hotkeys, drawn from a table: a row for each, a pair's two keys side by side; main thread only.
 const std = @import("std");
 const ui = @import("ui");
+const config = @import("../../../../config.zig");
+const session = @import("../../session.zig");
 const labels = @import("../../labels.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
@@ -19,6 +21,15 @@ const PAIR_LABEL_WIDTH: f32 = 150;
 pub const Row = union(enum) {
     binding: struct { field: []const u8, hint: []const u8 },
     pair: struct { previous: []const u8, next: []const u8, hint: []const u8 },
+};
+
+/// The fixed hotkeys on one of the tab's cards.
+pub const Card = struct {
+    /// English.
+    title: []const u8,
+    /// Bound for every profile.
+    is_global_setting: bool = false,
+    rows: []const Row,
 };
 
 /// How a card's pairs lay out their two columns; its other hotkeys end where the second does.
@@ -59,6 +70,18 @@ pub fn show(window: *Window, context: *ui.Frame, ref: anytype, comptime table: [
             try pair(window, context, ref, entry.previous, entry.next, entry.hint, columns.cell);
         },
     };
+}
+
+/// What `card`'s hotkeys are set in.
+pub fn settingsOf(window: *Window, comptime card: Card) if (card.is_global_setting) session.Ref(config.Global) else session.Ref(config.Hotkeys) {
+    return if (card.is_global_setting) window.session.global() else window.session.profile().child("hotkeys");
+}
+
+/// setCount over all of `cards`.
+pub fn cardsSetCount(window: *Window, comptime cards: []const Card) usize {
+    var count: usize = 0;
+    inline for (cards) |card| count += setCount(settingsOf(window, card), card.rows);
+    return count;
 }
 
 /// How many of `table`'s keys are set, each half of a pair counting once; `ref` has session.Ref's get for every field in it.

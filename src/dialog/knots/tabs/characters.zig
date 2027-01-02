@@ -413,7 +413,7 @@ fn positionButtons(window: *Window, context: *ui.Frame, character: CharacterRef)
 
 /// Every monitor with the saved window on it, or a marker at its top-left when it was saved without a size.
 fn positionMap(context: *ui.Frame, character: CharacterRef) !void {
-    var map: ScreenMap = try .init(context, .str("knots.character.position.map"), .tiny);
+    var map: ScreenMap = try .init(context, .str("knots.character.position.map"));
     if (character.get("window_position")) |position| {
         const size = character.get("window_size");
         const width = if (size) |saved| saved.width else 0;

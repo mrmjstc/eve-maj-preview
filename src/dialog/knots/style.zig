@@ -386,12 +386,8 @@ pub const FACE_SIZE = 22;
 pub const face_small: Face = faceSized(FACE_SIZE, 5);
 /// At the top of the character's own details.
 pub const face_large: Face = faceSized(58, RADIUS);
-/// A cycle key's name before its caps.
-pub const cycle_key: Style = .{ .direction = .row, .@"align" = .center, .gap = 2 };
-/// A group's row less its two keys: the row's insets and gaps, the group's name and a face.
-pub const OVERVIEW_GROUP_KEYS_MARGIN = OVERVIEW_GROUP_NAMES_WIDTH + 68;
-/// Inside a card, around a screen preview.
-pub const overview_screen: Style = .{ .width = .grow(), .direction = .column, .padding = .xy(2, 8) };
+/// The way a hotkey cycles, before its caps.
+pub const cycle_key: Style = .{ .direction = .row, .@"align" = .center, .gap = 6 };
 
 /// Setup's mark for a thumbnail being placed: a check, else an empty ring.
 pub const SETUP_MARK_SIZE = 16;
@@ -1338,6 +1334,14 @@ pub const price_input: Style = text_input.with(.{
     .background = .transparent,
     .border_color = .transparent,
 });
+/// Over the first of a table's groups of rows, whose headings scroll with them.
+pub const table_group_header: Style = table_header;
+/// Set apart from the rows of the group above it.
+pub const table_group_header_next: Style = table_header.with(.{ .height = .fixed(38), .padding = .init(10, ROW_INSET, 0, ROW_INSET) });
+/// As over the sidebar's tabs, so it doesn't read as one of the rows under it.
+pub const table_group_title: Style = tab_category_text.with(.{ .width = .grow() });
+/// A hotkey in the Overview's list; a Button, so a click anywhere on the row opens where it's set.
+pub const bound_key_row: Style = table_row.with(.{ .justify = .start, .gap = 14, .background = .transparent, .radius = .none, .active = &.{ .state_layer = 0 } });
 
 /// The alerts table's card, beside the selected alert's settings; its rows are inset like a card's.
 pub const alert_table: Style = card.with(.{ .height = .grow(), .overflow = .hidden });
@@ -1349,11 +1353,6 @@ pub const alert_table_scroll: ScrollPane = .{
     .scrolling = &table_rows.with(.{ .height = .grow() }),
     .content = table_scroll.content,
 };
-pub const alert_header: Style = table_header;
-/// Set apart from the rows of the category above it.
-pub const alert_header_next: Style = table_header.with(.{ .height = .fixed(38), .padding = .init(10, ROW_INSET, 0, ROW_INSET) });
-/// As over the sidebar's tabs, so it doesn't read as one of the alerts under it.
-pub const alert_header_title: Style = tab_category_text.with(.{ .width = .grow() });
 /// Its name's button starts at the row's edge, so the name lines up with the heading over it.
 pub const alert_row: Style = table_row.with(.{ .padding = .init(0, ROW_INSET, 0, 0) });
 /// Picked in code, since knots only hovers the innermost element.

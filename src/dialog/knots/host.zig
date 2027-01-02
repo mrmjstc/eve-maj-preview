@@ -97,6 +97,8 @@ pub const Host = struct {
     thumbnail_placement_hash: u64 = 0,
     /// How many clients ran when the open window was last redrawn for them.
     client_count: usize = 0,
+    /// What was paused when the open window was last redrawn for it.
+    paused: dialog_host.Paused = .{},
 
     /// The page openAt asked for since the last call, for form to show.
     pub fn takeRequestedPage(self: *Host) ?SettingsPage {
@@ -219,12 +221,14 @@ pub const Host = struct {
         };
     }
 
-    /// Redraws the open window once clients start, log in, out or close, or thumbnails move, since several tabs show them.
+    /// Redraws the open window when something its tabs show has changed: the clients, where the thumbnails are, or what's paused.
     pub fn followTick(self: *Host, scout_result: *const scout.UpdateResult) void {
         if (self.window == null) return;
         const has_client_changes = scout_result.hasClientChanges(self.client_count);
         const placement_hash = if (self.session.thumbnailSet()) |thumbnail_set| thumbnail_set.placementHash() else self.thumbnail_placement_hash;
-        if (!has_client_changes and placement_hash == self.thumbnail_placement_hash) return;
+        const paused = self.session.paused();
+        if (!has_client_changes and placement_hash == self.thumbnail_placement_hash and std.meta.eql(paused, self.paused)) return;
+        self.paused = paused;
         self.client_count = scout_result.windows.len;
         self.thumbnail_placement_hash = placement_hash;
         self.redraw();

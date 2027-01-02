@@ -15,6 +15,8 @@ const DrawCmd = Canvas.DrawCmd;
 const Box = screen_math.Box;
 
 const MAX_WIDTH = 560;
+/// Makes a 16:9 desktop as wide as style.saved_position_map.
+const MAX_HEIGHT = 91;
 const MAX_MONITORS = 16;
 /// A thumbnail space, faint enough that the cells in it stand out.
 pub const SPACE_TINT: Tint = .{ .fill_alpha = 0.12, .outline_alpha = 0.6 };
@@ -35,24 +37,6 @@ const NAME_INSET = 5;
 const CAPTION_GAP = 2;
 /// Narrower than this, a cut name would be little more than its "...", so it's left out.
 const MIN_CUT_NAME_WIDTH = 30;
-
-/// How much room a preview takes; the desktop's shape decides which of its sides reaches the limit.
-pub const Size = enum {
-    /// Beside text, in a box of its own.
-    tiny,
-    small,
-    /// Tall enough for names in most boxes.
-    large,
-
-    fn maxHeight(self: Size) f32 {
-        return switch (self) {
-            // A 16:9 desktop as wide as style.saved_position_map.
-            .tiny => 91,
-            .small => 120,
-            .large => 270,
-        };
-    }
-};
 
 /// How strongly a box's one colour fills and outlines it.
 pub const Tint = struct { fill_alpha: f32, outline_alpha: f32 };
@@ -92,9 +76,9 @@ pub const ScreenMap = struct {
     /// Each monitor's size in desktop pixels, in screen_boxes' order; borrows from the frame arena.
     screen_sizes: []const geometry.Size,
 
-    /// Draws the monitors, shrunk to fit their section; boxes added afterwards go over them.
-    pub fn init(context: *ui.Frame, key: ui.Key, size: Size) !ScreenMap {
-        return initIn(context, key, .{ try availableWidth(context, key), size.maxHeight() });
+    /// Draws the monitors small enough to go beside text; boxes added afterwards go over them.
+    pub fn init(context: *ui.Frame, key: ui.Key) !ScreenMap {
+        return initIn(context, key, .{ try availableWidth(context, key), MAX_HEIGHT });
     }
 
     /// init filling as much of `room`, a width and a height, as the desktop's shape lets it.

@@ -45,6 +45,19 @@ const OUTSIDE_ROWS = [_]Row{
     .{ .pair = .{ .previous = "hotkey_cycle_apps_backward", .next = "hotkey_cycle_apps_forward", .hint = "Steps through the apps below, in order." } },
     .{ .binding = .{ .field = "hotkey_return_to_last_app", .hint = "Back to the app you used before EVE." } },
 };
+const TABLE_CARDS = [_]rows.Card{
+    .{ .title = "Panels", .rows = &PANEL_ROWS },
+    .{ .title = "Thumbnails and Travel", .rows = &THUMBNAIL_ROWS },
+    .{ .title = "Suspend, Mute and Exit", .rows = &APP_ROWS },
+};
+/// Its rows are followed by a hotkey for each profile.
+const PROFILES_CARD: rows.Card = .{ .title = "Profiles", .is_global_setting = true, .rows = &PROFILE_ROWS };
+/// Its rows are followed by a hotkey for each program and web page listed.
+pub const OUTSIDE_CARD: rows.Card = .{ .title = "Outside EVE", .is_global_setting = true, .rows = &OUTSIDE_ROWS };
+/// Every fixed hotkey on the page but OUTSIDE_CARD's.
+pub const APP_CARDS = TABLE_CARDS ++ [_]rows.Card{PROFILES_CARD};
+pub const PROFILES_PLACE: widgets.Place = .{ .page = .app_hotkeys, .section = widgets.sectionKey(PROFILES_CARD.title) };
+pub const OUTSIDE_PLACE: widgets.Place = .{ .page = .app_hotkeys, .section = widgets.sectionKey(OUTSIDE_CARD.title) };
 /// Pages offered until they're listed; each `site` is found in a listed page's address.
 const SUGGESTED_PAGES = [_]struct { site: []const u8, url: []const u8 }{
     .{ .site = "evemaps.dotlan.net", .url = "https://evemaps.dotlan.net/" },
@@ -134,20 +147,17 @@ pub const State = struct {
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (window.hotkeys.is_set_only and setCount(window) == 0) return hotkeys.noneSet(window, context);
     const global = window.session.global();
-    const profile_hotkeys = window.session.profile().child("hotkeys");
     var columns = try window.widgets.openColumns(context, .str("knots.app_hotkeys.columns"));
-    try tableCard(window, context, profile_hotkeys, "Panels", &PANEL_ROWS);
-    try tableCard(window, context, profile_hotkeys, "Thumbnails and Travel", &THUMBNAIL_ROWS);
-    try tableCard(window, context, profile_hotkeys, "Suspend, Mute and Exit", &APP_ROWS);
+    inline for (TABLE_CARDS) |card| try tableCard(window, context, card);
     try columns.next(context);
     if (hotkeys.isCardShown(window, rows.setCount(global, &PROFILE_ROWS) + profileSwitchCount(window))) {
-        const card = try window.widgets.openCard(context, "Profiles", .{ .scope = .all_profiles });
+        const card = try window.widgets.openCard(context, PROFILES_CARD.title, .{ .scope = .all_profiles });
         try rows.show(window, context, global, &PROFILE_ROWS);
         try profileSwitches(window, context);
         try card.close(context);
     }
     if (hotkeys.isCardShown(window, outsideCount(window))) {
-        const card = try window.widgets.openCard(context, "Outside EVE", .{ .scope = .all_profiles, .hint = "Apps and web pages." });
+        const card = try window.widgets.openCard(context, OUTSIDE_CARD.title, .{ .scope = .all_profiles, .hint = "Apps and web pages." });
         try rows.show(window, context, global, &OUTSIDE_ROWS);
         try apps(window, context);
         try pages(window, context);
@@ -158,9 +168,13 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 
 /// How many of the page's hotkeys have a key.
 pub fn setCount(window: *Window) usize {
-    const profile_hotkeys = window.session.profile().child("hotkeys");
-    return rows.setCount(profile_hotkeys, &PANEL_ROWS) + rows.setCount(profile_hotkeys, &THUMBNAIL_ROWS) + rows.setCount(profile_hotkeys, &APP_ROWS) +
-        rows.setCount(window.session.global(), &PROFILE_ROWS) + profileSwitchCount(window) + outsideCount(window);
+    return rows.cardsSetCount(window, &APP_CARDS) + profileSwitchCount(window) + outsideCount(window);
+}
+
+/// "https://evemaps.dotlan.net/" reads "evemaps.dotlan.net".
+pub fn withoutScheme(url: []const u8) []const u8 {
+    const start = if (std.mem.find(u8, url, "://")) |index| index + "://".len else 0;
+    return std.mem.trimEnd(u8, url[start..], "/");
 }
 
 fn outsideCount(window: *Window) usize {
@@ -182,11 +196,11 @@ fn entryCount(entries: anytype) usize {
     return count;
 }
 
-/// `ref`: session.Ref's get and set for every field in `table`.
-fn tableCard(window: *Window, context: *ui.Frame, ref: anytype, comptime title: []const u8, comptime table: []const Row) !void {
-    if (!hotkeys.isCardShown(window, rows.setCount(ref, table))) return;
-    const card = try window.widgets.openCard(context, title, .{});
-    try rows.show(window, context, ref, table);
+fn tableCard(window: *Window, context: *ui.Frame, comptime table: rows.Card) !void {
+    const settings = rows.settingsOf(window, table);
+    if (!hotkeys.isCardShown(window, rows.setCount(settings, table.rows))) return;
+    const card = try window.widgets.openCard(context, table.title, .{});
+    try rows.show(window, context, settings, table.rows);
     try card.close(context);
 }
 
@@ -337,10 +351,4 @@ fn isAddAsked(window: *Window, context: *ui.Frame, box_key: ui.Key, label: []con
 fn shownName(context: *ui.Frame, name: []const u8) ![]const u8 {
     if (name.len == 0) return lang.text("Not set");
     return widgets.fittedText(context, name, &style.label, NAME_MAX_WIDTH);
-}
-
-/// "https://evemaps.dotlan.net/" reads "evemaps.dotlan.net".
-fn withoutScheme(url: []const u8) []const u8 {
-    const start = if (std.mem.find(u8, url, "://")) |index| index + "://".len else 0;
-    return std.mem.trimEnd(u8, url[start..], "/");
 }

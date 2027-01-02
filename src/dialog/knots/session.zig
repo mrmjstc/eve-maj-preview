@@ -63,6 +63,11 @@ pub const Session = struct {
         return self.app_host.panel_rect(panel);
     }
 
+    /// What the user has switched off outside the settings.
+    pub fn paused(self: *const Session) dialog_host.Paused {
+        return self.app_host.paused();
+    }
+
     /// Where commands are posted; null until App.start.
     pub fn mailbox(self: *const Session) ?mailbox_mod.Mailbox {
         return self.app_host.mailbox();
@@ -524,6 +529,10 @@ const NoApp = struct {
         return null;
     }
 
+    fn paused() dialog_host.Paused {
+        return .{};
+    }
+
     fn save(_: dialog_host.Save) anyerror!void {}
 
     fn failSave(_: dialog_host.Save) anyerror!void {
@@ -540,6 +549,7 @@ const SAVING_HOST: dialog_host.Host = .{
     .notifier = NoApp.notifier,
     .mailbox = NoApp.mailbox,
     .panel_rect = NoApp.panelRect,
+    .paused = NoApp.paused,
     .save = NoApp.save,
     .switch_profile = NoApp.switchProfile,
     .run = NoApp.run,
@@ -550,6 +560,7 @@ const FAILING_HOST: dialog_host.Host = .{
     .notifier = NoApp.notifier,
     .mailbox = NoApp.mailbox,
     .panel_rect = NoApp.panelRect,
+    .paused = NoApp.paused,
     .save = NoApp.failSave,
     .switch_profile = NoApp.switchProfile,
     .run = NoApp.run,

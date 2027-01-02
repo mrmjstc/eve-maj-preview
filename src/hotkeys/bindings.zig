@@ -170,6 +170,14 @@ pub fn fieldFor(comptime action: ActionTag) []const u8 {
     @compileError(@tagName(action) ++ " has no global binding");
 }
 
+/// The global action the setting `field` binds; a compile error for any other.
+pub fn bindingOf(comptime field: []const u8) GlobalBinding {
+    for (GLOBAL_BINDINGS) |binding| {
+        if (std.mem.eql(u8, binding.field, field)) return binding;
+    }
+    @compileError(field ++ " isn't a global binding");
+}
+
 /// Every GlobalAction maps to exactly one binding; checked at compile time below.
 pub fn fromProtocol(action: url.GlobalAction) HotkeyAction {
     inline for (GLOBAL_BINDINGS) |binding| {

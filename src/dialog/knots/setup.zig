@@ -255,7 +255,7 @@ fn tryIt(window: *Window, context: *ui.Frame) !void {
         try modalText(context, .src(@src()), "This group has no Cycle Forward key yet. Set one on the Hotkey Groups tab.");
     } else {
         try modalText(context, .src(@src()), "Switch to one of the group's clients and press:");
-        try hotkey.showCombo(context, .src(@src()), forward_key.slice()[0], null);
+        try hotkey.showCombo(context, .src(@src()), forward_key.slice()[0]);
         try modalText(context, .src(@src()), "Each press brings the group's next character forward.");
     }
     if (window.session.isDirty()) try modalText(context, .src(@src()), "Your changes aren't saved yet, so the key does nothing until you save. A hotkey bound twice stops the save: see the status line.");

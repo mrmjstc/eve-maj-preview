@@ -17,6 +17,7 @@
 - Hide When Only One Client Is Running: a setting each for the thumbnails, Client List, Map, Intel Panel and Alert History
 - Laser Out of Range alert: fires when your ship drifts too far from the rock and its lasers stop
 - Settings window: Ctrl+F searches the settings of every tab
+- Settings window: the Overview lists every hotkey you've set, and warns when hotkeys are suspended or alerts are muted
 - Settings window: the Hotkeys tab shows the keys in use on a keyboard, and thumbnail spaces can be dragged and resized on the Placement tab's picture
 - Linux: Preview Frame Rate limits how often thumbnails update, 30 fps by default, for less CPU use
 - A one-time notification on a new install that the app is still running in the system tray

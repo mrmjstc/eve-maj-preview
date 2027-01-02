@@ -106,12 +106,7 @@ fn prices(window: *Window, context: *ui.Frame) !void {
     try price_heading.close(context);
     try header.close(context);
 
-    const height = try widgets.remainingHeight(context, ROWS_KEY, MIN_TABLE_HEIGHT);
-    const rows = try window.widgets.openScrollPane(context, ROWS_KEY, .{
-        .pane = try widgets.withMaxHeight(context, style.table_scroll.pane, height),
-        .scrolling = try widgets.withMaxHeight(context, style.table_scroll.scrolling, height),
-        .content = style.table_scroll.content,
-    });
+    const rows = try window.widgets.openTableScroll(context, ROWS_KEY, MIN_TABLE_HEIGHT);
     for (ores.CATALOG, 0..) |entry, index| {
         if (entry.category == category) try oreRow(window, context, entry, index);
     }
