@@ -534,6 +534,11 @@ pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32, room: ?f32) !void 
     try holder.close(context);
 }
 
+/// The least room showKeys needs to show all of `keys`.
+pub fn compactWidth(context: *ui.Frame, keys: KeyList) !f32 {
+    return combosWidth(context, keys.slice(), &style.keycaps_compact);
+}
+
 /// Read-only caps after a roster row's name; returns their width.
 /// `conflicts`: findConflicts', drawn as clashing.
 /// `room`: caps wider than it are drawn compact, and keys still past it make way for a … cap whose tooltip names them all.

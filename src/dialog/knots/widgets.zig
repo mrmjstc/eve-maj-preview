@@ -121,6 +121,9 @@ pub const CardOptions = struct {
     fills_column: bool = false,
 };
 
+/// How many lines a master list's name takes.
+pub const NameLines = enum { one, two };
+
 const BindingRow = struct {
     /// Last frame's width inside the row's insets.
     room: f32,
@@ -792,7 +795,7 @@ pub const Widgets = struct {
     /// Widens every master list, from the next frame, to fit `name` on one line with `lead` before it and `badge` after it, each a width or 0 for none.
     pub fn fitRosterRow(self: *Widgets, context: *ui.Frame, name: []const u8, lead: f32, badge: f32) !void {
         const gap = comptime style.roster_row.gap.?;
-        const needed = try rosterRowWidth(context, name, lead);
+        const needed = rosterRowWidth(try textWidth(context, name, &style.roster_name_selected), lead);
         self.widenRosters(context, if (badge > 0) needed + gap + badge else needed);
     }
 
@@ -1785,9 +1788,13 @@ pub fn openRosterRow(context: *ui.Frame, row: Button) !Button.Response {
     return response;
 }
 
-/// The widest badge that leaves `name` on one line in the widest master list, below 0 when the name alone overruns it; `lead` as in fitRosterRow.
-pub fn rosterBadgeRoom(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
-    return style.ROSTER_MAX_WIDTH - try rosterRowWidth(context, name, lead) - comptime style.roster_row.gap.?;
+/// The widest badge that leaves `name` on `lines` in the widest master list, below 0 when the name alone overruns it; `lead` as in fitRosterRow.
+pub fn rosterBadgeRoom(context: *ui.Frame, name: []const u8, lines: NameLines, lead: f32) !f32 {
+    const name_width = switch (lines) {
+        .one => try textWidth(context, name, &style.roster_name_selected),
+        .two => try twoLineWidth(context, name, &style.roster_name_selected),
+    };
+    return style.ROSTER_MAX_WIDTH - rosterRowWidth(name_width, lead) - comptime style.roster_row.gap.?;
 }
 
 /// Focuses the text input `key` with its `text_length` bytes selected, so typing replaces them; call before drawing it, once as its modal opens.
@@ -2004,11 +2011,22 @@ fn joinedName(context: *ui.Frame, name: []const u8, detail: []const u8) ![]const
     return context.arena().print("{s}, {s}", .{ name, detail });
 }
 
-/// How wide a master list must be to show `name` on one line after `lead`, with nothing after it.
-fn rosterRowWidth(context: *ui.Frame, name: []const u8, lead: f32) !f32 {
+/// The narrowest `text` can be over two lines, breaking between words; its own width when it's one word.
+fn twoLineWidth(context: *ui.Frame, text: []const u8, text_style: *const ui.Style) !f32 {
+    var narrowest = try textWidth(context, text, text_style);
+    var start: usize = 0;
+    while (std.mem.findScalarPos(u8, text, start, ' ')) |space| : (start = space + 1) {
+        const first = try textWidth(context, text[0..space], text_style);
+        const second = try textWidth(context, text[space + 1 ..], text_style);
+        narrowest = @min(narrowest, @max(first, second));
+    }
+    return narrowest;
+}
+
+/// How wide a master list must be to show a name `name_width` wide after `lead`, with nothing after it.
+fn rosterRowWidth(name_width: f32, lead: f32) f32 {
     const card_padding = comptime style.roster.padding.?;
     const row_padding = comptime style.roster_row.padding.?;
-    const name_width = try textWidth(context, name, &style.roster_name_selected);
     const width = card_padding.left() + card_padding.right() + style.ROW_SCROLLBAR_GUTTER + row_padding.left() + row_padding.right() + name_width;
     return if (lead > 0) width + lead + comptime style.roster_row.gap.? else width;
 }

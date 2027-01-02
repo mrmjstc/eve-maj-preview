@@ -87,10 +87,17 @@ pub const Row = struct {
         }
         const key_lists = [_]KeyList{ badge.keys, badge.more_keys };
         var shown_count: f32 = 0;
-        for (key_lists) |keys| shown_count += @floatFromInt(@intFromBool(!keys.isEmpty()));
+        var compact_width: f32 = 0;
+        for (key_lists) |keys| {
+            shown_count += @floatFromInt(@intFromBool(!keys.isEmpty()));
+            compact_width += try hotkey.compactWidth(context, keys);
+        }
+        const one_line_room = try widgets_mod.rosterBadgeRoom(context, name, .one, lead_width);
+        // Caps are only worth shrinking for a name they can keep on one line.
+        const keys_room = if (compact_width <= one_line_room) one_line_room else try widgets_mod.rosterBadgeRoom(context, name, .two, lead_width);
         for (key_lists, 1..) |keys, index| {
             if (keys.isEmpty()) continue;
-            const room = try widgets_mod.rosterBadgeRoom(context, name, lead_width) / shown_count;
+            const room = keys_room / shown_count;
             if (badge_width > 0) badge_width += comptime style.roster_row.gap.?;
             badge_width += try hotkey.showKeys(context, widgets_mod.partKey(key, .keycap).indexed(index), keys, badge.conflicts, room);
         }
