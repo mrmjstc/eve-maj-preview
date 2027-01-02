@@ -7,7 +7,7 @@ const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
 const glyphs = @import("../glyphs.zig");
 const panel_preview = @import("panel_preview.zig");
-const picture = @import("thumbnails/picture.zig");
+const preview_scene = @import("preview_scene.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
@@ -16,6 +16,7 @@ const Canvas = ui.component.Canvas;
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
 const Part = panel_preview.Part;
+const Scene = preview_scene.Scene;
 const Window = window_mod.Window;
 
 /// Keys a picker's grid of parts, past the parts' own keys on the stage.
@@ -25,9 +26,7 @@ const SECTION_INDEX = 2000;
 /// What a settings row's Ref is indexed by, past other tabs' indices for the same settings, as the search draws every tab in one frame.
 const SETTINGS_INDEX = 10;
 /// Between the stage's edges and what it previews.
-pub const SCENE_MARGIN: f32 = 16;
-/// A small thumbnail or panel is enlarged no more than this.
-pub const MAX_ENLARGEMENT: f32 = 1.6;
+const SCENE_MARGIN: f32 = 16;
 /// What a grid row's width holds besides its name and switch.
 const ROW_SURROUND = blk: {
     const padding = style.part_row_button.padding.?;
@@ -67,10 +66,8 @@ pub const Bench = struct {
     outer: Rect,
     side: Rect,
     stage: Rect,
-    /// What's open in the stage: its head, then its scene.
-    row: Rect,
-    /// The scene's size, zero until laid out.
-    room: [2]f32 = .{ 0, 0 },
+    /// The stage's.
+    head: Rect,
     side_width: f32,
     settings_width: f32,
 
@@ -82,51 +79,35 @@ pub const Bench = struct {
             .outer = .{ .key = key, .style = &style.preview_bench },
             .side = .{ .key = key.indexed(1), .style = &style.preview_side },
             .stage = .{ .key = key.indexed(2), .style = &style.preview_stage },
-            .row = .{ .key = key.indexed(3), .style = &style.preview_stage_head },
+            .head = .{ .key = key.indexed(3), .style = &style.preview_stage_head },
             .side_width = sideWidth(window),
             .settings_width = settings_width,
         };
         _ = try bench.outer.open(context);
         _ = try bench.side.open(context);
         _ = try bench.stage.open(context);
-        _ = try bench.row.open(context);
+        _ = try bench.head.open(context);
         window.search.captureSection(bench.stage.key.hash());
         try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = lang.text(hint), .style = &style.preview_stage_hint });
         return bench;
     }
 
-    /// Ends the stage's head; what's drawn next is centred in `room`.
-    pub fn openScene(self: *Bench, context: *ui.Frame) !void {
-        try self.row.close(context);
+    /// Ends the stage's head; the caller draws in the scene, which closeStage closes.
+    pub fn openScene(self: *const Bench, context: *ui.Frame) !Scene {
+        try self.head.close(context);
         const ui_state = context.ui();
-        self.row = .{ .key = self.key.indexed(5), .style = &style.preview_scene };
-        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, self.row.key.hash());
-        const box = widgets.measuredBox(ui_state, self.row.key);
+        const box = Rect{ .key = self.key.indexed(5), .style = &style.preview_scene };
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, box.key.hash());
+        const measured = widgets.measuredBox(ui_state, box.key);
         // Not laid out yet, so draw once more knowing the room there is.
-        if (box.h() == 0) context.requestRedraw();
-        self.room = .{ box.w(), box.h() };
-        _ = try self.row.open(context);
+        if (measured.h() == 0) context.requestRedraw();
+        _ = try box.open(context);
+        return .{ .box = box, .room = .{ measured.w(), measured.h() }, .margin = SCENE_MARGIN };
     }
 
-    /// How much a panel of `size` is scaled to fill the scene; 1 until that's laid out.
-    pub fn scaleFor(self: *const Bench, size: [2]f32) f32 {
-        if (self.room[1] == 0) return 1;
-        return @min(MAX_ENLARGEMENT, (self.room[0] - 2 * SCENE_MARGIN) / size[0], (self.room[1] - 2 * SCENE_MARGIN) / size[1]);
-    }
-
-    /// A dimmed client behind a panel's preview, as the panel sits over the game.
-    pub fn backdrop(self: *const Bench, window: *Window, context: *ui.Frame) !void {
-        if (self.room[1] > 0) try picture.backdrop(window, context, self.key.indexed(6), self.room, style.PREVIEW_BACKDROP_OPACITY);
-    }
-
-    /// `is_on`: false dims the scene, while what it previews is switched off.
-    pub fn closeStage(self: *const Bench, context: *ui.Frame, is_on: bool) !void {
-        if (!is_on) {
-            const veil = try context.arena().create(ui.Style);
-            veil.* = style.preview_veil.with(.{ .width = .fixed(self.room[0]), .height = .fixed(self.room[1]) });
-            try context.e(Rect{ .key = self.key.indexed(7), .style = veil });
-        }
-        try self.row.close(context);
+    /// `is_on`: as for Scene.close.
+    pub fn closeStage(self: *const Bench, context: *ui.Frame, scene: *const Scene, is_on: bool) !void {
+        try scene.close(context, is_on);
         try self.stage.close(context);
     }
 
@@ -296,15 +277,8 @@ pub fn Picker(comptime Kind: type) type {
             return open;
         }
 
-        /// A panel's header bar, clicked to pick `part`; its texts are in the configuration window's font in either theme.
+        /// A panel's header bar, clicked to pick `part`, outlining its panel while hovered; its texts are in the configuration window's font in either theme.
         pub fn header(self: *Self, context: *ui.Frame, part: Kind, key: ui.Key, look: panel_preview.HeaderLook) !void {
-            const button = try self.openHeader(context, part);
-            try panel_preview.headerBar(context, key, look);
-            try button.close(context);
-        }
-
-        /// What the caller draws in it picks `part`, outlining its panel while hovered; the caller closes it.
-        pub fn openHeader(self: *Self, context: *ui.Frame, part: Kind) !Button {
             const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
             const response = try button.openResponse(context);
             try context.ui().setAccessibilityName(response.id, lang.text(part.label()));
@@ -314,7 +288,8 @@ pub fn Picker(comptime Kind: type) type {
                 self.is_header_hovered = response.hovered;
                 context.requestRedraw();
             }
-            return button;
+            try panel_preview.headerBar(context, key, look);
+            try button.close(context);
         }
 
         pub fn offers(self: *const Self, part: Kind) bool {

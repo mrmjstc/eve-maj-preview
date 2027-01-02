@@ -21,16 +21,16 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     picker.follow(window, &parts.GROUPS);
     const looks = partLooks(window);
     const has_hint_room = preview_bench.sideWidth(window) >= MIN_HINT_WIDTH;
-    var bench: preview_bench.Bench = try .open(window, context, .str("knots.map.bench"), if (has_hint_room) "Pick a part to edit it." else "");
+    const bench: preview_bench.Bench = try .open(window, context, .str("knots.map.bench"), if (has_hint_room) "Pick a part to edit it." else "");
     try colors.palettePicker(window, context, has_hint_room);
     try panel_settings.themePicker(window, context, .map, has_hint_room);
-    try bench.openScene(context);
+    const scene = try bench.openScene(context);
     // Shallow: only one of its switches changes, as the map hides Ansiblex gates while Eve Stars is off.
     var shown = window.session.profile().target.*;
     if (!window.session.global().get("evestars_enabled")) shown.map_panel.show_ansiblex = false;
     const staged = if (looks.get(picker.selected).is_shown) picker.selected.focus() else null;
-    try window.map_preview.show(window, context, &bench, .{ .config = &shown, .staged = staged });
-    try bench.closeStage(context, window.session.profile().target.map_panel.show);
+    try window.map_preview.show(window, context, &scene, .{ .config = &shown, .staged = staged });
+    try bench.closeStage(context, &scene, window.session.profile().target.map_panel.show);
     try picker.grid(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch);
     if (picker.lit) |lit| if (lit.focus()) |focus| window.map_preview.point(focus);
     try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch, settings.show);

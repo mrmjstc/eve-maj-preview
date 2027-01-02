@@ -19,7 +19,7 @@ const universe = @import("../../../../map/universe.zig");
 const color = @import("../../../../util/color.zig");
 const color_convert = @import("../../color_convert.zig");
 const panel_preview = @import("../panel_preview.zig");
-const preview_bench = @import("../preview_bench.zig");
+const preview_scene = @import("../preview_scene.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const window_mod = @import("../../window.zig");
@@ -28,6 +28,7 @@ const Distance = history.Distance;
 const Placement = intel_groups.Placement;
 const REPORTS = sample.REPORTS;
 const Rect = ui.component.Rect;
+const Scene = preview_scene.Scene;
 const Text = ui.component.Text;
 const Theme = theme_mod.Theme;
 const Window = window_mod.Window;
@@ -41,12 +42,10 @@ const ROW_KEY: ui.Key = .str("knots.intel.row");
 const PANEL_MARGIN: f32 = 12;
 /// How much of the scene's width the panel takes at most, leaving the rest to the map.
 const PANEL_MAX_SHARE = 0.46;
-/// A panel too wide for that is drawn no smaller than this, and narrower instead.
-const MIN_SCALE = 0.85;
+/// The map's and the panel's, so every system and most reports fit; a panel still too wide is drawn narrower instead.
+const SCALE = 0.7;
 /// The panel's border, which takes no room itself and covers what's under it.
 const FRAME_BORDER: f32 = 1;
-/// The panel's border and its part's outline, on both sides.
-const EDGES: f32 = 2 * (FRAME_BORDER + panel_preview.PART_BORDER);
 /// How far a card's dividers stop short of its sides, as on the map.
 const CARD_DIVIDER_INSET: i32 = 6;
 
@@ -112,49 +111,25 @@ const List = struct {
     }
 };
 
-/// The rows as one part, set in from the panel's border so its outline shows.
-const Reports = struct {
-    sides: Rect,
-    part: panel_preview.Part,
-
-    fn open(window: *Window, context: *ui.Frame, background: u32) !Reports {
-        const sides_style = try context.arena().create(ui.Style);
-        sides_style.* = .{ .width = .grow(), .direction = .column, .padding = .init(0, FRAME_BORDER, FRAME_BORDER, FRAME_BORDER) };
-        const sides = Rect{ .key = ROW_KEY, .style = sides_style };
-        _ = try sides.open(context);
-        const part = try window.kept.intel.picker.openPart(context, .{
-            .width = .grow(),
-            .direction = .column,
-            .padding = .all(0),
-            .background = color_convert.solid(background),
-        }, .{ 0, 0 }, .reports, true);
-        return .{ .sides = sides, .part = part };
-    }
-
-    fn close(self: Reports, context: *ui.Frame) !void {
-        try self.part.close(context);
-        try self.sides.close(context);
-    }
-};
-
-pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Bench) !void {
+pub fn show(window: *Window, context: *ui.Frame, scene: *const Scene) !void {
     const profile = window.session.profile().target;
     const has_panel = profile.intel_panel.show;
-    const look = lookOf(context.arena(), profile, bench);
+    const look = lookOf(context.arena(), profile, scene);
     const shown = plainMap(profile);
-    try window.intel_preview.show(window, context, bench, .{
+    try window.intel_preview.show(window, context, scene, .{
         .config = &shown,
         .staged = if (shown.map_panel.show_intel) .{ .layer = .intel } else null,
         .is_one_region = true,
         .covered_width = if (has_panel) look.width + PANEL_MARGIN else 0,
+        .scale = SCALE,
     });
-    if (!has_panel or bench.room[1] == 0) return;
+    if (!has_panel) return;
     const place: ui.Style = .{
         .position = .absolute,
-        .offset = .{ bench.room[0] - PANEL_MARGIN - look.width, PANEL_MARGIN },
+        .offset = .{ scene.room[0] - PANEL_MARGIN - look.width, PANEL_MARGIN },
         .width = .fixed(look.width),
     };
-    if (profile.intel_panel.attached) try mapCard(window, context, place, profile.map_panel.show_kills, &look) else try ownWindow(window, context, place, &look);
+    if (profile.intel_panel.attached) try mapCard(context, place, profile.map_panel.show_kills, &look) else try ownWindow(context, place, &look);
 }
 
 /// A copy with nothing on the map but what intel needs; shallow, so it borrows from `profile`.
@@ -173,14 +148,13 @@ fn plainMap(profile: *const config.Config) config.Config {
     return plain;
 }
 
-fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const preview_bench.Bench) Look {
+fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, scene: *const Scene) Look {
     const settings = &profile.intel_panel;
     const theme = theme_mod.chosen(profile.panel_theme);
     const real_width: f32 = @floatFromInt(if (settings.attached) map_look.SEARCH_WIDTH else settings.width);
-    const widest = bench.room[0] * PANEL_MAX_SHARE;
-    const scale = std.math.clamp(widest / real_width, MIN_SCALE, 1);
-    const room = bench.room[1] - 2 * PANEL_MARGIN;
-    const height_limit: i32 = @intFromFloat(@max(0, room / scale));
+    const widest = scene.room[0] * PANEL_MAX_SHARE;
+    const room = scene.room[1] - 2 * PANEL_MARGIN;
+    const height_limit: i32 = @intFromFloat(@max(0, room / SCALE));
     // A fresh store per frame picks the samples' colours as the app would for these systems.
     var store: color.AutoColors = .{};
     var system_colors: [REPORTS.len]u32 = undefined;
@@ -195,11 +169,11 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, bench: *const
         .accent_color = profile.accent_color,
         .message_color = history_look.messageColor(theme, &profile.notifications, .chat_intel),
         .system_colors = system_colors,
-        .name_size = panel_preview.scaled(scale, name_size),
-        .small_size = panel_preview.scaled(scale, small_size),
-        .width = @min(real_width * scale, widest),
+        .name_size = panel_preview.scaled(SCALE, name_size),
+        .small_size = panel_preview.scaled(SCALE, small_size),
+        .width = @min(real_width * SCALE, widest),
         .height_limit = if (settings.attached) height_limit else @min(height_limit, settings.height),
-        .scale = scale,
+        .scale = SCALE,
     };
 }
 
@@ -208,23 +182,21 @@ fn systemName(report: sample.Report) []const u8 {
 }
 
 /// As the map's own Intel card.
-fn mapCard(window: *Window, context: *ui.Frame, place: ui.Style, has_kills_tab: bool, look: *const Look) !void {
+fn mapCard(context: *ui.Frame, place: ui.Style, has_kills_tab: bool, look: *const Look) !void {
     const arena = context.arena();
     const theme = look.theme;
-    const picker = &window.kept.intel.picker;
     const card_style = try arena.create(ui.Style);
     card_style.* = place.with(.{
         .direction = .column,
         .background = color_convert.solid(theme.controls.fill),
         .border_width = .all(1),
-        .border_color = if (picker.isFrameOutlined(.window)) .accent else color_convert.solid(theme.controls.border),
+        .border_color = color_convert.solid(theme.controls.border),
         .radius = .{ .fixed = look.scaled(@intCast(theme.radius)) },
         .overflow = .hidden,
     });
     const card = Rect{ .key = PANEL_KEY, .style = card_style };
     _ = try card.open(context);
 
-    const header = try picker.openHeader(context, .window);
     const header_height = map_look.intelHeaderHeight(palette.CONTROL_HEIGHT);
     const bar_style = try arena.create(ui.Style);
     bar_style.* = .{
@@ -242,13 +214,12 @@ fn mapCard(window: *Window, context: *ui.Frame, place: ui.Style, has_kills_tab: 
     try context.e(Rect{ .key = HEADER_KEY.indexed(3), .style = &style.spacer });
     try panel_preview.panelGlyph(context, HEADER_KEY.indexed(4), theme.glyphs.card_open, look.scaled(panel_glyphs.SIZE), theme.controls.arrow);
     try bar.close(context);
-    try header.close(context);
     try cardDivider(context, HEADER_KEY.indexed(5), look);
 
     const line_height = try widgets.lineHeight(context, try widgets.textStyle(arena, 0, look.name_size, .{}));
     const row_height = map_look.intelRowHeight(@intFromFloat(@ceil(line_height / look.scale)));
     const list: List = .init(look, look.height_limit - header_height, row_height);
-    const body: Reports = try .open(window, context, theme.controls.fill);
+    const body = try openRows(context);
     for (list.order[0..list.shown_count], 0..) |index, position| {
         if (list.headingAt(position)) |distance| try heading(context, distance, &list, look, map_look.INTEL_PADDING_X, theme.controls.divider);
         try cardRow(context, index, row_height, look);
@@ -256,6 +227,15 @@ fn mapCard(window: *Window, context: *ui.Frame, place: ui.Style, has_kills_tab: 
     }
     try body.close(context);
     try card.close(context);
+}
+
+/// The reports, set in from the panel's border; the caller closes it.
+fn openRows(context: *ui.Frame) !Rect {
+    const rows_style = try context.arena().create(ui.Style);
+    rows_style.* = .{ .width = .grow(), .direction = .column, .padding = .init(0, FRAME_BORDER, FRAME_BORDER, FRAME_BORDER) };
+    const rows = Rect{ .key = ROW_KEY, .style = rows_style };
+    _ = try rows.open(context);
+    return rows;
 }
 
 /// Between rows and under the header, set in from the card's sides.
@@ -299,19 +279,18 @@ fn cardRow(context: *ui.Frame, index: usize, row_height: i32, look: *const Look)
     if (try ageText(arena, report, look)) |age| try context.e(Text{ .selectable = false, .key = key.indexed(6), .content = age, .style = muted_style });
     try line.close(context);
     const message_style = try widgets.textStyle(arena, look.message_color, look.name_size, .{});
-    try context.e(Text{ .selectable = false, .key = key.indexed(7), .content = try widgets.fittedText(context, report.message, message_style, look.width - EDGES - 2 * padding_x), .style = message_style });
+    try context.e(Text{ .selectable = false, .key = key.indexed(7), .content = try widgets.fittedText(context, report.message, message_style, look.width - 2 * (FRAME_BORDER + padding_x)), .style = message_style });
     try row.close(context);
 }
 
 /// As the Intel Panel's own window, whose header has the configuration window's font in either theme.
-fn ownWindow(window: *Window, context: *ui.Frame, place: ui.Style, look: *const Look) !void {
+fn ownWindow(context: *ui.Frame, place: ui.Style, look: *const Look) !void {
     const arena = context.arena();
     const theme = look.theme;
-    const picker = &window.kept.intel.picker;
-    const frame_style = try panel_preview.frameStyle(arena, theme, look.scale, look.settings.opacity, picker.isFrameOutlined(.window), place.with(.{ .padding = .init(0, 0, look.scaled(theme.rows.bottom_gap), 0) }));
+    const frame_style = try panel_preview.frameStyle(arena, theme, look.scale, look.settings.opacity, false, place.with(.{ .padding = .init(0, 0, look.scaled(theme.rows.bottom_gap), 0) }));
     const frame = Rect{ .key = PANEL_KEY, .style = frame_style };
     _ = try frame.open(context);
-    try picker.header(context, .window, HEADER_KEY, .{ .theme = theme, .title = intel_look.HEADER_TEXT, .scale = look.scale });
+    try panel_preview.headerBar(context, HEADER_KEY, .{ .theme = theme, .title = intel_look.HEADER_TEXT, .scale = look.scale });
 
     const row_height = intel_look.rowHeight(theme, look.settings.font_size);
     const ranges = try rangeLayout(context, theme);
@@ -320,7 +299,7 @@ fn ownWindow(window: *Window, context: *ui.Frame, place: ui.Style, look: *const 
     const gap_style = try arena.create(ui.Style);
     gap_style.* = .{ .height = .fixed(look.scaled(theme.rows.filter_gap)) };
     try context.e(Rect{ .key = PANEL_KEY.indexed(1), .style = gap_style });
-    const body: Reports = try .open(window, context, theme.colors.background);
+    const body = try openRows(context);
     if (list.placement.row_count == 0) {
         const empty = intel_look.emptyText(try arena.create([intel_look.TEXT_MAX]u8), look.settings.range);
         const empty_style = try arena.create(ui.Style);
@@ -433,7 +412,7 @@ fn windowRow(context: *ui.Frame, index: usize, row_height: i32, look: *const Loo
     const muted_style = try widgets.textStyle(arena, intel_look.faded(theme, theme.colors.muted, is_old), look.small_size, .{});
     const count = try countText(arena, report, look);
     const age = try ageText(arena, report, look);
-    var message_room = look.width - EDGES - 2 * padding_x - pill_width - gap;
+    var message_room = look.width - 2 * (FRAME_BORDER + padding_x) - pill_width - gap;
     if (count) |shown| message_room -= try widgets.textWidth(context, shown, muted_style) + text_gap;
     if (age) |shown| message_room -= try widgets.textWidth(context, shown, muted_style) + gap;
 

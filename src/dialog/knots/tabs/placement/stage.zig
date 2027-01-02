@@ -15,7 +15,7 @@ const screen_map = @import("../../screen_map.zig");
 const screen_math = @import("../../screen_math.zig");
 const space_hues = @import("../../space_hues.zig");
 const desktop_picture = @import("../desktop_picture.zig");
-const preview_bench = @import("../preview_bench.zig");
+const preview_scene = @import("../preview_scene.zig");
 const parts = @import("parts.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -74,11 +74,11 @@ const Scene = struct {
     hand_placed: []const Spot,
 };
 
-pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Bench, layout: Layout) !void {
-    const margins = 2 * preview_bench.SCENE_MARGIN;
+pub fn show(window: *Window, context: *ui.Frame, frame: *const preview_scene.Scene, layout: Layout) !void {
+    const margins = 2 * frame.margin;
     // Not laid out yet.
-    if (bench.room[0] <= margins or bench.room[1] <= margins) return;
-    var map: ScreenMap = try .initIn(context, MAP_KEY, .{ bench.room[0] - margins, bench.room[1] - margins });
+    if (frame.room[0] <= margins or frame.room[1] <= margins) return;
+    var map: ScreenMap = try .initIn(context, MAP_KEY, .{ frame.room[0] - margins, frame.room[1] - margins });
     try followMouse(window, context, &map, try sceneOf(window, context.arena(), layout));
     // Read again, as a drag has just moved a region.
     const scene = try sceneOf(window, context.arena(), layout);

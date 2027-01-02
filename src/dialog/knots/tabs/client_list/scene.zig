@@ -12,7 +12,7 @@ const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const color_convert = @import("../../color_convert.zig");
 const panel_preview = @import("../panel_preview.zig");
-const preview_bench = @import("../preview_bench.zig");
+const preview_scene = @import("../preview_scene.zig");
 const parts = @import("parts.zig");
 const window_mod = @import("../../window.zig");
 
@@ -98,7 +98,7 @@ const Look = struct {
 };
 
 /// In list_look's look, with sample clients in the list's order and grouping, over a client.
-pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Bench) !void {
+pub fn show(window: *Window, context: *ui.Frame, scene: *const preview_scene.Scene) !void {
     const arena = context.arena();
     const profile = window.session.profile().target;
     const list_settings = &profile.list_view;
@@ -121,9 +121,9 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     const shows_totals = list_look.showsTotals(list_settings) and readsLogs(window);
     const width = sizes.column_width * @as(i32, @intCast(column_count));
     const height = sizes.header_height + theme.rows.header_gap + rows_height + if (shows_totals) sizes.footer_height else theme.rows.bottom_gap;
-    const look = try lookOf(window, arena, bench.scaleFor(.{ @floatFromInt(width), @floatFromInt(height) }));
+    const look = try lookOf(window, arena, scene.scaleFor(.{ @floatFromInt(width), @floatFromInt(height) }));
 
-    try bench.backdrop(window, context);
+    try scene.backdrop(window, context);
     const picker = &window.kept.client_list.picker;
     // The header picks what's said of the whole panel, which in Simple Mode is only its layout.
     const frame_part: Part = if (picker.offers(.window)) .window else .layout;

@@ -105,6 +105,10 @@ pub const HeadingPicker = struct {
     /// Borrows the caller's; segmented translates them.
     options: []const []const u8,
     selected: usize,
+    /// What it sets, before it, in English; empty where the heading says so.
+    label: []const u8 = "",
+    /// Under the label, in English.
+    hint: []const u8 = "",
 };
 
 /// At the right of a card's heading, for what's done to the whole card, e.g. filling its list.
@@ -128,6 +132,16 @@ pub const CardOptions = struct {
 
 /// How many lines a master list's name takes.
 pub const NameLines = enum { one, two };
+
+const RowHover = struct {
+    /// Whether it takes the mouse.
+    is_live: bool,
+    is_lit: bool,
+
+    fn fill(self: RowHover) ui.Color.Input {
+        return if (self.is_lit) .{ .color = style.ROW_HOVER } else .transparent;
+    }
+};
 
 const BindingRow = struct {
     /// Last frame's width inside the row's insets.
@@ -1338,6 +1352,30 @@ pub const Widgets = struct {
         return clicked.is_flipped;
     }
 
+    /// Half a style.switch_cells row: a dot, a label and a switch, which a click anywhere on it flips; returns whether it flipped.
+    pub fn switchCell(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, dot_color: ui.Color, is_checked: *bool) !bool {
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        const hover = try hoverOf(context, key);
+        const cell_style = try context.arena().create(ui.Style);
+        cell_style.* = style.switch_cell.with(.{ .background = hover.fill() });
+        const cell = Rect{ .key = key, .style = cell_style };
+        _ = try context.ui().openStyled(key, .{ .base = &Rect.base.root, .user = cell_style }, .{}, .{ .interactive = true });
+        const is_clicked = hover.is_live and context.ui().leftClicked(key.hash(), .exact);
+        const dot_style = try context.arena().create(ui.Style);
+        dot_style.* = style.part_dot.with(.{ .background = .{ .color = dot_color } });
+        try context.e(Rect{ .key = partKey(key, .dot), .style = dot_style });
+        try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = &style.label });
+        const previous_name = self.useControlName(shown);
+        defer _ = self.useControlName(previous_name);
+        const is_flipped = try self.toggleSwitch(context, key.indexed(4), is_checked);
+        try cell.close(context);
+        if (is_flipped or !is_clicked) return is_flipped;
+        is_checked.* = !is_checked.*;
+        context.requestRedraw();
+        return true;
+    }
+
     /// Call when the page turns to another item, whose confirm buttons share the last one's keys.
     pub fn disarmConfirm(self: *Widgets) void {
         self.pending.confirm_key = null;
@@ -1462,7 +1500,17 @@ pub const Widgets = struct {
     /// The picker at the right of the heading of the section opened by `name`; returns the option clicked.
     fn headingPicker(self: *Widgets, context: *ui.Frame, comptime name: []const u8, picker: HeadingPicker, holder_base: *const ui.Style) !?usize {
         const holder = try headingHolder(context, name, holder_base);
-        const picked = try self.segmented(context, .str("knots.title_picker:" ++ name), picker.options, picker.selected);
+        const key: ui.Key = .str("knots.title_picker:" ++ name);
+        const label = lang.text(picker.label);
+        if (label.len > 0) {
+            self.search.captureText(label);
+            const text = Rect{ .key = partKey(key, .column), .style = &style.preview_stage_setting };
+            _ = try text.open(context);
+            try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = label, .style = &style.preview_stage_label });
+            if (picker.hint.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .detail), .content = lang.text(picker.hint), .style = &style.hint_plain });
+            try text.close(context);
+        }
+        const picked = try self.segmented(context, key, picker.options, picker.selected);
         try holder.close(context);
         return picked;
     }
@@ -1635,27 +1683,21 @@ pub const Widgets = struct {
         return !self.modes.is_undivided and self.open.section != null and self.open.section_row_count > 0;
     }
 
-    /// A settings row is lit anywhere in last frame's box, since knots only hovers the innermost element.
     fn openSettingsRow(self: *Widgets, context: *ui.Frame, key: ui.Key, row_style: *const ui.Style, look: RowLook) !Row {
         if (self.open.row_depth > 0) self.reportMisuse("a settings row was opened inside another");
         self.open.row_depth += 1;
         const has_divider = self.nextRowHasDivider();
         const ui_state = context.ui();
-        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
-        // Rows in a disabled group are inert, so they don't light up or take label clicks.
-        const is_live = ui_state.inert_depth == 0 and ui_state.acceptsInput(key.hash());
-        const mouse = ui_state.input.mouse_pos;
-        const is_lit = is_live and measuredBox(ui_state, key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) });
-        self.open.is_row_lit = is_lit;
+        const hover = try hoverOf(context, key);
+        self.open.is_row_lit = hover.is_lit;
         const lit_style = try context.arena().create(ui.Style);
-        const fill: ui.Color.Input = if (is_lit) .{ .color = style.ROW_HOVER } else .transparent;
         lit_style.* = switch (look) {
-            .card => row_style.with(style.card_row).with(.{ .background = fill, .border_width = .edges(if (has_divider) 1 else 0, 0, 0, 0) }),
+            .card => row_style.with(style.card_row).with(.{ .background = hover.fill(), .border_width = .edges(if (has_divider) 1 else 0, 0, 0, 0) }),
             .flush => row_style.*,
         };
         // Interactive, so the cursor moving onto another row redraws, and a click on the label lands on the row.
         _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = lit_style }, .{}, .{ .interactive = true });
-        const is_clicked = is_live and ui_state.leftClicked(key.hash(), .exact);
+        const is_clicked = hover.is_live and ui_state.leftClicked(key.hash(), .exact);
         self.open.is_row_click_pending = is_clicked;
         // The control that takes the click changes after it has drawn, e.g. a dropdown opening.
         if (is_clicked) context.requestRedraw();
@@ -2137,6 +2179,16 @@ fn rowMiddles(context: *ui.Frame, base: ui.Key, count: usize) ![]const ?f32 {
         middle.* = measured.box.y() + measured.box.h() / 2;
     }
     return middles;
+}
+
+/// Goes by last frame's box, since knots only hovers the innermost element.
+fn hoverOf(context: *ui.Frame, key: ui.Key) !RowHover {
+    const ui_state = context.ui();
+    _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
+    // Rows in a disabled group are inert, so they don't light up or take label clicks.
+    const is_live = ui_state.inert_depth == 0 and ui_state.acceptsInput(key.hash());
+    const mouse = ui_state.input.mouse_pos;
+    return .{ .is_live = is_live, .is_lit = is_live and measuredBox(ui_state, key).contains(.{ @floatCast(mouse[0]), @floatCast(mouse[1]) }) };
 }
 
 fn openAnyGroup(context: *ui.Frame, key: ui.Key, group_style: *const ui.Style, is_enabled: bool) !Group {

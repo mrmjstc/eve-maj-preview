@@ -20,10 +20,10 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const used = usedLayout(window);
     picker.follow(window, if (window.search.isActive()) used.searchedGroups() else used.groups());
     const shown = used.shownFor(picker.selected);
-    var bench: preview_bench.Bench = try .open(window, context, .str("knots.placement.bench"), hint(used, shown));
-    try bench.openScene(context);
-    try stage.show(window, context, &bench, shown);
-    try bench.closeStage(context, true);
+    const bench: preview_bench.Bench = try .open(window, context, .str("knots.placement.bench"), hint(used, shown));
+    const scene = try bench.openScene(context);
+    try stage.show(window, context, &scene, shown);
+    try bench.closeStage(context, &scene, true);
 
     var looks: parts.Picker.Looks = .initFill(.{});
     looks.getPtr(.new_thumbnails).color = parts.NEW_SPOT_COLOR;

@@ -153,6 +153,12 @@ pub const Bind = struct {
         if (try self.widgets.switchRow(context, fieldKey(ref, field), label, &is_checked)) ref.set(field, is_checked);
     }
 
+    /// toggle taking half a row; see widgets.switchCell.
+    pub fn switchCell(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, dot_color: ui.Color) !void {
+        var is_checked: bool = ref.get(field);
+        if (try self.widgets.switchCell(context, fieldKey(ref, field), label, dot_color, &is_checked)) ref.set(field, is_checked);
+    }
+
     /// Just toggle's switch, for a row or heading with more in it.
     pub fn switchBox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
         var is_checked: bool = ref.get(field);

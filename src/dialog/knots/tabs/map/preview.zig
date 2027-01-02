@@ -9,7 +9,7 @@ const geometry = @import("../../../../util/geometry.zig");
 const rgba = @import("../../../../util/rgba.zig");
 const bind = @import("../../bind.zig");
 const session = @import("../../session.zig");
-const preview_bench = @import("../preview_bench.zig");
+const preview_scene = @import("../preview_scene.zig");
 const window_mod = @import("../../window.zig");
 const log = @import("../../../../log.zig");
 
@@ -22,7 +22,7 @@ const slog = log.Scoped("dialog_knots");
 
 /// What a row lights stays lit this long after the mouse leaves it, so crossing the gap to the next row doesn't flash.
 const HOLD_MS = 150;
-/// Keys the map among what's in its bench, past the bench's own parts.
+/// Keys the map among what's in its scene.
 const IMAGE_INDEX = 100;
 
 /// What a tab shows of the map.
@@ -34,6 +34,8 @@ pub const Shown = struct {
     is_one_region: bool = false,
     /// Taken up at the right by what's drawn over the map, in the window's logical pixels.
     covered_width: f32 = 0,
+    /// Under 1, the map is drawn for more room than the scene has and shrunk into it.
+    scale: f32 = 1,
 };
 
 /// One per tab that shows a map; reset each time the window opens.
@@ -64,10 +66,10 @@ pub const State = struct {
     }
 
     /// Fills the scene.
-    pub fn show(self: *State, window: *Window, context: *ui.Frame, bench: *const preview_bench.Bench, shown: Shown) !void {
-        const scale = context.ui().content_scale;
+    pub fn show(self: *State, window: *Window, context: *ui.Frame, scene: *const preview_scene.Scene, shown: Shown) !void {
+        const scale = context.ui().content_scale / shown.scale;
         const view: preview_mod.View = .{
-            .size = .{ .width = @intFromFloat(@round(bench.room[0] * scale)), .height = @intFromFloat(@round(bench.room[1] * scale)) },
+            .size = .{ .width = @intFromFloat(@round(scene.room[0] * scale)), .height = @intFromFloat(@round(scene.room[1] * scale)) },
             .staged = shown.staged,
             .focus = self.focus,
             .is_one_region = shown.is_one_region,
@@ -83,10 +85,10 @@ pub const State = struct {
         if (self.preview) |preview| if (preview.isWaiting()) context.requestRedraw();
 
         const image_style = try context.arena().create(ui.Style);
-        // From whole real pixels, so each of the map's lands on one of the screen's.
+        // From whole pixels, so at full scale each of the map's lands on one of the screen's.
         image_style.* = .{ .width = .fixed(@as(f32, @floatFromInt(view.size.width)) / scale), .height = .fixed(@as(f32, @floatFromInt(view.size.height)) / scale) };
         try context.e(Image{
-            .key = bench.key.indexed(IMAGE_INDEX),
+            .key = scene.box.key.indexed(IMAGE_INDEX),
             .source = .{
                 .pixels = .{
                     .data = self.pixels,

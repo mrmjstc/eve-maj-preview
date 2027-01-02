@@ -147,7 +147,7 @@ pub const section_block: Style = .{ .width = .grow(), .direction = .column, .gap
 /// A heading, then any All Profiles tag, then any picker at the right.
 pub const section_title_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Around a heading's picker, which overhangs above the heading; a row, since knots lets a child overhang only across its parent's direction.
-pub const card_picker_holder: Style = .{ .direction = .row, .@"align" = .end, .overflow = .visible };
+pub const card_picker_holder: Style = .{ .direction = .row, .@"align" = .end, .gap = 8, .overflow = .visible };
 
 /// The sidebar's width in English; form.zig widens it for a longer translation's labels.
 pub const SIDEBAR_WIDTH = 208;
@@ -473,6 +473,8 @@ pub const notice: Style = .{
 pub const notice_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = CAUTION } };
 pub const note: Style = notice.with(.{ .padding = .all(11), .border_color = .{ .color = BORDER_STRONG } });
 pub const note_text: Style = notice_text.with(.{ .foreground = .{ .color = TEXT_SECONDARY } });
+/// Takes no room itself, but doubles the page's gap between a notice and a heading whose picker hangs into it.
+pub const under_notice: Style = .{ .height = .fixed(0) };
 /// Padded less round its button, which its own height keeps clear of the outline.
 pub const notice_with_button: Style = notice.with(.{ .direction = .row, .@"align" = .center, .gap = 10, .padding = .init(5, 5, 5, 12) });
 pub const notice_button: Style = plain_button.with(.{
@@ -652,6 +654,10 @@ pub const color_swatch: Style = .{ .width = .fixed(CONTROL_HEIGHT - 2), .height 
 /// widgets.optionalColorCell, two to a color_cells row.
 pub const color_cell: Style = .{ .width = .grow(), .height = .fixed(38), .direction = .row, .@"align" = .center, .gap = 4 };
 pub const color_cell_label: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
+/// Half a switch_cells row; its insets and gap are a settings row's.
+pub const switch_cell: Style = .{ .width = .grow(), .height = .fixed(33), .direction = .row, .@"align" = .center, .gap = 8, .padding = .xy(ROW_INSET, 0) };
+/// Two switches side by side in a card, divided from the row above.
+pub const switch_cells: Style = .{ .width = .grow(), .direction = .row, .gap = 12, .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
 /// Equal halves, whatever their labels' lengths.
 pub const color_cells: Style = .{ .width = .grow(), .direction = .row, .gap = 22 };
 /// Rows of color_cells in a card, divided from the settings above them.
@@ -1072,9 +1078,14 @@ pub const preview_stage_head: Style = .{ .width = .grow(), .height = .fixed(36),
 pub const preview_stage_hint: Style = hint;
 /// The name of a control in preview_stage_head.
 pub const preview_stage_label: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
-/// A setting's name over what it applies to, before its control at the right of preview_stage_head.
+/// A setting's name over what it applies to, before its control at the right of preview_stage_head or a card's heading.
 pub const preview_stage_setting: Style = .{ .direction = .column, .@"align" = .end };
 pub const preview_scene: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .justify = .center, .@"align" = .center, .overflow = .hidden };
+/// Round a preview in a card of its own, as far in from the top and bottom as the card's padding is from the sides.
+pub const preview_card_frame: Style = .{ .width = .grow(), .padding = .xy(0, SECTION_EDGE - ROW_INSET) };
+pub const preview_card_scene: Style = preview_scene.with(.{ .height = .fixed(PREVIEW_CARD_HEIGHT), .background = .{ .color = CHROME }, .radius = .{ .fixed = RADIUS - 1 } });
+/// Small enough that Alert History fits the window without scrolling.
+pub const PREVIEW_CARD_HEIGHT = 268;
 /// A client behind a panel's preview, faint enough to leave the panel standing out.
 pub const PREVIEW_BACKDROP_OPACITY = 0.35;
 /// Over the scene while what it previews is off.
@@ -1361,7 +1372,8 @@ pub const alert_table_scroll: ScrollPane = .{
 pub const alert_header: Style = table_header;
 /// Set apart from the rows of the category above it.
 pub const alert_header_next: Style = table_header.with(.{ .height = .fixed(38), .padding = .init(10, ROW_INSET, 0, ROW_INSET) });
-pub const alert_header_title: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT_SECONDARY } };
+/// As over the sidebar's tabs, so it doesn't read as one of the alerts under it.
+pub const alert_header_title: Style = tab_category_text.with(.{ .width = .grow() });
 /// Its name's button starts at the row's edge, so the name lines up with the heading over it.
 pub const alert_row: Style = table_row.with(.{ .padding = .init(0, ROW_INSET, 0, 0) });
 /// Picked in code, since knots only hovers the innermost element.

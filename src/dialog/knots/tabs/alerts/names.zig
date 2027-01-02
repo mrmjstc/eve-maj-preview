@@ -136,6 +136,18 @@ pub fn ofCategory(category: notification.Category) []const u8 {
     };
 }
 
+/// ofCategory for a heading over a group of rows, which is in small capitals.
+pub fn headingOf(category: notification.Category) []const u8 {
+    return switch (category) {
+        .fleet => "FLEET",
+        .mining => "MINING",
+        .combat => "COMBAT",
+        .navigation => "NAVIGATION",
+        .chat => "CHAT",
+        .general => "GENERAL",
+    };
+}
+
 /// Which of a two-state alert's texts a box holds.
 pub fn ofState(state: notification.State) []const u8 {
     return switch (state) {

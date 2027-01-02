@@ -221,8 +221,8 @@ pub const Page = enum {
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .intel, .event_alerts, .chat_alerts, .notification_history => true,
-            .overview, .app, .logs_and_prices, .about, .client_windows, .hotkeys, .app_hotkeys, .mouse, .alert_options, .performance => false,
+            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .event_alerts, .chat_alerts => true,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .hotkeys, .app_hotkeys, .mouse, .alert_options, .performance, .intel, .notification_history => false,
         };
     }
 

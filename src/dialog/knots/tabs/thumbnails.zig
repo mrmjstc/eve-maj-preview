@@ -22,11 +22,11 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const groups = parts.offered(global);
     const picker = &window.kept.thumbnails.picker;
     picker.follow(window, groups);
-    var bench: preview_bench.Bench = try .open(window, context, .str("knots.thumbnails.bench"), "Drag a text to move it. Click anything to edit it.");
+    const bench: preview_bench.Bench = try .open(window, context, .str("knots.thumbnails.bench"), "Drag a text to move it. Click anything to edit it.");
     if (!global.simple_mode) try textSwitch(window, context);
-    try bench.openScene(context);
-    try stage.show(window, context, bench.room);
-    try bench.closeStage(context, window.session.profile().target.display.view_mode.showsThumbnails());
+    const scene = try bench.openScene(context);
+    try stage.show(window, context, &scene);
+    try bench.closeStage(context, &scene, window.session.profile().target.display.view_mode.showsThumbnails());
     const looks = partLooks(window);
     try picker.grid(window, context, &bench, groups, &looks, partSwitch);
     try picker.inspect(window, context, &bench, groups, &looks, partSwitch, partSettings);

@@ -11,7 +11,7 @@ const color = @import("../../../../util/color.zig");
 const color_convert = @import("../../color_convert.zig");
 const names = @import("../alerts/names.zig");
 const panel_preview = @import("../panel_preview.zig");
-const preview_bench = @import("../preview_bench.zig");
+const preview_scene = @import("../preview_scene.zig");
 const widgets = @import("../../widgets.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -19,7 +19,6 @@ const window_mod = @import("../../window.zig");
 const Button = ui.component.Button;
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const PART_PADDING = panel_preview.PART_PADDING;
 const Theme = theme_mod.Theme;
 const Window = window_mod.Window;
 
@@ -73,35 +72,33 @@ const Look = struct {
 };
 
 /// What a sample row keys under its own key.
-const RowPart = enum(usize) { slot = 1, tile, glyph, name, middle, message, pill, count, time, texts };
+const RowPart = enum(usize) { slot = 1, tile, glyph, name, middle, message, pill, time };
 
 /// The panel as tall as its samples, over a client.
-pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Bench) !void {
+pub fn show(window: *Window, context: *ui.Frame, scene: *const preview_scene.Scene) !void {
     const arena = context.arena();
     const profile = window.session.profile().target;
     const history_settings = &profile.history_panel;
     const theme = theme_mod.chosen(profile.panel_theme);
-    const picker = &window.kept.notification_history.picker;
     var shown_buffer: [SAMPLES.len]usize = undefined;
     const shown = shownSamples(history_settings, &shown_buffer);
     const row_height = history_look.rowHeight(theme, history_settings);
 
     // At real size first, as the chips decide the height that decides the scale.
-    const draws_chips = !picker.stateOf(.category_filters, history_settings.show_category_filters).isHidden();
     const chip_layout = history_look.layOutChips(try chipWidths(context, theme), history_settings.width, theme.header.height);
-    const rows_top = if (draws_chips) chip_layout.bottom else theme.header.height;
+    const rows_top = if (history_settings.show_category_filters) chip_layout.bottom else theme.header.height;
     const height = previewHeight(theme, history_settings, row_height, rows_top, shown);
-    const look = lookOf(arena, profile, row_height, bench.scaleFor(.{ @floatFromInt(history_settings.width), @floatFromInt(height) }));
+    const look = lookOf(arena, profile, row_height, scene.scaleFor(.{ @floatFromInt(history_settings.width), @floatFromInt(height) }));
 
-    try bench.backdrop(window, context);
-    const panel_style = try panel_preview.frameStyle(arena, theme, look.scale, history_settings.opacity, picker.isFrameOutlined(.window), .{
+    try scene.backdrop(window, context);
+    const panel_style = try panel_preview.frameStyle(arena, theme, look.scale, history_settings.opacity, false, .{
         .width = .fixed(look.scaled(history_settings.width)),
         .height = .fixed(look.scaled(height)),
     });
     const panel = Rect{ .key = .src(@src()), .style = panel_style };
     _ = try panel.open(context);
-    try picker.header(context, .window, .src(@src()), .{ .theme = theme, .title = history_look.HEADER_TEXT, .scale = look.scale });
-    if (draws_chips) try chips(window, context, &chip_layout, &look);
+    try panel_preview.headerBar(context, .src(@src()), .{ .theme = theme, .title = history_look.HEADER_TEXT, .scale = look.scale });
+    if (history_settings.show_category_filters) try chips(window, context, &chip_layout, &look);
     try rows(window, context, shown, &look);
     try panel.close(context);
 }
@@ -170,35 +167,20 @@ fn lookOf(arena: std.mem.Allocator, profile: *const config.Config, row_height: i
     };
 }
 
-/// The category chips as one part, wrapped as the panel wraps them.
+/// The category chips, wrapped as the panel wraps them.
 fn chips(window: *Window, context: *ui.Frame, chip_layout: *const history_look.ChipLayout, look: *const Look) !void {
     const arena = context.arena();
-    const history_settings = &window.session.profile().target.history_panel;
-    const padding = look.scaled(PART_PADDING);
     const bar_style = try arena.create(ui.Style);
-    // The part's padding and border make up the rest of the panel's.
-    const edge = padding + panel_preview.PART_BORDER;
     bar_style.* = .{
         .width = .grow(),
         .direction = .column,
-        .padding = .init(look.scaled(history_look.CHIPS_PADDING_TOP) - edge, look.scaled(history_look.CHIPS_PADDING_X) - edge, look.scaled(history_look.CHIPS_PADDING_BOTTOM) - edge, look.scaled(history_look.CHIPS_PADDING_X) - edge),
+        .gap = look.scaled(history_look.CHIP_GAP),
+        .padding = .init(look.scaled(history_look.CHIPS_PADDING_TOP), look.scaled(history_look.CHIPS_PADDING_X), look.scaled(history_look.CHIPS_PADDING_BOTTOM), look.scaled(history_look.CHIPS_PADDING_X)),
         .border_width = .edges(0, 0, 1, 0),
         .border_color = color_convert.solid(look.theme.colors.divider),
     };
     const bar = Rect{ .key = .src(@src()), .style = bar_style };
     _ = try bar.open(context);
-    const picker = &window.kept.notification_history.picker;
-    const is_shown = history_settings.show_category_filters;
-    const part = try picker.openPart(context, .{
-        .width = .grow(),
-        .padding = .all(padding),
-        .background = color_convert.solid(look.theme.colors.background),
-    }, .{ padding, padding }, .category_filters, is_shown);
-    const opacity = picker.contentOpacity(.category_filters, is_shown);
-    const lines_style = try arena.create(ui.Style);
-    lines_style.* = .{ .width = .grow(), .direction = .column, .gap = look.scaled(history_look.CHIP_GAP) };
-    const lines = Rect{ .key = .src(@src()), .style = lines_style };
-    _ = try lines.open(context);
     const line_style = try arena.create(ui.Style);
     line_style.* = .{ .direction = .row, .gap = look.scaled(history_look.CHIP_GAP) };
     var first: usize = 0;
@@ -207,18 +189,15 @@ fn chips(window: *Window, context: *ui.Frame, chip_layout: *const history_look.C
         while (last < history_look.CATEGORY_COUNT and chip_layout.boxes[last].top == chip_layout.boxes[first].top) last += 1;
         const line = Rect{ .key = CHIP_LINE_KEY.indexed(first), .style = line_style };
         _ = try line.open(context);
-        for (history_look.CATEGORY_ORDER[first..last]) |category| try chip(window, context, category, opacity, look);
+        for (history_look.CATEGORY_ORDER[first..last]) |category| try chip(window, context, category, look);
         try line.close(context);
         first = last;
     }
-    try lines.close(context);
-    try part.close(context);
     try bar.close(context);
 }
 
 /// Lit while its category shows, which a click switches as on the panel.
-/// `opacity`: its part's, which doesn't reach it.
-fn chip(window: *Window, context: *ui.Frame, category: notification.Category, opacity: f32, look: *const Look) !void {
+fn chip(window: *Window, context: *ui.Frame, category: notification.Category, look: *const Look) !void {
     const arena = context.arena();
     const history = window.session.profile().child("history_panel");
     const key = CHIP_KEY.indexed(@backingInt(category));
@@ -237,7 +216,6 @@ fn chip(window: *Window, context: *ui.Frame, category: notification.Category, op
         .background = color_convert.solid(fill),
         .border_width = .all(1),
         .border_color = color_convert.solid(if (is_on) theme.chips.border else theme.chips.off_border),
-        .opacity = opacity,
         .hover = &.{ .border_color = .accent, .state_layer = 0 },
         .active = &.{ .state_layer = 0 },
     };
@@ -252,16 +230,12 @@ fn chip(window: *Window, context: *ui.Frame, category: notification.Category, op
         .height = .fixed(diameter),
         .radius = .{ .fixed = diameter / 2 },
         .background = color_convert.solid(if (is_on) history_look.categoryColor(theme, category) else theme.chips.border),
-        .opacity = opacity,
     };
     try context.e(Rect{ .key = key.indexed(20), .style = dot_style });
-    try context.e(Text{ .selectable = false, .key = key.indexed(21), .content = history_look.categoryLabel(category), .style = try widgets.textStyle(arena, label_color, look.chip_size, .{ .opacity = opacity }) });
-    try context.e(Text{ .selectable = false, .key = key.indexed(22), .content = try countText(arena, category), .style = try widgets.textStyle(arena, history_look.chipCountColor(label_color, fill), look.chip_size, .{ .opacity = opacity }) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(21), .content = history_look.categoryLabel(category), .style = try widgets.textStyle(arena, label_color, look.chip_size, .{}) });
+    try context.e(Text{ .selectable = false, .key = key.indexed(22), .content = try countText(arena, category), .style = try widgets.textStyle(arena, history_look.chipCountColor(label_color, fill), look.chip_size, .{}) });
     try button.close(context);
     if (!response.clicked) return;
-    window.kept.notification_history.picker.select(context, .category_filters);
-    // Every category shows while the chips are off, whichever are picked.
-    if (!history.get("show_category_filters")) return;
     switch (category) {
         inline else => |switched| history.set("show_" ++ @tagName(switched), !is_on),
     }
@@ -298,10 +272,10 @@ fn rows(window: *Window, context: *ui.Frame, shown: []const usize, look: *const 
         try row.close(context);
     }
     var follows_new = false;
-    for (shown, 0..) |index, position| {
+    for (shown) |index| {
         if (follows_new and !SAMPLES[index].is_new) try earlier(context, look);
         follows_new = SAMPLES[index].is_new;
-        try sampleRow(window, context, index, position == 0, look);
+        try sampleRow(window, context, index, look);
     }
     try body.close(context);
 }
@@ -317,62 +291,32 @@ fn rowStyle(look: *const Look) ui.Style {
     };
 }
 
-/// A part has one key, so only the first row's texts and timestamp are parts.
 /// `index`: in SAMPLES.
-fn sampleRow(window: *Window, context: *ui.Frame, index: usize, is_first: bool, look: *const Look) !void {
+fn sampleRow(window: *Window, context: *ui.Frame, index: usize, look: *const Look) !void {
     const arena = context.arena();
     const theme = look.theme;
     const sample = SAMPLES[index];
-    const picker = &window.kept.notification_history.picker;
-    const shows_timestamp = window.session.profile().target.history_panel.show_timestamp;
-    const has_time_part = is_first and !picker.stateOf(.timestamps, shows_timestamp).isHidden();
-    // A part pads its text, so what's beside it gives that back.
-    const inset: f32 = if (is_first) look.scaled(PART_PADDING) else 0;
     const row_style = try arena.create(ui.Style);
-    row_style.* = rowStyle(look).with(.{
-        .padding = .init(0, look.scaled(theme.rows.padding_x) - (if (has_time_part) inset else 0), 0, look.scaled(theme.rows.padding_x)),
-    });
+    row_style.* = rowStyle(look).with(.{ .padding = .xy(look.scaled(theme.rows.padding_x), 0) });
     const key = ROW_KEY.indexed(index);
     const row = Rect{ .key = key, .style = row_style };
     _ = try row.open(context);
-    try tileSlot(context, key, notification.categoryOf(sample.notification_type), inset, look);
-
-    const texts_style: ui.Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = look.scaled(history_look.TEXT_GAP), .overflow = .hidden };
-    if (is_first) {
-        const part = try picker.openPart(context, texts_style.with(.{ .padding = .xy(inset, 0), .background = color_convert.solid(theme.colors.background) }), .{ inset, 0 }, .rows, true);
-        try rowTexts(window, context, key, index, look);
-        try part.close(context);
-    } else {
-        const plain_style = try arena.create(ui.Style);
-        plain_style.* = texts_style;
-        const texts = Rect{ .key = rowKey(key, .texts), .style = plain_style };
-        _ = try texts.open(context);
-        try rowTexts(window, context, key, index, look);
-        try texts.close(context);
-    }
-
-    if (shows_timestamp or has_time_part) {
+    try tileSlot(context, key, notification.categoryOf(sample.notification_type), look);
+    try rowTexts(window, context, key, index, look);
+    if (window.session.profile().target.history_panel.show_timestamp) {
         const time_text = panel_look.relativeTime(try arena.create([panel_look.TIME_TEXT_MAX]u8), sample.age_ms);
-        const opacity: f32 = if (is_first) picker.contentOpacity(.timestamps, shows_timestamp) else 1;
-        const time = Text{ .selectable = false, .key = rowKey(key, .time), .content = time_text, .style = try widgets.textStyle(arena, theme.colors.muted, look.small_size, .{ .opacity = opacity }) };
-        if (is_first) {
-            const part = try picker.openPart(context, .{ .padding = .xy(inset, 0), .background = color_convert.solid(theme.colors.background) }, .{ inset, 0 }, .timestamps, shows_timestamp);
-            try context.e(time);
-            try part.close(context);
-        } else {
-            try context.e(time);
-        }
+        try context.e(Text{ .selectable = false, .key = rowKey(key, .time), .content = time_text, .style = try widgets.textStyle(arena, theme.colors.muted, look.small_size, .{}) });
     }
     try row.close(context);
 }
 
-/// The category's glyph on its tile, `inset` closer to the texts after it.
-fn tileSlot(context: *ui.Frame, key: ui.Key, category: notification.Category, inset: f32, look: *const Look) !void {
+/// The category's glyph on its tile.
+fn tileSlot(context: *ui.Frame, key: ui.Key, category: notification.Category, look: *const Look) !void {
     const arena = context.arena();
     const theme = look.theme;
     // The row's gap is the one between its texts, so the slot makes up the wider one after the tile.
     const slot_style = try arena.create(ui.Style);
-    slot_style.* = .{ .width = .fixed(look.scaled(theme.rows.tile_size + theme.rows.tile_gap - history_look.TEXT_GAP) - inset), .direction = .row };
+    slot_style.* = .{ .width = .fixed(look.scaled(theme.rows.tile_size + theme.rows.tile_gap - history_look.TEXT_GAP)), .direction = .row };
     const slot = Rect{ .key = rowKey(key, .slot), .style = slot_style };
     _ = try slot.open(context);
     const tile_side = look.scaled(theme.rows.tile_size);
@@ -398,20 +342,27 @@ fn rowTexts(window: *Window, context: *ui.Frame, key: ui.Key, index: usize, look
     const theme = look.theme;
     const profile = window.session.profile().target;
     const sample = SAMPLES[index];
-    const picker = &window.kept.notification_history.picker;
     try context.e(Text{ .selectable = false, .key = rowKey(key, .name), .content = sample.name, .style = try widgets.textStyle(arena, look.name_colors[index], look.name_size, .{ .is_bold = theme.fonts.has_bold_names }) });
     // Takes the room left and clips a long message, so the timestamp keeps its place.
     const middle_style = try arena.create(ui.Style);
     middle_style.* = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = look.scaled(history_look.TEXT_GAP), .padding = .init(0, 0, 0, look.messageInset()), .overflow = .hidden };
     const middle = Rect{ .key = rowKey(key, .middle), .style = middle_style };
     _ = try middle.open(context);
-    const merges = profile.history_panel.merge_enabled;
-    const has_count = sample.merged_count > 1 and !picker.stateOf(.merge_repeats, merges).isHidden();
     const message_style = try widgets.textStyle(arena, history_look.messageColor(theme, &profile.notifications, sample.notification_type), look.name_size, .{});
-    const count_width = if (has_count) widgets.measuredBox(context.ui(), picker.keyOf(.merge_repeats)).w() + look.scaled(history_look.TEXT_GAP) else 0;
+    const merged = if (profile.history_panel.merge_enabled and sample.merged_count > 1) history_look.mergedText(try arena.create([history_look.COUNT_TEXT_MAX]u8), sample.merged_count) else null;
+    const count_style = try widgets.textStyle(arena, theme.colors.secondary, look.small_size, .{});
+    const count_width = if (merged) |count| try widgets.textWidth(context, count, count_style) + 2 * look.scaled(history_look.MERGED_PADDING_X) + look.scaled(history_look.TEXT_GAP) else 0;
     const message = try widgets.fittedText(context, sample.text, message_style, try middleWidth(context, key) - look.messageInset() - count_width);
     try context.e(Text{ .selectable = false, .key = rowKey(key, .message), .content = message, .style = message_style });
-    if (has_count) try mergedCount(window, context, key, sample.merged_count, look);
+    if (merged) |count| {
+        const pill_style = try arena.create(ui.Style);
+        pill_style.* = .{
+            .background = color_convert.solid(theme.colors.count_fill),
+            .radius = .{ .fixed = look.scaled(@intCast(theme.small_radius)) },
+            .padding = .xy(look.scaled(history_look.MERGED_PADDING_X), 0),
+        };
+        try widgets.boxedShownText(context, rowKey(key, .pill), count, pill_style, count_style);
+    }
     try middle.close(context);
 }
 
@@ -422,29 +373,6 @@ fn middleWidth(context: *ui.Frame, key: ui.Key) !f32 {
     if (ui_state.state.get(.measured, middle_key.hash()) == null) context.requestRedraw();
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, middle_key.hash());
     return widgets.measuredBox(ui_state, middle_key).w();
-}
-
-fn mergedCount(window: *Window, context: *ui.Frame, key: ui.Key, count: usize, look: *const Look) !void {
-    const arena = context.arena();
-    const theme = look.theme;
-    const merges = window.session.profile().target.history_panel.merge_enabled;
-    const picker = &window.kept.notification_history.picker;
-    const padding = look.scaled(PART_PADDING);
-    const part = try picker.openPart(context, .{ .@"align" = .center, .padding = .xy(padding, 0), .background = color_convert.solid(theme.colors.background) }, .{ padding, 0 }, .merge_repeats, merges);
-    const opacity = picker.contentOpacity(.merge_repeats, merges);
-    const pill_style = try arena.create(ui.Style);
-    pill_style.* = .{
-        .background = color_convert.solid(theme.colors.count_fill),
-        .radius = .{ .fixed = look.scaled(@intCast(theme.small_radius)) },
-        .padding = .xy(look.scaled(history_look.MERGED_PADDING_X), 0),
-        .opacity = opacity,
-    };
-    const pill = Rect{ .key = rowKey(key, .pill), .style = pill_style };
-    _ = try pill.open(context);
-    const merged = history_look.mergedText(try arena.create([history_look.COUNT_TEXT_MAX]u8), count);
-    try context.e(Text{ .selectable = false, .key = rowKey(key, .count), .content = merged, .style = try widgets.textStyle(arena, theme.colors.secondary, look.small_size, .{ .opacity = opacity }) });
-    try pill.close(context);
-    try part.close(context);
 }
 
 fn rowKey(row: ui.Key, part: RowPart) ui.Key {

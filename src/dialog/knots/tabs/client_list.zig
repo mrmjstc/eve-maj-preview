@@ -7,7 +7,7 @@ const style = @import("../style.zig");
 const panel_settings = @import("panel_settings.zig");
 const preview_bench = @import("preview_bench.zig");
 const parts = @import("client_list/parts.zig");
-const scene = @import("client_list/scene.zig");
+const list_scene = @import("client_list/scene.zig");
 const settings = @import("client_list/settings.zig");
 const window_mod = @import("../window.zig");
 
@@ -17,11 +17,11 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const groups = parts.offered(window.session.global().target);
     const picker = &window.kept.client_list.picker;
     picker.follow(window, groups);
-    var bench: preview_bench.Bench = try .open(window, context, .str("knots.client_list.bench"), "Click any part of the list to edit it.");
+    const bench: preview_bench.Bench = try .open(window, context, .str("knots.client_list.bench"), "Click any part of the list to edit it.");
     try panel_settings.themePicker(window, context, .list, true);
-    try bench.openScene(context);
-    try scene.show(window, context, &bench);
-    try bench.closeStage(context, window.session.profile().target.display.view_mode.showsClientList());
+    const scene = try bench.openScene(context);
+    try list_scene.show(window, context, &scene);
+    try bench.closeStage(context, &scene, window.session.profile().target.display.view_mode.showsClientList());
     const looks = partLooks(window);
     try picker.grid(window, context, &bench, groups, &looks, settings.showSwitch);
     try picker.inspect(window, context, &bench, groups, &looks, settings.showSwitch, settings.show);

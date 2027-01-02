@@ -13,7 +13,7 @@ const chips = @import("chips.zig");
 const parts = @import("parts.zig");
 const picture = @import("picture.zig");
 const panel_preview = @import("../panel_preview.zig");
-const preview_bench = @import("../preview_bench.zig");
+const preview_scene = @import("../preview_scene.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
@@ -104,15 +104,15 @@ const SampleColors = struct {
     systems: color_mod.AutoColors = .{},
 };
 
-/// `room` is the scene's size, zero until it's laid out.
-pub fn show(window: *Window, context: *ui.Frame, room: [2]f32) !void {
-    if (room[1] <= 0) return;
+pub fn show(window: *Window, context: *ui.Frame, scene: *const preview_scene.Scene) !void {
+    // Not laid out yet.
+    if (scene.room[1] <= 0) return;
     const profile = window.session.profile().target;
     const thumbnail = &profile.thumbnail;
     const examples = offeredExamples(window);
     const caption_height = try widgets.lineHeight(context, &style.preview_caption) + style.preview_captioned.gap.?;
     const size = picture.sizeOf(thumbnail.width, thumbnail.height);
-    const layout = fit(size, .{ room[0] - 2 * preview_bench.SCENE_MARGIN, room[1] - 2 * preview_bench.SCENE_MARGIN }, caption_height, examples.len);
+    const layout = fit(size, .{ scene.room[0] - 2 * scene.margin, scene.room[1] - 2 * scene.margin }, caption_height, examples.len);
     if (layout.main[0] < 1 or layout.main[1] < 1) return;
 
     var colors: SampleColors = .{};
@@ -142,7 +142,7 @@ fn fit(size: [2]f32, room: [2]f32, caption_height: f32, example_count: usize) La
     const beside = room[0] - example[0] - style.preview_pictures.gap.?;
     const has_examples = example[0] >= MIN_EXAMPLE_WIDTH and beside >= MIN_MAIN_WIDTH;
     const main_room = [2]f32{ if (has_examples) beside else room[0], room[1] - caption_height };
-    const scale = @min(preview_bench.MAX_ENLARGEMENT, @min(main_room[0] / size[0], main_room[1] / size[1]));
+    const scale = @min(preview_scene.MAX_ENLARGEMENT, @min(main_room[0] / size[0], main_room[1] / size[1]));
     return .{ .main = picture.scaledSize(size, scale), .scale = scale, .example = if (has_examples) example else null, .example_scale = example_scale };
 }
 

@@ -62,7 +62,7 @@ fn eventTable(window: *Window, context: *ui.Frame, table_width: f32) !void {
     for (names.GAME_KINDS) |kind| {
         const category = notification.categoryOf(kind);
         if (last_category != category) {
-            try table.header(context, ui.Key.str("knots.events.category").indexed(@backingInt(category)), .{ .title = names.ofCategory(category), .is_first = last_category == null });
+            try table.header(context, ui.Key.str("knots.events.category").indexed(@backingInt(category)), .{ .title = names.headingOf(category), .is_first = last_category == null });
             last_category = category;
         }
         // The details name it in full.
