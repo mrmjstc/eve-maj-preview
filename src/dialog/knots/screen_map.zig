@@ -138,11 +138,12 @@ pub const ScreenMap = struct {
     }
 
     /// The mouse on the preview while it's over it, else null; measured last frame.
-    pub fn mousePoint(self: *const ScreenMap, ui_state: *ui.UI) ?[2]f32 {
-        if (!ui_state.isHoveredWithin(self.key.hash())) return null;
-        const measured = ui_state.state.get(.measured, self.key.hash()) orelse return null;
+    pub fn mousePoint(self: *const ScreenMap, ui_state: *ui.UI) !?[2]f32 {
+        // Asked for every frame, as knots only measures what has this state.
+        const box = (try ui_state.state.getOrCreate(.measured, ui_state.allocator, self.key.hash())).box;
+        if (box.w() == 0 or !ui_state.isHoveredWithin(self.key.hash())) return null;
         const mouse = ui_state.input.mouse_pos;
-        return .{ @as(f32, @floatCast(mouse[0])) - measured.box.x(), @as(f32, @floatCast(mouse[1])) - measured.box.y() };
+        return .{ @as(f32, @floatCast(mouse[0])) - box.x(), @as(f32, @floatCast(mouse[1])) - box.y() };
     }
 
     /// Centred in its section; `is_interactive` lets the caller read clicks on `key`.

@@ -61,6 +61,7 @@
 - Import Settings skipping many hotkeys, EVE-O Preview's custom colors and Hover Zoom, and what an EVE-X profile shares with Default, and getting EVE-APM alert colors and durations wrong
 - Settings window: shrinking until its settings were out of reach, a panel's settings link doing nothing until the mouse moved, and controls with no name for screen readers
 - Settings window: a hotkey on a Greek keyboard's accent key showing as a box, and the color picker's Reset button always being in English
+- Settings window: opening taller than a small or scaled screen, with Save out of reach, and clicking a thumbnail space on the Placement tab's map not selecting it
 - Windows: a client that froze for a moment minimizing itself as soon as you switched to it, with Auto-Minimize on
 - Windows: thumbnails and the Client List sometimes staying up with Hide When No EVE Focus on, after you turn to a newly opened program
 - Windows: panels and thumbnails covering the tray menu, and the taskbar and hidden tray icons while you use them

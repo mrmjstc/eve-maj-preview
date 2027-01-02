@@ -344,7 +344,7 @@ pub const Host = struct {
     /// One window over the open session, until it closes or a frame fails; false, having told the user why, if it couldn't open.
     fn runWindow(self: *Host, is_reopened: bool) !bool {
         const settings = self.session.appContext().global_settings;
-        const position = savedPosition(settings);
+        const opening = openingPlace(savedPosition(settings), settings.language);
         self.window_language = settings.language;
         self.is_fit_posted = false;
 
@@ -361,13 +361,13 @@ pub const Host = struct {
         if (is_reopened) window.status.show(.failure, REOPENED_NOTICE, .{});
 
         // knots shows its window as it's created, so it's placed then rather than moved after.
-        const is_placed = self.native.beginPlacement(position);
+        const is_placed = self.native.beginPlacement(opening.position);
         var running: Running = .{
             .window = &window,
             .app = knots.App.init(self.io, self.allocator, .{
                 .window = .{
-                    .width = designWidth(settings.language),
-                    .height = DESIGN_HEIGHT,
+                    .width = @intCast(opening.size.width),
+                    .height = @intCast(opening.size.height),
                     .title = lang.text(WINDOW_TITLE),
                     // header.zig draws the title bar.
                     .decorations = .none,
@@ -392,7 +392,7 @@ pub const Host = struct {
         defer running.app.deinit();
         self.native.endPlacement();
 
-        self.native.attach(try rawWindow(&running.app), if (is_placed) null else position, self.session.mailbox());
+        self.native.attach(try rawWindow(&running.app), if (is_placed) null else opening.position, self.session.mailbox());
         // Not knots' own min_size, which can't follow the language or the monitor.
         self.native.setMinimumSize(minimumSize(settings.language));
         self.app = &running.app;
@@ -593,6 +593,14 @@ pub const Host = struct {
     }
 };
 
+/// Where the window opens.
+const Opening = struct {
+    /// In desktop pixels.
+    position: geometry.Point,
+    /// In logical pixels.
+    size: geometry.Size,
+};
+
 /// knots keeps a pointer to `app`, which frame turns back into the window it draws.
 const Running = struct {
     app: knots.App,
@@ -782,6 +790,28 @@ fn usePicked(window: *Window, picked: *const pickers_mod.Picked) void {
 fn useSound(alert: session_mod.Ref(config.Alert), path: []const u8) void {
     alert.set("sound_path", path);
     alert.set("sound_enabled", true);
+}
+
+/// The design size at `wanted`, made smaller and pulled in where its monitor lacks the room.
+fn openingPlace(wanted: geometry.Point, language: Language) Opening {
+    const design_size: geometry.Size = .{ .width = @intCast(designWidth(language)), .height = DESIGN_HEIGHT };
+    const unfitted: Opening = .{ .position = wanted, .size = design_size };
+    const monitor = monitor_id.MonitorId.nearestTo(wanted) orelse return unfitted;
+    const work_area = monitor.workRect() orelse return unfitted;
+    // knots makes its window at the system's scale, whichever monitor that's on.
+    const scale = geometry.dpiToScale(monitor_id.MonitorId.systemDpi());
+    const size: geometry.Size = .{
+        .width = @min(design_size.width, logicalPixels(work_area.width(), scale)),
+        .height = @min(design_size.height, logicalPixels(work_area.height(), scale)),
+    };
+    return .{ .size = size, .position = .{
+        .x = std.math.clamp(wanted.x, work_area.left, @max(work_area.left, work_area.right - geometry.scalePixels(size.width, scale))),
+        .y = std.math.clamp(wanted.y, work_area.top, @max(work_area.top, work_area.bottom - geometry.scalePixels(size.height, scale))),
+    } };
+}
+
+fn logicalPixels(pixels: i32, scale: f32) i32 {
+    return @intFromFloat(@as(f32, @floatFromInt(pixels)) / scale);
 }
 
 /// Wider for languages with longer labels than English's.

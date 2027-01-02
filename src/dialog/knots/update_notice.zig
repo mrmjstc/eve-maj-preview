@@ -75,13 +75,22 @@ pub fn notesColumn(context: *ui.Frame, base_key: ui.Key, notes: []const u8) !voi
     var index: usize = 0;
     while (lines.next()) |line| : (index += 1) {
         const key = base_key.indexed(index);
-        try context.e(switch (line.kind) {
-            .heading => Text{ .selectable = false, .key = key, .content = line.text, .style = &style.subheading },
-            .bullet => Text{ .selectable = false, .key = key, .content = try context.arena().print("\u{2022}  {s}", .{line.text}), .style = &style.modal_text },
-            .text => Text{ .selectable = false, .key = key, .content = line.text, .style = &style.modal_text },
-        });
+        switch (line.kind) {
+            .heading => try context.e(Text{ .selectable = false, .key = key, .content = line.text, .style = &style.subheading }),
+            .bullet => try bullet(context, key, line.text),
+            .text => try context.e(Text{ .selectable = false, .key = key, .content = line.text, .style = &style.modal_text }),
+        }
     }
     try column.close(context);
+}
+
+/// `text`'s later lines start under its first word, not under the dot.
+fn bullet(context: *ui.Frame, key: ui.Key, text: []const u8) !void {
+    const row = Rect{ .key = key, .style = &style.release_bullet };
+    _ = try row.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = "\u{2022}", .style = &style.release_bullet_dot });
+    try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = text, .style = &style.modal_text });
+    try row.close(context);
 }
 
 /// What Update Now is doing, why it stopped, or why it can't run.

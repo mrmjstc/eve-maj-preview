@@ -525,7 +525,7 @@ fn regionMap(window: *Window, context: *ui.Frame, items: []const config.Thumbnai
     var map: ScreenMap = try .init(context, .str("knots.space.map"), .large);
     const ui_state = context.ui();
     var selected = initial_selected;
-    if (regionUnderMouse(&map, ui_state, items, selected)) |index| {
+    if (try regionUnderMouse(&map, ui_state, items, selected)) |index| {
         ui_state.requestCursor(.pointer);
         if (ui_state.leftClicked(map.key.hash(), .within) and selected != index) {
             window.kept.placement.selected_id = items[index].id;
@@ -608,8 +608,8 @@ fn regionBox(map: *const ScreenMap, space: *const config.ThumbnailSpace) ?screen
 }
 
 /// The topmost region under the mouse, checked in reverse of the order regionMap draws them in.
-fn regionUnderMouse(map: *const ScreenMap, ui_state: *ui.UI, items: []const config.ThumbnailSpace, selected: ?usize) ?usize {
-    const point = map.mousePoint(ui_state) orelse return null;
+fn regionUnderMouse(map: *const ScreenMap, ui_state: *ui.UI, items: []const config.ThumbnailSpace, selected: ?usize) !?usize {
+    const point = try map.mousePoint(ui_state) orelse return null;
     if (selected) |index| {
         if (regionBox(map, &items[index])) |box| if (screen_math.contains(box, point)) return index;
     }
