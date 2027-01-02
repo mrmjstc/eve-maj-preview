@@ -28,7 +28,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const panel = window.session.profile().child("intel_panel");
     try notice(window, context);
     var columns = try window.widgets.openColumns(context, .src(@src()));
-    const preview: preview_card.PreviewCard = try .open(window, context, .intel);
+    const preview: preview_card.PreviewCard = try .open(window, context, .{ .key_name = "intel", .has_theme = true });
     try scene.show(window, context, &preview.scene);
     try preview.close(context, canShow(window));
     try marks(window, context);

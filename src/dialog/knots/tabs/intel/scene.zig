@@ -287,7 +287,7 @@ fn cardRow(context: *ui.Frame, index: usize, row_height: i32, look: *const Look)
 fn ownWindow(context: *ui.Frame, place: ui.Style, look: *const Look) !void {
     const arena = context.arena();
     const theme = look.theme;
-    const frame_style = try panel_preview.frameStyle(arena, theme, look.scale, look.settings.opacity, false, place.with(.{ .padding = .init(0, 0, look.scaled(theme.rows.bottom_gap), 0) }));
+    const frame_style = try panel_preview.frameStyle(arena, theme, look.scale, look.settings.opacity, place.with(.{ .padding = .init(0, 0, look.scaled(theme.rows.bottom_gap), 0) }));
     const frame = Rect{ .key = PANEL_KEY, .style = frame_style };
     _ = try frame.open(context);
     try panel_preview.headerBar(context, HEADER_KEY, .{ .theme = theme, .title = intel_look.HEADER_TEXT, .scale = look.scale });

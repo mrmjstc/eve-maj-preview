@@ -27,6 +27,7 @@ const hotkeys = @import("tabs/hotkeys.zig");
 const app_hotkeys = @import("tabs/app_hotkeys.zig");
 const hotkey_groups = @import("tabs/hotkey_groups.zig");
 const thumbnails = @import("tabs/thumbnails.zig");
+const thumbnail_texts = @import("tabs/thumbnail_texts.zig");
 const characters = @import("tabs/characters.zig");
 const client_windows = @import("tabs/client_windows.zig");
 const window_filters = @import("tabs/window_filters.zig");
@@ -36,8 +37,12 @@ const chat_alerts = @import("tabs/chat_alerts.zig");
 const alert_options = @import("tabs/alert_options.zig");
 const notification_history = @import("tabs/notification_history.zig");
 const map = @import("tabs/map.zig");
+const map_colors = @import("tabs/map_colors.zig");
+const map_layers = @import("tabs/map_layers.zig");
+const map_routes = @import("tabs/map_routes.zig");
 const intel = @import("tabs/intel.zig");
 const client_list = @import("tabs/client_list.zig");
+const client_list_rows = @import("tabs/client_list_rows.zig");
 const placement = @import("tabs/placement.zig");
 const window_mod = @import("window.zig");
 
@@ -187,9 +192,14 @@ fn showPage(window: *Window, context: *ui.Frame, page: Page) !void {
         .logs_and_prices => try logs_and_prices.show(window, context),
         .about => try about.show(window, context),
         .thumbnails => try thumbnails.show(window, context),
+        .thumbnail_texts => try thumbnail_texts.show(window, context),
         .client_list => try client_list.show(window, context),
+        .client_list_rows => try client_list_rows.show(window, context),
         .placement => try placement.show(window, context),
         .map => try map.show(window, context),
+        .map_layers => try map_layers.show(window, context),
+        .map_colors => try map_colors.show(window, context),
+        .map_routes => try map_routes.show(window, context),
         .intel => try intel.show(window, context),
         .characters => try characters.show(window, context),
         .client_windows => try client_windows.show(window, context),
@@ -311,8 +321,8 @@ fn tabItem(window: *Window, context: *ui.Frame, tab: Tab, first_page: Page) !voi
 fn featureState(window: *Window, tab: Tab) ?bool {
     const profile = window.session.profile().target;
     return switch (tab) {
-        .thumbnails => profile.display.view_mode.showsThumbnails(),
-        .client_list => profile.display.view_mode.showsClientList(),
+        .thumbnails => window.session.showsThumbnails(),
+        .client_list => window.session.showsClientList(),
         .map => profile.map_panel.show,
         .alerts => profile.notifications.enabled,
         .notification_history => profile.history_panel.show,

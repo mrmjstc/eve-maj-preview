@@ -1,4 +1,4 @@
-//! The Thumbnails tab's Size part: the thumbnails' shape and size, and the characters' and spaces' say in it; main thread only.
+//! The Look page's Size card: the thumbnails' shape and size; main thread only.
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const session = @import("../../session.zig");
@@ -37,9 +37,10 @@ pub const Kept = struct {
 };
 
 pub fn show(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void {
+    const card = try window.widgets.openCard(context, "Size", .{});
     try aspectRatio(window, context, thumbnail);
 
-    window.widgets.describeRow("The slider keeps the shape; type in the boxes for any size.");
+    window.widgets.describeRow("The slider keeps the shape.");
     const row = try window.widgets.openStackedBinding(context, .str("knots.thumbnails.size"), "Thumbnail Size");
     var width: f32 = @floatFromInt(thumbnail.get("width"));
     const ratio = sliderRatio(window, thumbnail);
@@ -56,6 +57,7 @@ pub fn show(window: *Window, context: *ui.Frame, thumbnail: ThumbnailRef) !void 
     try window.bind.sizeBoxes(context, thumbnail, "width", "height");
     try row.close(context);
     if (!window.session.global().get("simple_mode")) try window.widgets.cardNote(context, .str("knots.thumbnails.size.note"), "Characters and Thumbnail Spaces can set their own sizes.", .toPage(.placement));
+    try card.close(context);
 }
 
 /// Picking a ratio keeps the width and fits the height to it; Custom leaves the size as typed.

@@ -25,7 +25,6 @@ repeated-number activity/ores.zig .volume_m3 = 0.  # each ore's own volume, equa
 repeated-number dialog/knots/screen_map.zig pub const CELL_TINT: Tint  # each box's own strength, equal to another's by coincidence
 repeated-number dialog/knots/screen_map.zig const SAVED_POSITION_TINT: Tint  # each box's own strength, equal to another's by coincidence
 repeated-number panels/glyphs.zig const KEY_RADIUS: f32 = 0.8;  # a key's corners, equal to a line's width by coincidence
-repeated-number dialog/knots/style.zig pub const PREVIEW_BACKDROP_OPACITY = 0.35;  # how faint a client behind a panel is, equal to a turned-off text's fade by coincidence
 repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
 repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
 repeated-number map/spreading.zig const BESIDE_COST: f32 = 0.12;  # a cost, equal to a share of the map's height by coincidence

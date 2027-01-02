@@ -91,7 +91,7 @@ pub fn show(window: *Window, context: *ui.Frame, scene: *const preview_scene.Sce
     const look = lookOf(arena, profile, row_height, scene.scaleFor(.{ @floatFromInt(history_settings.width), @floatFromInt(height) }));
 
     try scene.backdrop(window, context);
-    const panel_style = try panel_preview.frameStyle(arena, theme, look.scale, history_settings.opacity, false, .{
+    const panel_style = try panel_preview.frameStyle(arena, theme, look.scale, history_settings.opacity, .{
         .width = .fixed(look.scaled(history_settings.width)),
         .height = .fixed(look.scaled(height)),
     });

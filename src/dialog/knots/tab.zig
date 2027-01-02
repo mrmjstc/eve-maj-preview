@@ -165,9 +165,14 @@ pub const Page = enum {
     window_filters,
     performance,
     thumbnails,
+    thumbnail_texts,
     client_list,
+    client_list_rows,
     placement,
     map,
+    map_layers,
+    map_colors,
+    map_routes,
     intel,
     hotkeys,
     app_hotkeys,
@@ -185,10 +190,10 @@ pub const Page = enum {
             .hotkey_groups => .hotkey_groups,
             .client_windows, .window_filters => .client_windows,
             .performance => .performance,
-            .thumbnails => .thumbnails,
-            .client_list => .client_list,
+            .thumbnails, .thumbnail_texts => .thumbnails,
+            .client_list, .client_list_rows => .client_list,
             .placement => .placement,
-            .map => .map,
+            .map, .map_layers, .map_colors, .map_routes => .map,
             .intel => .intel,
             .hotkeys, .app_hotkeys => .hotkeys,
             .mouse => .mouse,
@@ -205,12 +210,19 @@ pub const Page = enum {
             .about => "About",
             .client_windows => "Windows",
             .window_filters => "Window Filters",
+            .thumbnails => "Look",
+            .thumbnail_texts => "Texts",
+            .client_list, .map => "Panel",
+            .client_list_rows => "Rows",
+            .map_layers => "Layers",
+            .map_colors => "Colors",
+            .map_routes => "Routes",
             .hotkeys => "Clients",
             .app_hotkeys => "App and Outside EVE",
             .event_alerts => "Game Alerts",
             .chat_alerts => "Chat Alerts",
             .alert_options => "Timing and Voice",
-            .overview, .characters, .hotkey_groups, .performance, .thumbnails, .client_list, .placement, .map, .intel, .mouse, .notification_history => self.tab().label(),
+            .overview, .characters, .hotkey_groups, .performance, .placement, .intel, .mouse, .notification_history => self.tab().label(),
         };
     }
 
@@ -221,8 +233,8 @@ pub const Page = enum {
     /// Fills the content area itself instead of scrolling in it.
     pub fn fills(self: Page) bool {
         return switch (self) {
-            .characters, .hotkey_groups, .window_filters, .thumbnails, .client_list, .placement, .map, .event_alerts, .chat_alerts => true,
-            .overview, .app, .logs_and_prices, .about, .client_windows, .hotkeys, .app_hotkeys, .mouse, .alert_options, .performance, .intel, .notification_history => false,
+            .characters, .hotkey_groups, .window_filters, .thumbnail_texts, .placement, .event_alerts, .chat_alerts => true,
+            .overview, .app, .logs_and_prices, .about, .client_windows, .thumbnails, .client_list, .client_list_rows, .map, .map_layers, .map_colors, .map_routes, .hotkeys, .app_hotkeys, .mouse, .alert_options, .performance, .intel, .notification_history => false,
         };
     }
 
@@ -230,7 +242,7 @@ pub const Page = enum {
     fn firstMode(self: Page) Mode {
         return switch (self) {
             .overview, .app, .about, .characters, .thumbnails, .client_list, .hotkeys, .hotkey_groups => .simple,
-            .logs_and_prices, .client_windows, .performance, .placement, .map, .intel, .app_hotkeys, .mouse, .event_alerts, .chat_alerts, .alert_options, .notification_history => .standard,
+            .logs_and_prices, .client_windows, .performance, .thumbnail_texts, .client_list_rows, .placement, .map, .map_layers, .map_colors, .map_routes, .intel, .app_hotkeys, .mouse, .event_alerts, .chat_alerts, .alert_options, .notification_history => .standard,
             .window_filters => .advanced,
         };
     }

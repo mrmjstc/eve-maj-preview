@@ -24,7 +24,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const are_alerts_on = profile.target.notifications.enabled;
     if (!are_alerts_on) try preview_card.noticeWithButton(window, context, .str("knots.notification_history.alerts_off"), "Alerts are switched off.", "Go to Alerts", .{ .page = .event_alerts });
     var columns = try window.widgets.openColumns(context, .src(@src()));
-    const preview: preview_card.PreviewCard = try .open(window, context, .history);
+    const preview: preview_card.PreviewCard = try .open(window, context, .{ .key_name = "history", .has_theme = true });
     try scene.show(window, context, &preview.scene);
     try preview.close(context, are_alerts_on and history.get("show"));
     try shownRows(window, context, history);

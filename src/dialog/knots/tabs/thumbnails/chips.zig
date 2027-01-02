@@ -1,4 +1,4 @@
-//! The texts a thumbnail can show: which settings each one reads, what the preview writes for it, and its switch and settings on the Thumbnails tab; main thread only.
+//! The texts a thumbnail can show: which settings each one reads, what the previews write for it, and its switch and settings on the Thumbnails tab; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
@@ -23,6 +23,10 @@ const Window = window_mod.Window;
 
 pub const TextPlacement = thumbnail_config.TextPlacement;
 
+const SHARED_NAME = "All Texts";
+pub const SHARED_SECTION = widgets.sectionKey(SHARED_NAME);
+const LOOK_NAME = "Look:text";
+pub const LOOK_SECTION = widgets.sectionKey(LOOK_NAME);
 /// What All Texts sets on every text.
 const SHARED_FIELDS = [_][]const u8{ "font_name", "font_size", "font_weight", "bg_color", "bg_corner_radius" };
 /// The text whose font and background All Texts shows.
@@ -36,7 +40,7 @@ const ALERTS_NEED_LOGS = "Most need Log Monitoring.";
 pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     .character_name = .{
         .label = "Character Name",
-        .description = "The character's name, or its display name.",
+        .purpose = "The character's name, or its display name.",
         .sample = .{ .text = SAMPLE_NAME },
         .section = .character_name_text,
         .show_field = "shown",
@@ -45,7 +49,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .system_name = .{
         .label = "System Name",
-        .description = "The system it's in. Needs Log Monitoring.",
+        .purpose = "The system it's in.",
         .sample = .{ .text = SAMPLE_SYSTEM },
         .section = .system_name_text,
         .show_field = "shown",
@@ -55,21 +59,21 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .group_badge = .{
         .label = "Group Badge",
-        .description = "The hotkey group it belongs to.",
+        .purpose = "The hotkey group it belongs to.",
         .sample = .{ .text = "Miners" },
         .section = .quick_group_badge_text,
         .show_field = "shown",
     },
     .session_timer = .{
         .label = "Session Timer",
-        .description = "How long the client has been logged in.",
+        .purpose = "How long the client has been logged in.",
         .sample = .{ .text = "1:42:07" },
         .section = .session_timer_text,
         .show_field = "shown",
     },
     .alert = .{
         .label = "Alert",
-        .description = "The newest alert. Each alert can set its own text and colors.",
+        .purpose = "The newest alert. Each can set its own text and colors.",
         .sample = .{ .text = "Fleet Invite" },
         .section = .alert_text,
         .switch_section = .notifications,
@@ -78,7 +82,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .incoming_dps = .{
         .label = "Incoming DPS",
-        .description = "Damage taken. Needs Log Monitoring.",
+        .purpose = "Damage taken.",
         .sample = .{ .rate = .{ .kind = .incoming_dps } },
         .section = .combat_incoming,
         .tracking_section = .combat,
@@ -92,7 +96,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .outgoing_dps = .{
         .label = "Outgoing DPS",
-        .description = "Damage dealt. Needs Log Monitoring.",
+        .purpose = "Damage dealt.",
         .sample = .{ .rate = .{ .kind = .outgoing_dps } },
         .section = .combat_outgoing,
         .tracking_section = .combat,
@@ -106,7 +110,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .mining_rate = .{
         .label = "Mining Rate",
-        .description = "What's being mined. Needs Log Monitoring.",
+        .purpose = "What's being mined.",
         .sample = .mining,
         .section = .mining_text,
         .tracking_section = .mining,
@@ -117,7 +121,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
             .{ .toggle = .{ .field = "show_prefix", .label = "Show M: Prefix" } },
             .{ .toggle = .{ .field = "show_trend", .label = "Show Trend", .hint = "Climbing, steady or a laser idle." } },
             .{ .segmented = .{ .field = "m3_rate_unit", .label = "m3 Per", .options = &PERIODS, .tracks = true } },
-            .{ .toggle = .{ .field = "show_isk_rate", .label = "Show ISK Rate", .link = .{ .label = "Ore Prices \u{203A}", .target = mining.PLACE } } },
+            .{ .toggle = .{ .field = "show_isk_rate", .label = "Show ISK Rate", .link = .{ .label = "Ore Prices", .place = mining.PLACE } } },
             .{ .segmented = .{ .field = "isk_rate_unit", .label = "ISK Per", .options = &PERIODS, .tracks = true, .needs_field = "show_isk_rate" } },
             RATE_WINDOW,
             UPDATE_INTERVAL,
@@ -125,7 +129,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .bounty_rate = .{
         .label = "Bounty Rate",
-        .description = "Bounties earned. Needs Log Monitoring.",
+        .purpose = "Bounties earned.",
         .sample = .{ .rate = .{ .kind = .bounty_isk, .unit_field = "isk_rate_unit" } },
         .section = .bounty_text,
         .tracking_section = .bounty,
@@ -140,7 +144,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .resource_usage = .{
         .label = "Resource Usage",
-        .description = "What this client uses of the PC.",
+        .purpose = "What this client uses of the PC.",
         .sample = .resources,
         .section = .resources_text,
         .tracking_section = .resources,
@@ -154,7 +158,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
     },
     .ping = .{
         .label = "Ping",
-        .description = "The client's delay to EVE's server.",
+        .purpose = "The client's delay to EVE's server.",
         .sample = .{ .text = "38 ms" },
         .section = .ping_text,
         .tracking_section = .ping,
@@ -166,7 +170,7 @@ pub const CHIPS: std.EnumArray(Part, Chip) = .init(.{
 pub const SAMPLE_NAME = "Pilot Alpha";
 pub const SAMPLE_SYSTEM = "Jita";
 
-/// In the parts grid's order.
+/// In the list's order.
 pub const Part = enum {
     character_name,
     system_name,
@@ -184,12 +188,9 @@ pub const Part = enum {
 /// The settings struct a chip's fields live in.
 pub const Section = enum { character_name_text, system_name_text, quick_group_badge_text, session_timer_text, notifications, alert_text, combat, combat_incoming, combat_outgoing, mining, mining_text, bounty, bounty_text, resources, resources_text, ping, ping_text };
 
-/// Beside a toggle's switch, to settings it needs that are kept elsewhere.
-const RowLink = struct { label: []const u8, target: widgets.Place };
-
 /// One row of a text's settings, with its `hint` under the label; a row that `tracks` binds the chip's tracking_section.
 pub const Row = union(enum) {
-    toggle: struct { field: []const u8, label: []const u8, link: ?RowLink = null, hint: []const u8 = "" },
+    toggle: struct { field: []const u8, label: []const u8, link: ?widgets.NoteLink = null, hint: []const u8 = "" },
     number: struct { field: []const u8, label: []const u8, unit: []const u8, shows_seconds: bool = false, hint: []const u8 = "", tracks: bool = false },
     /// `options` names each tag in declaration order, and the row is greyed out while the chip's `needs_field` is off.
     segmented: struct { field: []const u8, label: []const u8, options: []const []const u8, tracks: bool = false, needs_field: ?[]const u8 = null },
@@ -209,21 +210,21 @@ const Sample = union(enum) {
 pub const Chip = struct {
     /// English.
     label: []const u8,
-    /// English.
-    description: []const u8,
+    /// What it says, in English.
+    purpose: []const u8,
     sample: Sample,
     section: Section,
     /// Where show_field and the text colour are kept, when not in `section`.
     switch_section: ?Section = null,
     /// Where rows marked `tracks` are kept, when not in `section`.
     tracking_section: ?Section = null,
-    /// Its switch in the parts grid.
+    /// Its switch in the list.
     show_field: []const u8,
     /// A toggle that replaces the text colour.
     unique_field: ?[]const u8 = null,
     /// A toggle that adds the trend's mark after the sample's first line.
     trend_field: ?[]const u8 = null,
-    /// What its settings say while Log Monitoring is off; null for a text the logs don't drive.
+    /// What the page says while Log Monitoring is off; null for a text the logs don't drive.
     chatlog_notice: ?[]const u8 = null,
     /// Its own settings, before the place, font and background every text has.
     rows: []const Row = &.{},
@@ -243,6 +244,13 @@ pub const Look = struct {
     background_corner_radius: i32,
     is_shown: bool,
     shows_trend: bool,
+};
+
+/// How the list shows a text: its dot's colour, and whether it's on.
+pub const ListLook = struct {
+    is_shown: bool,
+    /// Null for none of its own.
+    color: ?u32,
 };
 
 /// `opacity`: the thumbnail's, which texts fade with if the settings say so.
@@ -307,63 +315,90 @@ pub fn offsetRange(comptime part: Part) [2]f32 {
     return (comptime bind.rangeOf(StyleType(CHIPS.get(part).section), "offset_x")).?;
 }
 
-/// A chip's on switch; `ref_index` keys it apart from the same switch drawn elsewhere.
-pub fn showSwitch(window: *Window, context: *ui.Frame, comptime part: Part, ref_index: usize) !void {
-    const chip = comptime CHIPS.get(part);
-    var switch_ref = switchRef(window, chip);
-    switch_ref.index = ref_index;
-    try window.bind.switchBox(context, switch_ref, chip.show_field);
+pub fn listLook(window: *Window, part: Part) ListLook {
+    return switch (part) {
+        inline else => |known| blk: {
+            const full = look(window, known, 255);
+            break :blk .{ .is_shown = full.is_shown, .color = full.color };
+        },
+    };
 }
 
-/// The one setting of a text that Simple Mode offers.
-pub fn showSimpleSettings(window: *Window, context: *ui.Frame, comptime part: Part, ref_index: usize) !void {
+/// A text's on switch.
+pub fn showSwitch(window: *Window, context: *ui.Frame, comptime part: Part) !void {
     const chip = comptime CHIPS.get(part);
-    if (chip.unique_field == null) return;
-    var ref = refFor(window, chip.section);
-    ref.index = ref_index;
-    const toggle = chip.rows[0].toggle;
+    try window.bind.switchBox(context, indexed(switchRef(window, chip), part), chip.show_field);
+}
+
+/// Above a text's settings, while what it needs is off.
+pub fn logsNotice(window: *Window, context: *ui.Frame, comptime part: Part) !void {
+    const notice = CHIPS.get(part).chatlog_notice orelse return;
+    if (!window.session.global().target.chatlog.enabled) try window.widgets.noticeWithButton(context, .str("knots.chip.chatlog"), notice, "Go to Log Monitoring", chatlog.PLACE);
+}
+
+/// The character name's settings that Simple Mode offers.
+pub fn showSimpleCard(window: *Window, context: *ui.Frame) !void {
+    const part: Part = .character_name;
+    const toggle = comptime CHIPS.get(part).rows[0].toggle;
+    const card = try window.widgets.openNamedCard(context, "Character Name:simple", "Character Name", .{});
     window.widgets.describeRow(toggle.hint);
-    try window.bind.toggle(context, ref, toggle.field, toggle.label);
+    try window.bind.toggle(context, refFor(window, CHIPS.get(part).section), toggle.field, toggle.label);
+    try positionRow(window, context, part, "");
+    try card.close(context);
 }
 
-/// A chip's own settings, then the place, font and background every text has; `ref_index` keys them apart from the same settings elsewhere.
-pub fn showSettings(window: *Window, context: *ui.Frame, comptime part: Part, ref_index: usize) !void {
+/// The place, colour, font and background, in the same order whichever text is picked.
+pub fn lookCard(window: *Window, context: *ui.Frame, comptime part: Part) !void {
     const chip = comptime CHIPS.get(part);
-    var ref = refFor(window, chip.section);
-    ref.index = ref_index;
-    var tracking_ref = refFor(window, chip.tracking_section orelse chip.section);
-    tracking_ref.index = ref_index;
-    if (chip.chatlog_notice) |notice| {
-        if (!window.session.global().target.chatlog.enabled) try window.widgets.noticeWithButton(context, .str("knots.chip.chatlog:" ++ chip.label), notice, "Go to Log Monitoring", chatlog.PLACE);
-    }
-    inline for (chip.rows) |row| {
-        switch (row) {
-            .toggle => |toggle| {
-                if (toggle.hint.len > 0) window.widgets.describeRow(toggle.hint);
-                if (toggle.link) |link| {
-                    if (try window.bind.toggleWithLink(context, ref, toggle.field, toggle.label, link.label)) window.widgets.requestPlace(context, link.target);
-                } else {
-                    try window.bind.toggle(context, ref, toggle.field, toggle.label);
-                }
-            },
-            .number => |number| {
-                if (number.hint.len > 0) window.widgets.describeRow(number.hint);
-                try window.bind.number(context, if (comptime number.tracks) tracking_ref else ref, number.field, number.label, .{ .unit = number.unit, .shows_seconds = number.shows_seconds });
-            },
-            .segmented => |segmented| {
-                const group: ?widgets.Group = if (segmented.needs_field) |field| try widgets.openGroup(context, .str("knots.chip.group:" ++ chip.label ++ ":" ++ segmented.field), ref.get(field)) else null;
-                try window.bind.segmented(context, if (comptime segmented.tracks) tracking_ref else ref, segmented.field, segmented.label, segmented.options);
-                if (group) |opened| try opened.close(context);
-            },
-        }
-    }
-    try styleRows(window, context, part, ref_index);
+    const card = try window.widgets.openNamedCard(context, LOOK_NAME, "Look", .{});
+    try positionRow(window, context, part, "Or drag it on the preview.");
+    if (chip.unique_field != null) window.widgets.describeRow("Used while unique colors are off.");
+    const is_color_used = if (chip.unique_field) |field| !refFor(window, chip.section).get(field) else true;
+    const color_group = try widgets.openGroup(context, .str("knots.chip.color_group:" ++ chip.label), is_color_used);
+    try window.bind.rgb(context, indexed(switchRef(window, chip), part), "color", "Text Color");
+    try color_group.close(context);
+    try fontRows(window, context, indexed(styleRef(window, chip.section), part));
+    try card.close(context);
+}
+
+/// The card ownCard draws for `part`.
+pub fn ownSection(part: Part) ui.Key {
+    return switch (part) {
+        inline else => |known| widgets.sectionKey(comptime ownName(known)),
+    };
+}
+
+/// What only this text has, or else just what it says.
+pub fn ownCard(window: *Window, context: *ui.Frame, comptime part: Part) !void {
+    const chip = comptime CHIPS.get(part);
+    const card = try window.widgets.openNamedCard(context, ownName(part), chip.label, .{ .hint = if (chip.rows.len > 0) chip.purpose else "" });
+    if (chip.rows.len == 0) try window.widgets.cardNote(context, .str("knots.chip.purpose:" ++ chip.label), chip.purpose, if (part == .alert) .toPage(.event_alerts) else null);
+    const ref = indexed(refFor(window, chip.section), part);
+    const tracking_ref = indexed(refFor(window, chip.tracking_section orelse chip.section), part);
+    inline for (chip.rows) |row| switch (row) {
+        .toggle => |toggle| {
+            if (toggle.link) |link| window.widgets.describeRowWithLink(toggle.hint, link) else if (toggle.hint.len > 0) window.widgets.describeRow(toggle.hint);
+            try window.bind.toggle(context, ref, toggle.field, toggle.label);
+        },
+        .number => |number| {
+            if (number.hint.len > 0) window.widgets.describeRow(number.hint);
+            try window.bind.number(context, if (comptime number.tracks) tracking_ref else ref, number.field, number.label, .{ .unit = number.unit, .shows_seconds = number.shows_seconds });
+        },
+        .segmented => |segmented| {
+            const group: ?widgets.Group = if (segmented.needs_field) |field| try widgets.openGroup(context, .str("knots.chip.group:" ++ chip.label ++ ":" ++ segmented.field), ref.get(field)) else null;
+            try window.bind.segmented(context, if (comptime segmented.tracks) tracking_ref else ref, segmented.field, segmented.label, segmented.options);
+            if (group) |opened| try opened.close(context);
+        },
+    };
+    try card.close(context);
 }
 
 /// The font and background of every text at once; a change reaches them all, one setting at a time.
-pub fn showSharedSettings(window: *Window, context: *ui.Frame, ref_index: usize) !void {
+pub fn sharedCard(window: *Window, context: *ui.Frame) !void {
+    const card = try window.widgets.openNamedCard(context, SHARED_NAME, SHARED_NAME, .{ .hint = "One font and background for every text." });
     var style_ref = styleRef(window, CHIPS.get(SHARED_SOURCE).section);
-    style_ref.index = ref_index;
+    // Past the texts' own.
+    style_ref.index = 1 + std.enums.values(Part).len;
     if (hasOwnStyles(window)) {
         window.widgets.describeRow("Shown here are Character Name's.");
         const row = try window.widgets.openBinding(context, .str("knots.chips.differ"), "Some Texts Differ");
@@ -378,27 +413,27 @@ pub fn showSharedSettings(window: *Window, context: *ui.Frame, ref_index: usize)
         // An edited string is a new copy, so comparing slices without their text is enough.
         if (!std.meta.eql(@field(style_before, field), style_ref.get(field))) copyToOthers(window, field);
     }
+    try card.close(context);
 }
 
-/// The place, colour, font and background, in the same order whichever text is picked.
-fn styleRows(window: *Window, context: *ui.Frame, comptime part: Part, ref_index: usize) !void {
-    const chip = comptime CHIPS.get(part);
-    var style_ref = styleRef(window, chip.section);
-    style_ref.index = ref_index;
-    var switch_ref = switchRef(window, chip);
-    switch_ref.index = ref_index;
+fn ownName(comptime part: Part) []const u8 {
+    return "Text:" ++ CHIPS.get(part).label;
+}
 
-    window.widgets.describeRow("Or drag it on the preview.");
-    const position_row = try window.widgets.openBinding(context, .str("knots.chip.position:" ++ chip.label), "Position");
-    if (try position_pad.show(&window.widgets, context, .str("knots.chip.pad:" ++ chip.label), style_ref.get("position"))) |picked| place(window, part, thumbnail_config.inset(.{ .position = picked }));
-    try position_row.close(context);
+/// `ref` keyed apart from the same settings drawn for another text, as the search draws every text's in one frame, or on another tab.
+fn indexed(ref: anytype, comptime part: Part) @TypeOf(ref) {
+    var own = ref;
+    own.index = 1 + @as(usize, @backingInt(part));
+    return own;
+}
 
-    if (chip.unique_field != null) window.widgets.describeRow("Used while unique colors are off.");
-    const is_color_used = if (chip.unique_field) |field| !refFor(window, chip.section).get(field) else true;
-    const color_group = try widgets.openGroup(context, .str("knots.chip.color_group:" ++ chip.label), is_color_used);
-    try window.bind.rgb(context, switch_ref, "color", "Text Color");
-    try color_group.close(context);
-    try fontRows(window, context, style_ref);
+/// `hint`, in English, may be empty.
+fn positionRow(window: *Window, context: *ui.Frame, comptime part: Part, hint: []const u8) !void {
+    const label = comptime CHIPS.get(part).label;
+    if (hint.len > 0) window.widgets.describeRow(hint);
+    const row = try window.widgets.openBinding(context, .str("knots.chip.position:" ++ label), "Position");
+    if (try position_pad.show(&window.widgets, context, .str("knots.chip.pad:" ++ label), styleRef(window, CHIPS.get(part).section).get("position"))) |picked| place(window, part, thumbnail_config.inset(.{ .position = picked }));
+    try row.close(context);
 }
 
 /// `style_ref`: a Ref to any text's style.

@@ -29,7 +29,7 @@ const IMAGE_INDEX = 100;
 pub const Shown = struct {
     /// Borrowed for the draw.
     config: *const config_mod.Config,
-    /// What the picked part needs to have something to show, e.g. a route.
+    /// What the page's settings need on the map to show their effect, e.g. a route.
     staged: ?Focus = null,
     is_one_region: bool = false,
     /// Taken up at the right by what's drawn over the map, in the window's logical pixels.

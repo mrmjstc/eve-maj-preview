@@ -1,4 +1,4 @@
-//! The Thumbnails tab's System Colors part: a colour per solar system, or per name pattern; main thread only.
+//! The Texts page's System Colors card, under the system name's settings: a colour per solar system, or per name pattern; main thread only.
 const ui = @import("ui");
 const config = @import("../../../../config.zig");
 const session = @import("../../session.zig");
@@ -12,6 +12,8 @@ const Rect = ui.component.Rect;
 const ProfileRef = session.Ref(config.Config);
 const Window = window_mod.Window;
 
+pub const TITLE = "System Colors";
+pub const PLACE: widgets.Place = .{ .page = .thumbnail_texts, .section = widgets.sectionKey(TITLE) };
 const ROW_KEY: ui.Key = .str("knots.system_color.row");
 const UNNAMED = "New System Color";
 
@@ -19,15 +21,15 @@ const UNNAMED = "New System Color";
 pub fn show(window: *Window, context: *ui.Frame, pane: ui.Key) !void {
     const profile = window.session.profile();
     const count = profile.target.system_colors.items.len;
+    const card = try window.widgets.openCard(context, TITLE, .{ .button = .{ .label = "Add System" } });
+    if (card.is_button_clicked) try addEntry(window, context, profile, pane);
     var removed_index: ?usize = null;
     for (0..count) |index| {
         if (try entryRow(window, context, profile, index)) removed_index = index;
     }
-    const add_row = Rect{ .key = .str("knots.system_color.add_row"), .style = if (count > 0) &style.item_add_row_divided else &style.item_add_row };
-    _ = try add_row.open(context);
-    if (try widgets.glyphButton(context, .str("knots.system_color.add"), .add, "Add System Color", &style.add_button, false)) try addEntry(window, context, profile, pane);
-    try add_row.close(context);
-    try window.widgets.cardNote(context, .str("knots.system_color.note"), "Separate with commas. * is any text, ? one character, # one digit.", null);
+    const note = if (count > 0) "Separate with commas. * is any text, ? one character, # one digit." else "Give chosen systems' names their own color.";
+    try window.widgets.cardNote(context, .str("knots.system_color.note"), note, null);
+    try card.close(context);
     if (removed_index) |index| profile.remove("system_colors", index);
 }
 

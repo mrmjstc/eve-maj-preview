@@ -1,4 +1,4 @@
-//! What the previews share: the parts clicked to select them, and the frame and header every panel draws; main thread only.
+//! What the panels' previews share: the frame, header and group headings every panel draws, and its sample rates; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const palette = @import("../../../palette.zig");
@@ -12,7 +12,6 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
 
-const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
 const Rect = ui.component.Rect;
 const Sizing = @typeInfo(@FieldType(ui.Style, "width")).optional.child;
@@ -23,83 +22,9 @@ const Theme = theme_mod.Theme;
 const CHEVRON_PADDING_X: i32 = 9;
 /// Between a header's glyphs and texts.
 const HEADER_GAP: i32 = 6;
-/// How much a part's outline pads what it holds, in real pixels.
-pub const PART_PADDING: i32 = 3;
-/// A part's outline, in real pixels.
-pub const PART_BORDER: f32 = 1;
-const PART_RADIUS: f32 = 3;
 const HEADER_DIVIDER: ui.Style = .{ .width = .grow(), .direction = .row };
 /// Each rate's sample: DPS per second, the rest per minute.
 const SAMPLE_RATES: std.EnumArray(stat_text.Kind, f32) = .init(.{ .incoming_dps = 412, .outgoing_dps = 980, .mining_volume = 21.4, .mining_isk = 107_000, .bounty_isk = 636_700 });
-
-/// A preview part that a click selects; the caller closes it.
-pub const Part = struct {
-    button: Button,
-    state: State,
-    inset: [2]f32,
-    is_hovered: bool,
-    is_clicked: bool,
-
-    pub const State = struct {
-        /// Whether the panel draws it with the current settings.
-        is_shown: bool,
-        is_selected: bool,
-        /// Its row in the parts list is hovered.
-        is_lit: bool,
-        /// Whether a click picks it; false for one whose settings the mode leaves out.
-        is_offered: bool = true,
-
-        /// Off and unselected: drawn invisibly, still taking its space.
-        pub fn isHidden(self: State) bool {
-            return !self.is_shown and !self.is_selected;
-        }
-
-        /// Opacity for the part's contents, which its own opacity doesn't reach: none while hidden, faded while off.
-        pub fn contentOpacity(self: State) f32 {
-            if (self.isHidden()) return 0;
-            return if (self.is_shown) 1 else style.OFF_TEXT_OPACITY;
-        }
-    };
-
-    /// `name`: already translated, for screen readers.
-    /// `base`: the part's layout, background and padding.
-    /// `inset`: that padding's left and top, where its absolute children start.
-    pub fn open(context: *ui.Frame, key: ui.Key, name: []const u8, base: ui.Style, inset: [2]f32, state: State) !Part {
-        const ui_state = context.ui();
-        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
-        const is_hidden = state.isHidden();
-        const part_style = try context.arena().create(ui.Style);
-        part_style.* = base.with(.{
-            // A Button centres its content, which pushes a row with a growing name off its right edge.
-            .justify = .start,
-            .border_width = .all(PART_BORDER),
-            .border_color = if (state.is_selected or state.is_lit) .accent else .transparent,
-            .radius = .{ .fixed = PART_RADIUS },
-            .opacity = if (is_hidden) 0 else 1,
-            .hover = if (is_hidden or !state.is_offered) &.{ .state_layer = 0 } else &.{ .border_color = .accent, .state_layer = 0 },
-            .active = &.{ .state_layer = 0 },
-        });
-        const button = Button{ .key = key, .style = part_style };
-        const response = try button.openResponse(context);
-        try ui_state.setAccessibilityName(response.id, name);
-        if (response.hovered and !is_hidden and state.is_offered) ui_state.requestCursor(.pointer);
-        return .{ .button = button, .state = state, .inset = inset, .is_hovered = response.hovered, .is_clicked = response.clicked and state.is_offered };
-    }
-
-    pub fn close(self: Part, context: *ui.Frame) !void {
-        const is_outlined = self.is_hovered or self.state.is_selected or self.state.is_lit;
-        if (!self.state.is_shown and !self.state.isHidden() and !is_outlined) {
-            const box = widgets.measuredBox(context.ui(), self.button.key);
-            // First frame: not laid out yet, so draw once more with its real size.
-            if (box.w() == 0) {
-                context.requestRedraw();
-            } else {
-                try widgets.dashedOutline(context, widgets.partKey(self.button.key, .outline), .{ box.w(), box.h() }, self.inset);
-            }
-        }
-        try self.button.close(context);
-    }
-};
 
 /// What a preview's header shows.
 pub const HeaderLook = struct {
@@ -149,13 +74,13 @@ pub fn scaled(scale: f32, pixels: i32) f32 {
 }
 
 /// A panel's frame in `theme`'s colours at `scale`, sized by `size`'s width and height or padding.
-pub fn frameStyle(arena: std.mem.Allocator, theme: *const Theme, scale: f32, opacity: u8, is_outlined: bool, size: ui.Style) !*const ui.Style {
+pub fn frameStyle(arena: std.mem.Allocator, theme: *const Theme, scale: f32, opacity: u8, size: ui.Style) !*const ui.Style {
     const frame = try arena.create(ui.Style);
     frame.* = size.with(.{
         .direction = .column,
         .background = color_convert.solid(theme.colors.background),
         .border_width = .all(1),
-        .border_color = if (is_outlined) .accent else color_convert.solid(theme.colors.border),
+        .border_color = color_convert.solid(theme.colors.border),
         .radius = .{ .fixed = scaled(scale, @intCast(theme.window_radius)) },
         .opacity = @as(f32, @floatFromInt(opacity)) / 255.0,
         .overflow = .hidden,

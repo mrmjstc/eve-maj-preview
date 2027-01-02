@@ -26,8 +26,6 @@ const BUILT_IN_ROW_KEY: ui.Key = .str("knots.placement.built_in_space");
 const PANE_KEY: ui.Key = .str("knots.placement.spaces");
 /// With more, they scroll.
 const MOST_SHOWN = 6;
-/// Added to a space's index to key its row's switch apart from the one over its settings.
-const SWITCH_INDEX = spaces.MAX_SPACES;
 
 /// What a space's row says after its name.
 const Note = struct {
@@ -51,7 +49,7 @@ const List = struct {
         const window = self.window;
         const space = &self.items[index];
         const is_built_in = space.specialName() != null;
-        var ref = window.session.profile().item("thumbnail_spaces", index);
+        const ref = window.session.profile().item("thumbnail_spaces", index);
         const name = desktop_picture.spaceNameWith(space, try window.bind.liveText(context, ref, "name"));
         window.search.captureText(name);
         // A built-in space does nothing until it has a region, so there's nothing to switch.
@@ -72,7 +70,6 @@ const List = struct {
         });
         if (note_room > 0) try context.e(Text{ .selectable = false, .key = widgets.partKey(key, .badge), .content = try widgets.fittedText(context, note.text, note_style, note_room), .style = note_style });
         if (has_switch) {
-            ref.index += SWITCH_INDEX;
             const previous_name = window.widgets.useControlName(name);
             defer _ = window.widgets.useControlName(previous_name);
             try window.bind.switchBox(context, ref, "enabled");

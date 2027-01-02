@@ -66,20 +66,13 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     const index = kept.ensurePickedSpace(items) orelse return;
     const space = profile.item("thumbnail_spaces", index);
     const held: ?Destination = .heldBy(space.target);
-    const has_region = spaces.rect(space.target) != null;
     const name = desktop_picture.spaceNameWith(space.target, try window.bind.liveText(context, space, "name"));
     const description = if (held) |kind| switch (kind) {
         .unassigned => "Characters no other active space holds.",
         .login_screen => "Clients still at the login screen.",
     } else parts.Part.space.description();
 
-    var inspector = try window.widgets.openInspector(context, kept.picker.sectionOf(.space), name, description, bench.settings_width);
-    if (held == null or has_region) {
-        const previous_name = window.widgets.useControlName(name);
-        defer _ = window.widgets.useControlName(previous_name);
-        try window.bind.switchBox(context, space, "enabled");
-    }
-    try inspector.openRows(context);
+    const inspector = try window.widgets.openInspector(context, kept.picker.sectionOf(.space), name, description, bench.settings_width);
     const room = bench.settings_width - 2 * style.SECTION_EDGE;
     if (held) |kind| {
         if (kind.spaceIn(items) != index) try window.widgets.note(context, .str("knots.placement.taker"), try takerText(context, items, kind));

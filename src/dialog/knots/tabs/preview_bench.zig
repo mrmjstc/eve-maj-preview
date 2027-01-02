@@ -1,4 +1,4 @@
-//! The bench the preview tabs share: a live preview over a grid of its parts, beside the picked part's settings; main thread only.
+//! The Placement tab's layout: a picture over a grid of its parts, beside the picked part's settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const palette = @import("../../../palette.zig");
@@ -6,7 +6,6 @@ const style = @import("../style.zig");
 const widgets = @import("../widgets.zig");
 const color_convert = @import("../color_convert.zig");
 const glyphs = @import("../glyphs.zig");
-const panel_preview = @import("panel_preview.zig");
 const preview_scene = @import("preview_scene.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
@@ -15,16 +14,13 @@ const Button = ui.component.Button;
 const Canvas = ui.component.Canvas;
 const Rect = ui.component.Rect;
 const Text = ui.component.Text;
-const Part = panel_preview.Part;
 const Scene = preview_scene.Scene;
 const Window = window_mod.Window;
 
-/// Keys a picker's grid of parts, past the parts' own keys on the stage.
+/// Keys a picker's grid of parts.
 const GRID_INDEX = 1000;
 /// Keys a picker's settings, past its grid.
 const SECTION_INDEX = 2000;
-/// What a settings row's Ref is indexed by, past other tabs' indices for the same settings, as the search draws every tab in one frame.
-const SETTINGS_INDEX = 10;
 /// Between the stage's edges and what it previews.
 const SCENE_MARGIN: f32 = 16;
 /// What a grid row's width holds besides its name and switch.
@@ -38,24 +34,9 @@ pub const SWITCH_ROOM = style.part_row.gap.? + style.SWITCH_WIDTH;
 /// A reorderable row's grip, and the gap after it.
 const GRIP_ROOM = style.DRAG_GRIP_SIZE + style.part_row_button.gap.?;
 
-/// A part's switch is drawn in the grid and, once it's picked, over its settings.
-const SwitchPlace = enum {
-    grid,
-    settings,
-
-    /// What the switch's Ref is indexed by, so the two don't share a key.
-    fn refIndex(self: SwitchPlace) usize {
-        return switch (self) {
-            .grid => SETTINGS_INDEX - 2,
-            .settings => SETTINGS_INDEX - 1,
-        };
-    }
-};
-
 /// What the grid shows of a part.
 pub const Look = struct {
     is_shown: bool = true,
-    has_switch: bool = false,
     /// The dot's, e.g. the part's text colour.
     color: u32 = palette.TEXT_SECONDARY,
 };
@@ -71,7 +52,7 @@ pub const Bench = struct {
     side_width: f32,
     settings_width: f32,
 
-    /// The stage's head is open after `hint`, in English, for controls at its right end; the search finds their names here.
+    /// The caller opens the scene next; `hint`, in English, goes over it.
     pub fn open(window: *Window, context: *ui.Frame, key: ui.Key, hint: []const u8) !Bench {
         const settings_width = settingsWidth(window);
         const bench: Bench = .{
@@ -87,7 +68,6 @@ pub const Bench = struct {
         _ = try bench.side.open(context);
         _ = try bench.stage.open(context);
         _ = try bench.head.open(context);
-        window.search.captureSection(bench.stage.key.hash());
         try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = lang.text(hint), .style = &style.preview_stage_hint });
         return bench;
     }
@@ -105,9 +85,8 @@ pub const Bench = struct {
         return .{ .box = box, .room = .{ measured.w(), measured.h() }, .margin = SCENE_MARGIN };
     }
 
-    /// `is_on`: as for Scene.close.
-    pub fn closeStage(self: *const Bench, context: *ui.Frame, scene: *const Scene, is_on: bool) !void {
-        try scene.close(context, is_on);
+    pub fn closeStage(self: *const Bench, context: *ui.Frame, scene: *const Scene) !void {
+        try scene.close(context, true);
         try self.stage.close(context);
     }
 
@@ -116,7 +95,7 @@ pub const Bench = struct {
     }
 };
 
-/// The card under the stage, holding the parts in columns; for a tab whose rows aren't all a Picker's.
+/// The card under the stage, holding the parts in columns.
 pub const Grid = struct {
     key: ui.Key,
     /// The bench's preview side, which ends with the grid.
@@ -215,22 +194,13 @@ pub const GridRow = struct {
     }
 };
 
-/// How wide the stage and the grid under it are.
-pub fn sideWidth(window: *const Window) f32 {
-    return window.widgets.pageWidth() - settingsWidth(window) - style.PREVIEW_BENCH_GAP;
-}
-
 /// Which of a preview's parts is picked; `Kind` is the tab's enum of parts, whose `label` and `description` are in English.
 pub fn Picker(comptime Kind: type) type {
     return struct {
         part_key: ui.Key,
         selected: Kind,
-        /// What the grid last offered; a part left out of it is drawn but can't be picked.
-        groups: []const Group = &.{},
         /// The part whose row was lit last frame, lit on the stage too.
         lit: ?Kind = null,
-        /// The header was hovered last frame, outlining the frame it picks.
-        is_header_hovered: bool = false,
 
         const Self = @This();
 
@@ -243,12 +213,11 @@ pub fn Picker(comptime Kind: type) type {
 
         pub const Looks = std.EnumArray(Kind, Look);
 
-        /// Draws a part's switch or its settings, which index their Refs by the number it's given.
-        const PartFn = fn (*Window, *ui.Frame, Kind, usize) anyerror!void;
+        /// Draws a part's settings.
+        const SettingsFn = fn (*Window, *ui.Frame, Kind) anyerror!void;
 
         /// Call before drawing: turns to the part a link leads to or the search found, and off one no longer offered.
         pub fn follow(self: *Self, window: *const Window, groups: []const Group) void {
-            self.groups = groups;
             const target: ?u64 = if (window.form.arrival) |arrival| arrival.section else null;
             var is_offered = false;
             var is_match = false;
@@ -270,53 +239,6 @@ pub fn Picker(comptime Kind: type) type {
             self.selected = first_match orelse groups[0].parts[0];
         }
 
-        /// As Part.open, keyed for `part`; a click picks it.
-        pub fn openPart(self: *Self, context: *ui.Frame, base: ui.Style, inset: [2]f32, part: Kind, is_shown: bool) !Part {
-            const open: Part = try .open(context, self.keyOf(part), lang.text(part.label()), base, inset, self.stateOf(part, is_shown));
-            if (open.is_clicked) self.select(context, part);
-            return open;
-        }
-
-        /// A panel's header bar, clicked to pick `part`, outlining its panel while hovered; its texts are in the configuration window's font in either theme.
-        pub fn header(self: *Self, context: *ui.Frame, part: Kind, key: ui.Key, look: panel_preview.HeaderLook) !void {
-            const button = Button{ .key = self.keyOf(part), .style = &style.panel_header_part };
-            const response = try button.openResponse(context);
-            try context.ui().setAccessibilityName(response.id, lang.text(part.label()));
-            if (response.hovered) context.ui().requestCursor(.pointer);
-            if (response.clicked) self.select(context, part);
-            if (response.hovered != self.is_header_hovered) {
-                self.is_header_hovered = response.hovered;
-                context.requestRedraw();
-            }
-            try panel_preview.headerBar(context, key, look);
-            try button.close(context);
-        }
-
-        pub fn offers(self: *const Self, part: Kind) bool {
-            for (self.groups) |group| {
-                if (std.mem.findScalar(Kind, group.parts, part) != null) return true;
-            }
-            return false;
-        }
-
-        /// Whether the frame around the whole preview is outlined as `part`, the one its header picks.
-        pub fn isFrameOutlined(self: *const Self, part: Kind) bool {
-            return self.selected == part or self.lit == part or self.is_header_hovered;
-        }
-
-        pub fn stateOf(self: *const Self, part: Kind, is_shown: bool) Part.State {
-            return .{ .is_shown = is_shown, .is_selected = self.selected == part, .is_lit = self.lit == part, .is_offered = self.offers(part) };
-        }
-
-        /// State.contentOpacity for `part`.
-        pub fn contentOpacity(self: *const Self, part: Kind, is_shown: bool) f32 {
-            return self.stateOf(part, is_shown).contentOpacity();
-        }
-
-        pub fn keyOf(self: *const Self, part: Kind) ui.Key {
-            return self.part_key.indexed(@backingInt(part));
-        }
-
         /// The part's settings, for a Place that leads to them.
         pub fn sectionOf(self: *const Self, part: Kind) ui.Key {
             return self.part_key.indexed(SECTION_INDEX).indexed(@backingInt(part));
@@ -328,13 +250,13 @@ pub fn Picker(comptime Kind: type) type {
             context.requestRedraw();
         }
 
-        /// The parts under the stage, a column per group, each picked by its name and turned on by the switch `draw_switch` draws; ends the bench's preview side.
-        pub fn grid(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: PartFn) !void {
+        /// The parts under the stage, a column per group, each picked by its name; ends the bench's preview side.
+        pub fn grid(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks) !void {
             const card: Grid = try .open(context, bench, self.part_key.indexed(GRID_INDEX));
-            const widths = try columnWidths(context, bench, groups, looks);
+            const widths = try columnWidths(context, bench, groups);
             var lit_part: ?Kind = null;
             for (groups, widths, GRID_INDEX..) |group, width, index| {
-                lit_part = try self.gridColumn(window, context, card, index, group, width, looks, draw_switch) orelse lit_part;
+                lit_part = try self.gridColumn(window, context, card, index, group, width, looks) orelse lit_part;
             }
             try card.close(context);
             self.light(context, lit_part);
@@ -342,11 +264,11 @@ pub fn Picker(comptime Kind: type) type {
 
         /// One of grid's columns, for a tab that draws the others itself; returns the part under the cursor.
         /// `index`: unique in `card`, and clear of the parts' own numbers.
-        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, card: Grid, index: usize, group: Group, width: f32, looks: *const Looks, comptime draw_switch: PartFn) !?Kind {
+        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, card: Grid, index: usize, group: Group, width: f32, looks: *const Looks) !?Kind {
             const column = try card.openColumn(context, index, group.heading, width);
             var lit_part: ?Kind = null;
             for (group.parts) |part| {
-                if (try self.gridRow(window, context, part, looks.get(part), width, draw_switch)) lit_part = part;
+                if (try self.gridRow(window, context, part, looks.get(part), width)) lit_part = part;
             }
             try column.close(context);
             return lit_part;
@@ -360,44 +282,35 @@ pub fn Picker(comptime Kind: type) type {
         }
 
         /// The picked part's settings, which `draw_settings` draws; every part's while the search is being indexed, so it finds them all.
-        pub fn inspect(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks, comptime draw_switch: PartFn, comptime draw_settings: PartFn) !void {
-            if (!window.search.isCapturing()) return self.partSettings(window, context, bench, self.selected, looks.get(self.selected).has_switch, draw_switch, draw_settings);
+        pub fn inspect(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, comptime draw_settings: SettingsFn) !void {
+            if (!window.search.isCapturing()) return self.partSettings(window, context, bench, self.selected, draw_settings);
             for (groups) |group| {
-                for (group.parts) |part| try self.partSettings(window, context, bench, part, looks.get(part).has_switch, draw_switch, draw_settings);
+                for (group.parts) |part| try self.partSettings(window, context, bench, part, draw_settings);
             }
         }
 
-        /// What the part's settings rows index their Refs by.
-        fn refIndex(part: Kind) usize {
-            return SETTINGS_INDEX + @as(usize, @backingInt(part));
-        }
-
-        fn partSettings(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, part: Kind, has_switch: bool, comptime draw_switch: PartFn, comptime draw_settings: PartFn) !void {
-            var inspector = try window.widgets.openInspector(context, self.sectionOf(part), lang.text(part.label()), part.description(), bench.settings_width);
-            if (has_switch) try namedSwitch(window, context, part, .settings, draw_switch);
-            try inspector.openRows(context);
-            try draw_settings(window, context, part, refIndex(part));
+        fn partSettings(self: *const Self, window: *Window, context: *ui.Frame, bench: *const Bench, part: Kind, comptime draw_settings: SettingsFn) !void {
+            const inspector = try window.widgets.openInspector(context, self.sectionOf(part), lang.text(part.label()), part.description(), bench.settings_width);
+            try draw_settings(window, context, part);
             try inspector.close(context);
         }
 
         /// Returns whether the cursor is on it.
-        fn gridRow(self: *Self, window: *Window, context: *ui.Frame, part: Kind, look: Look, width: f32, comptime draw_switch: PartFn) !bool {
+        fn gridRow(self: *Self, window: *Window, context: *ui.Frame, part: Kind, look: Look, width: f32) !bool {
             const row: GridRow = try .open(context, self.part_key.indexed(GRID_INDEX).indexed(@backingInt(part)), .{
                 .name = lang.text(part.label()),
                 .look = look,
                 .is_selected = self.selected == part,
                 .is_found = window.search.sectionMatches(self.sectionOf(part).hash()),
                 .width = width,
-                .end_width = if (look.has_switch) SWITCH_ROOM else 0,
             });
-            if (look.has_switch) try namedSwitch(window, context, part, .grid, draw_switch);
             try row.close(context);
             if (row.is_clicked) self.select(context, part);
             return row.is_lit;
         }
 
         /// An equal share each while every group's names fit one, else what its names need and a share of what's left over.
-        fn columnWidths(context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks) ![]const f32 {
+        fn columnWidths(context: *ui.Frame, bench: *const Bench, groups: []const Group) ![]const f32 {
             const room = Grid.columnRoom(bench, groups.len);
             const share = room / @as(f32, @floatFromInt(groups.len));
             const widths = try context.arena().alloc(f32, groups.len);
@@ -405,7 +318,7 @@ pub fn Picker(comptime Kind: type) type {
             var widest: f32 = 0;
             for (groups, widths) |group, *width| {
                 width.* = 0;
-                for (group.parts) |part| width.* = @max(width.*, @ceil(try widgets.textWidth(context, lang.text(part.label()), &style.part_row_label_selected)) + rowSurround(looks.get(part)));
+                for (group.parts) |part| width.* = @max(width.*, @ceil(try widgets.textWidth(context, lang.text(part.label()), &style.part_row_label_selected)) + ROW_SURROUND);
                 total += width.*;
                 widest = @max(widest, width.*);
             }
@@ -416,18 +329,12 @@ pub fn Picker(comptime Kind: type) type {
             for (widths) |*width| width.* = if (total <= room) width.* + (room - total) / @as(f32, @floatFromInt(groups.len)) else width.* * room / total;
             return widths;
         }
-
-        /// The switch named after its part, for screen readers and UI tests.
-        fn namedSwitch(window: *Window, context: *ui.Frame, part: Kind, place: SwitchPlace, comptime draw_switch: PartFn) !void {
-            const previous_name = window.widgets.useControlName(lang.text(part.label()));
-            defer _ = window.widgets.useControlName(previous_name);
-            try draw_switch(window, context, part, place.refIndex());
-        }
-
-        fn rowSurround(look: Look) f32 {
-            return if (look.has_switch) ROW_SURROUND + SWITCH_ROOM else ROW_SURROUND;
-        }
     };
+}
+
+/// How wide the stage and the grid under it are.
+fn sideWidth(window: *const Window) f32 {
+    return window.widgets.pageWidth() - settingsWidth(window) - style.PREVIEW_BENCH_GAP;
 }
 
 fn settingsWidth(window: *const Window) f32 {

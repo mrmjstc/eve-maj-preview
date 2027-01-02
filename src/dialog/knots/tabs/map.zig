@@ -1,87 +1,81 @@
-//! The configuration window's Map tab: a made-up map over its parts, beside the picked part's settings; main thread only.
+//! The configuration window's Map tab, its Panel page: how regions are placed and opened, and the panel's window; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
-const look = @import("../../../panels/map/look.zig");
-const colors = @import("map/colors.zig");
+const session = @import("../session.zig");
 const panel_settings = @import("panel_settings.zig");
-const parts = @import("map/parts.zig");
-const preview_bench = @import("preview_bench.zig");
-const settings = @import("map/settings.zig");
+const preview_card = @import("preview_card.zig");
+const scene = @import("map/scene.zig");
 const window_mod = @import("../window.zig");
 
-const Part = parts.Part;
+const MapRef = session.Ref(config.MapPanel);
 const Window = window_mod.Window;
 
-/// With less room than this, the palette and the theme have the stage's head to themselves.
-const MIN_HINT_WIDTH: f32 = 600;
+/// How regions shown together are placed; spread_systems and compact_maps save it.
+const RegionLayout = enum {
+    apart,
+    compact,
+    spread_out,
+
+    fn current(map: MapRef) RegionLayout {
+        if (map.get("spread_systems")) return .spread_out;
+        return if (map.get("compact_maps")) .compact else .apart;
+    }
+
+    fn save(self: RegionLayout, map: MapRef) void {
+        map.set("spread_systems", self == .spread_out);
+        if (self != .spread_out) map.set("compact_maps", self == .compact);
+    }
+
+    /// English.
+    fn hint(self: RegionLayout) []const u8 {
+        return switch (self) {
+            .apart => "Regions are kept well apart.",
+            .compact => "Regions fit closely, so they're larger.",
+            .spread_out => "Evenly spaced, so names fit.",
+        };
+    }
+};
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
-    const picker = &window.kept.map.picker;
-    picker.follow(window, &parts.GROUPS);
-    const looks = partLooks(window);
-    const has_hint_room = preview_bench.sideWidth(window) >= MIN_HINT_WIDTH;
-    const bench: preview_bench.Bench = try .open(window, context, .str("knots.map.bench"), if (has_hint_room) "Pick a part to edit it." else "");
-    try colors.palettePicker(window, context, has_hint_room);
-    try panel_settings.themePicker(window, context, .map, has_hint_room);
-    const scene = try bench.openScene(context);
-    // Shallow: only one of its switches changes, as the map hides Ansiblex gates while Eve Stars is off.
-    var shown = window.session.profile().target.*;
-    if (!window.session.global().get("evestars_enabled")) shown.map_panel.show_ansiblex = false;
-    const staged = if (looks.get(picker.selected).is_shown) picker.selected.focus() else null;
-    try window.map_preview.show(window, context, &scene, .{ .config = &shown, .staged = staged });
-    try bench.closeStage(context, &scene, window.session.profile().target.map_panel.show);
-    try picker.grid(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch);
-    if (picker.lit) |lit| if (lit.focus()) |focus| window.map_preview.point(focus);
-    try picker.inspect(window, context, &bench, &parts.GROUPS, &looks, settings.showSwitch, settings.show);
-    try bench.close(context);
+    const map = window.session.profile().child("map_panel");
+    var columns = try window.widgets.openColumns(context, .src(@src()));
+    const preview: preview_card.PreviewCard = try .open(window, context, .{ .key_name = "map", .height = scene.HEIGHT, .has_theme = true });
+    try scene.show(window, context, &preview.scene, null);
+    try preview.close(context, map.get("show"));
+    try layout(window, context, map);
+    try navigation(window, context, map);
+    try columns.next(context);
+    const panel_window = try window.widgets.openNamedCard(context, "Window:map", "Window", .{});
+    try panel_settings.windowRows(window, context, map, .map);
+    try panel_window.close(context);
+    try columns.close(context);
     window.map_preview.settle(context);
 }
 
-/// Each dot in the colour its part draws in, where it has one.
-fn partLooks(window: *const Window) parts.Picker.Looks {
-    const profile = window.session.profile().target;
-    const has_eve_stars = window.session.global().target.evestars_enabled;
-    const shown_colors = panel_settings.themeOf(window).mapColors(&profile.map_panel.colors);
-    var looks: parts.Picker.Looks = .initFill(.{});
-    looks.getPtr(.background_names).color = shown_colors.system_name_color;
-    looks.getPtr(.live_data).* = .{ .is_shown = profile.map_panel.live_stats, .has_switch = true };
-    looks.getPtr(.your_characters).color = profile.mapActiveColor();
-    looks.getPtr(.selection).color = shown_colors.selection_ring_color;
-    looks.getPtr(.gates).color = shown_colors.region_gate_color;
-    looks.getPtr(.security).color = shown_colors.security07_color;
-    looks.getPtr(.activity).color = shown_colors.high_activity_color;
-    looks.getPtr(.sovereignty).color = shown_colors.alliance1_color;
-    looks.getPtr(.eve_stars).* = .{ .is_shown = has_eve_stars, .has_switch = true };
-    looks.getPtr(.routes).color = shown_colors.route_color;
-    looks.getPtr(.jump_range).color = shown_colors.jump_range_color;
-    for (std.enums.values(Part)) |part| {
-        const layer = part.layer() orelse continue;
-        looks.set(part, .{ .is_shown = isDrawn(&profile.map_panel, layer, has_eve_stars), .has_switch = true });
-        if (layerColor(&shown_colors, layer)) |color| looks.getPtr(part).color = color;
-    }
-    return looks;
+fn layout(window: *Window, context: *ui.Frame, map: MapRef) !void {
+    const card = try window.widgets.openNamedCard(context, "Layout:map", "Layout", .{});
+    const current: RegionLayout = .current(map);
+    window.widgets.describeRow(current.hint());
+    const row = try window.widgets.openWrappingBinding(context, .str("knots.map.region_layout"), "Region Layout");
+    const picked = try window.widgets.segmented(context, .str("knots.map.region_layout.ways"), &.{ "Apart", "Compact", "Spread Out" }, @backingInt(current));
+    if (picked) |index| std.enums.values(RegionLayout)[index].save(map);
+    try row.close(context);
+    window.widgets.describeRow("How far into the next regions the map shows.");
+    try window.bind.number(context, map, "border_jumps", "Neighboring Systems", .{ .unit = "jumps", .singular_unit = "jump" });
+    window.map_preview.lightRow(window, .neighboring_systems);
+    try panel_settings.fontRow(window, context, map, "For system names. Hover a system to see one that doesn't fit.");
+    window.map_preview.lightRow(window, .system_names);
+    try window.widgets.cardNote(context, .str("knots.map.border.note"), "Shift+click a gate leading off the map to toggle 5 jumps past it.", null);
+    try card.close(context);
 }
 
-/// Switched on, with what it's fetched by on too.
-fn isDrawn(map_settings: *const config.MapPanel, layer: look.Layer, has_eve_stars: bool) bool {
-    return look.isLayerShown(map_settings, layer) and switch (layer) {
-        .storms, .incursions, .sov_timers, .wormholes => map_settings.live_stats,
-        .ansiblex => has_eve_stars,
-        .kills, .intel, .region_dividers => true,
-    };
-}
-
-/// Null for one too faint to make a dot of.
-fn layerColor(shown_colors: *const config.MapColors, layer: look.Layer) ?u32 {
-    return switch (layer) {
-        .storms => look.stormColor(shown_colors, .electric),
-        .incursions => shown_colors.incursion_color,
-        .sov_timers => shown_colors.sov_timer_color,
-        .wormholes => shown_colors.wormhole_color,
-        .ansiblex => shown_colors.ansiblex_color,
-        .kills => shown_colors.kill_color,
-        .intel => shown_colors.intel_color,
-        .region_dividers => null,
-    };
+fn navigation(window: *Window, context: *ui.Frame, map: MapRef) !void {
+    const card = try window.widgets.openCard(context, "Navigation", .{});
+    window.widgets.describeRow("Opens a client's region when you switch to it or it jumps.");
+    try window.bind.toggle(context, map, "follow_active", "Follow Active Client");
+    window.widgets.describeRow("Scroll out past the region to open the New Eden map.");
+    try window.bind.toggle(context, map, "wheel_opens_new_eden", "Scroll Out to New Eden");
+    try window.widgets.cardNote(context, .str("knots.map.regions.note"), "Pick regions with the Regions button, or click a gate to one.", null);
+    try card.close(context);
 }

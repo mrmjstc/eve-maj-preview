@@ -293,6 +293,10 @@ pub const card_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{
 /// A row's label over its hint.
 pub const row_text: Style = .{ .direction = .column };
 pub const row_hint: Style = hint.with(.{ .foreground = .{ .color = ROW_HINT_TEXT } });
+/// A hint and the link that ends it.
+pub const row_hint_line: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 4 };
+/// row_hint_line where the two don't fit side by side.
+pub const row_hint_lines: Style = .{ .width = .grow(), .direction = .column, .@"align" = .start };
 pub const row_hint_warning: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// Around a glyph before a row's label, set in from the row's hover fill and a little off the label.
 pub const row_glyph_box: Style = .{ .padding = .xy(4, 0) };
@@ -542,8 +546,8 @@ const SWITCH_KNOB = SWITCH_HEIGHT - 2 * SWITCH_INSET;
 pub const slider_box: Style = .{ .width = .fixed(160), .padding = .xy(8, 0) };
 /// Beside a % box and its reset button, in a column of cards.
 pub const slider_box_short: Style = slider_box.with(.{ .width = .fixed(126) });
-/// In an inspector's narrower rows.
-pub const slider_box_inspector: Style = slider_box.with(.{ .width = .fixed(86) });
+/// In columns too narrow for the full one.
+pub const slider_box_narrow: Style = slider_box.with(.{ .width = .fixed(86) });
 /// Takes the room the rest of its row leaves.
 pub const slider_box_filling: Style = slider_box.with(.{ .width = .grow() });
 
@@ -630,9 +634,10 @@ pub const select: Style = .{
 pub const checkbox: Style = .{ .gap = 6 };
 /// On the label, not the checkbox: a custom foreground there restarts the box's transition every frame, so knots never stops redrawing.
 pub const checkbox_label: Style = .{ .foreground = .{ .color = TEXT } };
+pub const CHECKBOX_SIZE = 14;
 pub const checkbox_box: Style = .{
-    .width = .fixed(14),
-    .height = .fixed(14),
+    .width = .fixed(CHECKBOX_SIZE),
+    .height = .fixed(CHECKBOX_SIZE),
     .background = .transparent,
     .border_color = .{ .color = BORDER_STRONG },
     .radius = .{ .fixed = SMALL_RADIUS },
@@ -658,13 +663,21 @@ pub const color_cell_label: Style = .{ .width = .grow(), .wrap = true, .foregrou
 pub const switch_cell: Style = .{ .width = .grow(), .height = .fixed(33), .direction = .row, .@"align" = .center, .gap = 8, .padding = .xy(ROW_INSET, 0) };
 /// Two switches side by side in a card, divided from the row above.
 pub const switch_cells: Style = .{ .width = .grow(), .direction = .row, .gap = 12, .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
+/// widgets.openColorCell, two to a color_line.
+pub const color_line_cell: Style = switch_cell.with(.{ .height = .fixed(35) });
+/// Two colours side by side in a card, divided from the row above.
+pub const color_line: Style = switch_cells.with(.{ .gap = 8 });
+/// A card's first.
+pub const color_line_first: Style = color_line.with(.{ .border_width = .all(0) });
 /// Equal halves, whatever their labels' lengths.
 pub const color_cells: Style = .{ .width = .grow(), .direction = .row, .gap = 22 };
 /// Rows of color_cells in a card, divided from the settings above them.
 pub const color_grid: Style = .{ .width = .grow(), .direction = .column, .padding = .xy(ROW_INSET, 3), .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
-/// Several colours under one label, each with its caption.
+/// A row of colours without labels of their own, each over its caption, in as many lines as they need.
 pub const swatch_lines: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
-pub const swatch_line: Style = .{ .direction = .row, .gap = 20 };
+pub const swatch_line: Style = .{ .width = .grow(), .direction = .row, .justify = .space_between };
+/// Closer than this, a line of swatches splits in two.
+pub const SWATCH_MIN_GAP = 6;
 /// A swatch over its caption.
 pub const swatch_cell: Style = .{ .direction = .column, .@"align" = .center, .gap = 3 };
 /// So a picker inside a prompt opens over it rather than under it.
@@ -973,8 +986,6 @@ pub const unit_text: Style = .{ .foreground = .{ .color = HINT_TEXT } };
 
 /// Stands in on a preview for each character's or system's own colour while a "unique colors" setting is on.
 pub const UNIQUE_SAMPLE: u32 = 0xFF5EC9C9;
-/// How faded a preview's text is while it's turned off, so it can still be clicked to turn it back on.
-pub const OFF_TEXT_OPACITY = 0.35;
 /// Behind a turned-off chip's text, so it reads over the preview image.
 pub const CHIP_OFF_FILL: Color = .{ .value = .{ 0, 0, 0, 0.55 } };
 /// The dashes of a turned-off chip's outline.
@@ -1054,7 +1065,7 @@ pub const saved_position_text: Style = .{ .width = .grow(), .direction = .column
 pub const saved_position_place: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
 pub const saved_position_buttons: Style = .{ .direction = .row, .gap = 6, .padding = .init(8, 0, 0, 0) };
 
-/// A preview tab: the live preview over its parts, beside the picked part's settings, which keep their width.
+/// The Placement tab: the picture of the desktop over its parts, beside the picked part's settings, which keep their width.
 pub const preview_bench: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = PREVIEW_BENCH_GAP, .padding = fill_tab_inset.padding };
 pub const PREVIEW_BENCH_GAP = CARD_GAP;
 /// The preview's side is given this much before the settings beside it get their full width.
@@ -1062,7 +1073,7 @@ pub const PREVIEW_MIN_WIDTH = 446;
 pub const INSPECTOR_WIDTH = 364;
 pub const INSPECTOR_MIN_WIDTH = 300;
 pub const preview_side: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = CARD_GAP };
-/// Recessed in CHROME, so every preview sits on the same ground.
+/// Recessed in CHROME, like the previews in cards.
 pub const preview_stage: Style = .{
     .width = .grow(),
     .height = .grow(),
@@ -1073,13 +1084,12 @@ pub const preview_stage: Style = .{
     .radius = .md,
     .overflow = .hidden,
 };
-/// What to do with the preview, then its own controls.
+/// What to do with the picture.
 pub const preview_stage_head: Style = .{ .width = .grow(), .height = .fixed(36), .direction = .row, .@"align" = .center, .gap = 12, .padding = .init(0, 6, 0, SECTION_EDGE) };
 pub const preview_stage_hint: Style = hint;
-/// The name of a control in preview_stage_head.
-pub const preview_stage_label: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
-/// A setting's name over what it applies to, before its control at the right of preview_stage_head or a card's heading.
-pub const preview_stage_setting: Style = .{ .direction = .column, .@"align" = .end };
+pub const heading_picker_label: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
+/// A setting's name over what it applies to, before its control at the right of a card's heading.
+pub const heading_picker: Style = .{ .direction = .column, .@"align" = .end };
 pub const preview_scene: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .justify = .center, .@"align" = .center, .overflow = .hidden };
 /// Round a preview in a card of its own, as far in from the top and bottom as the card's padding is from the sides.
 pub const preview_card_frame: Style = .{ .width = .grow(), .padding = .xy(0, SECTION_EDGE - ROW_INSET) };
@@ -1096,25 +1106,7 @@ pub const preview_pictures: Style = .{ .direction = .row, .@"align" = .center, .
 pub const preview_examples: Style = .{ .direction = .column, .gap = 12 };
 /// A picture over its caption.
 pub const preview_captioned: Style = .{ .direction = .column, .@"align" = .start, .gap = 4 };
-/// preview_captioned, clicked to edit what sets the picture apart.
-pub const preview_example: Style = preview_captioned.with(.{
-    .justify = .start,
-    .padding = .all(0),
-    .radius = .none,
-    .background = .transparent,
-    .hover = &.{ .state_layer = 0 },
-    .active = &.{ .state_layer = 0 },
-});
 pub const preview_caption: Style = hint_plain;
-/// Under a picture's texts, clicked to edit the picture; the stage sets its size.
-pub const preview_picture_button: Style = .{
-    .position = .absolute,
-    .padding = .all(0),
-    .radius = .none,
-    .background = .transparent,
-    .hover = &.{ .state_layer = 0 },
-    .active = &.{ .state_layer = 0 },
-};
 /// A preview's parts, in columns that share its width.
 pub const preview_parts: Style = section.with(.{ .direction = .row, .@"align" = .start, .gap = 6, .padding = .all(6) });
 pub const preview_part_column: Style = .{ .direction = .column };
@@ -1133,17 +1125,15 @@ pub const preview_part_heading: Style = .{ .padding = .init(5, 8, 5, 8) };
 pub const preview_part_heading_text: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
 /// The picked part's settings, scrolling under its name.
 pub const inspector: Style = section.with(.{ .width = .fixed(INSPECTOR_WIDTH), .height = .grow(), .gap = 0, .padding = .all(0), .overflow = .hidden });
-/// A part's name and what it is, then its switch.
+/// A part's name over what it is.
 pub const inspector_head: Style = .{
     .width = .grow(),
-    .direction = .row,
-    .@"align" = .start,
-    .gap = 10,
+    .direction = .column,
+    .gap = 2,
     .padding = .xy(SECTION_EDGE, 10),
     .border_width = .edges(0, 0, 1, 0),
     .border_color = .{ .color = DIVIDER },
 };
-pub const inspector_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 2 };
 pub const inspector_scroll: ScrollPane = .{
     .pane = &inspector_rows,
     .scrolling = &inspector_rows,
@@ -1155,8 +1145,6 @@ pub const inspector_notice_inset: Style = .{ .width = .grow(), .direction = .col
 /// Under rows, saying more of them than a hint can.
 pub const card_note: Style = .{ .width = .grow(), .direction = .column, .@"align" = .start, .gap = 4, .padding = .all(ROW_INSET), .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
 pub const card_note_links: Style = .{ .direction = .row, .gap = 14 };
-/// A heading among a card's rows, whose own border divides it from those above.
-pub const subheading_box: Style = .{ .width = .grow(), .padding = .init(12, ROW_INSET, 5, ROW_INSET), .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
 /// position_pad.show's nine places.
 pub const position_pad: Style = .{
     .direction = .column,
@@ -1201,6 +1189,13 @@ pub const mark_tile: Style = .{
 };
 pub const mark_tile_selected: Style = mark_tile.with(.{ .background = .accent, .border_color = .accent, .hover = &.{ .state_layer = 0 } });
 
+/// The texts a thumbnail can show, in a card under their heading, beside the picked one's settings.
+pub const text_list_column: Style = section_block.with(.{ .height = .grow() });
+pub const text_list: Style = section.with(.{ .height = .grow(), .gap = 0, .padding = .all(5), .overflow = .hidden });
+pub const TEXT_LIST_WIDTH = 252;
+pub const TEXT_LIST_MAX_WIDTH = 300;
+/// Over each group of texts, lined up with their dots.
+pub const text_list_heading: Style = .{ .width = .grow(), .padding = .init(14, 8, 6, 8) };
 /// A part's name and its on switch; the name is part_row_button.
 pub const part_row: Style = .{
     .width = .grow(),
@@ -1226,23 +1221,16 @@ pub const part_row_button: Style = .{
     .hover = &.{ .state_layer = 0 },
     .active = &.{ .state_layer = 0 },
 };
-/// The preview's header as the Panel part, whose outline is drawn on the whole frame instead.
-pub const panel_header_part: Style = .{
-    .width = .grow(),
-    .justify = .start,
-    .padding = .all(0),
-    .background = .transparent,
-    .hover = &.{ .state_layer = 0 },
-    .active = &.{ .state_layer = 0 },
-};
 pub const part_row_label: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT_SECONDARY } };
 pub const part_row_label_off: Style = part_row_label.with(.{ .foreground = .{ .color = MUTED } });
 pub const part_row_label_selected: Style = part_row_label.with(.{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } });
 pub const PART_DOT_SIZE = 7;
-/// A shown part's dot; preview_bench fills it with the part's colour.
+/// A shown part's dot; the caller fills it with the part's colour.
 pub const part_dot: Style = .{ .width = .fixed(PART_DOT_SIZE), .height = .fixed(PART_DOT_SIZE), .radius = .{ .fixed = @as(f32, PART_DOT_SIZE) / 2 } };
 /// An off part's dot, hollow.
 pub const part_dot_off: Style = part_dot.with(.{ .border_width = .all(1), .border_color = .{ .color = BORDER_STRONG } });
+/// part_row_button in the Texts page's list, as tall as the other lists' rows.
+pub const text_row_button: Style = part_row_button.with(.{ .height = .fixed(ROSTER_ROW_HEIGHT), .gap = 9, .padding = .xy(8, 0) });
 
 /// Marks a section shared by every profile; a radius of half its height makes it a pill.
 pub const outline_tag: Style = .{
@@ -1326,6 +1314,13 @@ pub const text_link_row: Style = .{ .width = .grow(), .direction = .row, .@"alig
 
 /// A card's column headings, over the rows of a table.
 pub const table_header: Style = .{ .width = .grow(), .height = .fixed(28), .direction = .row, .@"align" = .center, .padding = .xy(ROW_INSET, 0) };
+/// table_header over settings, as tall as its tallest heading, and dividing itself from the rows under it.
+pub const settings_table_header: Style = table_header.with(.{ .height = .{ .kind = .fit, .min = 29 }, .padding = .xy(ROW_INSET, 5), .border_width = .edges(0, 0, 1, 0), .border_color = .{ .color = DIVIDER } });
+/// A row's switch then what it turns on.
+pub const settings_table_name: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 10 };
+pub const settings_table_name_text: Style = .{ .foreground = .{ .color = TEXT } };
+/// A control under its heading, or the heading's lines; the table sets its width.
+pub const settings_table_cell: Style = .{ .direction = .column, .@"align" = .center, .justify = .center };
 pub const table_heading: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
 pub const table_heading_name: Style = table_heading.with(.{ .width = .grow() });
 pub const table_heading_volume: Style = table_heading.with(.{ .width = .fixed(TABLE_VOLUME_WIDTH) });

@@ -3,7 +3,6 @@ const std = @import("std");
 const ui = @import("ui");
 const hotkeys = @import("tabs/hotkeys.zig");
 const style = @import("style.zig");
-const widgets = @import("widgets.zig");
 const tab_mod = @import("tab.zig");
 const lang = @import("../../lang/lang.zig");
 const window_mod = @import("window.zig");
@@ -101,15 +100,11 @@ fn pagePicker(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) 
     return picked;
 }
 
-/// The settings that turn the whole tab on or off, lead to its other half, or pick what it lists.
+/// What picks how the whole tab works, or what it lists.
 fn controls(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !void {
     switch (open_page.tab()) {
-        .thumbnails => {
-            if (Page.placement.isOffered(mode) and try widgets.glyphButton(context, .src(@src()), .tiles, "Where They Go", &style.add_button, false)) window.widgets.requestPlace(context, .{ .page = .placement });
-            try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS);
-        },
         // On both tabs it chooses between, so either can be turned on from the other.
-        .client_list => try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS),
+        .thumbnails, .client_list => try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS),
         .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Place Thumbnails", &PLACEMENT_MODE_LABELS),
         // Simple Mode has too few to filter.
         .hotkeys => if (mode != .simple) try hotkeys.filter(window, context, open_page),

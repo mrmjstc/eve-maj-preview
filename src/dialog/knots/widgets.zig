@@ -76,7 +76,7 @@ pub const Place = struct {
     section: ?ui.Key = null,
 };
 
-/// What cardNote's link reads, in English, and where it leads.
+/// What a link under a card's rows or after a row's hint reads, in English, and where it leads.
 pub const NoteLink = struct {
     label: []const u8,
     place: Place,
@@ -228,6 +228,24 @@ pub const Section = struct {
     }
 };
 
+/// A card's heading while controls can still be added to its line.
+const TitleLine = struct { key: ui.Key, block: Rect, line: Rect, is_hidden: bool };
+
+/// What openHeading returns, with room for the caller's controls open at the heading's end.
+pub const Heading = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
+    title: TitleLine,
+    controls: Rect,
+    card_key: ui.Key,
+
+    /// Ends the heading and opens its card; the caller closes that.
+    pub fn openCard(self: Heading, context: *ui.Frame) !Section {
+        try self.controls.close(context);
+        return self.widgets.openUnderTitle(context, self.card_key, self.title, false);
+    }
+};
+
 /// What openColumns returns, with the left column open.
 pub const Columns = struct {
     /// Borrows the Widgets that opened it.
@@ -284,6 +302,8 @@ pub const Bench = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
     row: Rect,
+    /// The page's width before the list took its share; close gives it back, as the search draws every page in one frame.
+    whole_page_width: f32,
     detail: ?ScrollPane = null,
 
     /// Once the list is drawn: the selected item's details, which scroll apart from it.
@@ -295,6 +315,7 @@ pub const Bench = struct {
 
     pub fn close(self: Bench, context: *ui.Frame) !void {
         self.widgets.open.detail_pane = null;
+        self.widgets.open.page_width = self.whole_page_width;
         if (self.detail) |detail| try detail.close(context);
         try self.row.close(context);
     }
@@ -309,27 +330,18 @@ pub const Bench = struct {
     }
 };
 
-/// What openInspector returns, with the head open for the part's switch.
+/// What openInspector returns, with its rows open.
 pub const Inspector = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
     card: Rect,
-    head: Rect,
-    rows: ?ScrollPane = null,
-
-    /// Ends the head and starts the part's rows, which scroll under it.
-    pub fn openRows(self: *Inspector, context: *ui.Frame) !void {
-        try self.head.close(context);
-        self.rows = try self.widgets.openScrollPane(context, inspectorRowsKey(self.card.key), style.inspector_scroll);
-        self.widgets.startSection(self.card.key.hash());
-        self.widgets.open.is_in_inspector = true;
-    }
+    rows: ScrollPane,
 
     pub fn close(self: Inspector, context: *ui.Frame) !void {
         const open = &self.widgets.open;
         open.section = null;
         open.is_in_inspector = false;
-        if (self.rows) |rows| try rows.close(context);
+        try self.rows.close(context);
         try self.card.close(context);
     }
 };
@@ -395,11 +407,7 @@ pub const RosterAction = enum { none, add, add_open_clients };
 
 pub const TextOptions = struct {
     is_grown: bool = false,
-    /// False fades the text rather than hiding it, so a preview's text that's turned off can still be clicked to turn it back on.
-    is_shown: bool = true,
     is_bold: bool = false,
-    /// Overrides is_shown's, e.g. for a preview part's text, which the part's own opacity doesn't reach.
-    opacity: ?f32 = null,
 };
 
 /// What an optional colour row changed to.
@@ -413,6 +421,24 @@ pub const ColorChange = union(enum) {
             .cleared => null,
             .set => |argb| argb,
         };
+    }
+};
+
+/// What openColorCell returns: the caller draws its colour, then closes it.
+pub const ColorCell = struct {
+    /// Borrows the Widgets that opened it.
+    widgets: *Widgets,
+    rect: Rect,
+    /// What closing puts back with useControlName.
+    previous_name: ?[]const u8,
+    is_lit: bool,
+
+    pub fn close(self: ColorCell, context: *ui.Frame) !void {
+        const open = &self.widgets.open;
+        open.is_row_click_pending = false;
+        open.was_row_lit = self.is_lit;
+        _ = self.widgets.useControlName(self.previous_name);
+        try self.rect.close(context);
     }
 };
 
@@ -486,20 +512,12 @@ pub const ReorderList = struct {
     }
 };
 
-/// How the rows drawn next look and are named, until whoever set each puts it back.
-const Modes = struct {
-    /// Set by useUndividedRows: rows that belong with the one above go without a divider.
-    is_undivided: bool = false,
-    /// Set by useRowGroup: what rows put before their label in their controls' names; borrowed for the frame.
-    row_group: ?[]const u8 = null,
-};
-
 /// What the frame being drawn has open.
 const Open = struct {
     /// Set by openFillingTab, whose content leaves its right margin to each section and notice.
     is_in_filling_tab: bool = false,
     section: ?u64 = null,
-    /// The open section is one of openInspector's, whose narrower rows take shorter sliders.
+    /// The open section is one of openInspector's, which leaves its notices their margins.
     is_in_inspector: bool = false,
     /// Between openNarrowColumns and its close, where a row's width leaves little room for a slider.
     has_short_sliders: bool = false,
@@ -515,12 +533,14 @@ const Open = struct {
     is_row_click_pending: bool = false,
     /// The open binding row, for controlsRoom; null outside one.
     binding_row: ?BindingRow = null,
-    /// The settings row's shown label, after any row_group, which nameControl gives its controls; borrowed for the frame, null outside a labelled row.
+    /// The settings row's shown label, which nameControl gives its controls; borrowed for the frame, null outside a labelled row.
     row_label: ?[]const u8 = null,
     /// Set by useRowPart: which of the row's controls are being drawn; borrowed for the frame.
     row_part: ?[]const u8 = null,
     /// Set by describeRow for the card row opened next; already translated and borrowed for the frame, empty for none.
     row_hint: []const u8 = "",
+    /// Set by describeRowWithLink: where the link after `row_hint` leads.
+    row_hint_link: ?NoteLink = null,
     /// Set by warnRow: `row_hint` is a problem rather than an explanation.
     is_row_hint_warning: bool = false,
     /// Set by splitRowRoom: how many equal parts controlsRoom divides the row's room into.
@@ -574,9 +594,7 @@ const Pending = struct {
 };
 
 pub const Widgets = struct {
-    /// Reset as each frame begins, so a frame that failed partway can't leave a mode set.
-    modes: Modes = .{},
-    /// Reset as each frame begins, like modes.
+    /// Reset as each frame begins, so a frame that failed partway can't leave anything open.
     open: Open = .{},
     carried: Carried = .{},
     pending: Pending = .{},
@@ -586,7 +604,6 @@ pub const Widgets = struct {
     search: *search_mod.Search,
 
     pub fn beginFrame(self: *Widgets) void {
-        self.modes = .{};
         self.open = .{};
         self.carried.roster_width = self.carried.roster_width_next;
         self.carried.roster_width_next = style.ROSTER_WIDTH;
@@ -601,12 +618,11 @@ pub const Widgets = struct {
         return self.open.page_width;
     }
 
-    /// After the frame has drawn: logs a mode a caller didn't put back, or a section or row it didn't close.
+    /// After the frame has drawn: logs a section or row that a caller didn't close.
     pub fn endFrame(self: *Widgets) void {
-        if (!std.meta.eql(self.modes, Modes{})) self.reportMisuse("a row mode wasn't put back");
         if (self.open.section != null) self.reportMisuse("a section wasn't closed");
         if (self.open.row_depth > 0) self.reportMisuse("a settings row wasn't closed");
-        if (self.open.row_hint.len > 0 or self.open.row_glyph != null) self.reportMisuse("a row was described but not drawn");
+        if (self.open.row_hint.len > 0 or self.open.row_hint_link != null or self.open.row_glyph != null) self.reportMisuse("a row was described but not drawn");
     }
 
     /// The content of a tab that fills it itself; the caller closes it.
@@ -648,51 +664,41 @@ pub const Widgets = struct {
 
     /// openCard for a title that a card on any tab already has; `name` keys it apart, as the search draws every tab in one frame.
     pub fn openNamedCard(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, options: CardOptions) !Section {
-        const key = sectionKey(name);
-        const shown_title = lang.text(title);
-        const is_hidden = try self.captureSection(context, key, shown_title, options.hint);
-        const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else &style.section_block };
-        _ = try block.open(context);
-
-        const line = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
-        _ = try line.open(context);
-        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = try self.headingStyle(context, key.hash()) });
-        try scopeTag(context, name, options.scope);
-        if (options.hint.len > 0) {
-            try boxedText(context, .str("knots.hint:" ++ name), options.hint, &style.card_hint_box, &style.hint);
-        } else {
-            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
-        }
+        const opened = try self.openTitle(context, name, title, options.hint, options.scope);
         const picked = if (options.picker) |picker| try self.headingPicker(context, name, picker, &style.card_picker_holder) else null;
         const is_button_clicked = if (options.button) |button| try self.headingButton(context, name, button) else false;
         if (options.link) |place| {
             const label = try context.arena().print("{s} \u{203A}", .{lang.text(place.page.tab().label())});
             if (try link(context, .str("knots.title_link:" ++ name), label)) self.requestPlace(context, place);
         }
-        try line.close(context);
-
-        const card_key: ui.Key = .str("knots.card:" ++ name);
-        const card = Rect{ .key = card_key, .style = if (options.fills_column and !is_hidden) try self.fillingCardStyle(context, card_key) else &style.card };
-        _ = try card.open(context);
-        self.startSection(key.hash());
-        return .{ .widgets = self, .block = block, .card = card, .picked = picked, .is_button_clicked = is_button_clicked };
+        var card = try self.openUnderTitle(context, .str("knots.card:" ++ name), opened, options.fills_column);
+        card.picked = picked;
+        card.is_button_clicked = is_button_clicked;
+        return card;
     }
 
-    /// A preview part's settings in their own card, `width` wide, as one section of the search.
+    /// A part's settings in their own card, `width` wide, scrolling under its name, as one section of the search.
     /// `shown_title`: already translated, as it may be the user's own name for the part.
     /// `description`: English.
     pub fn openInspector(self: *Widgets, context: *ui.Frame, key: ui.Key, shown_title: []const u8, description: []const u8, width: f32) !Inspector {
         _ = try self.captureSection(context, key, shown_title, description);
         const card = Rect{ .key = key, .style = try withWidth(context, &style.inspector, width) };
         _ = try card.open(context);
-        const head = Rect{ .key = key.indexed(1), .style = &style.inspector_head };
-        _ = try head.open(context);
-        const text = Rect{ .key = key.indexed(2), .style = &style.inspector_head_text };
-        _ = try text.open(context);
+        const title = Rect{ .key = key.indexed(1), .style = &style.inspector_head };
+        _ = try title.open(context);
         try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_title, .style = try self.headingStyle(context, key.hash()) });
         try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = lang.text(description), .style = &style.hint });
-        try text.close(context);
-        return .{ .widgets = self, .card = card, .head = head };
+        try title.close(context);
+        const rows = try self.openScrollPane(context, key.indexed(5), style.inspector_scroll);
+        self.startSection(key.hash());
+        self.open.is_in_inspector = true;
+        return .{ .widgets = self, .card = card, .rows = rows };
+    }
+
+    /// openNamedCard's heading alone, for the caller to end in its own controls before opening the card under it; `hint`, in English, may be empty.
+    pub fn openHeading(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, hint: []const u8) !Heading {
+        const opened = try self.openTitle(context, name, title, hint, .profile);
+        return .{ .widgets = self, .title = opened, .controls = try headingHolder(context, name, &style.card_picker_holder), .card_key = .str("knots.card:" ++ name) };
     }
 
     /// Under a card's rows, in English: what none of their hints has room for, then a link to where that's set.
@@ -735,6 +741,12 @@ pub const Widgets = struct {
         self.open.row_hint = shown;
         self.open.is_row_hint_warning = false;
         self.search.captureText(shown);
+    }
+
+    /// describeRow ending in a link to what the row hangs on; `hint` may be empty.
+    pub fn describeRowWithLink(self: *Widgets, hint: []const u8, target: NoteLink) void {
+        self.describeRow(hint);
+        self.open.row_hint_link = target;
     }
 
     /// In place of describeRow: what's wrong with the setting in the card row opened next, already translated; borrowed for the frame.
@@ -825,8 +837,9 @@ pub const Widgets = struct {
         _ = try self.captureSection(context, key, lang.text(title), "");
         const row = Rect{ .key = key, .style = &style.list_bench };
         _ = try row.open(context);
+        const whole_page_width = self.open.page_width;
         self.open.page_width -= list_width + style.LIST_BENCH_GAP;
-        return .{ .widgets = self, .row = row };
+        return .{ .widgets = self, .row = row, .whole_page_width = whole_page_width };
     }
 
     /// The row at the top of openBench's details holding the item's fields, stacked where they'd be too narrow side by side; the caller closes it.
@@ -911,13 +924,6 @@ pub const Widgets = struct {
         return glyphButton(context, key, .import, ADD_OPEN_CLIENTS, &style.add_button, false);
     }
 
-    /// Drops the dividers above the rows drawn next, e.g. a hotkey's own switches under it; returns the previous setting, for putting back.
-    pub fn useUndividedRows(self: *Widgets, is_undivided: bool) bool {
-        const previous = self.modes.is_undivided;
-        self.modes.is_undivided = is_undivided;
-        return previous;
-    }
-
     /// Whether the settings row being drawn is under the mouse, for controls that show more of themselves while it is.
     pub fn isRowLit(self: *const Widgets) bool {
         return self.open.is_row_lit;
@@ -932,13 +938,6 @@ pub const Widgets = struct {
     pub fn useControlName(self: *Widgets, name: ?[]const u8) ?[]const u8 {
         const previous = self.open.row_label;
         self.open.row_label = name;
-        return previous;
-    }
-
-    /// Puts `name`, already translated, before the row labels in the names of the controls drawn next; returns the previous one, for putting back.
-    pub fn useRowGroup(self: *Widgets, name: ?[]const u8) ?[]const u8 {
-        const previous = self.modes.row_group;
-        self.modes.row_group = name;
         return previous;
     }
 
@@ -990,6 +989,18 @@ pub const Widgets = struct {
     /// Gives each of the open binding row's `count` controls an equal part of controlsRoom, until the row closes.
     pub fn splitRowRoom(self: *Widgets, count: usize) void {
         self.open.row_room_shares = count;
+    }
+
+    /// A row of a table, its cells `gap` apart after its label, in English and empty for a row that draws its own; the caller closes it.
+    pub fn openTableRow(self: *Widgets, context: *ui.Frame, key: ui.Key, gap: f32, label: []const u8) !Row {
+        const row_style = try context.arena().create(ui.Style);
+        row_style.* = style.settings_row.with(.{ .gap = gap });
+        const row = try self.openSettingsRow(context, key, row_style, .card);
+        if (label.len == 0) return row;
+        const shown = lang.text(label);
+        self.search.captureText(shown);
+        try self.rowLabel(context, key, shown, try rowLabelStyle(context, shown));
+        return row;
     }
 
     /// The caller's own cells, spaced and divided like other settings rows; the caller closes it.
@@ -1155,6 +1166,28 @@ pub const Widgets = struct {
         return if (is_cleared) .cleared else change;
     }
 
+    /// Half a style.color_line, its `label` and tooltip `hint` in English; the caller draws its colour, and wasRowLit goes by it once closed.
+    pub fn openColorCell(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, hint: []const u8) !ColorCell {
+        const shown = lang.text(label);
+        const shown_hint = lang.text(hint);
+        self.search.captureText(shown);
+        self.search.captureText(shown_hint);
+        const hover = try hoverOf(context, key);
+        const cell_style = try context.arena().create(ui.Style);
+        cell_style.* = style.color_line_cell.with(.{ .background = hover.fill() });
+        const ui_state = context.ui();
+        _ = try ui_state.openStyled(key, .{ .base = &Rect.base.root, .user = cell_style }, .{}, .{ .interactive = true });
+        const tip = Tooltip{ .key = partKey(key, .wrapped), .content = shown_hint, .style = &style.spacer };
+        const is_clicked = hover.is_live and (ui_state.leftClicked(key.hash(), .exact) or ui_state.leftClicked(tip.key.hash(), .within));
+        self.open.is_row_click_pending = is_clicked;
+        // The picker that takes the click opens after it has drawn.
+        if (is_clicked) context.requestRedraw();
+        _ = try tip.open(context);
+        try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = shown, .style = &style.color_cell_label });
+        try tip.close(context);
+        return .{ .widgets = self, .rect = .{ .key = key, .style = cell_style }, .previous_name = self.useControlName(shown), .is_lit = hover.is_lit };
+    }
+
     /// Call for each row, keyed `base.indexed(index)`, before drawing it: a press on `handle` starts dragging it.
     pub fn reorderRowByHandle(self: *Widgets, context: *ui.Frame, base: ui.Key, index: usize, handle: ui.Key) !void {
         return self.trackReorderRow(context, base, index, context.ui().leftPressed(handle.hash(), .within));
@@ -1271,12 +1304,6 @@ pub const Widgets = struct {
         return self.pending.requested_place;
     }
 
-    pub fn subheading(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        self.search.captureText(lang.text(content));
-        try boxedText(context, key, content, &style.subheading_box, &style.subheading);
-        self.open.section_row_count = 0;
-    }
-
     /// Returns whether the user moved it this frame.
     pub fn slider(self: *const Widgets, context: *ui.Frame, key: ui.Key, value: *f32, range: SliderRange) !bool {
         return self.sizedSlider(context, key, value, range, self.fixedSlider());
@@ -1376,6 +1403,12 @@ pub const Widgets = struct {
         return true;
     }
 
+    /// Counts the card row drawn next: the section's first has no divider above it.
+    pub fn nextRowHasDivider(self: *Widgets) bool {
+        defer self.open.section_row_count += 1;
+        return self.open.section != null and self.open.section_row_count > 0;
+    }
+
     /// Call when the page turns to another item, whose confirm buttons share the last one's keys.
     pub fn disarmConfirm(self: *Widgets) void {
         self.pending.confirm_key = null;
@@ -1410,7 +1443,7 @@ pub const Widgets = struct {
 
     /// A slider's track beside other controls.
     fn fixedSlider(self: *const Widgets) *const ui.Style {
-        return if (self.open.is_in_inspector or self.open.has_short_sliders) &style.slider_box_inspector else &style.slider_box;
+        return if (self.open.has_short_sliders) &style.slider_box_narrow else &style.slider_box;
     }
 
     /// Whether the confirm button keyed `key` was clicked once and still waits for the second.
@@ -1491,6 +1524,34 @@ pub const Widgets = struct {
         return !self.search.sectionMatches(id);
     }
 
+    /// A card's heading with its tag and hint, ready for the controls at its end.
+    fn openTitle(self: *Widgets, context: *ui.Frame, comptime name: []const u8, comptime title: []const u8, hint: []const u8, scope: SectionScope) !TitleLine {
+        const key = sectionKey(name);
+        const shown_title = lang.text(title);
+        const is_hidden = try self.captureSection(context, key, shown_title, hint);
+        const block = Rect{ .key = key, .style = if (is_hidden) &style.section_hidden else &style.section_block };
+        _ = try block.open(context);
+        const line = Rect{ .key = .str("knots.title_row:" ++ name), .style = &style.section_title_row };
+        _ = try line.open(context);
+        try context.e(Text{ .selectable = false, .key = .str("knots.title:" ++ name), .content = shown_title, .style = try self.headingStyle(context, key.hash()) });
+        try scopeTag(context, name, scope);
+        if (hint.len > 0) {
+            try boxedText(context, .str("knots.hint:" ++ name), hint, &style.card_hint_box, &style.hint);
+        } else {
+            try context.e(Rect{ .key = .str("knots.title_spacer:" ++ name), .style = &style.spacer });
+        }
+        return .{ .key = key, .block = block, .line = line, .is_hidden = is_hidden };
+    }
+
+    /// Ends the heading and opens the card under it.
+    fn openUnderTitle(self: *Widgets, context: *ui.Frame, card_key: ui.Key, title: TitleLine, fills_column: bool) !Section {
+        try title.line.close(context);
+        const card = Rect{ .key = card_key, .style = if (fills_column and !title.is_hidden) try self.fillingCardStyle(context, card_key) else &style.card };
+        _ = try card.open(context);
+        self.startSection(title.key.hash());
+        return .{ .widgets = self, .block = title.block, .card = card };
+    }
+
     /// The card of section `id` is open, its rows still to come.
     fn startSection(self: *Widgets, id: u64) void {
         self.open.section = id;
@@ -1504,9 +1565,9 @@ pub const Widgets = struct {
         const label = lang.text(picker.label);
         if (label.len > 0) {
             self.search.captureText(label);
-            const text = Rect{ .key = partKey(key, .column), .style = &style.preview_stage_setting };
+            const text = Rect{ .key = partKey(key, .column), .style = &style.heading_picker };
             _ = try text.open(context);
-            try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = label, .style = &style.preview_stage_label });
+            try context.e(Text{ .selectable = false, .key = partKey(key, .label), .content = label, .style = &style.heading_picker_label });
             if (picker.hint.len > 0) try context.e(Text{ .selectable = false, .key = partKey(key, .detail), .content = lang.text(picker.hint), .style = &style.hint_plain });
             try text.close(context);
         }
@@ -1623,7 +1684,7 @@ pub const Widgets = struct {
 
     /// markRow's glyph, then the label over describeRow's hint.
     fn rowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
-        self.open.row_label = if (self.modes.row_group) |group| try joinedName(context, group, shown) else shown;
+        self.open.row_label = shown;
         const label = Text{ .selectable = false, .key = row_key.indexed(1), .content = shown, .style = label_style };
         if (self.open.row_glyph) |mark| {
             const box = Rect{ .key = partKey(row_key, .badge), .style = &style.row_glyph_box };
@@ -1633,16 +1694,47 @@ pub const Widgets = struct {
             self.open.row_glyph = null;
         }
         const hint = self.open.row_hint;
-        if (hint.len == 0) return context.e(label);
+        const hint_link = self.open.row_hint_link;
+        if (hint.len == 0 and hint_link == null) return context.e(label);
         self.open.row_hint = "";
+        self.open.row_hint_link = null;
         // Sized like the label, so it still pushes the row's controls to the end.
         const column_style = try context.arena().create(ui.Style);
         column_style.* = style.row_text.with(.{ .width = label_style.width });
         const column = Rect{ .key = partKey(row_key, .column), .style = column_style };
         _ = try column.open(context);
         try context.e(label);
-        try context.e(Text{ .selectable = false, .key = partKey(row_key, .detail), .content = hint, .style = if (self.open.is_row_hint_warning) &style.row_hint_warning else &style.row_hint });
+        const hint_style: *const ui.Style = if (self.open.is_row_hint_warning) &style.row_hint_warning else &style.row_hint;
+        if (hint_link) |target| {
+            try self.linkedHint(context, row_key, hint, hint_style, target);
+        } else {
+            try context.e(Text{ .selectable = false, .key = partKey(row_key, .detail), .content = hint, .style = hint_style });
+        }
         try column.close(context);
+    }
+
+    /// A row's hint with its link on the same line, or under it where the two don't fit beside the row's controls.
+    fn linkedHint(self: *Widgets, context: *ui.Frame, row_key: ui.Key, hint: []const u8, hint_style: *const ui.Style, target: NoteLink) !void {
+        const arena = context.arena();
+        const ui_state = context.ui();
+        const column_key = partKey(row_key, .column);
+        _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, column_key.hash());
+        const room = measuredBox(ui_state, column_key).w();
+        if (room == 0) context.requestRedraw();
+        const label = try arena.print("{s} \u{203A}", .{lang.text(target.label)});
+        const hint_width = @ceil(try textWidth(context, hint, hint_style));
+        const is_one_line = hint_width + style.row_hint_line.gap.? + try textWidth(context, label, &style.link) <= room;
+        const line = Rect{ .key = partKey(row_key, .line), .style = if (is_one_line) &style.row_hint_line else &style.row_hint_lines };
+        _ = try line.open(context);
+        if (hint.len > 0) {
+            const text_style = try arena.create(ui.Style);
+            text_style.* = if (is_one_line) hint_style.with(.{ .width = .fixed(hint_width) }) else hint_style.*;
+            try context.e(Text{ .selectable = false, .key = partKey(row_key, .detail), .content = hint, .style = text_style });
+        }
+        const link_key = partKey(row_key, .wrapped);
+        if (try link(context, link_key, label)) self.requestPlace(context, target.place);
+        try ui_state.setAccessibilityName(link_key.hash(), try self.rowAction(context, label));
+        try line.close(context);
     }
 
     /// Widens every list, from the next frame, to fit `footer`'s buttons.
@@ -1677,12 +1769,6 @@ pub const Widgets = struct {
         slog.err("Failed to keep the configuration window's layout in order: {s}", .{problem});
     }
 
-    /// Counts the row: the section's first has no divider above it.
-    fn nextRowHasDivider(self: *Widgets) bool {
-        defer self.open.section_row_count += 1;
-        return !self.modes.is_undivided and self.open.section != null and self.open.section_row_count > 0;
-    }
-
     fn openSettingsRow(self: *Widgets, context: *ui.Frame, key: ui.Key, row_style: *const ui.Style, look: RowLook) !Row {
         if (self.open.row_depth > 0) self.reportMisuse("a settings row was opened inside another");
         self.open.row_depth += 1;
@@ -1704,11 +1790,6 @@ pub const Widgets = struct {
         return .{ .widgets = self, .rect = .{ .key = key, .style = lit_style }, .is_clicked = is_clicked };
     }
 };
-
-/// The scroll pane of the rows of the inspector keyed `key`, for scrollToEnd.
-pub fn inspectorRowsKey(key: ui.Key) ui.Key {
-    return key.indexed(5);
-}
 
 /// The key of the card opened by `name`, its title unless opened with openNamedCard.
 pub fn sectionKey(comptime name: []const u8) ui.Key {
@@ -1839,6 +1920,22 @@ pub fn fillingSegmentedWidth(context: *ui.Frame, options: []const []const u8) !f
     const border = comptime group.border_width.?.value;
     var width = group.padding.?.left() + group.padding.?.right() + border[3] + border[1] + group.gap.? * @as(f32, @floatFromInt(options.len -| 1));
     for (options) |option| width += try fillingSegmentWidth(context, lang.text(option));
+    return width;
+}
+
+/// How wide segmented draws `options`, in English.
+pub fn segmentedWidth(context: *ui.Frame, options: []const []const u8) !f32 {
+    const group = comptime style.segmented;
+    // Top, right, bottom, left.
+    const border = comptime group.border_width.?.value;
+    const padding = comptime style.segment.padding.?;
+    var width = group.padding.?.left() + group.padding.?.right() + border[3] + border[1] + group.gap.? * @as(f32, @floatFromInt(options.len -| 1));
+    for (options) |option| {
+        const shown = lang.text(option);
+        // Whichever is picked, the control keeps to the width.
+        const label_width = @max(try textWidth(context, shown, &style.segment_label), try textWidth(context, shown, &style.segment_label_selected));
+        width += padding.left() + @ceil(label_width) + padding.right();
+    }
     return width;
 }
 
@@ -2035,7 +2132,6 @@ pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextO
         .foreground = color_convert.solid(color),
         .font = if (options.is_bold) style.FONT_SEMIBOLD else null,
         .font_size = .{ .px = size },
-        .opacity = options.opacity orelse if (options.is_shown) 1 else style.OFF_TEXT_OPACITY,
     };
     if (options.is_grown) text_style.width = .grow();
     return text_style;

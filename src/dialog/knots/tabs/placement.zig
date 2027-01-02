@@ -23,17 +23,17 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const bench: preview_bench.Bench = try .open(window, context, .str("knots.placement.bench"), hint(used, shown));
     const scene = try bench.openScene(context);
     try stage.show(window, context, &scene, shown);
-    try bench.closeStage(context, &scene, true);
+    try bench.closeStage(context, &scene);
 
     var looks: parts.Picker.Looks = .initFill(.{});
     looks.getPtr(.new_thumbnails).color = parts.NEW_SPOT_COLOR;
     if (shown == .spaces) {
         try spacesGrid(window, context, &bench, &looks);
     } else {
-        try picker.grid(window, context, &bench, shown.groups(), &looks, noSwitch);
+        try picker.grid(window, context, &bench, shown.groups(), &looks);
     }
     const is_capturing = window.search.isCapturing();
-    if (is_capturing or picker.selected != .space) try picker.inspect(window, context, &bench, used.handGroups(), &looks, noSwitch, partSettings);
+    if (is_capturing or picker.selected != .space) try picker.inspect(window, context, &bench, used.handGroups(), partSettings);
     if (used != .panels_only and (is_capturing or picker.selected == .space)) try space_settings.show(window, context, &bench);
     try bench.close(context);
 }
@@ -61,15 +61,12 @@ fn spacesGrid(window: *Window, context: *ui.Frame, bench: *const preview_bench.B
     const width = preview_bench.Grid.columnRoom(bench, 2) / 2;
     try space_list.show(window, context, card, 1, width);
     const picker = &window.kept.placement.picker;
-    const lit_part = try picker.gridColumn(window, context, card, 2, parts.PANEL_GROUP, width, looks, noSwitch);
+    const lit_part = try picker.gridColumn(window, context, card, 2, parts.PANEL_GROUP, width, looks);
     try card.close(context);
     picker.light(context, lit_part);
 }
 
-/// None of the parts is switched on and off; a space's switch is drawn with its row.
-fn noSwitch(_: *Window, _: *ui.Frame, _: Part, _: usize) !void {}
-
-fn partSettings(window: *Window, context: *ui.Frame, part: Part, _: usize) !void {
+fn partSettings(window: *Window, context: *ui.Frame, part: Part) !void {
     switch (part) {
         .dragging => try settings.dragging(window, context),
         .snapping => try settings.snapping(window, context),

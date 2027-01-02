@@ -4,13 +4,9 @@ const ui = @import("ui");
 const panel_window = @import("../../../platform/panel_window.zig");
 const types = @import("../../../config/types.zig");
 const theme = @import("../../../panels/theme.zig");
-const style = @import("../style.zig");
-const lang = @import("../../../lang/lang.zig");
 const widgets = @import("../widgets.zig");
 const window_mod = @import("../window.zig");
 
-const Rect = ui.component.Rect;
-const Text = ui.component.Text;
 const Theme = theme.Theme;
 const Window = window_mod.Window;
 
@@ -22,26 +18,7 @@ const THEME_HINT = "Shared by every panel";
 /// Keeps the panels' rows apart, as the search's index draws every tab in one frame.
 pub const Panel = enum { list, history, map, intel };
 
-/// The stage head's control for every panel's look.
-/// `panel`: keys it apart from the other panels' tabs.
-/// `has_hint_room`: false leaves out the hint that every panel shares it.
-pub fn themePicker(window: *Window, context: *ui.Frame, comptime panel: Panel, has_hint_room: bool) !void {
-    const key = ui.Key.str("knots.panel.theme").indexed(@backingInt(panel));
-    const label = lang.text(THEME_LABEL);
-    window.search.captureText(label);
-    const text = Rect{ .key = key, .style = &style.preview_stage_setting };
-    _ = try text.open(context);
-    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = label, .style = &style.preview_stage_label });
-    if (has_hint_room) try context.e(Text{ .selectable = false, .key = key.indexed(2), .content = lang.text(THEME_HINT), .style = &style.hint_plain });
-    try text.close(context);
-    var profile = window.session.profile();
-    profile.index = @backingInt(panel);
-    const previous_name = window.widgets.useControlName(label);
-    defer _ = window.widgets.useControlName(previous_name);
-    try window.bind.segmentedBox(context, profile, "panel_theme", &THEME_LABELS);
-}
-
-/// themePicker at the end of a card's heading; the caller hands what's picked to pickTheme.
+/// Every panel's look, picked at the end of a card's heading; the caller hands what's picked to pickTheme.
 pub fn themeHeading(window: *Window) widgets.HeadingPicker {
     return .{ .options = &THEME_LABELS, .selected = @backingInt(window.session.profile().get("panel_theme")), .label = THEME_LABEL, .hint = THEME_HINT };
 }
@@ -51,7 +28,7 @@ pub fn pickTheme(window: *Window, index: usize) void {
     window.session.profile().set("panel_theme", std.enums.values(types.PanelTheme)[index]);
 }
 
-/// The Window part every panel's tab has: its look, where it opens and when it hides, skipping any setting `ref`'s section lacks.
+/// The Window card's rows for any panel: its look, where it opens and when it hides, skipping any setting `ref`'s section lacks.
 /// `ref`: a session.Ref to one panel's settings, e.g. `profile().child("map_panel")`.
 pub fn windowRows(window: *Window, context: *ui.Frame, ref: anytype, comptime panel: Panel) !void {
     const Settings = SettingsOf(@TypeOf(ref));

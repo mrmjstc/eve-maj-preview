@@ -165,6 +165,12 @@ pub const Bind = struct {
         if (try self.widgets.toggleSwitch(context, fieldKey(ref, field), &is_checked)) ref.set(field, is_checked);
     }
 
+    /// Just a tick box, for a table's cell.
+    pub fn checkbox(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8) !void {
+        var is_checked: bool = ref.get(field);
+        if (try self.widgets.checkbox(context, fieldKey(ref, field), "", &is_checked)) ref.set(field, is_checked);
+    }
+
     /// toggle with a link before its switch; returns whether the link was clicked.
     pub fn toggleWithLink(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, link_label: []const u8) !bool {
         var is_checked: bool = ref.get(field);
@@ -399,14 +405,11 @@ pub const Bind = struct {
         try row.close(context);
     }
 
-    /// segmented with a link before its options, both under the label where they don't fit beside it; returns whether the link was clicked.
-    pub fn segmentedWithLink(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8, link_label: []const u8) !bool {
-        const key = fieldKey(ref, field);
-        const row = try self.widgets.openWrappingBinding(context, key, label);
-        const is_clicked = try widgets_mod.link(context, key.indexed(3), lang.text(link_label));
+    /// segmented whose options drop under the label where they don't fit beside it.
+    pub fn wrappingSegmented(self: *Bind, context: *ui.Frame, ref: anytype, comptime field: []const u8, label: []const u8, comptime option_labels: []const []const u8) !void {
+        const row = try self.widgets.openWrappingBinding(context, fieldKey(ref, field), label);
         try self.segmentedBox(context, ref, field, option_labels);
         try row.close(context);
-        return is_clicked;
     }
 
     /// Several bool settings as one row of buttons, each on or off by itself; `option_labels` names each of `fields` in order.
