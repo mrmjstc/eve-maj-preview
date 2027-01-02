@@ -47,6 +47,7 @@
 - Intel Panel: reports none of your characters can reach showing as 0 jumps away
 - Client List: Group by System headings ignoring the system color settings, Unique Colors included
 - Characters are added to the Characters tab as they log in, not only once their thumbnail is moved
+- Clients sometimes staying named EVE after logging in, so Add Open Clients and hotkeys missed them until a restart
 - Pressing a Client List row, or a thumbnail on Linux, and letting go elsewhere still switching to its client
 - A new thumbnail appearing on top of another client's, such as after restarting a client
 - The focused border taking an alert's border color with that alert's Show Border off
