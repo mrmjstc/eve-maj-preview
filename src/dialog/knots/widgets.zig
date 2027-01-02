@@ -1286,17 +1286,20 @@ pub const Widgets = struct {
     }
 
     /// For a list to pick from, where a setting would have a switch; returns whether the user ticked or cleared it this frame.
+    /// `label`: empty draws the box alone, named by nameControl.
     pub fn checkbox(self: *Widgets, context: *ui.Frame, key: ui.Key, label: []const u8, is_checked: *bool) !bool {
         const shown = lang.text(label);
         self.search.captureText(shown);
-        return (try context.interact(Checkbox{
+        const response = try context.interact(Checkbox{
             .key = key,
             .checked = is_checked,
             // An empty label would still take the gap beside the box, pushing it off centre.
             .label = if (shown.len > 0) shown else null,
             .style = &style.checkbox,
             .parts = .{ .box = &style.checkbox_box, .label = &style.checkbox_label },
-        })).changed;
+        });
+        if (shown.len == 0) try self.nameControl(context, key);
+        return response.changed;
     }
 
     /// knots has no switch: a pill button with a sliding knob; returns whether it flipped.
