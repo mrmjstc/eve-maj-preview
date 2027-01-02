@@ -1508,9 +1508,11 @@ pub const item_lines: Style = .{ .width = .grow(), .direction = .column };
 pub const item_name: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
 /// Takes a card's spare height, pushing what follows it to the bottom.
 pub const item_spacer: Style = .{ .height = .grow() };
-/// The box and button that add to item_rows, under them.
+/// The box and buttons that add to item_rows, under them.
 pub const item_add_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 6, .padding = .init(8, ROW_INSET, 8, ROW_INSET), .border_color = .{ .color = DIVIDER } };
 pub const item_add_row_divided: Style = item_add_row.with(.{ .border_width = .edges(1, 0, 0, 0) });
+/// Under this, item_add_row's box shows too little of a name, so Add Open Clients gives up its own.
+pub const MIN_ADD_BOX_WIDTH = 120;
 /// Over a dragged row's own style; ReorderList sets its width and place.
 pub const lifted_row: Style = .{
     .position = .absolute,

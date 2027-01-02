@@ -261,14 +261,12 @@ fn memberCard(window: *Window, context: *ui.Frame, group: GroupRef, logged_in_na
     const names = group.target.characters.items;
     const card = try window.widgets.openCard(context, "Members", .{
         .hint = if (names.len > 1) "Drag to reorder." else "",
-        .button = .{ .glyph = .import, .label = "Add Open Clients" },
         .fills_column = true,
     });
     try memberRows(window, context, group, logged_in_names);
     try context.e(Rect{ .key = .str("knots.group.members.spacer"), .style = &style.item_spacer });
     try addMemberRow(window, context, group);
     try card.close(context);
-    if (card.is_button_clicked) fillFromClients(window, context, group);
 }
 
 fn memberRows(window: *Window, context: *ui.Frame, group: GroupRef, logged_in_names: []const []const u8) !void {
@@ -334,6 +332,8 @@ fn addMemberRow(window: *Window, context: *ui.Frame, group: GroupRef) !void {
     try context.e(TextInput{ .key = ADD_MEMBER_KEY, .buf = &window.hotkey_groups.new_member, .allocator = window.allocator, .style = &style.text_input, .placeholder = lang.text("Add character name\u{2026}") });
     const is_add_clicked = try widgets.glyphButton(context, .str("knots.groups.member.add"), .add, "Add", &style.add_button, false);
     if (is_add_clicked or (is_focused and context.ui().input.containsKey(.enter))) addMember(window, group);
+    const room = window.widgets.columnRowRoom() - style.MIN_ADD_BOX_WIDTH - try widgets.glyphButtonWidth(context, "Add") - 2 * style.item_add_row.gap.?;
+    if (try window.widgets.fittedAddOpenClientsButton(context, .str("knots.groups.member.add_open"), room)) fillFromClients(window, context, group);
     try row.close(context);
     if (try window.suggest.openClients(window.session, context, ADD_MEMBER_KEY, window.hotkey_groups.new_member.items, group.target.characters.items)) |picked| {
         window.hotkey_groups.new_member.clearRetainingCapacity();

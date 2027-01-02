@@ -106,7 +106,6 @@ pub const HeadingPicker = struct {
 pub const HeadingButton = struct {
     /// English.
     label: []const u8,
-    glyph: ?glyphs.Glyph = null,
     is_disabled: bool = false,
 };
 
@@ -590,6 +589,12 @@ pub const Widgets = struct {
         return fill;
     }
 
+    /// How wide a row of openColumns' cards is inside its insets, once the columns are open.
+    pub fn columnRowRoom(self: *const Widgets) f32 {
+        const column_width = if (self.open.are_columns_stacked) self.open.page_width else (self.open.page_width - style.COLUMN_GAP) / 2;
+        return column_width - 2 * style.SECTION_EDGE;
+    }
+
     /// Two columns of cards, the left one open, or one under the other where a column would be too narrow; the caller closes it.
     pub fn openColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
         const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
@@ -878,6 +883,13 @@ pub const Widgets = struct {
     pub fn addOpenClientsButton(self: *Widgets, context: *ui.Frame, key: ui.Key, button_style: *const ui.Style) !bool {
         self.search.captureText(lang.text(ADD_OPEN_CLIENTS));
         return namedIconButton(context, key, .import, ADD_OPEN_CLIENTS, button_style);
+    }
+
+    /// addOpenClientsButton with its name where that fits in `room`.
+    pub fn fittedAddOpenClientsButton(self: *Widgets, context: *ui.Frame, key: ui.Key, room: f32) !bool {
+        if (try glyphButtonWidth(context, ADD_OPEN_CLIENTS) > room) return self.addOpenClientsButton(context, key, &style.icon_button);
+        self.search.captureText(lang.text(ADD_OPEN_CLIENTS));
+        return glyphButton(context, key, .import, ADD_OPEN_CLIENTS, &style.add_button, false);
     }
 
     /// Drops the dividers above the rows drawn next, e.g. a hotkey's own switches under it; returns the previous setting, for putting back.
@@ -1419,10 +1431,7 @@ pub const Widgets = struct {
         const holder = try headingHolder(context, name, &style.card_picker_holder);
         self.search.captureText(lang.text(button.label));
         const key: ui.Key = .str("knots.title_button:" ++ name);
-        const is_clicked = if (button.glyph) |glyph|
-            try glyphButton(context, key, glyph, button.label, &style.heading_button, button.is_disabled)
-        else
-            (try context.interact(Button{ .key = key, .label = lang.text(button.label), .disabled = button.is_disabled, .style = if (button.is_disabled) try disabledLook(context, &style.heading_button) else &style.heading_button })).clicked;
+        const is_clicked = (try context.interact(Button{ .key = key, .label = lang.text(button.label), .disabled = button.is_disabled, .style = if (button.is_disabled) try disabledLook(context, &style.heading_button) else &style.heading_button })).clicked;
         try holder.close(context);
         return is_clicked;
     }
@@ -1549,11 +1558,8 @@ pub const Widgets = struct {
 
     /// Widens every list, from the next frame, to fit `footer`'s buttons.
     fn fitRoster(self: *Widgets, context: *ui.Frame, footer: RosterFooter) !void {
-        const add_padding = comptime style.roster_add.padding.?;
         const card_padding = comptime style.roster.padding.?;
-        const button_border = 2;
-        const label_width = try textWidth(context, lang.text(if (footer.has_open_clients) ADD_OPEN_CLIENTS else footer.add_label), &style.button_text);
-        var needed = card_padding.left() + add_padding.left() + glyphs.TAB_SIZE + style.roster_add.gap.? + label_width + add_padding.right() + button_border + card_padding.right();
+        var needed = card_padding.left() + try glyphButtonWidth(context, if (footer.has_open_clients) ADD_OPEN_CLIENTS else footer.add_label) + card_padding.right();
         if (footer.has_open_clients) needed += style.roster_buttons.gap.? + style.CONTROL_HEIGHT;
         self.widenRosters(context, needed);
     }
@@ -1868,6 +1874,12 @@ pub fn openFillingInlineGroup(context: *ui.Frame, key: ui.Key, is_enabled: bool)
 pub fn glyphButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, label: []const u8, button_style: *const ui.Style, is_disabled: bool) !bool {
     const shown = lang.text(label);
     return tintedGlyphButton(context, key, glyph, shown, shown, button_style, is_disabled, if (is_disabled) style.MUTED else style.TEXT);
+}
+
+/// How wide glyphButton draws in style.add_button; `label` is in English.
+pub fn glyphButtonWidth(context: *ui.Frame, label: []const u8) !f32 {
+    const padding = comptime style.add_button.padding.?;
+    return padding.left() + glyphs.TAB_SIZE + style.add_button.gap.? + try textWidth(context, lang.text(label), &style.button_text) + padding.right();
 }
 
 /// A drawn glyph alone; `name`, already translated, says what it does to a screen reader.
