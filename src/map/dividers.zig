@@ -29,7 +29,7 @@ const LEAST_SPANS = 3;
 const SETTLE_ROUNDS = 200;
 /// How much of its way to the middle a point moves each round; more keeps lines further from systems, less makes them smoother.
 const CENTERING: f32 = 0.08;
-/// Closer to a system than this, in CCP's map units, centering strengthens, as there's less room to stray.
+/// Closer to a system than this, in CCP's map units, centring strengthens, as there's less room to stray.
 const TIGHT_CLEARANCE: f32 = 50;
 const MAX_CENTERING: f32 = 0.5;
 /// Smoothing never brings a line closer to a system than this, in CCP's map units.

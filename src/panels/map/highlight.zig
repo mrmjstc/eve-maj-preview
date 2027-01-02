@@ -136,7 +136,7 @@ test "each focus swaps only the colours it stands for" {
     }
 }
 
-test "the active client's color is swapped in the settings, as it isn't one of the map's" {
+test "the active client's colour is swapped in the settings, as it isn't one of the map's" {
     var config = testConfig();
     var colors: MapColors = .{};
     const before = config.mapActiveColor();
@@ -145,7 +145,7 @@ test "the active client's color is swapped in the settings, as it isn't one of t
     try testing.expectEqual(MapColors{}, colors);
 }
 
-test "a swapped color differs by at least half in every channel, so even a faint fill shows it" {
+test "a swapped colour differs by at least half in every channel, so even a faint fill shows it" {
     for ([_]u32{ 0xFF000000, 0xFFFFFFFF, 0xFF808080, 0xFF7F7F7F, 0xFF12C8E0 }) |argb| {
         const swapped = opposite(argb);
         for ([_]u5{ 16, 8, 0 }) |shift| {
@@ -157,7 +157,7 @@ test "a swapped color differs by at least half in every channel, so even a faint
     }
 }
 
-test "what differs keeps its color and the rest dims toward the background" {
+test "what differs keeps its colour and the rest dims toward the background" {
     const background: u32 = 0xFF101010;
     const normal = [_]u32{ 0xFFF0F0F0, 0xFFF0F0F0, background };
     const swapped = [_]u32{ 0xFF000000, 0xFFF0F0F0, background };

@@ -11,7 +11,7 @@ const slog = log.Scoped("config");
 /// How every settings file is written.
 const SAVE_OPTIONS: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
 
-/// ARGB color, serialized as an 8-digit hex string, e.g. "0xFF606060".
+/// ARGB colour, serialized as an 8-digit hex string, e.g. "0xFF606060".
 pub const Argb = struct {
     value: u32,
 

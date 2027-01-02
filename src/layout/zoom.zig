@@ -55,7 +55,7 @@ test "top-left anchor keeps the top-left corner and doubles the size" {
     try testing.expectEqual(rect(500, 300, 400, 200), zoomedRect(rect(500, 300, 200, 100), 200, .top_left, MONITOR));
 }
 
-test "center anchor grows evenly on every side" {
+test "a centre anchor grows evenly on every side" {
     try testing.expectEqual(rect(450, 275, 300, 150), zoomedRect(rect(500, 300, 200, 100), 150, .center, MONITOR));
 }
 

@@ -674,7 +674,7 @@ Immediate-mode (`knots` on Vulkan), main thread, with a nested loop so the tick 
 - A panel finds its own struct from its window: its owner attaches it with `PanelWindow.attachOwner`, and the window proc reads it back with `windows/panel_window.zig`'s `ownerOf` (on X11, the registry does). Panels reach `App` only through `PANEL_HOST` (the Map Panel through `MapPanel.host`, set by `App.init`).
 - The dialog reaches `App` only through `dialog/dialog_host.zig`.
   - `host.init` takes App's `Context`: allocator, io, store, global settings, Scout, character IDs, the ore price fetcher, the update checker and the update install.
-  - It also takes `DIALOG_HOST`: thumbnail set, notifier, timer window, save, profile switch, requests. It hands back `DialogHooks`.
+  - It also takes `DIALOG_HOST`: thumbnail set, notifier, mailbox, save, profile switch, requests. It hands back `DialogHooks`.
   - `import_cycles.py` fails if `dialog/` imports `app.zig`.
 - `platform/` depends on nothing app-specific: outside itself it imports only `log.zig` and `util/`, which `import_cycles.py` checks. Win32 declarations live in `platform/windows/win32.zig`, which never logs.
 - Points, sizes, rectangles and DPI scaling are `util/geometry.zig`'s on both OSes; `win32.zig`'s `POINT`, `SIZE` and `RECT` are aliases of them, so Win32 calls take them directly, and so are the saved `config.Position` and `config.WindowSize`.

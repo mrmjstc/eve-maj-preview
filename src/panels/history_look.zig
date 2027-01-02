@@ -30,6 +30,8 @@ pub const TILE_GLYPH_SIZE = 12;
 /// The divider between new rows and older ones.
 pub const EARLIER_HEIGHT: i32 = 22;
 pub const EARLIER_TEXT = "EARLIER";
+/// In place of the rows while the category chips hide every alert.
+pub const ALL_FILTERED_TEXT = "All alerts filtered";
 /// Between the divider's text and its rule.
 pub const EARLIER_RULE_GAP: i32 = 8;
 /// Between the lines of an expanded row's names.

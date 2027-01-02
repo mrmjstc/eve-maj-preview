@@ -531,7 +531,6 @@ pub const BLENDFUNCTION = extern struct {
     SourceConstantAlpha: BYTE,
     AlphaFormat: BYTE,
 };
-/// `prcDirty` limits what's copied and recomposited.
 pub extern "user32" fn UpdateLayeredWindowIndirect(hWnd: HWND, pULWInfo: *const UPDATELAYEREDWINDOWINFO) callconv(.c) BOOL;
 pub const UPDATELAYEREDWINDOWINFO = extern struct {
     cbSize: DWORD,
@@ -543,6 +542,7 @@ pub const UPDATELAYEREDWINDOWINFO = extern struct {
     crKey: DWORD,
     pblend: ?*const BLENDFUNCTION,
     dwFlags: DWORD,
+    /// Limits what's copied and recomposited.
     prcDirty: ?*const RECT,
 };
 pub extern "user32" fn SetWindowPos(
@@ -631,8 +631,8 @@ pub const WH_KEYBOARD_LL: c_int = 13;
 pub const WH_MOUSE_LL: c_int = 14;
 pub const HOOKPROC = *const fn (c_int, WPARAM, LPARAM) callconv(.c) LRESULT;
 
-/// A thread's window creation, see CBT_CREATEWND; used to place a window a library creates before it's shown.
 pub const WH_CBT: c_int = 5;
+/// A thread's window creation, see CBT_CREATEWND; used to place a window a library creates before it's shown.
 pub const HCBT_CREATEWND: c_int = 3;
 
 /// The window-name and class pointers are UTF-16 or ANSI depending on the creating call, so they're left opaque.

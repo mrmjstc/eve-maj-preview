@@ -1,4 +1,4 @@
-//! Color math: OKLab-distinct palette picks, fixed per-name auto colors, and ARGB helpers.
+//! Colour math: OKLab-distinct palette picks, fixed per-name auto colours, and ARGB helpers.
 const std = @import("std");
 const log = @import("../log.zig");
 
@@ -20,7 +20,7 @@ const DistinctPalette = struct {
     candidate_count: usize,
 };
 
-/// Names mapped to colors that stay fixed once assigned, least recently seen first; persistence is the owner's job (see `is_dirty`).
+/// Names mapped to colours that stay fixed once assigned, least recently seen first; persistence is the owner's job (see `is_dirty`).
 pub const AutoColors = struct {
     const max_entries = 64;
     pub const max_avoided = 32;
@@ -40,7 +40,7 @@ pub const AutoColors = struct {
         self.entries.deinit(allocator);
     }
 
-    /// Adds an already-assigned color (e.g. from persisted state) without marking the store dirty.
+    /// Adds an already-assigned colour (e.g. from persisted state) without marking the store dirty.
     pub fn put(self: *AutoColors, allocator: std.mem.Allocator, name: []const u8, color: u32) !void {
         const owned_name = try allocator.dupe(u8, name);
         errdefer allocator.free(owned_name);
@@ -55,7 +55,7 @@ pub const AutoColors = struct {
         return null;
     }
 
-    /// The name's existing color, or a new one: the palette color farthest from `avoid` (at most `max_avoided` used) and every entry already assigned.
+    /// The name's existing colour, or a new one: the palette colour farthest from `avoid` (at most `max_avoided` used) and every entry already assigned.
     pub fn colorFor(self: *AutoColors, allocator: std.mem.Allocator, name: []const u8, avoid: []const u32) u32 {
         for (self.entries.items, 0..) |entry, i| {
             if (!std.ascii.eqlIgnoreCase(entry.name, name)) continue;
@@ -122,14 +122,6 @@ pub fn mix(color: u32, background: u32, percent: u32) u32 {
     return out;
 }
 
-/// Dark ink on light backgrounds, light ink on dark ones.
-pub fn inkFor(background: u32) u32 {
-    const r = (background >> 16) & 0xFF;
-    const g = (background >> 8) & 0xFF;
-    const b = background & 0xFF;
-    return if (299 * r + 587 * g + 114 * b > 550 * 255) 0xFF1A1408 else 0xFFF5F0E6;
-}
-
 /// `rgb` is 0xRRGGBB; an alpha byte above it is ignored.
 pub fn rgbToOklab(rgb: u32) Oklab {
     const r = srgbByteToLinear(rgb >> 16);
@@ -147,7 +139,7 @@ pub fn rgbToOklab(rgb: u32) Oklab {
     };
 }
 
-/// Null when the color falls outside the sRGB gamut.
+/// Null when the colour falls outside the sRGB gamut.
 pub fn oklchToRgb(lightness: f32, chroma: f32, hue_degrees: f32) ?u32 {
     const radians = hue_degrees * std.math.pi / 180.0;
     const a = chroma * @cos(radians);
@@ -244,20 +236,13 @@ test "lighten mixes toward white and keeps alpha" {
     try testing.expectEqual(0xFF7F7F7F, lighten(0xFF000000, 50));
 }
 
-test "mix lays a color over the background and keeps the background's alpha" {
+test "mix lays a colour over the background and keeps the background's alpha" {
     try testing.expectEqual(0xFF102030, mix(0x00FFFFFF, 0xFF102030, 0));
     try testing.expectEqual(0xFFFFFFFF, mix(0x00FFFFFF, 0xFF102030, 100));
     try testing.expectEqual(0xFF7F7F7F, mix(0xFFFFFFFF, 0xFF000000, 50));
 }
 
-test "inkFor picks dark ink on light backgrounds and light ink on dark ones" {
-    try testing.expectEqual(0xFF1A1408, inkFor(0xFFFFFFFF));
-    try testing.expectEqual(0xFF1A1408, inkFor(0xFFFFFF00));
-    try testing.expectEqual(0xFFF5F0E6, inkFor(0xFF000000));
-    try testing.expectEqual(0xFFF5F0E6, inkFor(0xFF0000FF));
-}
-
-test "pickDistinctColor is deterministic and avoids taken colors" {
+test "pickDistinctColor is deterministic and avoids taken colours" {
     const first = pickDistinctColor("Some Pilot", &.{});
     try testing.expectEqual(first, pickDistinctColor("Some Pilot", &.{}));
     try testing.expectEqual(0, first & 0xFF000000);
@@ -266,7 +251,7 @@ test "pickDistinctColor is deterministic and avoids taken colors" {
     try testing.expect(pickDistinctColor("Other Pilot", &.{ first, second }) != first);
 }
 
-test "AutoColors keeps a name's color and marks only new assignments dirty" {
+test "AutoColors keeps a name's colour and marks only new assignments dirty" {
     var colors: AutoColors = .{};
     defer colors.deinit(testing.allocator);
 
@@ -291,7 +276,7 @@ test "AutoColors marks the store dirty when a lookup changes the recency order" 
     try testing.expectEqualStrings("Older Pilot", colors.entries.items[1].name);
 }
 
-test "AutoColors.put restores a color without marking the store dirty" {
+test "AutoColors.put restores a colour without marking the store dirty" {
     var colors: AutoColors = .{};
     defer colors.deinit(testing.allocator);
 
@@ -300,7 +285,7 @@ test "AutoColors.put restores a color without marking the store dirty" {
     try testing.expectEqual(0xFF123456, colors.colorFor(testing.allocator, "some pilot", &.{}));
 }
 
-test "AutoColors.existingColor neither assigns a color nor reorders" {
+test "AutoColors.existingColor neither assigns a colour nor reorders" {
     var colors: AutoColors = .{};
     defer colors.deinit(testing.allocator);
 

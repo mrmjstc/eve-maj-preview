@@ -191,6 +191,18 @@ const Content = struct {
         window.redraw();
     }
 
+    pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
+        window.content.chip_layout = null;
+        window.content.drawn_count = 0;
+        if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
+        var rows_top = frame.writer.theme.header.height;
+        if (window.section().show_category_filters) {
+            window.content.chip_layout = drawChips(window, frame.canvas, &frame.writer, scene.entries, scene.width);
+            if (window.content.chip_layout) |layout| rows_top = layout.bottom;
+        }
+        drawRows(window, frame.canvas, &frame.writer, scene.entries, rows_top, scene.width, scene.height);
+    }
+
     /// From the last render.
     fn rowAt(window: *const Window, y: i32) ?usize {
         const content = &window.content;
@@ -207,18 +219,6 @@ const Content = struct {
 
     fn isNew(window: *const Window, entries: []const history.Entry, row: history_look.Row) bool {
         return entries[row.first_index].timestamp.ms > window.content.seen_ms;
-    }
-
-    pub fn draw(window: *Window, frame: *panel_chrome.Frame, scene: history_window.Scene) void {
-        window.content.chip_layout = null;
-        window.content.drawn_count = 0;
-        if (window.section().collapsed) return drawSummary(window, frame.canvas, &frame.writer, scene.entries, frame.summary_left, scene.summary_right);
-        var rows_top = frame.writer.theme.header.height;
-        if (window.section().show_category_filters) {
-            window.content.chip_layout = drawChips(window, frame.canvas, &frame.writer, scene.entries, scene.width);
-            if (window.content.chip_layout) |layout| rows_top = layout.bottom;
-        }
-        drawRows(window, frame.canvas, &frame.writer, scene.entries, rows_top, scene.width, scene.height);
     }
 
     /// The newest row, after the title of a collapsed panel.
@@ -286,7 +286,7 @@ const Content = struct {
         var y = top + theme.rows.filter_gap;
         if (window.rows.items.len == 0) {
             writer.select(text.message_font);
-            writer.draw(if (entries.len == 0) "No alerts yet" else "All alerts filtered", theme.padding_x, y + @divTrunc(line_height - text.name_height, 2), theme.colors.muted);
+            writer.draw(if (entries.len == 0) "No alerts yet" else history_look.ALL_FILTERED_TEXT, theme.padding_x, y + @divTrunc(line_height - text.name_height, 2), theme.colors.muted);
             return;
         }
 

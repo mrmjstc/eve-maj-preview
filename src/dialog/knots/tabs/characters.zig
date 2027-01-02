@@ -1,4 +1,4 @@
-//! The configuration window's Characters tab: a reorderable roster beside the selected character's details, of which Simple Mode shows only the name, hotkey, appearance and colors; main thread only.
+//! The configuration window's Characters tab: a reorderable roster beside the selected character's details, of which Simple Mode shows only the name, hotkey, appearance and colours; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const config = @import("../../../config.zig");
@@ -170,7 +170,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef) !void {
     }
 }
 
-/// Simple Mode stops after the colors, since it turns the rest off.
+/// Simple Mode stops after the colours, since it turns the rest off.
 fn overrides(window: *Window, context: *ui.Frame, character: CharacterRef, is_simple_mode: bool) !void {
     const appearance = try window.widgets.openSubsection(context, .str("knots.character.appearance"), "Appearance", "Overrides the Appearance tab for this character.");
     try thumbnailSize(window, context, character);

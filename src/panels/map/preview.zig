@@ -39,7 +39,7 @@ const Writer = panel_chrome.Writer;
 const NAME_ROOM = 24;
 /// How much of a layer that's off shows while its switch is rested on, as on the other panels' previews.
 const GHOST_PERCENT = 60;
-/// Reaches past a neighboring system's marker, and round its gates.
+/// Reaches past a neighbouring system's marker, and round its gates.
 const NEIGHBOR_RADIUS: f32 = 12;
 
 /// What one render draws with.
@@ -65,7 +65,7 @@ pub const Preview = struct {
     spreads: Spreads = .{ .uses_files = false },
     fonts: fonts_mod.CachedFonts = .{},
     label_sprites: LabelSprites,
-    /// The Painter's, and what the neighbors' weights are drawn in.
+    /// The Painter's, and what the neighbours' weights are drawn in.
     mask: ?Mask = null,
     /// What render returns.
     shown: ?OverlayBitmap = null,

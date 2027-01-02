@@ -437,7 +437,7 @@ pub const Bind = struct {
     }
 
     /// An override's 0-255 slider and %, in `key`'s row.
-    /// `inherited`: shown grayed while `value` is null.
+    /// `inherited`: shown greyed while `value` is null.
     /// `reset_tip`: the tooltip on the ×, which clears the override.
     pub fn optionalPercentSlider(self: *Bind, context: *ui.Frame, key: ui.Key, value: ?u8, inherited: u8, range: widgets_mod.SliderRange, reset_tip: []const u8) !Typed {
         const box_style = if (value == null) &style.unit_field_input_inherited else &style.unit_field_input;

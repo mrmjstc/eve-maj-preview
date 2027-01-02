@@ -3,7 +3,7 @@ const std = @import("std");
 const geometry = @import("../util/geometry.zig");
 const popup_look = @import("popup_look.zig");
 const theme_mod = @import("theme.zig");
-const color = @import("../util/color.zig");
+const palette = @import("../palette.zig");
 const pixel_buffer = @import("../util/pixel_buffer.zig");
 
 const Canvas = pixel_buffer.Canvas;
@@ -75,7 +75,7 @@ pub fn buttonFill(theme: *const Theme, state: State, accent: u32) ?u32 {
 
 pub fn labelColor(theme: *const Theme, state: State, accent: u32) u32 {
     return switch (state) {
-        .picked => theme.segments.picked_text orelse color.inkFor(accent),
+        .picked => theme.segments.picked_text orelse palette.inkFor(accent),
         .hovered => theme.colors.text,
         .idle => theme.segments.text,
     };

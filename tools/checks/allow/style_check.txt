@@ -5,11 +5,6 @@
 slog notifications/worker.zig const slog = log.Scoped(scope);  # scope is the type function's comptime parameter
 slog notifications/worker.zig //!  # the file-level check, satisfied by the generic slog above
 
-# §1: constants built from the types above them, through GATES and functions the check can't follow.
-decl-order map/sample_systems.zig const LINK_COUNT = GATES.len * 2;  # GATES is made of System pairs
-decl-order map/sample_systems.zig pub const LINK_OFFSETS = linkOffsets();  # counted from GATES by System
-decl-order map/sample_systems.zig pub const LINKS = links();  # listed from GATES by System
-
 # §2 booleans: another program's JSON fields, and a value with no meaning to name.
 bool-name update/release.zig draft: bool  # GitHub's release JSON field, parsed straight into the struct
 bool-name update/release.zig prerelease: bool  # GitHub's release JSON field, parsed straight into the struct
@@ -31,10 +26,8 @@ repeated-number panels/glyphs.zig const KEY_RADIUS: f32 = 0.8;  # a key's corner
 repeated-number thumbnail/draw.zig const STROKE_THICKNESS = 0.1;  # the stroke's width, equal to a glyph coordinate by coincidence
 repeated-number thumbnail/draw.zig const CHECK_END: Point = .{ 0.45, -0.3 };  # the check glyph's coordinates, equal by coincidence
 repeated-number map/spreading.zig const BESIDE_COST: f32 = 0.12;  # a cost, equal to a share of the map's height by coincidence
-repeated-number map/spreading.zig self.parts.weights[part] += 0.3 *  # how fast the parts' sizes even out, equal to a drift's reach by coincidence
-repeated-number map/spreading.zig self.settle(FINAL_SETTLE_ROUNDS, 1.5, 0.05);  # the smallest step, equal to untangling's share by coincidence
-repeated-number map/spreading.zig return scaled(left, 0.6 * best);  # a bow's share of the widest, equal to a cost by coincidence
-repeated-number map/spreading.zig (0.3 + 0.7 * random.float(f32))  # a random share, equal to a bow's shrinking by coincidence
+repeated-number map/spreading.zig const PUSHED_SHARE: f32 = 0.3;  # a share of a step, equal to other steps and shares by coincidence
+repeated-number map/spreading.zig const CROWDING_SOFTENING: f32 = 0.6;  # a squared distance, equal to a cost and a bow's share by coincidence
 repeated-number util/color.zig 0.055  # sRGB transfer function constant, both directions of one formula
 # §2 log scopes: files in one feature share its scope.
 log-scope main_windows.zig Scoped("main")  # shared with main_linux.zig
@@ -153,6 +146,11 @@ thread-spawn chatlog.zig threads.spawn(workerMain  # the chatlog worker, joined 
 thread-spawn hotkeys/windows/hook_thread.zig threads.spawn(threadMain  # the hook thread, joined at exit after the hooks come off
 thread-spawn notifications/worker.zig threads.spawn(run  # the audio workers, joined by Worker.stop
 thread-spawn update/install.zig detached.spawn(run  # reaches App's Install, kept for the app's run, and a Job it owns
+
+# §3 spelling: test names that name code.
+spelling config/behavior.zig test "every behavior section's defaults  # the config sections in behavior.zig
+spelling config/import/eve_o.zig test "color reads  # the function color
+spelling util/geometry.zig test "width, height and center measure  # the methods width, height and center
 
 # §7: the one global other files read.
 public-global app.zig pub var g_app  # window procs and hooks find the app through it

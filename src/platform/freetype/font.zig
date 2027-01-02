@@ -94,7 +94,7 @@ const Glyphs = struct {
     has_logged_failure: bool = false,
 };
 
-/// A copy shares the original's face and glyphs, so is valid only until it's deinit.
+/// A copy shares the original's face and glyphs, so deinit on either ends both.
 pub const Font = struct {
     face: *freetype.FT_FaceRec,
     /// Owned, and shared by copies.
@@ -242,7 +242,7 @@ const Codepoints = struct {
     }
 };
 
-/// Adds `bitmap` to the coverage, top row first, and sizes `glyph` to it; gray only, as both rendering modes give.
+/// Adds `bitmap` to the coverage, top row first, and sizes `glyph` to it; grey only, as both rendering modes give.
 fn keepBitmap(glyphs: *Glyphs, bitmap: *const freetype.FT_Bitmap, glyph: *Glyph) !void {
     if (bitmap.pixel_mode != freetype.FT_PIXEL_MODE_GRAY) return;
     const buffer = bitmap.buffer orelse return;

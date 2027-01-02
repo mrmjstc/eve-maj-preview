@@ -52,6 +52,9 @@ TIME_WORDS = re.compile(r"^(?:.*_)?(delay|interval|timeout|duration|elapsed|age|
 DOC_ITEM = re.compile(r"^///\s*`[^`]+`[^:`]{0,20}:\s")
 # §3: where a one-sentence comment has started doing a paragraph's work.
 MAX_COMMENT_LENGTH = 150
+# §3: American spellings of words this codebase's comments use. Capitalised ones are left alone past a comment's first
+# word, since they name something: a setting (Blank Color) or a type (Center). So are parts of an identifier or a path.
+AMERICAN_WORD = re.compile(r"(?<![\w.])(?:(?:color|gray|center|neighbor|favorite)(?:s|ed|ing|ful|less|ish|hood)?|behaviors?|(?:label|cancel|travel|model)(?:ed|ing))(?!\w|\.\w)")
 # §6: deprecated std methods and builtin declarations, which std_deprecations can't find by path, and what replaces each.
 DEPRECATED_STD = {
     r"\.getLastOrNull\(\)": ".last()",
@@ -562,10 +565,31 @@ def check_names(s):
             s.add(at[1], "repeated-format", f"\"{literal}\" also on line {at[0] + 1}: give it a named constant", True)
 
 
+def comment_of(line):
+    """The line's comment without its slashes, or None; `//` inside a string doesn't start one."""
+    if line.lstrip().startswith("\\\\"):
+        return None
+    blanked = re.sub(r"'(?:\\.|[^'\\])'", lambda found: " " * len(found.group()), line)
+    blanked = re.sub(r'"(?:\\.|[^"\\])*"', lambda found: " " * len(found.group()), blanked)
+    start = blanked.find("//")
+    return None if start < 0 else line[start:].lstrip("/!").strip()
+
+
+def american_word(prose):
+    """The first American spelling in a comment or test name, outside `code` and "quotes", or None."""
+    prose = re.sub(r"`[^`]*`|\"[^\"]*\"", "", prose)
+    found = AMERICAN_WORD.search(prose[:1].lower() + prose[1:])
+    return found.group() if found else None
+
+
 def check_comments(s):
-    """§3: TODOs, section headers, and comments doing more than one short sentence's work."""
+    """§3: TODOs, section headers, American spelling, and comments doing more than one short sentence's work."""
     for i, line in enumerate(s.lines):
         stripped = line.strip()
+        test_name = re.match(r'test "(.*)" \{', line)
+        american = american_word(test_name.group(1) if test_name else comment_of(line) or "")
+        if american:
+            s.add(i, "spelling", f"'{american}': comments and test names are spelled the British way")
         if re.search(r"\b(TODO|FIXME|XXX)\b", line):
             s.add(i, "todo", "no TODO/FIXME in committed code")
         if re.match(r"//\s*(=|-|\*){3,}", stripped):

@@ -582,7 +582,7 @@ pub const unit_field_input: Style = number_input.with(.{
     .background = .transparent,
     .border_width = .zero,
 });
-/// An override's number while it still follows another setting, grayed like an empty box's placeholder.
+/// An override's number while it still follows another setting, greyed like an empty box's placeholder.
 pub const unit_field_input_inherited: Style = unit_field_input.with(.{ .foreground = .{ .color = MUTED } });
 
 /// No fill: the track is one colour either side of the thumb.
