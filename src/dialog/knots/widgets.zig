@@ -1292,7 +1292,8 @@ pub const Widgets = struct {
         return (try context.interact(Checkbox{
             .key = key,
             .checked = is_checked,
-            .label = shown,
+            // An empty label would still take the gap beside the box, pushing it off centre.
+            .label = if (shown.len > 0) shown else null,
             .style = &style.checkbox,
             .parts = .{ .box = &style.checkbox_box, .label = &style.checkbox_label },
         })).changed;
