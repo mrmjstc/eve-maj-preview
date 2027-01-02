@@ -16,6 +16,9 @@ const HEIGHT: f32 = 196;
 const MARGIN: f32 = 8;
 /// The most room a thumbnail takes before it's zoomed.
 const SMALL_ROOM = [2]f32{ 150, 84 };
+/// SMALL_ROOM while zooming is off, in a picture only as tall as it needs.
+const OFF_ROOM = [2]f32{ 120, 68 };
+const OFF_HEIGHT: f32 = OFF_ROOM[1] + 2 * MARGIN;
 /// Narrower thumbnails show too little, so a stronger zoom shrinks to fit instead, as it does on a monitor.
 const SMALL_LEAST_WIDTH: f32 = 72;
 /// The one in the middle is under the mouse.
@@ -25,14 +28,15 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const ui_state = context.ui();
     const box = Rect{ .key = PICTURE_KEY, .style = &style.preview_strip };
     _ = try box.open(context);
+    const height = if (window.session.profile().target.interaction.hover_zoom_enabled) HEIGHT else OFF_HEIGHT;
     const scene_style = try context.arena().create(ui.Style);
-    scene_style.* = style.preview_strip_fill.with(.{ .height = .fixed(HEIGHT) });
+    scene_style.* = style.preview_strip_fill.with(.{ .height = .fixed(height) });
     const scene = Rect{ .key = PICTURE_KEY.indexed(1), .style = scene_style };
     _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, scene.key.hash());
     _ = try scene.open(context);
     const width = widgets.measuredBox(ui_state, scene.key).w();
     // Not laid out yet, so draw once more knowing the room there is.
-    if (width > 0) try thumbnails(window, context, .{ width, HEIGHT }) else context.requestRedraw();
+    if (width > 0) try thumbnails(window, context, .{ width, height }) else context.requestRedraw();
     try scene.close(context);
     try box.close(context);
 }
@@ -41,15 +45,21 @@ fn thumbnails(window: *Window, context: *ui.Frame, room: [2]f32) !void {
     const profile = window.session.profile().target;
     const thumbnail = &profile.thumbnail;
     const size = picture.sizeOf(thumbnail.width, thumbnail.height);
-    const scale = smallScale(size, @as(f32, @floatFromInt(profile.interaction.hover_zoom_percent)) / 100, room);
+    const is_zooming = profile.interaction.hover_zoom_enabled;
+    const zoom_factor = if (is_zooming) @as(f32, @floatFromInt(profile.interaction.hover_zoom_percent)) / 100 else 1;
+    const scale = if (is_zooming) smallScale(size, zoom_factor, room) else picture.scaleToFit(size, OFF_ROOM);
     const small = picture.scaledSize(size, scale);
     const top = @round((room[1] - small[1]) / 2);
-    const lefts = [_]f32{ 2 * MARGIN, @round((room[0] - small[0]) / 2), room[0] - 2 * MARGIN - small[0] };
+    const middle = @round((room[0] - small[0]) / 2);
+    // Far enough apart to clear a copy zoomed from the middle, where there's room.
+    const clear_gap = small[0] * (zoom_factor - 1) / 2 + 2 * MARGIN;
+    const step = small[0] + @round(@min(clear_gap, (room[0] - 4 * MARGIN - 3 * small[0]) / 2));
+    const lefts = [_]f32{ middle - step, middle, middle + step };
     for (lefts, SAMPLE_NAMES, 0..) |left, name, index| {
         const border = if (index == 1) picture.hoveredBorder(thumbnail) else picture.inactiveBorder(thumbnail);
         try placed(window, context, PICTURE_KEY.indexed(2).indexed(index), .{ left, top, left + small[0], top + small[1] }, name, border, scale);
     }
-    if (!profile.interaction.hover_zoom_enabled) return;
+    if (!is_zooming) return;
     const base: geometry.Rect = .fromSized(.{ .left = @intFromFloat(lefts[1]), .top = @intFromFloat(top), .width = @intFromFloat(small[0]), .height = @intFromFloat(small[1]) });
     const monitor: geometry.Rect = .{ .left = MARGIN, .top = MARGIN, .right = @intFromFloat(room[0] - MARGIN), .bottom = @intFromFloat(room[1] - MARGIN) };
     const zoomed = zoom.zoomedRect(base, profile.interaction.hover_zoom_percent, profile.interaction.hover_zoom_anchor, monitor);

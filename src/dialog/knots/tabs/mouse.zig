@@ -39,8 +39,8 @@ fn hoverZoom(window: *Window, context: *ui.Frame) !void {
     const reacting = try widgets.openGroup(context, .str("knots.mouse.zoom"), !interaction.get("click_through"));
     window.widgets.describeRow("A bigger copy of the thumbnail under the mouse.");
     try window.bind.toggle(context, interaction, "hover_zoom_enabled", "Zoom on Hover");
-    try zoom_picture.show(window, context);
     const zooming = try widgets.openGroup(context, .str("knots.mouse.zoom.look"), interaction.get("hover_zoom_enabled"));
+    try zoom_picture.show(window, context);
     window.widgets.describeRow("Shrinks to fit if it would go off the monitor.");
     try window.bind.slider(context, interaction, "hover_zoom_percent", "Zoom Size", .{ .step = 10, .display = .percent });
     window.widgets.describeRow("The part of the thumbnail that stays put as it grows.");
