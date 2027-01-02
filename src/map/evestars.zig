@@ -88,10 +88,12 @@ pub const Route = struct {
     }
 };
 
-/// The ways GET /route offers, the fastest first.
+/// The ways to one system, the fastest first.
 pub const Routes = struct {
     from: SystemIndex,
     to: SystemIndex,
+    /// The character they start from, whose arrival ends them; empty when unknown.
+    traveler: Text = .{},
     routes: [MAX_ROUTES]Route = undefined,
     count: usize = 0,
     /// Eve Stars hadn't loaded the Ansiblex gates yet, so the routes went without them.
@@ -281,10 +283,21 @@ pub const Notice = struct {
     }
 };
 
+/// The way one character was sent.
+pub const SentRoute = struct {
+    character_name: Text,
+    route: Route,
+};
+
 /// How one send turned out.
 pub const SendOutcome = struct {
     /// The destination's name.
     to_name: Text,
+    /// Null for a system the map doesn't have.
+    to: ?SystemIndex = null,
+    /// For those set, in the send's order.
+    routes: [MAX_TARGETS]SentRoute = undefined,
+    route_count: usize = 0,
     /// Those set, counting any already there.
     set_count: usize,
     sent_count: usize,
@@ -298,13 +311,37 @@ pub const SendOutcome = struct {
         if (self.is_missing_ansiblex) result.add(missingAnsiblexText());
         return result;
     }
+
+    /// The way the character called `name` was sent, or the first one set when they weren't; null when nobody was set on a route.
+    pub fn shownRoutes(self: *const SendOutcome, name: []const u8) ?Routes {
+        const to = self.to orelse return null;
+        if (self.route_count == 0) return null;
+        const sent = self.routes[0..self.route_count];
+        const shown = for (sent) |*candidate| {
+            if (std.mem.eql(u8, candidate.character_name.slice(), name)) break candidate;
+        } else &sent[0];
+        var routes: Routes = .{
+            .from = shown.route.slice()[0],
+            .to = to,
+            .traveler = shown.character_name,
+            .count = 1,
+            .is_missing_ansiblex = self.is_missing_ansiblex,
+        };
+        routes.routes[0] = shown.route;
+        return routes;
+    }
+
+    fn addRoute(self: *SendOutcome, character_name: []const u8, route: Route) void {
+        if (self.route_count == MAX_TARGETS) return;
+        self.routes[self.route_count] = .{ .character_name = .print("{s}", .{character_name}), .route = route };
+        self.route_count += 1;
+    }
 };
 
 const Place = struct { id: u64 = 0, name: []const u8 = "" };
 const CharacterRow = struct { id: u64, name: []const u8 = "", online: ?bool = null, canSend: bool = false, why: ?[]const u8 = null, location: ?Place = null };
 const GroupRow = struct { id: u64, name: []const u8 = "", characters: []const u64 = &.{} };
 const CharactersAnswer = struct { characters: []const CharacterRow = &.{}, groups: []const GroupRow = &.{} };
-const SentRow = struct { character: Place = .{}, set: bool = false, said: []const u8 = "", code: []const u8 = "" };
 const AnsiblexRow = struct { ready: bool = true };
 const SendAnswer = struct { to: Place = .{}, sent: []const SentRow = &.{}, ansiblex: ?AnsiblexRow = null };
 /// A gate's or a leg's end, by CCP's system id.
@@ -313,6 +350,7 @@ const BridgeRow = struct { from: EndRow = .{}, to: EndRow = .{} };
 const BridgesAnswer = struct { ready: bool = false, ansiblex: []const BridgeRow = &.{} };
 const LegRow = struct { from: EndRow = .{}, to: EndRow = .{} };
 const RouteRow = struct { jumps: u32 = 0, killsLastHour: u32 = 0, via: ?Place = null, legs: []const LegRow = &.{} };
+const SentRow = struct { character: Place = .{}, from: ?Place = null, route: ?RouteRow = null, set: bool = false, said: []const u8 = "", code: []const u8 = "" };
 const RouteAnswer = struct { from: Place = .{}, to: Place = .{}, ansiblex: ?AnsiblexRow = null, routes: []const RouteRow = &.{} };
 const AvoidRow = struct { id: u32 = 0, name: []const u8 = "", kind: []const u8 = "" };
 const AvoidAnswer = struct { avoid: []const AvoidRow = &.{} };
@@ -375,13 +413,7 @@ pub fn parseRoutes(arena: std.mem.Allocator, body: []const u8) !Routes {
     var routes: Routes = .{ .from = from, .to = to, .is_missing_ansiblex = if (answer.ansiblex) |ansiblex| !ansiblex.ready else false };
     for (answer.routes) |row| {
         if (routes.count == MAX_ROUTES) break;
-        var route: Route = .{ .jumps = row.jumps, .kills_last_hour = row.killsLastHour };
-        if (row.via) |via| route.via = systemOf(via);
-        route.add(from);
-        for (row.legs) |leg| {
-            if (universe.findSystemById(leg.to.id)) |system| route.add(system);
-        }
-        routes.routes[routes.count] = route;
+        routes.routes[routes.count] = routeOf(row, from);
         routes.count += 1;
     }
     return routes;
@@ -481,22 +513,23 @@ pub fn missingAnsiblexText() Text {
 /// `body` is POST /route's answer, whose status says nothing of how each character fared; `arena` is scratch.
 pub fn parseSend(arena: std.mem.Allocator, body: []const u8) !SendOutcome {
     const answer = try parseAnswer(SendAnswer, arena, body);
-    var set_count: usize = 0;
+    var outcome: SendOutcome = .{
+        .to_name = .print("{s}", .{answer.to.name}),
+        .to = systemOf(answer.to),
+        .set_count = 0,
+        .sent_count = answer.sent.len,
+        .is_missing_ansiblex = if (answer.ansiblex) |ansiblex| !ansiblex.ready else false,
+    };
     for (answer.sent) |row| {
         if (row.set or std.mem.eql(u8, row.code, ALREADY_THERE_CODE)) {
-            set_count += 1;
+            outcome.set_count += 1;
+            if (sentRoute(row)) |route| outcome.addRoute(row.character.name, route);
         } else {
             // Logged rather than shown, as a few misses are normal and would swamp the map.
             slog.info("Eve Stars didn't set '{s}' for '{s}': {s}", .{ answer.to.name, row.character.name, row.said });
         }
     }
-
-    return .{
-        .to_name = .print("{s}", .{answer.to.name}),
-        .set_count = set_count,
-        .sent_count = answer.sent.len,
-        .is_missing_ansiblex = if (answer.ansiblex) |ansiblex| !ansiblex.ready else false,
-    };
+    return outcome;
 }
 
 /// A reply other than 200, in words; a status's meaning is promised, but `error`'s wording isn't, so it's only passed on.
@@ -549,6 +582,24 @@ fn markAreas(list: *AvoidList) void {
 /// Null for an id that isn't a system the map has.
 fn systemOf(place: Place) ?SystemIndex {
     return universe.findSystemById(std.math.cast(u32, place.id) orelse return null);
+}
+
+/// Leaves out any system the map doesn't have.
+fn routeOf(row: RouteRow, from: SystemIndex) Route {
+    var route: Route = .{ .jumps = row.jumps, .kills_last_hour = row.killsLastHour };
+    if (row.via) |via| route.via = systemOf(via);
+    route.add(from);
+    for (row.legs) |leg| {
+        if (universe.findSystemById(leg.to.id)) |system| route.add(system);
+    }
+    return route;
+}
+
+/// Null with no way planned, or one from a system the map doesn't have.
+fn sentRoute(row: SentRow) ?Route {
+    const route = row.route orelse return null;
+    if (route.legs.len == 0) return null;
+    return routeOf(route, systemOf(row.from orelse return null) orelse return null);
 }
 
 /// The options a plan and a send share; Eve Stars ignores the saved avoid list for the route's own ends.
@@ -812,6 +863,43 @@ test "parseSend sums up a partial send in one line, and only nobody set counts a
 
     const nobody = (try parseSend(arena.allocator(), "{\"to\":{\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"name\":\"Bravo\"},\"set\":false,\"said\":\"Not logged in.\"}]}")).notice();
     try testing.expect(nobody.is_failure);
+}
+
+test "a send shows the asked character's route, or the first set when they weren't sent" {
+    var arena = testArena();
+    defer arena.deinit();
+    const outcome = try parseSend(arena.allocator(),
+        \\{"to":{"id":30000144,"name":"Perimeter"},"sent":[
+        \\{"character":{"id":1,"name":"Alpha"},"from":{"id":30000139,"name":"Urlen"},"route":{"jumps":1,"killsLastHour":3,"via":null,
+        \\"legs":[{"from":{"id":30000139},"to":{"id":30000144},"by":"gate"}],"waypoints":[],"link":null},"set":false,"said":"Not logged in."},
+        \\{"character":{"id":2,"name":"Bravo"},"from":{"id":30000142,"name":"Jita"},"route":{"jumps":1,"killsLastHour":66,"via":null,
+        \\"legs":[{"from":{"id":30000142},"to":{"id":30000144},"by":"gate"}],"waypoints":[],"link":null},"set":true,"said":"The waypoint is set."},
+        \\{"character":{"id":3,"name":"Charlie"},"from":{"id":30000139,"name":"Urlen"},"route":{"jumps":1,"killsLastHour":3,"via":null,
+        \\"legs":[{"from":{"id":30000139},"to":{"id":30000144},"by":"gate"}],"waypoints":[],"link":null},"set":true,"said":"The waypoint is set."}]}
+    );
+    const jita = universe.findSystem("Jita").?;
+    const perimeter = universe.findSystem("Perimeter").?;
+    const urlen = universe.findSystem("Urlen").?;
+    const asked = outcome.shownRoutes("Charlie") orelse return error.TestExpectedRoutes;
+    try testing.expectEqual(1, asked.count);
+    try testing.expectEqual(perimeter, asked.to);
+    try testing.expectEqualStrings("Charlie", asked.traveler.slice());
+    try testing.expectEqualSlices(SystemIndex, &.{ urlen, perimeter }, asked.slice()[0].slice());
+    // Alpha was planned for, but not set.
+    for ([_][]const u8{ "", "Alpha" }) |name| {
+        const first = outcome.shownRoutes(name) orelse return error.TestExpectedRoutes;
+        try testing.expectEqualStrings("Bravo", first.traveler.slice());
+        try testing.expectEqual(jita, first.from);
+        try testing.expectEqual(66, first.slice()[0].kills_last_hour);
+    }
+}
+
+test "a send with nobody set on a route shows none" {
+    var arena = testArena();
+    defer arena.deinit();
+    const outcome = try parseSend(arena.allocator(), "{\"to\":{\"id\":30002187,\"name\":\"Amarr\"},\"sent\":[{\"character\":{\"id\":1,\"name\":\"Alpha\"},\"from\":{\"id\":30002187,\"name\":\"Amarr\"},\"route\":null,\"set\":false,\"code\":\"already_there\"}]}");
+    try testing.expectEqual(1, outcome.set_count);
+    try testing.expectEqual(null, outcome.shownRoutes("Alpha"));
 }
 
 test "parseSend counts a character already at the destination as done" {

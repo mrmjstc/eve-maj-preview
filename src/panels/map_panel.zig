@@ -394,7 +394,8 @@ pub const MapPanel = struct {
         }
         if (self.host.roster()) |roster| {
             scene.clients = roster.clients.items;
-            scene.active_source = roster.active;
+            // Not Roster.active, as a click on the map makes that the map.
+            scene.active_source = roster.last_client;
         }
         window.render(scene) catch |err| {
             slog.err("Failed to render Map Panel window: {}", .{err});

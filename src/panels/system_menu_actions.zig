@@ -25,6 +25,8 @@ pub const Actions = struct {
     /// Eve Stars'; borrowed for the call, and empty without one.
     token: []const u8,
     destinations: *Destinations,
+    /// Who a plan is for, and whose route shows after a send; borrowed for the call, and may be empty.
+    character_name: []const u8,
     now_ms: u64,
 
     /// Returns what's left for the panel showing the menu to do; null once it's all done.
@@ -54,7 +56,7 @@ pub const Actions = struct {
 
     /// `options` must outlive the request.
     pub fn routeRequest(self: *const Actions, options: *const evestars.RouteOptions) destinations_mod.RouteRequest {
-        return .{ .allocator = self.allocator, .token = self.token, .options = options, .now_ms = self.now_ms };
+        return .{ .allocator = self.allocator, .token = self.token, .options = options, .character_name = self.character_name, .now_ms = self.now_ms };
     }
 
     /// `zone` counts from 0, nearest the capital.

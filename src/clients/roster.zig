@@ -100,6 +100,8 @@ pub const Roster = struct {
     clients: std.ArrayList(Client),
     /// The foreground window, a client's or not, as App last saw it; only setActive writes it.
     active: ?WindowId = null,
+    /// The EVE client last seen in the foreground, kept while another window is there; it may have closed since.
+    last_client: ?WindowId = null,
     /// Every character the clients and profiles named this run, numbered even while names show, so hiding them renumbers nothing.
     names: NameBook = .{},
     /// Whether the running profile shows `names`' stand-ins; kept by control/restart.zig, which points each new profile at them.
@@ -162,6 +164,12 @@ pub const Roster = struct {
 
     pub fn contains(self: *const Roster, window: WindowId) bool {
         return self.indexOf(window) != null;
+    }
+
+    /// Empty before any client had focus, and once that client has closed.
+    pub fn lastCharacterName(self: *const Roster) []const u8 {
+        const client = self.byWindow(self.last_client orelse return "") orelse return "";
+        return client.character_name;
     }
 
     /// Whether there's a second client to switch to, at the login screen or not; a window filter's windows count.
@@ -253,6 +261,8 @@ pub const Roster = struct {
 
     pub fn setActive(self: *Roster, window: ?WindowId) void {
         self.active = window;
+        const focused = window orelse return;
+        if (self.isEveClient(focused)) self.last_client = focused;
     }
 
     /// After control/activation.zig brings `window` forward: dismisses the alerts a click clears.
@@ -545,6 +555,21 @@ test "a second window makes several clients, even at the login screen" {
     try testing.expect(!roster.hasSeveralClients());
     roster.sync(&windows);
     try testing.expect(roster.hasSeveralClients());
+}
+
+test "the last client stays known while another window has focus" {
+    var roster: Roster = .init(testing.allocator);
+    defer roster.deinit();
+    roster.sync(&.{testWindow(1, "Alpha", 100)});
+    roster.setActive(.fromInt(1));
+    roster.setActive(.fromInt(9));
+    try testing.expectEqual(WindowId.fromInt(9), roster.active);
+    try testing.expectEqual(WindowId.fromInt(1), roster.last_client);
+    roster.setActive(null);
+    try testing.expectEqual(WindowId.fromInt(1), roster.last_client);
+    try testing.expectEqualStrings("Alpha", roster.lastCharacterName());
+    roster.sync(&.{});
+    try testing.expectEqualStrings("", roster.lastCharacterName());
 }
 
 test "a window gone from Scout's list leaves the roster" {

@@ -48,6 +48,11 @@ pub const Marks = struct {
         return null;
     }
 
+    /// Who a route is planned from and sent to: the active client, or the only one before any has had focus.
+    pub fn routed(self: *const Marks) ?Mark {
+        return self.active() orelse if (self.count == 1) self.items[0] else null;
+    }
+
     pub fn countAt(self: *const Marks, system: SystemIndex) usize {
         var count: usize = 0;
         for (self.slice()) |mark| {
@@ -146,6 +151,17 @@ test "the active client is named ahead of one listed before it, for its system a
     try testing.expectEqualStrings("Beta", marks.leadOf(jita).?.character_name);
     try testing.expectEqualStrings("Beta", marks.leadIn(universe.systemInfo(jita).region).?.character_name);
     try testing.expectEqualStrings("Beta", marks.active().?.character_name);
+}
+
+test "a route is for the active client, or for the only one, but never for one of several" {
+    var marks: Marks = .{};
+    try testing.expectEqual(null, marks.routed());
+    _ = marks.add(testMark("Jita", "Alpha", false));
+    try testing.expectEqualStrings("Alpha", marks.routed().?.character_name);
+    _ = marks.add(testMark("Jita", "Beta", false));
+    try testing.expectEqual(null, marks.routed());
+    _ = marks.add(testMark("Perimeter", "Gamma", true));
+    try testing.expectEqualStrings("Gamma", marks.routed().?.character_name);
 }
 
 test "clients are counted and named by the system they're in" {

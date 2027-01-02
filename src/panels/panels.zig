@@ -93,6 +93,7 @@ pub const Panels = struct {
         if (self.sources) |*sources| {
             const now_ms = clock.Ticks.now().ms;
             self.destinations.pump(allocator, sources.global.evestars_token, now_ms);
+            if (self.map.host.roster()) |roster| self.destinations.clearOnArrival(roster);
             self.pilots.pump(allocator, now_ms);
             if (config.intel_panel.look_up_pilots and self.isShown(.intel, config, presence)) self.pilots.ask(allocator, &sources.intel.history, now_ms);
         }

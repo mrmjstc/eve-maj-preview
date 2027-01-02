@@ -731,7 +731,7 @@ pub const MapPanelWindow = struct {
         return areas.sideBottom() - header_height - row_count * row_height - look.CARD_GAP;
     }
 
-    /// At the head of the right column, as what was asked for last; it stays until its header closes it.
+    /// At the head of the right column, as what was asked for last; it stays until its header closes it or its character arrives.
     fn placeRouteCard(self: *const MapPanelWindow, areas: look.Areas, fonts: MapFonts) ?look.ListCard {
         if (self.state.route_count == 0) return null;
         return .init(areas, .{

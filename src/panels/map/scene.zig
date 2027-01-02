@@ -32,6 +32,7 @@ const Traffic = traffic_mod.Traffic;
 pub const Scene = struct {
     /// Borrowed for one render.
     clients: []const Client = &.{},
+    /// The last client that had focus, even while the map or another app has it now.
     active_source: ?window_id.WindowId = null,
     /// Borrowed for one render.
     stats: ?*const Snapshot,

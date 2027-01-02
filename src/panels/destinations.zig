@@ -1,12 +1,14 @@
-//! The panels' Eve Stars state: who can be sent a destination, the account's Ansiblex gates and avoid list, a planned route, a spread over a constellation, and how each call turned out; main thread only.
+//! The panels' Eve Stars state: who can be sent a destination, the account's Ansiblex gates and avoid list, the routes shown, a spread over a constellation, and how each call turned out; main thread only.
 const std = @import("std");
 const evestars = @import("../map/evestars.zig");
 const evestars_feed = @import("../map/evestars_feed.zig");
 const constellation_split = @import("../map/constellation_split.zig");
 const universe = @import("../map/universe.zig");
+const roster_mod = @import("../clients/roster.zig");
 const log = @import("../log.zig");
 
 const Notice = evestars.Notice;
+const Roster = roster_mod.Roster;
 const SystemIndex = universe.SystemIndex;
 const slog = log.Scoped("destinations");
 
@@ -34,7 +36,17 @@ pub const RouteRequest = struct {
     token: []const u8,
     /// Borrowed for the call.
     options: *const evestars.RouteOptions,
+    /// Who a plan is for, and whose route shows after a send, else the first one set; borrowed for the call, and may be empty.
+    character_name: []const u8,
     now_ms: u64,
+};
+
+/// What a send that sets somebody does to the routes shown.
+const RouteChange = union(enum) {
+    /// For a route sent from the card, which goes on listing the others.
+    none,
+    /// To the route of the character with this name, or of the first one set when they weren't sent.
+    replace: evestars.Text,
 };
 
 /// Characters spread over a sov timer's constellation, sent one system at a time, as Eve Stars sets one destination per call.
@@ -97,8 +109,12 @@ pub const Destinations = struct {
     avoid_change_count: u32 = 0,
     /// avoid_change_count when the newest read started.
     avoid_read_change_count: u32 = 0,
-    /// The ways to the system Show Route was asked for; null while none is shown.
+    /// The ways to the system Show Route was asked for, or the one last set as a destination; null while none is shown.
     routes: ?evestars.Routes = null,
+    /// For the send under way.
+    route_change: RouteChange = .none,
+    /// Who the plan under way is for.
+    planned_traveler: evestars.Text = .{},
     /// Null while no spread is under way.
     spread: ?Spread = null,
     /// Raised by anything shown changing, for the render signature.
@@ -191,6 +207,7 @@ pub const Destinations = struct {
             self.showFailureText(.print("A route is still being planned: try again shortly", .{}), now_ms);
             return;
         }
+        self.planned_traveler = .print("{s}", .{request.character_name});
         self.showWaiting(.print("Planning {s} to {s}", .{ universe.systemName(from), universe.systemName(to) }), now_ms);
     }
 
@@ -199,28 +216,31 @@ pub const Destinations = struct {
         self.revision +%= 1;
     }
 
-    /// Sets the shown route at `route_index` for the character called `character_name`, sending an alternative through the system it goes via.
-    pub fn sendRoute(self: *Destinations, request: RouteRequest, route_index: usize, character_name: []const u8) void {
+    /// Per tick: clears the routes shown once the character they're for is where they lead.
+    pub fn clearOnArrival(self: *Destinations, roster: *const Roster) void {
+        const routes = if (self.routes) |*shown| shown else return;
+        const traveler = roster.byName(routes.traveler.slice()) orelse return;
+        if (traveler.system == routes.to) self.clearRoute();
+    }
+
+    /// Sets the shown route at `route_index` for the request's character, sending an alternative through the system it goes via.
+    pub fn sendRoute(self: *Destinations, request: RouteRequest, route_index: usize) void {
         const routes = if (self.routes) |*shown| shown else return;
         if (route_index >= routes.count) return;
-        const target = self.characterNamed(character_name) orelse {
-            self.showFailureText(.print("{s} isn't online on your Eve Stars account", .{character_name}), request.now_ms);
+        const target = self.characterNamed(request.character_name) orelse {
+            self.showFailureText(.print("{s} isn't online on your Eve Stars account", .{request.character_name}), request.now_ms);
             return;
         };
         var pinned = request.options.*;
         pinned.via_id = if (routes.routes[route_index].via) |via| universe.systemInfo(via).id else null;
         var pinned_request = request;
         pinned_request.options = &pinned;
-        self.send(pinned_request, target, routes.to);
+        self.sendTarget(pinned_request, target, routes.to, .none);
     }
 
-    /// Sets `system` as the destination of `target`, or says why it can't be.
+    /// Sets `system` as the destination of `target` and shows the way there, or says why it can't be.
     pub fn send(self: *Destinations, request: RouteRequest, target: *const evestars.Target, system: SystemIndex) void {
-        if (!target.can_send) {
-            self.showFailureText(.print("{s}: {s}", .{ target.name.slice(), target.why.slice() }), request.now_ms);
-            return;
-        }
-        self.startSend(request, system, &.{target.id}, .print("Setting {s} for {s}", .{ universe.systemName(system), target.name.slice() }));
+        self.sendTarget(request, target, system, .{ .replace = .print("{s}", .{request.character_name}) });
     }
 
     /// Sets `system` as the destination of every character that can take it, by id rather than `all`, which would count the offline ones too.
@@ -236,7 +256,7 @@ pub const Destinations = struct {
             self.showFailureText(.print("No characters can take a route", .{}), request.now_ms);
             return;
         }
-        self.startSend(request, system, character_ids[0..character_count], .print("Setting {s} for {d} {s}", .{ universe.systemName(system), character_count, characterNoun(character_count) }));
+        self.startSend(request, system, character_ids[0..character_count], .{ .replace = .print("{s}", .{request.character_name}) }, .print("Setting {s} for {d} {s}", .{ universe.systemName(system), character_count, characterNoun(character_count) }));
     }
 
     /// Spreads every character that can take a route over `timer_system`'s constellation.
@@ -332,7 +352,9 @@ pub const Destinations = struct {
         }
         if (self.feed.plan.take()) |reply| {
             switch (reply) {
-                .answer => |routes| {
+                .answer => |answer| {
+                    var routes = answer;
+                    routes.traveler = self.planned_traveler;
                     if (routes.count == 0) {
                         self.routes = null;
                         self.showFailureText(.print("Eve Stars found no route to {s}", .{universe.systemName(routes.to)}), now_ms);
@@ -352,7 +374,10 @@ pub const Destinations = struct {
             if (self.spread) |*running| {
                 self.takeSpreadReply(running, reply, now_ms);
             } else switch (reply) {
-                .answer => |outcome| self.showResult(outcome.notice(), now_ms),
+                .answer => |*outcome| {
+                    self.showSentRoute(outcome);
+                    self.showResult(outcome.notice(), now_ms);
+                },
                 .failure => |failure| self.showFailure(failure, now_ms),
             }
         }
@@ -426,8 +451,16 @@ pub const Destinations = struct {
         return self.feed.send.isBusy() or self.spread != null;
     }
 
+    fn sendTarget(self: *Destinations, request: RouteRequest, target: *const evestars.Target, system: SystemIndex, route_change: RouteChange) void {
+        if (!target.can_send) {
+            self.showFailureText(.print("{s}: {s}", .{ target.name.slice(), target.why.slice() }), request.now_ms);
+            return;
+        }
+        self.startSend(request, system, &.{target.id}, route_change, .print("Setting {s} for {s}", .{ universe.systemName(system), target.name.slice() }));
+    }
+
     /// `sending_text` shows until the reply does.
-    fn startSend(self: *Destinations, request: RouteRequest, system: SystemIndex, target_ids: []const u64, sending_text: evestars.Text) void {
+    fn startSend(self: *Destinations, request: RouteRequest, system: SystemIndex, target_ids: []const u64, route_change: RouteChange, sending_text: evestars.Text) void {
         const now_ms = request.now_ms;
         if (self.refusesWhileSpreading(now_ms)) return;
         const has_started = self.feed.startSend(request.allocator, request.token, universe.systemInfo(system).id, target_ids, request.options) catch |err| blk: {
@@ -438,7 +471,18 @@ pub const Destinations = struct {
             self.showFailureText(.print("A destination is still being set: try again shortly", .{}), now_ms);
             return;
         }
+        self.route_change = route_change;
         self.showWaiting(sending_text, now_ms);
+    }
+
+    /// Keeps the routes shown when nobody was set on a new one; the caller's notice raises the revision.
+    fn showSentRoute(self: *Destinations, outcome: *const evestars.SendOutcome) void {
+        switch (self.route_change) {
+            .none => {},
+            .replace => |name| if (outcome.shownRoutes(name.slice())) |routes| {
+                self.routes = routes;
+            },
+        }
     }
 
     /// Kept out of startSend, so a test can call it without linking curl, which the feed's thread needs.
@@ -509,6 +553,36 @@ fn testSpread() Spread {
 
 fn testOutcome(set_count: usize) evestars.SendOutcome {
     return .{ .to_name = .print("Jita", .{}), .set_count = set_count, .sent_count = 1 };
+}
+
+/// Jita to Perimeter, for one character.
+fn testRoutedOutcome() evestars.SendOutcome {
+    const jita = universe.findSystem("Jita").?;
+    const perimeter = universe.findSystem("Perimeter").?;
+    var outcome = testOutcome(1);
+    outcome.to = perimeter;
+    outcome.routes[0] = .{ .character_name = .print("Alpha", .{}), .route = .{ .system_count = 2, .jumps = 1 } };
+    outcome.routes[0].route.systems[0..2].* = .{ jita, perimeter };
+    outcome.route_count = 1;
+    return outcome;
+}
+
+/// Alpha and Beta, neither anywhere yet.
+fn testRoster() Roster {
+    var roster: Roster = .init(testing.allocator);
+    roster.sync(&.{
+        .{ .window = .fromInt(1), .is_eve_client = true, .character_name = "Alpha", .process_id = 0, .logged_in_at = .{ .ms = 1 } },
+        .{ .window = .fromInt(2), .is_eve_client = true, .character_name = "Beta", .process_id = 0, .logged_in_at = .{ .ms = 1 } },
+    });
+    return roster;
+}
+
+/// Two ways to Amarr are shown for Alpha, with a send under way.
+fn testShowingRoutes(route_change: RouteChange) Destinations {
+    return .{
+        .routes = .{ .from = universe.findSystem("Jita").?, .to = universe.findSystem("Amarr").?, .traveler = .print("Alpha", .{}), .count = 2 },
+        .route_change = route_change,
+    };
 }
 
 test "an avoid list read with no change since it began replaces the list shown" {
@@ -596,6 +670,58 @@ test "a plan with no routes clears the routes shown and says so" {
     try testing.expect(destinations.routes == null);
     const notice = destinations.notice orelse return error.TestExpectedNotice;
     try testing.expect(notice.is_failure);
+}
+
+test "setting a destination shows its route in place of those shown" {
+    var destinations = testShowingRoutes(.{ .replace = .{} });
+    defer destinations.deinit();
+    try deliver(&destinations.feed.send, .{ .answer = testRoutedOutcome() });
+    destinations.poll(0);
+    const routes = destinations.routes orelse return error.TestExpectedRoutes;
+    try testing.expectEqual(universe.findSystem("Perimeter").?, routes.to);
+    try testing.expectEqual(1, routes.count);
+}
+
+test "a route sent from the card leaves the others listed" {
+    var destinations = testShowingRoutes(.none);
+    defer destinations.deinit();
+    try deliver(&destinations.feed.send, .{ .answer = testRoutedOutcome() });
+    destinations.poll(0);
+    const routes = destinations.routes orelse return error.TestExpectedRoutes;
+    try testing.expectEqual(universe.findSystem("Amarr").?, routes.to);
+}
+
+test "a send that sets nobody keeps the routes shown" {
+    var destinations = testShowingRoutes(.{ .replace = .{} });
+    defer destinations.deinit();
+    try deliver(&destinations.feed.send, .{ .answer = testOutcome(0) });
+    destinations.poll(0);
+    const routes = destinations.routes orelse return error.TestExpectedRoutes;
+    try testing.expectEqual(universe.findSystem("Amarr").?, routes.to);
+}
+
+test "a route clears once its own character arrives" {
+    var destinations = testShowingRoutes(.none);
+    defer destinations.deinit();
+    var roster = testRoster();
+    defer roster.deinit();
+    try roster.updateSystem(.fromInt(1), "Jita", 0, null);
+    try roster.updateSystem(.fromInt(2), "Amarr", 0, null);
+    destinations.clearOnArrival(&roster);
+    try testing.expect(destinations.routes != null);
+    try roster.updateSystem(.fromInt(1), "Amarr", 0, null);
+    destinations.clearOnArrival(&roster);
+    try testing.expectEqual(null, destinations.routes);
+    try testing.expectEqual(1, destinations.revision);
+}
+
+test "a planned route is for the character it was asked for" {
+    var destinations: Destinations = .{ .planned_traveler = .print("Alpha", .{}) };
+    defer destinations.deinit();
+    try deliver(&destinations.feed.plan, .{ .answer = .{ .from = universe.findSystem("Jita").?, .to = universe.findSystem("Amarr").?, .count = 1 } });
+    destinations.poll(0);
+    const routes = destinations.routes orelse return error.TestExpectedRoutes;
+    try testing.expectEqualStrings("Alpha", routes.traveler.slice());
 }
 
 test "a notice goes once its time is up" {

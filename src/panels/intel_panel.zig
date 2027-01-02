@@ -725,6 +725,7 @@ fn runMenuAction(context: *anyopaque, action: system_menu.Action, system: System
         .store = window.store,
         .token = links.global.evestars_token,
         .destinations = links.destinations,
+        .character_name = if (window.host.roster()) |roster| roster.lastCharacterName() else "",
         .now_ms = clock.Ticks.now().ms,
     };
     const panel_action = actions.run(action, system);

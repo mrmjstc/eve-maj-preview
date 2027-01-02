@@ -627,29 +627,30 @@ fn menuActions(window: *const MapPanelWindow, destinations: *Destinations) Actio
         .store = window.store,
         .token = window.evestarsToken(),
         .destinations = destinations,
+        .character_name = if (window.state.marks.routed()) |routed| routed.character_name else "",
         .now_ms = clock.Ticks.now().ms,
     };
 }
 
-/// From the active client's system, which is where a route sent to it would start.
+/// From the system of Marks.routed's client, which is where a route sent to it would start.
 fn planRoute(window: *const MapPanelWindow, actions: *const Actions, system: SystemIndex) void {
-    const active = window.state.marks.active() orelse {
+    const routed = window.state.marks.routed() orelse {
         actions.destinations.showFailureText(.print("Switch to a client to plan from where it is", .{}), actions.now_ms);
         return;
     };
     const options = system_menu_actions.routeOptions(window.config);
-    actions.destinations.planRoute(actions.routeRequest(&options), active.system, system);
+    actions.destinations.planRoute(actions.routeRequest(&options), routed.system, system);
 }
 
-/// Sets the route for the active client's character, who it was planned from.
+/// Sets the route for Marks.routed's character, which may have changed since the route was planned.
 fn sendRouteRow(window: *const MapPanelWindow, destinations: *Destinations, row_index: usize) void {
     const actions = menuActions(window, destinations);
-    const active = window.state.marks.active() orelse {
+    if (actions.character_name.len == 0) {
         destinations.showFailureText(.print("Switch to a client to send it the route", .{}), actions.now_ms);
         return;
-    };
+    }
     const options = system_menu_actions.routeOptions(window.config);
-    destinations.sendRoute(actions.routeRequest(&options), row_index, active.character_name);
+    destinations.sendRoute(actions.routeRequest(&options), row_index);
 }
 
 /// Opens the Pinned card on a pin, so the system shows there.

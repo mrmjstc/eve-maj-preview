@@ -22,6 +22,7 @@
 - Import Settings: hidden characters, client windows, thumbnail sizes, display names, fonts, alerts, more hotkeys and EVE-O Preview's cycle groups, Plus included
 
 ### Changed
+- Map: Set Destination also draws the route on the map, and a route goes once its character arrives
 - Map: a white pin marks each character's system, with a count when there's more than one and their names on hover, replacing Show Character Names; the selected system's ring is white too
 - Map: Sov colors are easier to tell apart, each picked to suit the alliance's logo but unlike the others', and alliances with no logo no longer share one color
 - Map: gates leaving a constellation or region are dashed, Ansiblex gates are solid arcs, and picking a system already in view no longer moves the map
@@ -42,6 +43,7 @@
 
 ### Fixed
 - Panels and thumbnail spaces moving after a restart when far from the primary monitor, and the Map coming back once closed or hidden (thanks Z4NR34L)
+- Map: Show Route asking you to switch to a client, and Reset View forgetting the active client's region, once the Map was clicked
 - Map: gate lines and Ansiblex arcs running through systems they don't connect, planned routes not following Ansiblex arcs, and a hidden Map only flashing up when an Intel Panel row is clicked
 - Alert History not marking alerts as new if they arrived while it was hidden, and cutting off a merged alert's names in a wide panel
 - Intel Panel: reports none of your characters can reach showing as 0 jumps away
