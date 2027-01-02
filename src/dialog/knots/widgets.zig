@@ -36,8 +36,6 @@ pub const COLOR_PARTS: ColorPicker.Parts = .{
 };
 /// Movement under this is a click, not a drag; matches knots' own click slop (press_drag_threshold_sq).
 pub const DRAG_THRESHOLD = 8;
-/// The label of crossButton, and of a hotkey combo's own remove badge.
-pub const CROSS = "\u{00D7}";
 const ADD_OPEN_CLIENTS = "Add Open Clients";
 /// How long a confirm button waits for its second click.
 const CONFIRM_TIMEOUT_MS = 2000;
@@ -1204,15 +1202,13 @@ pub const Widgets = struct {
         return is_clicked and self.takeConfirmClick(context, button_key);
     }
 
-    /// crossButton that asks for a second click, showing OK meanwhile; it can't be clicked while `is_enabled` is false.
-    pub fn confirmCrossButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8, is_enabled: bool) !bool {
-        const is_confirmed = if (is_enabled) try self.confirmButton(context, key, CROSS, "OK", &style.icon_button_danger_text, &style.icon_button_confirm) else blk: {
-            _ = try context.interact(Button{ .key = key, .label = CROSS, .disabled = true, .style = &style.icon_button_disabled_text });
-            break :blk false;
-        };
-        const is_armed = self.pending.confirm_key == key.hash();
-        try context.ui().setAccessibilityName(key.hash(), if (is_armed) try joinedName(context, name, lang.text("OK")) else name);
-        return is_confirmed;
+    /// crossButton that asks for a second click, showing OK meanwhile.
+    pub fn confirmCrossButton(self: *Widgets, context: *ui.Frame, key: ui.Key, name: []const u8) !bool {
+        if (!self.isConfirmArmed(context, key)) return try crossButton(context, key, name) and self.takeConfirmClick(context, key);
+        const ok = lang.text("OK");
+        const is_clicked = (try context.interact(Button{ .key = key, .label = ok, .style = &style.icon_button_confirm })).clicked;
+        try context.ui().setAccessibilityName(key.hash(), try joinedName(context, name, ok));
+        return is_clicked and self.takeConfirmClick(context, key);
     }
 
     /// Above a tab's sections, for what's as it should be but still holds something back, so without the caution colour.
@@ -1904,11 +1900,10 @@ pub fn quietIconButton(context: *ui.Frame, key: ui.Key, glyph: glyphs.Glyph, nam
     return tintedGlyphButton(context, key, glyph, name, "", if (is_lit) &style.icon_button else &style.icon_button_quiet, false, if (is_lit) style.TEXT else style.MUTED);
 }
 
-/// A red × that clears or removes something; `name`, already translated, says what to a screen reader.
+/// A × that clears or removes something, red under the pointer; `name`, already translated, says what to a screen reader.
 pub fn crossButton(context: *ui.Frame, key: ui.Key, name: []const u8) !bool {
-    const is_clicked = (try context.interact(Button{ .key = key, .label = CROSS, .style = &style.icon_button_danger_text })).clicked;
-    try context.ui().setAccessibilityName(key.hash(), name);
-    return is_clicked;
+    const color = if (context.ui().isHoveredWithin(key.hash())) style.DESTRUCTIVE else style.MUTED;
+    return tintedGlyphButton(context, key, .window_close, name, "", &style.icon_button_danger, false, color);
 }
 
 /// Accent text with a hand cursor on hover; true when clicked.

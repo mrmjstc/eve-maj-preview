@@ -29,6 +29,8 @@ const slog = log.Scoped("dialog_knots");
 const SET_KEY = "Set key";
 const ADD_KEY = "Add another key";
 const RECORDING_PROMPT = "Press keys...";
+/// On the badge that removes a combo.
+const CROSS = "\u{00D7}";
 /// Each combo, and the "or" before it, gets a key indexed from these, clear of the field's other parts.
 const COMBO_KEY_BASE = 20;
 const OR_KEY_BASE = 30;
@@ -291,7 +293,7 @@ pub const Recorder = struct {
             badge.* = style.hotkey_remove.with(.{
                 .offset = .{ box.w() - keycaps.size.combo_padding_x - style.HOTKEY_REMOVE_SIZE + style.HOTKEY_REMOVE_OVERHANG, -style.HOTKEY_REMOVE_OVERHANG },
             });
-            if ((try context.interact(Button{ .key = remove_key, .label = widgets_mod.CROSS, .style = badge })).clicked) action = .remove;
+            if ((try context.interact(Button{ .key = remove_key, .label = CROSS, .style = badge })).clicked) action = .remove;
             const remove_name = try lang.format(context.arena(), "Remove {name}", .{ .name = combo_name });
             try ui_state.setAccessibilityName(remove_key.hash(), try self.widgets.rowAction(context, remove_name));
         }

@@ -72,7 +72,7 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
             window.host.restoreBackup(backup, parsed.name);
             context.requestRedraw();
         }
-        if (try window.widgets.confirmCrossButton(context, ROW_KEY.indexed(index).indexed(3), try window.widgets.rowAction(context, lang.text("Delete Backup")), true)) {
+        if (try window.widgets.confirmCrossButton(context, ROW_KEY.indexed(index).indexed(3), try window.widgets.rowAction(context, lang.text("Delete Backup")))) {
             profiles.request(window, .delete_backup, backup, null);
         }
         try row.close(context);

@@ -145,7 +145,7 @@ fn regionRow(window: *Window, context: *ui.Frame, space_id: u32) !void {
     const row = try window.widgets.openWrappingBinding(context, .str("knots.placement.region"), "Region");
     if (current != null and try widgets.glyphButton(context, .str("knots.placement.region.edit"), .pencil, "Edit", &style.add_button, false)) window.host.startRegionSelect(space_id, true);
     if (try widgets.glyphButton(context, .str("knots.placement.region.draw"), .crosshair, "Draw", &style.add_button, false)) window.host.startRegionSelect(space_id, false);
-    if (current != null and try window.widgets.confirmCrossButton(context, .str("knots.placement.region.clear"), lang.text("Clear Region"), true)) region.clear(window.session, space_id);
+    if (current != null and try window.widgets.confirmCrossButton(context, .str("knots.placement.region.clear"), lang.text("Clear Region"))) region.clear(window.session, space_id);
     try row.close(context);
 }
 

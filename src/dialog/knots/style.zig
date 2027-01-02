@@ -847,7 +847,6 @@ pub const icon_button: Style = plain_button.with(.{ .width = .fixed(CONTROL_HEIG
 pub const icon_button_quiet: Style = icon_button.with(.{ .background = .transparent, .border_color = .transparent });
 /// icon_button for what removes something, reddening under the pointer.
 pub const icon_button_danger: Style = icon_button.with(.{ .hover = danger_button.hover });
-pub const icon_button_disabled: Style = disabled_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
 
 pub const danger_button: Style = plain_button.with(.{
     .hover = &.{
@@ -1275,18 +1274,6 @@ pub const overlay_text: Style = .{
     .active = &.{ .state_layer = 0 },
 };
 
-/// An icon button with a text glyph, e.g. × to clear a region.
-pub const icon_button_danger_text: Style = icon_button.with(.{
-    .foreground = .{ .color = MUTED },
-    .font_size = .{ .px = 15 },
-    .hover = &.{
-        .background = .{ .color = SURFACE },
-        .border_color = .{ .color = DESTRUCTIVE },
-        .foreground = .{ .color = DESTRUCTIVE },
-        .state_layer = 0,
-    },
-});
-pub const icon_button_disabled_text: Style = icon_button_disabled.with(.{ .font_size = .{ .px = 15 } });
 pub const icon_button_confirm: Style = confirm_button.with(.{ .width = .fixed(CONTROL_HEIGHT), .padding = .all(0), .justify = .center });
 
 /// widgets.openBench's list beside the selected item's details.
