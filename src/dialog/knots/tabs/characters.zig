@@ -40,7 +40,7 @@ const OPAQUE = 0xFF000000;
 
 const HIDE_FLAGS = [_]Flag{
     .{ .field = "hide_thumbnail", .label = "Hide Thumbnail", .hint = "Its row in the Client List still shows." },
-    .{ .field = "hide_from_client_list", .label = "Hide from Client List", .hint = "Its thumbnail still shows." },
+    .{ .field = "hide_from_client_list", .label = "Hide From Client List", .hint = "Its thumbnail still shows." },
 };
 const EXCEPTION_FLAGS = [_]Flag{
     .{ .field = "exclude_from_auto_move", .label = "Never Move Its Window", .hint = "Restore Saved Position skips it." },

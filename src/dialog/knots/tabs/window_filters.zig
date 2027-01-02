@@ -96,11 +96,11 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, index: usize
     try window.bind.toggle(context, filter, "enabled", "Enabled");
     window.widgets.describeRow("Leave blank to match by executable alone.");
     const classes = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.filter.classes").indexed(index), "Window Classes");
-    try window.bind.csvBox(context, filter, "class_names", "e.g., trinityWindow");
+    try window.bind.csvBox(context, filter, "class_names", "e.g. trinityWindow");
     try classes.close(context);
     window.widgets.describeRow("Separate names with commas.");
     const executables = try window.widgets.openWrappingBinding(context, ui.Key.str("knots.filter.exes").indexed(index), "Executable Names");
-    try window.bind.csvBox(context, filter, "executable_names", "e.g., exefile.exe");
+    try window.bind.csvBox(context, filter, "executable_names", "e.g. exefile.exe");
     try executables.close(context);
     window.widgets.describeRow("Fills in this filter from an open window.");
     const is_picking = if (window.window_filters.picker) |open_picker| open_picker.index == index else false;
@@ -128,7 +128,7 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, filter: Fi
     _ = try name_box.open(context);
     const name_before = try arena.dupe(u8, filter.get("name"));
     const name_field = try window.widgets.openField(context, .str("knots.filter.name"), "Filter Name", "");
-    try window.bind.textBox(context, filter, "name", "e.g., EVE Online");
+    try window.bind.textBox(context, filter, "name", "e.g. EVE Online");
     try name_field.close(context);
     try name_box.close(context);
     const name_after = filter.get("name");

@@ -201,7 +201,7 @@ pub const Page = enum {
     pub fn label(self: Page) []const u8 {
         return switch (self) {
             .app => "App",
-            .logs_and_prices => "Logs & Prices",
+            .logs_and_prices => "Logs and Prices",
             .about => "About",
             .client_windows => "Windows",
             .window_filters => "Window Filters",

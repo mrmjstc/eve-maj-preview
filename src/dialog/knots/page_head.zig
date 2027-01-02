@@ -110,7 +110,7 @@ fn controls(window: *Window, context: *ui.Frame, mode: Mode, open_page: Page) !v
         },
         // On both tabs it chooses between, so either can be turned on from the other.
         .client_list => try modePicker(window, context, "view_mode", VIEW_MODE_LABEL, &VIEW_MODE_LABELS),
-        .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Thumbnails are placed", &PLACEMENT_MODE_LABELS),
+        .placement => if (window.session.showsThumbnails()) try modePicker(window, context, "placement_mode", "Place Thumbnails", &PLACEMENT_MODE_LABELS),
         // Simple Mode has too few to filter.
         .hotkeys => if (mode != .simple) try hotkeys.filter(window, context, open_page),
         .overview, .general, .characters, .hotkey_groups, .client_windows, .performance, .map, .intel, .mouse, .alerts, .notification_history => {},

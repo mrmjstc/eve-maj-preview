@@ -3,6 +3,7 @@ const ui = @import("ui");
 const build_options = @import("build_options");
 const shell = @import("../../../platform/shell.zig");
 const style = @import("../style.zig");
+const tab = @import("../tab.zig");
 const widgets = @import("../widgets.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
@@ -35,12 +36,16 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
 fn app(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "About", .{});
     try brand(window, context);
-    window.widgets.describeRow("Set Log Level to Debug first, so the log shows what happened.");
+    window.widgets.describeRow(switch (tab.Mode.current(window.session.global().target)) {
+        .simple, .standard => "Switch to Advanced and set Log Level to Debug first.",
+        .advanced => "Set Log Level to Debug first, so the log shows what happened.",
+    });
     try linkRow(window, context, .str("knots.about.bug"), "Report a Bug", "Report Bug", BUG_REPORT_URL);
     window.widgets.describeRow("Or say what you'd change about one that's here.");
     try linkRow(window, context, .str("knots.about.feature"), "Request a Feature", "Request Feature", FEATURE_REQUEST_URL);
     window.widgets.describeRow("DM me for help, bugs or requests.");
     try linkRow(window, context, .str("knots.about.discord"), "Discord", "View Profile", DISCORD_URL);
+    window.widgets.describeRow("Read it, build it yourself or send a change.");
     try linkRow(window, context, .str("knots.about.source"), "Source Code", "Open GitHub", REPOSITORY_URL);
     try card.close(context);
 }
@@ -84,7 +89,7 @@ fn thanks(window: *Window, context: *ui.Frame) !void {
     const card = try window.widgets.openCard(context, "Thanks", .{});
     const box = Rect{ .key = .src(@src()), .style = &style.card_text_box };
     _ = try box.open(context);
-    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Everyone in the APM special interest group for their feedback"), .style = &style.card_text });
+    try context.e(Text{ .selectable = false, .key = .src(@src()), .content = lang.text("Everyone in the APM special interest group for their feedback."), .style = &style.card_text });
     var start: usize = 0;
     while (start < THANKS.len) : (start += THANKS_COLUMNS) {
         const row = Rect{ .key = ui.Key.str("knots.about.thanks.row").indexed(start), .style = &style.thanks_row };

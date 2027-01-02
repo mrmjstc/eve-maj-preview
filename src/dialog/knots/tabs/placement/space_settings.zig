@@ -128,7 +128,7 @@ fn takerText(context: *ui.Frame, items: []const config.ThumbnailSpace, kind: Des
 /// Returns whether the space is to be removed.
 fn nameRow(window: *Window, context: *ui.Frame, space: SpaceRef, shown_name: []const u8) !bool {
     const row = try window.widgets.openStackedBinding(context, .str("knots.placement.name"), "Name");
-    try window.bind.textBox(context, space, "name", "e.g., Miners");
+    try window.bind.textBox(context, space, "name", "e.g. Miners");
     const is_removed = try window.widgets.deleteButton(context, .str("knots.placement.remove"), try lang.format(context.arena(), "Remove {name}", .{ .name = shown_name }));
     try row.close(context);
     return is_removed;

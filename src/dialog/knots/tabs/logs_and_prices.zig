@@ -1,4 +1,4 @@
-//! The General tab's Logs & Prices page: reading EVE's logs, then what mined ore is worth; main thread only.
+//! The General tab's Logs and Prices page: reading EVE's logs, then what mined ore is worth; main thread only.
 const ui = @import("ui");
 const chatlog = @import("chatlog.zig");
 const mining = @import("mining.zig");

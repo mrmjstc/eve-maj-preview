@@ -227,7 +227,7 @@ fn apps(window: *Window, context: *ui.Frame) !void {
 fn newApp(window: *Window, context: *ui.Frame) !void {
     const count = window.session.global().target.app_hotkeys.items.len;
     const typed = &window.app_hotkeys.new_app;
-    const row = try openAddRow(window, context, NEW_APP_KEY, typed, "e.g., Discord.exe");
+    const row = try openAddRow(window, context, NEW_APP_KEY, typed, "e.g. Discord.exe");
     if (try pickButton(window, context, NEW_APP_KEY.indexed(PICK_INDEX))) window_picker.open(&window.status, window.allocator, &window.app_hotkeys.picker, count);
     if (try isAddAsked(window, context, NEW_APP_KEY, "Add App")) {
         const name = std.mem.trim(u8, typed.items, " ");
