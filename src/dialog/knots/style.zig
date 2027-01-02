@@ -80,7 +80,8 @@ pub const theme: ui.Theme = blk: {
     result.highlighted = TEXT;
     result.toned = BORDER_STRONG;
     result.dimmed = MUTED;
-    result.scrollbar_track_color = BACKGROUND;
+    // Scrolling lists sit on cards, whose fill differs from the window's.
+    result.scrollbar_track_color = .transparent;
     result.scrollbar_thumb_color = BORDER;
     result.scrollbar_thumb_hover_color = BORDER_STRONG;
     break :blk result;
@@ -1379,11 +1380,14 @@ pub const alert_header_next: Style = table_header.with(.{ .height = .fixed(38), 
 pub const alert_header_title: Style = .{ .width = .grow(), .foreground = .{ .color = TEXT_SECONDARY } };
 /// Its name's button starts at the row's edge, so the name lines up with the heading over it.
 pub const alert_row: Style = table_row.with(.{ .padding = .init(0, ROW_INSET, 0, 0) });
+/// Picked in code, since knots only hovers the innermost element.
+pub const alert_row_lit: Style = alert_row.with(.{ .background = .{ .color = ROW_HOVER } });
+pub const alert_row_selected: Style = alert_row.with(.{ .background = .{ .color = SURFACE_ALT }, .hover = &.{ .state_layer = 0 } });
 pub const ALERT_COLUMN_WIDTH = 60;
-/// A switch under its column's heading.
+/// A checkbox under its column's heading.
 pub const alert_cell: Style = .{ .width = .fixed(ALERT_COLUMN_WIDTH), .direction = .row, .justify = .center, .@"align" = .center };
-pub const alert_name_button: Style = roster_row.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
-pub const alert_name_button_selected: Style = roster_row_selected.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
+/// Without a fill of its own, as the whole row lights instead.
+pub const alert_name_button: Style = part_row_button.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
 pub const alert_name: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
 pub const alert_name_selected: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
 pub const alert_name_off: Style = .{ .foreground = .{ .color = MUTED } };

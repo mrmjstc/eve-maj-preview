@@ -38,10 +38,11 @@ pub fn header(context: *ui.Frame, key: ui.Key, title: []const u8, is_first: bool
 pub fn row(window: *Window, context: *ui.Frame, key: ui.Key, subject: Subject, name: []const u8, is_selected: bool) !bool {
     const alert = subject.alert(window);
     var is_on = subject.isOn(window);
-    const line = Rect{ .key = key, .interactive = true, .style = &style.alert_row };
+    const line_style: *const ui.Style = if (is_selected) &style.alert_row_selected else if (context.ui().isHoveredWithin(key.hash())) &style.alert_row_lit else &style.alert_row;
+    const line = Rect{ .key = key, .interactive = true, .style = line_style };
     _ = try line.open(context);
 
-    const button = Button{ .key = key.indexed(20), .style = if (is_selected) &style.alert_name_button_selected else &style.alert_name_button };
+    const button = Button{ .key = key.indexed(20), .style = &style.alert_name_button };
     const response = try widgets.openRosterRow(context, button);
     window.search.captureText(name);
     try context.ui().setAccessibilityName(response.id, name);
