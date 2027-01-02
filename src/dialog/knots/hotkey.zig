@@ -535,10 +535,10 @@ pub fn writeCombos(writer: *std.Io.Writer, combos: []const u32) !void {
 }
 
 /// `combo`'s caps, read-only, e.g. the settings search's shortcut in its box.
-pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32) !void {
-    const holder = Rect{ .key = key, .style = &style.keycaps.combo };
+pub fn showCombo(context: *ui.Frame, key: ui.Key, combo: u32, keycaps: *const style.Keycaps) !void {
+    const holder = Rect{ .key = key, .style = &keycaps.combo };
     _ = try holder.open(context);
-    try comboCaps(context, key.indexed(1), combo, &style.keycaps, false);
+    try comboCaps(context, key.indexed(1), combo, keycaps, false);
     try holder.close(context);
 }
 

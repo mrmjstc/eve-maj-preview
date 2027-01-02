@@ -80,7 +80,7 @@ pub fn show(window: *Window, context: *ui.Frame) !?Page {
         try showCount(window, context);
         is_cleared = try widgets.iconButton(context, CLEAR_KEY, .window_close, lang.text("Clear"), &style.find_clear);
     } else if (!is_focused) {
-        try hotkey.showCombo(context, .src(@src()), SHORTCUT);
+        try hotkey.showCombo(context, .src(@src()), SHORTCUT, &style.keycaps_compact);
     }
     try box.close(context);
     if (is_cleared) closeInPlace(window, context);

@@ -1477,7 +1477,7 @@ pub const keycaps: Keycaps = keycapsSized(.{
     .combo_padding_x = 6,
     .combo_gap = hotkey_row.gap.?,
 });
-/// For the character list, and for a hotkey whose combos would overrun its row at full size.
+/// For the character list, the settings search's box, and a hotkey whose combos would overrun its row at full size.
 pub const keycaps_compact: Keycaps = keycapsSized(.{
     .font_size = .{ .px = 9 },
     .gap = 2,
