@@ -17,7 +17,7 @@ pub fn handleText(app: *App, text: []const u8) void {
     defer command.deinit(app.allocator);
     if (command.closeAction()) |action| {
         if (!isAllowed(&app.global_settings.protocol_links, action)) {
-            slog.warn("Failed to run protocol command '{s}': links aren't allowed to {s}, which General > Protocol Links can change", .{ text, @tagName(action) });
+            slog.warn("Failed to run protocol command '{s}': links aren't allowed to {s}, which General > Links can change", .{ text, @tagName(action) });
             return;
         }
     }

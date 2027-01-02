@@ -112,7 +112,7 @@ fn streaming(window: *Window, context: *ui.Frame) !void {
 }
 
 fn links(window: *Window, context: *ui.Frame) !void {
-    const card = try window.widgets.openCard(context, "Links", .{});
+    const card = try window.widgets.openCard(context, "Links", .{ .hint = "Any web page can open one of these links." });
     const global = window.session.global();
     window.widgets.describeRow("Registers evemajpreview:// links, for Stream Deck buttons and the like.");
     if (try window.bind.toggleWithLink(context, global, "auto_register_protocol", "Accept Links From Other Apps", "Learn more")) {
@@ -120,10 +120,13 @@ fn links(window: *Window, context: *ui.Frame) !void {
     }
     // Not grayed while links aren't registered, since the command line can run them too.
     const allowed = global.child("protocol_links");
-    window.widgets.describeRow("Any web page can open one of these links.");
+    window.widgets.describeRow("Closes the same clients as the Close All key.");
     try window.bind.toggle(context, allowed, "allow_close_all", "Links Can Close All Clients");
+    window.widgets.describeRow("Closes the EVE client you're in.");
     try window.bind.toggle(context, allowed, "allow_close_active", "Links Can Close the Focused Client");
+    window.widgets.describeRow("Closes every open client in the group the link names.");
     try window.bind.toggle(context, allowed, "allow_close_group", "Links Can Close a Group");
+    window.widgets.describeRow("Your EVE clients stay open.");
     try window.bind.toggle(context, allowed, "allow_exit_app", "Links Can Exit the App");
     try card.close(context);
 }
