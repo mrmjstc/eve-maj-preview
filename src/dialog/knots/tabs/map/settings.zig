@@ -79,10 +79,10 @@ pub fn show(window: *Window, context: *ui.Frame, part: Part, ref_index: usize) !
         .layout => try layout(window, context, map),
         .navigation => try navigation(window, context, map),
         .background_names => try colors.backgroundAndNames(window, context, map_colors),
-        .live_data => try widgets.cardText(context, .str("knots.map.live_data"), &.{
-            "Covers the last hour. An Eve Stars token adds 24h and 7d.",
-            "Storms, Incursions, Sov Timers and Thera & Turnur need it on.",
-        }),
+        .live_data => {
+            try window.widgets.cardNote(context, .str("knots.map.live_data.span"), "Covers the last hour. An Eve Stars token adds 24h and 7d.", null);
+            try window.widgets.cardNote(context, .str("knots.map.live_data.needed"), "Storms, Incursions, Sov Timers and Thera & Turnur need it on.", null);
+        },
         .your_characters => try colors.yourCharacters(window, context, map, map_colors),
         .selection => try colors.selection(window, context, map_colors),
         .gates => try colors.gates(window, context, map_colors),

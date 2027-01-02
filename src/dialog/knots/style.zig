@@ -932,6 +932,8 @@ pub const MODAL_CHROME_HEIGHT = HEADER_HEIGHT + 2 * MODAL_MARGIN + 2 * MODAL_PAD
 pub const modal_text: Style = .{ .foreground = .{ .color = TEXT_SECONDARY }, .wrap = true, .width = .grow() };
 /// The update prompt's release notes, a line apart.
 pub const release_notes: Style = .{ .width = .grow(), .direction = .column, .gap = 4 };
+pub const release_bullet: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = 8 };
+pub const release_bullet_dot: Style = .{ .foreground = modal_text.foreground };
 
 pub const primary_button: Style = .{
     .height = .fixed(CONTROL_HEIGHT),

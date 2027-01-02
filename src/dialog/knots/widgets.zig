@@ -53,7 +53,7 @@ const SECTION_FLASH_FADE_MS = 500;
 const SELECT_MAX_WIDTH: f32 = 300;
 /// rowSelect's floor, so a section's dropdowns line up.
 const SELECT_MIN_WIDTH: f32 = 170;
-/// The least a hint under a card row's label wraps to, before the row's controls drop under it.
+/// How narrow a long hint may wrap under a card row's label before the row's controls drop under it.
 const ROW_HINT_MIN_WIDTH: f32 = 150;
 /// Space between a dropdown's longest option and its arrow.
 const SELECT_ARROW_GAP: f32 = 12;
@@ -765,7 +765,7 @@ pub const Widgets = struct {
         const controls_width = measuredBox(ui_state, controls_key).w();
         const room = measuredBox(ui_state, key).w() - 2 * style.ROW_INSET;
         const word_width = if (label_style.width) |width| width.min else 0;
-        const label_width = if (self.open.row_hint.len > 0) @max(word_width, ROW_HINT_MIN_WIDTH) else word_width;
+        const label_width = if (self.open.row_hint.len > 0) @max(word_width, @min(try textWidth(context, self.open.row_hint, &style.row_hint), ROW_HINT_MIN_WIDTH)) else word_width;
         const wraps = controls_width > 0 and room > 0 and label_width + style.settings_row.gap.? + controls_width > room;
         var row = try self.openSettingsRow(context, key, if (wraps) &style.settings_row_wrapped else &style.settings_row, .card);
         // Wrapped, the controls have the row to themselves.

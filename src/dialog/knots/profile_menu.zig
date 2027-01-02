@@ -168,8 +168,9 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
         .reset = try lang.format(arena, "Reset '{name}' to Defaults", .{ .name = name }),
         .delete = try lang.format(arena, "Delete '{name}'", .{ .name = name }),
     });
-    const width = try menuWidth(window, context, caption_text, &labels);
-    const dialog = try widgets.openMenu(context, MENU_KEY, &window.profile_menu.is_menu_open, widgets.measuredBox(context.ui(), PROFILE_BUTTON_KEY), width);
+    const button_box = widgets.measuredBox(context.ui(), PROFILE_BUTTON_KEY);
+    const width = try menuWidth(window, context, caption_text, &labels, button_box.w());
+    const dialog = try widgets.openMenu(context, MENU_KEY, &window.profile_menu.is_menu_open, button_box, width);
     const caption = Rect{ .key = widgets.partKey(MENU_KEY, .heading), .style = &style.menu_caption };
     _ = try caption.open(context);
     try context.e(Text{ .selectable = false, .key = widgets.partKey(MENU_KEY, .label), .content = caption_text, .style = &style.tab_category_text });
@@ -210,8 +211,8 @@ fn profileMenu(window: *Window, context: *ui.Frame) !void {
     try dialog.close(context);
 }
 
-/// Wide enough for its widest entry, so it fits any profile name and translation.
-fn menuWidth(window: *Window, context: *ui.Frame, caption_text: []const u8, labels: *const MenuLabels) !f32 {
+/// As wide as the button it rises from, or wider where a profile's name or a translation needs it.
+fn menuWidth(window: *Window, context: *ui.Frame, caption_text: []const u8, labels: *const MenuLabels, button_width: f32) !f32 {
     const item_padding = comptime style.menu_item.padding.?;
     const caption_padding = comptime style.menu_caption.padding.?;
     const panel_padding = comptime style.menu.padding.?;
@@ -223,7 +224,9 @@ fn menuWidth(window: *Window, context: *ui.Frame, caption_text: []const u8, labe
     for (labels.values) |label| {
         widest = @max(widest, lead + try widgets.textWidth(context, label, &style.menu_label) + item_padding.right());
     }
-    return @ceil(panel_padding.left() + widest + panel_padding.right() + 2 * style.MENU_BORDER);
+    const width = @ceil(panel_padding.left() + widest + panel_padding.right() + 2 * style.MENU_BORDER);
+    // A sliver past the button's edge would read as a mistake, so it comes off the entries' right padding.
+    return if (width <= button_width + item_padding.right() / 2) button_width else width;
 }
 
 /// Returns whether it was clicked, which closes the menu.
