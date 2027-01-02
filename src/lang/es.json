@@ -804,7 +804,6 @@
   "How Keys Work": "Cómo funcionan las teclas",
   "Characters and groups have keys of their own.": "Los personajes y los grupos tienen sus propias teclas.",
   "No Modifier": "Sin modificador",
-  "Keys in Use": "Teclas en uso",
   "Lit keys are taken, red ones twice.": "Las teclas iluminadas están en uso; las rojas, dos veces.",
   "Also taken: {keys}": "También en uso: {keys}",
   "Backward": "Atrás",

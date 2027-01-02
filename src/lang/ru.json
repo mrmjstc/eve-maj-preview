@@ -804,7 +804,6 @@
   "How Keys Work": "Как работают клавиши",
   "Characters and groups have keys of their own.": "У персонажей и групп есть свои клавиши.",
   "No Modifier": "Без модификатора",
-  "Keys in Use": "Занятые клавиши",
   "Lit keys are taken, red ones twice.": "Подсвеченные клавиши заняты, красные — дважды.",
   "Also taken: {keys}": "Также заняты: {keys}",
   "Backward": "Назад",

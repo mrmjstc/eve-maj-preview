@@ -2,6 +2,7 @@
 const std = @import("std");
 const ui = @import("ui");
 const bindings = @import("../../../hotkeys/bindings.zig");
+const style = @import("../style.zig");
 const tab = @import("../tab.zig");
 const widgets = @import("../widgets.zig");
 const app_hotkeys = @import("app_hotkeys.zig");
@@ -10,6 +11,7 @@ const rows = @import("hotkeys/rows.zig");
 const lang = @import("../../../lang/lang.zig");
 const window_mod = @import("../window.zig");
 
+const Rect = ui.component.Rect;
 const Row = rows.Row;
 const Window = window_mod.Window;
 
@@ -67,11 +69,7 @@ pub const State = struct {
 
 pub fn show(window: *Window, context: *ui.Frame) !void {
     if (window.session.global().get("simple_mode")) return showSimple(window, context);
-    var top = try window.widgets.openUnevenColumns(context, .str("knots.hotkeys.top"), keys_in_use.CARD_WIDTH);
     try howKeysWork(window, context);
-    try top.next(context);
-    try keys_in_use.show(window, context);
-    try top.close(context);
     if (window.hotkeys.is_set_only and setCount(window, .hotkeys) == 0) return noneSet(window, context);
 
     const global = window.session.global();
@@ -157,9 +155,29 @@ fn showSimple(window: *Window, context: *ui.Frame) !void {
     try columns.close(context);
 }
 
+/// Across the page, so its edges line up with those of the columns under it.
 fn howKeysWork(window: *Window, context: *ui.Frame) !void {
+    const card = try window.widgets.openCard(context, "How Keys Work", .{
+        .hint = "Lit keys are taken, red ones twice.",
+        .picker = keys_in_use.layerPicker(window),
+    });
+    const page_width = window.widgets.pageWidth();
+    const is_beside = page_width - 2 * style.SECTION_EDGE - keys_in_use.WIDTH >= style.MIN_KEY_RULES_WIDTH;
+    // In a wide window the keyboard starts where the right column under it does.
+    const right_column_width = (page_width - style.COLUMN_GAP) / 2 - style.ROW_INSET;
+    const halves = Rect{ .key = .str("knots.hotkeys.halves"), .style = if (is_beside) &style.key_rules_and_keyboard else &style.key_rules_over_keyboard };
+    _ = try halves.open(context);
+    try keyRules(window, context);
+    try keys_in_use.show(window, context, if (is_beside) @max(keys_in_use.WIDTH, right_column_width) else null);
+    try halves.close(context);
+    try card.close(context);
+    if (card.picked) |picked| keys_in_use.pickLayer(window, context, picked);
+}
+
+fn keyRules(window: *Window, context: *ui.Frame) !void {
     const profile_hotkeys = window.session.profile().child("hotkeys");
-    const card = try window.widgets.openCard(context, "How Keys Work", .{});
+    const column = Rect{ .key = .str("knots.hotkeys.rules"), .style = &style.key_rules };
+    _ = try column.open(context);
     window.widgets.describeRow("Stops hotkeys clashing with other apps.");
     try window.bind.toggle(context, profile_hotkeys, "require_eve_focus", "Require EVE Focus");
     window.widgets.describeRow("When off, holding a key fires it once.");
@@ -168,5 +186,5 @@ fn howKeysWork(window: *Window, context: *ui.Frame) !void {
     try window.bind.toggle(context, profile_hotkeys, "exact_hotkey_modifiers", "Match Modifiers Exactly");
     const own_keys = [_]widgets.NoteLink{ .toPage(.characters), .toPage(.hotkey_groups) };
     try window.widgets.cardNoteWithLinks(context, .str("knots.hotkeys.elsewhere"), "Characters and groups have keys of their own.", &own_keys);
-    try card.close(context);
+    try column.close(context);
 }

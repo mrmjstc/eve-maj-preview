@@ -269,8 +269,6 @@ pub const fill_tab_inset: Style = .{ .width = .grow(), .direction = .column, .pa
 pub const COLUMN_GAP = 20;
 /// Under this, a row's label and hint are left too little room beside its controls, so the columns stack.
 pub const MIN_COLUMN_WIDTH = 364;
-/// MIN_COLUMN_WIDTH for the column beside widgets.openUnevenColumns' picture, whose rows have only switches.
-pub const MIN_UNEVEN_COLUMN_WIDTH = 280;
 /// MIN_COLUMN_WIDTH for widgets.openNarrowColumns, whose rows have short labels and controls.
 pub const MIN_NARROW_COLUMN_WIDTH = 264;
 pub const page_columns: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = COLUMN_GAP };
@@ -1448,7 +1446,16 @@ pub const hotkey_pair_cell: Style = .{ .width = .{ .kind = .fit, .min = 116 }, .
 /// Names the columns over a card's pairs, set in like their rows.
 pub const hotkey_pair_head: Style = .{ .width = .grow(), .direction = .row, .justify = .end, .gap = row_controls.gap, .padding = .init(8, ROW_INSET, 0, ROW_INSET) };
 pub const hotkey_pair_head_text: Style = .{ .font_size = .xs, .foreground = .{ .color = MUTED } };
-pub const keyboard_margin: Style = .{ .width = .grow(), .direction = .column, .gap = 8, .padding = .xy(ROW_INSET, SECTION_EDGE) };
+/// How hotkeys behave beside the keyboard of taken keys, or over it in a narrow window.
+pub const key_rules_and_keyboard: Style = .{ .width = .grow(), .direction = .row, .@"align" = .stretch, .gap = ROW_INSET };
+pub const key_rules_over_keyboard: Style = key_rules_and_keyboard.with(.{ .direction = .column, .gap = 0 });
+pub const key_rules: Style = .{ .width = .grow(), .direction = .column };
+/// Less than this leaves the rules' hints too little room beside their switches.
+pub const MIN_KEY_RULES_WIDTH = 268;
+/// Around the keyboard, divided from the rules over it.
+pub const keyboard_margin: Style = .{ .width = .grow(), .direction = .column, .gap = 8, .padding = .xy(ROW_INSET, SECTION_EDGE), .border_width = .edges(1, 0, 0, 0), .border_color = .{ .color = DIVIDER } };
+/// keyboard_margin for rules beside it.
+pub const keyboard_margin_beside: Style = keyboard_margin.with(.{ .width = .fit(), .padding = .init(SECTION_EDGE, ROW_INSET, SECTION_EDGE, SECTION_EDGE), .border_width = .edges(0, 0, 0, 1) });
 /// The keys drawn on it are placed from its top left corner.
 pub const keyboard: Style = .{ .direction = .column };
 pub const keyboard_key: Style = .{

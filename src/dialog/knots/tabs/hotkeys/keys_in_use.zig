@@ -1,4 +1,4 @@
-//! The Hotkeys tab's Keys in Use card: a keyboard with every key that's already set lit, one modifier at a time; main thread only.
+//! The Hotkeys tab's keyboard, with every key that's already set lit, one modifier at a time; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const keyboard_layout = @import("../../../../platform/keyboard_layout.zig");
@@ -16,8 +16,8 @@ const Text = ui.component.Text;
 const Tooltip = ui.component.Tooltip;
 const Window = window_mod.Window;
 
-/// The card's, which the keyboard fills but for a margin.
-pub const CARD_WIDTH = keyboard.WIDTH + 2 * style.SECTION_EDGE;
+/// The least the keyboard and its margin take beside the rules.
+pub const WIDTH = keyboard.WIDTH + style.SECTION_EDGE + style.ROW_INSET;
 
 const KEYBOARD_KEY: ui.Key = .str("knots.hotkeys.keyboard");
 /// Between a key's edges and its name.
@@ -57,15 +57,23 @@ const Use = struct {
     is_conflict: bool,
 };
 
-pub fn show(window: *Window, context: *ui.Frame) !void {
-    const card = try window.widgets.openCard(context, "Keys in Use", .{
-        .hint = "Lit keys are taken, red ones twice.",
-        .picker = .{ .options = &LAYER_LABELS, .selected = @backingInt(window.hotkeys.layer) },
-    });
+/// For the heading of the card the keyboard is in; what it picks goes to pickLayer.
+pub fn layerPicker(window: *const Window) widgets.HeadingPicker {
+    return .{ .options = &LAYER_LABELS, .selected = @backingInt(window.hotkeys.layer) };
+}
+
+/// `picked`: which of layerPicker's options.
+pub fn pickLayer(window: *Window, context: *ui.Frame, picked: usize) void {
+    window.hotkeys.layer = std.enums.values(Layer)[picked];
+    context.requestRedraw();
+}
+
+/// `beside_width`: how wide the keyboard's part of the card is, at least WIDTH, or null for under the rules.
+pub fn show(window: *Window, context: *ui.Frame, beside_width: ?f32) !void {
     const holders = try hotkey.holders(window.session, context.arena());
     const board_style = try context.arena().create(ui.Style);
     board_style.* = style.keyboard.with(.{ .width = .fixed(keyboard.WIDTH), .height = .fixed(keyboard.HEIGHT) });
-    const margin = Rect{ .key = KEYBOARD_KEY.indexed(0), .style = &style.keyboard_margin };
+    const margin = Rect{ .key = KEYBOARD_KEY.indexed(0), .style = if (beside_width) |width| try widgets.withWidth(context, &style.keyboard_margin_beside, width) else &style.keyboard_margin };
     _ = try margin.open(context);
     const board = Rect{ .key = KEYBOARD_KEY, .style = board_style };
     _ = try board.open(context);
@@ -77,11 +85,6 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     try board.close(context);
     try otherKeys(window, context, &shown_codes, &holders);
     try margin.close(context);
-    try card.close(context);
-    if (card.picked) |picked| {
-        window.hotkeys.layer = std.enums.values(Layer)[picked];
-        context.requestRedraw();
-    }
 }
 
 /// `vk_code`: what the user's layout has where `key` is.

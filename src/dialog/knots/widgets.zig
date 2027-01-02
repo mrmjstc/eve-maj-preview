@@ -212,14 +212,13 @@ pub const Columns = struct {
     widgets: *Widgets,
     row: Rect,
     column: Rect,
-    right_style: *const ui.Style,
     /// A search left nothing in the left column, so the right one is drawn in its place.
     is_left_hidden: bool,
 
     /// Closes the left column and opens the right one.
     pub fn next(self: *Columns, context: *ui.Frame) !void {
         try self.column.close(context);
-        self.column = .{ .key = self.row.key.indexed(2), .style = self.right_style };
+        self.column = .{ .key = self.row.key.indexed(2), .style = &style.page_column };
         self.widgets.search.captureColumn(self.column.key.hash());
         _ = try self.column.open(context);
     }
@@ -598,7 +597,7 @@ pub const Widgets = struct {
     /// Two columns of cards, the left one open, or one under the other where a column would be too narrow; the caller closes it.
     pub fn openColumns(self: *Widgets, context: *ui.Frame, key: ui.Key) !Columns {
         const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
-        return self.openSizedColumns(context, key, column_width >= style.MIN_COLUMN_WIDTH, &style.page_column);
+        return self.openSizedColumns(context, key, column_width >= style.MIN_COLUMN_WIDTH);
     }
 
     /// openColumns for rows short enough to sit side by side in less room, e.g. beside a wide list; their sliders are shorter too.
@@ -606,24 +605,16 @@ pub const Widgets = struct {
         const column_width = (self.open.page_width - style.COLUMN_GAP) / 2;
         const are_side_by_side = column_width >= style.MIN_NARROW_COLUMN_WIDTH;
         self.open.has_short_sliders = are_side_by_side and column_width < style.MIN_COLUMN_WIDTH;
-        return self.openSizedColumns(context, key, are_side_by_side, &style.page_column);
+        return self.openSizedColumns(context, key, are_side_by_side);
     }
 
-    /// openColumns whose right column is `right_width` wide beside the left one, for a picture, and whose left one takes the rest.
-    pub fn openUnevenColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, right_width: f32) !Columns {
-        const left_width = self.open.page_width - style.COLUMN_GAP - right_width;
-        const are_side_by_side = left_width >= style.MIN_UNEVEN_COLUMN_WIDTH;
-        return self.openSizedColumns(context, key, are_side_by_side, if (are_side_by_side) try withWidth(context, &style.page_column, right_width) else &style.page_column);
-    }
-
-    fn openSizedColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, are_side_by_side: bool, right_style: *const ui.Style) !Columns {
+    fn openSizedColumns(self: *Widgets, context: *ui.Frame, key: ui.Key, are_side_by_side: bool) !Columns {
         const left_key = key.indexed(1);
         const is_left_hidden = !self.search.columnHasMatches(left_key.hash());
         const columns: Columns = .{
             .widgets = self,
             .row = .{ .key = key, .style = if (are_side_by_side) &style.page_columns else &style.page_columns_stacked },
             .column = .{ .key = left_key, .style = if (is_left_hidden) &style.page_column_hidden else &style.page_column },
-            .right_style = right_style,
             .is_left_hidden = is_left_hidden,
         };
         self.open.are_columns_stacked = !are_side_by_side;

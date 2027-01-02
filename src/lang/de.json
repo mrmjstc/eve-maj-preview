@@ -804,7 +804,6 @@
   "How Keys Work": "So funktionieren Tasten",
   "Characters and groups have keys of their own.": "Charaktere und Gruppen haben eigene Tasten.",
   "No Modifier": "Ohne Zusatztaste",
-  "Keys in Use": "Belegte Tasten",
   "Lit keys are taken, red ones twice.": "Leuchtende Tasten sind belegt, rote doppelt.",
   "Also taken: {keys}": "Auch belegt: {keys}",
   "Backward": "Zurück",
