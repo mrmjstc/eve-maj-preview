@@ -20,10 +20,10 @@ pub fn show(window: *Window, context: *ui.Frame) !void {
     const used = usedLayout(window);
     picker.follow(window, if (window.search.isActive()) used.searchedGroups() else used.groups());
     const shown = used.shownFor(picker.selected);
-    const bench: preview_bench.Bench = try .open(window, context, .str("knots.placement.bench"), hint(used, shown));
-    const scene = try bench.openScene(context);
+    const bench: preview_bench.Bench = try .open(window, context, .str("knots.placement.bench"));
+    const scene = try bench.openPreview(context, hint(used, shown));
     try stage.show(window, context, &scene, shown);
-    try bench.closeStage(context, &scene);
+    try bench.closePreview(context, &scene);
 
     var looks: parts.Picker.Looks = .initFill(.{});
     looks.getPtr(.new_thumbnails).color = parts.NEW_SPOT_COLOR;
@@ -57,12 +57,12 @@ fn hint(used: Layout, shown: Layout) []const u8 {
 
 /// The spaces in the place of a group of parts.
 fn spacesGrid(window: *Window, context: *ui.Frame, bench: *const preview_bench.Bench, looks: *const parts.Picker.Looks) !void {
-    const card: preview_bench.Grid = try .open(context, bench, .str("knots.placement.grid"));
+    const grid: preview_bench.Grid = try .open(context, bench, .str("knots.placement.grid"));
     const width = preview_bench.Grid.columnRoom(bench, 2) / 2;
-    try space_list.show(window, context, card, 1, width);
+    try space_list.show(window, context, grid, 1, width);
     const picker = &window.kept.placement.picker;
-    const lit_part = try picker.gridColumn(window, context, card, 2, parts.PANEL_GROUP, width, looks);
-    try card.close(context);
+    const lit_part = try picker.gridColumn(window, context, grid, 2, parts.PANEL_GROUP, width, looks);
+    try grid.close(context);
     picker.light(context, lit_part);
 }
 

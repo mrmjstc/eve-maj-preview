@@ -144,6 +144,8 @@ pub const section: Style = .{
 
 /// A section's heading over its card.
 pub const section_block: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
+/// section_block whose card takes the height left over.
+pub const section_block_fill: Style = section_block.with(.{ .height = .grow() });
 /// A heading, then any All Profiles tag, then any picker at the right.
 pub const section_title_row: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// Around a heading's picker, which overhangs above the heading; a row, since knots lets a child overhang only across its parent's direction.
@@ -1065,35 +1067,31 @@ pub const saved_position_text: Style = .{ .width = .grow(), .direction = .column
 pub const saved_position_place: Style = .{ .width = .grow(), .wrap = true, .foreground = .{ .color = TEXT } };
 pub const saved_position_buttons: Style = .{ .direction = .row, .gap = 6, .padding = .init(8, 0, 0, 0) };
 
-/// The Placement tab: the picture of the desktop over its parts, beside the picked part's settings, which keep their width.
-pub const preview_bench: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .gap = PREVIEW_BENCH_GAP, .padding = fill_tab_inset.padding };
-pub const PREVIEW_BENCH_GAP = CARD_GAP;
+/// The Placement tab: the picture of the desktop over the lists of its parts, beside the picked part's settings, which keep their width.
+pub const preview_bench: Style = page_columns.with(.{ .height = .grow(), .@"align" = .stretch, .padding = fill_tab_inset.padding });
 /// The preview's side is given this much before the settings beside it get their full width.
 pub const PREVIEW_MIN_WIDTH = 446;
 pub const INSPECTOR_WIDTH = 364;
 pub const INSPECTOR_MIN_WIDTH = 300;
-pub const preview_side: Style = .{ .width = .grow(), .height = .grow(), .direction = .column, .gap = CARD_GAP };
-/// Recessed in CHROME, like the previews in cards.
-pub const preview_stage: Style = .{
-    .width = .grow(),
-    .height = .grow(),
-    .direction = .column,
-    .background = .{ .color = CHROME },
-    .border_width = .all(CARD_BORDER_WIDTH),
-    .border_color = .{ .color = CARD_BORDER },
-    .radius = .md,
-    .overflow = .hidden,
-};
-/// What to do with the picture.
-pub const preview_stage_head: Style = .{ .width = .grow(), .height = .fixed(36), .direction = .row, .@"align" = .center, .gap = 12, .padding = .init(0, 6, 0, SECTION_EDGE) };
-pub const preview_stage_hint: Style = hint;
+pub const preview_side: Style = page_column.with(.{ .height = .grow() });
 pub const heading_picker_label: Style = .{ .font_size = .xs, .foreground = .{ .color = HINT_TEXT } };
 /// A setting's name over what it applies to, before its control at the right of a card's heading.
 pub const heading_picker: Style = .{ .direction = .column, .@"align" = .end };
-pub const preview_scene: Style = .{ .width = .grow(), .height = .grow(), .direction = .row, .justify = .center, .@"align" = .center, .overflow = .hidden };
 /// Round a preview in a card of its own, as far in from the top and bottom as the card's padding is from the sides.
 pub const preview_card_frame: Style = .{ .width = .grow(), .padding = .xy(0, SECTION_EDGE - ROW_INSET) };
-pub const preview_card_scene: Style = preview_scene.with(.{ .height = .fixed(PREVIEW_CARD_HEIGHT), .background = .{ .color = CHROME }, .radius = .{ .fixed = RADIUS - 1 } });
+pub const preview_card_scene: Style = .{
+    .width = .grow(),
+    .height = .fixed(PREVIEW_CARD_HEIGHT),
+    .direction = .row,
+    .justify = .center,
+    .@"align" = .center,
+    .background = .{ .color = CHROME },
+    .radius = .{ .fixed = RADIUS - 1 },
+    .overflow = .hidden,
+};
+/// A preview's card and its scene where they take the height left over; the card's padding stands in for preview_card_frame.
+pub const preview_fill_card: Style = card.with(.{ .height = .grow(), .padding = .all(SECTION_EDGE - ROW_INSET) });
+pub const preview_fill_scene: Style = preview_card_scene.with(.{ .height = .grow() });
 /// Small enough that Alert History fits the window without scrolling.
 pub const PREVIEW_CARD_HEIGHT = 268;
 /// A client behind a panel's preview, faint enough to leave the panel standing out.
@@ -1107,9 +1105,8 @@ pub const preview_examples: Style = .{ .direction = .column, .gap = 12 };
 /// A picture over its caption.
 pub const preview_captioned: Style = .{ .direction = .column, .@"align" = .start, .gap = 4 };
 pub const preview_caption: Style = hint_plain;
-/// A preview's parts, in columns that share its width.
-pub const preview_parts: Style = section.with(.{ .direction = .row, .@"align" = .start, .gap = 6, .padding = .all(6) });
-pub const preview_part_column: Style = .{ .direction = .column };
+/// A list of a preview's parts.
+pub const preview_parts: Style = section.with(.{ .gap = 0, .padding = .all(6) });
 /// Rows that scroll past about six, as thumbnail spaces can run to many; the button under them stays put.
 pub const preview_part_scroll: ScrollPane = .{
     .pane = &preview_part_pane,
@@ -1121,19 +1118,8 @@ pub const preview_part_foot: Style = .{ .padding = .init(7, 2, 2, 2) };
 /// Before a row's switch, or in its place, saying what's become of it.
 pub const part_row_note: Style = hint_plain;
 pub const part_row_note_warning: Style = part_row_note.with(.{ .foreground = .{ .color = CAUTION } });
-pub const preview_part_heading: Style = .{ .padding = .init(5, 8, 5, 8) };
-pub const preview_part_heading_text: Style = .{ .font = FONT_SEMIBOLD, .font_size = .xs, .foreground = .{ .color = MUTED } };
-/// The picked part's settings, scrolling under its name.
-pub const inspector: Style = section.with(.{ .width = .fixed(INSPECTOR_WIDTH), .height = .grow(), .gap = 0, .padding = .all(0), .overflow = .hidden });
-/// A part's name over what it is.
-pub const inspector_head: Style = .{
-    .width = .grow(),
-    .direction = .column,
-    .gap = 2,
-    .padding = .xy(SECTION_EDGE, 10),
-    .border_width = .edges(0, 0, 1, 0),
-    .border_color = .{ .color = DIVIDER },
-};
+/// The picked part's settings, scrolling in it.
+pub const inspector: Style = section.with(.{ .height = .grow(), .gap = 0, .padding = .all(0), .overflow = .hidden });
 pub const inspector_scroll: ScrollPane = .{
     .pane = &inspector_rows,
     .scrolling = &inspector_rows,
@@ -1190,7 +1176,6 @@ pub const mark_tile: Style = .{
 pub const mark_tile_selected: Style = mark_tile.with(.{ .background = .accent, .border_color = .accent, .hover = &.{ .state_layer = 0 } });
 
 /// The texts a thumbnail can show, in a card under their heading, beside the picked one's settings.
-pub const text_list_column: Style = section_block.with(.{ .height = .grow() });
 pub const text_list: Style = section.with(.{ .height = .grow(), .gap = 0, .padding = .all(5), .overflow = .hidden });
 pub const TEXT_LIST_WIDTH = 252;
 pub const TEXT_LIST_MAX_WIDTH = 300;

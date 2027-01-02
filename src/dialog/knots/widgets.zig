@@ -334,6 +334,7 @@ pub const Bench = struct {
 pub const Inspector = struct {
     /// Borrows the Widgets that opened it.
     widgets: *Widgets,
+    block: Rect,
     card: Rect,
     rows: ScrollPane,
 
@@ -343,6 +344,7 @@ pub const Inspector = struct {
         open.is_in_inspector = false;
         try self.rows.close(context);
         try self.card.close(context);
+        try self.block.close(context);
     }
 };
 
@@ -677,22 +679,20 @@ pub const Widgets = struct {
         return card;
     }
 
-    /// A part's settings in their own card, `width` wide, scrolling under its name, as one section of the search.
+    /// A part's settings scrolling in their own card under its name, `width` wide, as one section of the search.
     /// `shown_title`: already translated, as it may be the user's own name for the part.
-    /// `description`: English.
+    /// `description`: English; empty for none.
     pub fn openInspector(self: *Widgets, context: *ui.Frame, key: ui.Key, shown_title: []const u8, description: []const u8, width: f32) !Inspector {
         _ = try self.captureSection(context, key, shown_title, description);
-        const card = Rect{ .key = key, .style = try withWidth(context, &style.inspector, width) };
+        const block = Rect{ .key = key, .style = try withWidth(context, &style.section_block_fill, width) };
+        _ = try block.open(context);
+        try shownCardHeading(context, key.indexed(1), try fittedText(context, shown_title, &style.heading, width), try self.headingStyle(context, key.hash()), description);
+        const card = Rect{ .key = key.indexed(2), .style = &style.inspector };
         _ = try card.open(context);
-        const title = Rect{ .key = key.indexed(1), .style = &style.inspector_head };
-        _ = try title.open(context);
-        try context.e(Text{ .selectable = false, .key = key.indexed(3), .content = shown_title, .style = try self.headingStyle(context, key.hash()) });
-        try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = lang.text(description), .style = &style.hint });
-        try title.close(context);
-        const rows = try self.openScrollPane(context, key.indexed(5), style.inspector_scroll);
+        const rows = try self.openScrollPane(context, key.indexed(3), style.inspector_scroll);
         self.startSection(key.hash());
         self.open.is_in_inspector = true;
-        return .{ .widgets = self, .card = card, .rows = rows };
+        return .{ .widgets = self, .block = block, .card = card, .rows = rows };
     }
 
     /// openNamedCard's heading alone, for the caller to end in its own controls before opening the card under it; `hint`, in English, may be empty.
@@ -2104,6 +2104,11 @@ pub fn link(context: *ui.Frame, key: ui.Key, label: []const u8) !bool {
     return response.clicked;
 }
 
+/// openCard's heading, over a card that isn't a section of the search; `hint`, in English like the title, may be empty.
+pub fn cardHeading(context: *ui.Frame, key: ui.Key, title: []const u8, hint: []const u8) !void {
+    return shownCardHeading(context, key, lang.text(title), &style.heading, hint);
+}
+
 /// knots lays out a Text without padding, border or background, so they go on a surrounding Rect.
 pub fn boxedText(context: *ui.Frame, key: ui.Key, content: []const u8, box_style: *const ui.Style, text_style: *const ui.Style) !void {
     return boxedShownText(context, key, lang.text(content), box_style, text_style);
@@ -2135,6 +2140,15 @@ pub fn textStyle(arena: std.mem.Allocator, color: u32, size: f32, options: TextO
     };
     if (options.is_grown) text_style.width = .grow();
     return text_style;
+}
+
+/// cardHeading with `shown_title` already translated.
+fn shownCardHeading(context: *ui.Frame, key: ui.Key, shown_title: []const u8, title_style: *const ui.Style, hint: []const u8) !void {
+    const line = Rect{ .key = key, .style = &style.section_title_row };
+    _ = try line.open(context);
+    try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = shown_title, .style = title_style });
+    if (hint.len > 0) try boxedText(context, key.indexed(2), hint, &style.card_hint_box, &style.hint);
+    try line.close(context);
 }
 
 /// From the top of `key` to the bottom of openScrollPane's `pane`, as last frame laid them out.

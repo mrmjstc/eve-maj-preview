@@ -12,7 +12,6 @@ const desktop_picture = @import("../desktop_picture.zig");
 const hotkey_groups = @import("../hotkey_groups.zig");
 const preview_bench = @import("../preview_bench.zig");
 const destination = @import("destination.zig");
-const parts = @import("parts.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
 
@@ -70,7 +69,7 @@ pub fn show(window: *Window, context: *ui.Frame, bench: *const preview_bench.Ben
     const description = if (held) |kind| switch (kind) {
         .unassigned => "Characters no other active space holds.",
         .login_screen => "Clients still at the login screen.",
-    } else parts.Part.space.description();
+    } else "";
 
     const inspector = try window.widgets.openInspector(context, kept.picker.sectionOf(.space), name, description, bench.settings_width);
     const room = bench.settings_width - 2 * style.SECTION_EDGE;

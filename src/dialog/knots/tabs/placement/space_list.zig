@@ -89,17 +89,17 @@ const List = struct {
     }
 };
 
-/// A column of `card`'s, `width` wide, with Add Space under its rows.
-pub fn show(window: *Window, context: *ui.Frame, card: preview_bench.Grid, index: usize, width: f32) !void {
+/// A column of `grid`'s, `width` wide, with Add Space under its rows.
+pub fn show(window: *Window, context: *ui.Frame, grid: preview_bench.Grid, index: usize, width: f32) !void {
     const profile = window.session.profile();
     const items = profile.target.thumbnail_spaces.items;
-    const column = try card.openColumn(context, index, parts.SPACE_GROUP.heading, width);
+    const column = try grid.openColumn(context, index, parts.SPACE_GROUP.heading, parts.SPACE_GROUP.hint, width);
     const pane = try window.widgets.openScrollPane(context, PANE_KEY, style.preview_part_scroll);
     var list: List = .{
         .window = window,
         .items = items,
         .hues = try space_hues.colors(context.arena(), items),
-        .row_width = if (items.len > MOST_SHOWN) width - style.ROW_SCROLLBAR_GUTTER else width,
+        .row_width = if (items.len > MOST_SHOWN) column.row_width - style.ROW_SCROLLBAR_GUTTER else column.row_width,
     };
     const built_in_count = parts.builtInCount(items);
     const own_count = items.len - built_in_count;

@@ -1,4 +1,4 @@
-//! The Placement tab's layout: a picture over a grid of its parts, beside the picked part's settings; main thread only.
+//! The Placement tab's layout: a picture over the lists of its parts, beside the picked part's settings; main thread only.
 const std = @import("std");
 const ui = @import("ui");
 const palette = @import("../../../palette.zig");
@@ -21,8 +21,11 @@ const Window = window_mod.Window;
 const GRID_INDEX = 1000;
 /// Keys a picker's settings, past its grid.
 const SECTION_INDEX = 2000;
-/// Between the stage's edges and what it previews.
-const SCENE_MARGIN: f32 = 16;
+/// What a list's card takes from its rows' width.
+const LIST_SURROUND = blk: {
+    const padding = style.preview_parts.padding.?;
+    break :blk padding.left() + padding.right() + 2 * style.preview_parts.border_width.?.max();
+};
 /// What a grid row's width holds besides its name and switch.
 const ROW_SURROUND = blk: {
     const padding = style.part_row_button.padding.?;
@@ -41,53 +44,53 @@ pub const Look = struct {
     color: u32 = palette.TEXT_SECONDARY,
 };
 
-/// The caller draws the stage and what's in it, then Picker.grid and Picker.inspect, and closes it.
+/// The caller draws the preview, then Picker.grid and Picker.inspect, and closes it.
 pub const Bench = struct {
     key: ui.Key,
     outer: Rect,
     side: Rect,
-    stage: Rect,
-    /// The stage's.
-    head: Rect,
+    /// The preview's heading over its card.
+    preview: Rect,
+    card: Rect,
     side_width: f32,
     settings_width: f32,
 
-    /// The caller opens the scene next; `hint`, in English, goes over it.
-    pub fn open(window: *Window, context: *ui.Frame, key: ui.Key, hint: []const u8) !Bench {
+    /// The caller opens the preview next.
+    pub fn open(window: *Window, context: *ui.Frame, key: ui.Key) !Bench {
         const settings_width = settingsWidth(window);
         const bench: Bench = .{
             .key = key,
             .outer = .{ .key = key, .style = &style.preview_bench },
             .side = .{ .key = key.indexed(1), .style = &style.preview_side },
-            .stage = .{ .key = key.indexed(2), .style = &style.preview_stage },
-            .head = .{ .key = key.indexed(3), .style = &style.preview_stage_head },
+            .preview = .{ .key = key.indexed(2), .style = &style.section_block_fill },
+            .card = .{ .key = key.indexed(3), .style = &style.preview_fill_card },
             .side_width = sideWidth(window),
             .settings_width = settings_width,
         };
         _ = try bench.outer.open(context);
         _ = try bench.side.open(context);
-        _ = try bench.stage.open(context);
-        _ = try bench.head.open(context);
-        try context.e(Text{ .selectable = false, .key = key.indexed(4), .content = lang.text(hint), .style = &style.preview_stage_hint });
         return bench;
     }
 
-    /// Ends the stage's head; the caller draws in the scene, which closeStage closes.
-    pub fn openScene(self: *const Bench, context: *ui.Frame) !Scene {
-        try self.head.close(context);
+    /// The caller draws in the scene, which closePreview closes; `hint`, in English, goes beside the heading.
+    pub fn openPreview(self: *const Bench, context: *ui.Frame, hint: []const u8) !Scene {
+        _ = try self.preview.open(context);
+        try widgets.cardHeading(context, self.key.indexed(4), "Preview", hint);
+        _ = try self.card.open(context);
         const ui_state = context.ui();
-        const box = Rect{ .key = self.key.indexed(5), .style = &style.preview_scene };
+        const box = Rect{ .key = self.key.indexed(5), .style = &style.preview_fill_scene };
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, box.key.hash());
         const measured = widgets.measuredBox(ui_state, box.key);
         // Not laid out yet, so draw once more knowing the room there is.
         if (measured.h() == 0) context.requestRedraw();
         _ = try box.open(context);
-        return .{ .box = box, .room = .{ measured.w(), measured.h() }, .margin = SCENE_MARGIN };
+        return .{ .box = box, .room = .{ measured.w(), measured.h() }, .margin = preview_scene.MARGIN };
     }
 
-    pub fn closeStage(self: *const Bench, context: *ui.Frame, scene: *const Scene) !void {
+    pub fn closePreview(self: *const Bench, context: *ui.Frame, scene: *const Scene) !void {
         try scene.close(context, true);
-        try self.stage.close(context);
+        try self.card.close(context);
+        try self.preview.close(context);
     }
 
     pub fn close(self: *const Bench, context: *ui.Frame) !void {
@@ -95,38 +98,52 @@ pub const Bench = struct {
     }
 };
 
-/// The card under the stage, holding the parts in columns.
+/// The lists of parts under the preview, side by side.
 pub const Grid = struct {
-    key: ui.Key,
+    line: Rect,
     /// The bench's preview side, which ends with the grid.
     side: Rect,
 
     pub fn open(context: *ui.Frame, bench: *const Bench, key: ui.Key) !Grid {
-        _ = try cardOf(key).open(context);
-        return .{ .key = key, .side = bench.side };
+        const grid: Grid = .{ .line = .{ .key = key, .style = &style.page_columns }, .side = bench.side };
+        _ = try grid.line.open(context);
+        return grid;
     }
 
-    /// The caller draws the rows and closes it; `heading` is in English.
-    pub fn openColumn(self: Grid, context: *ui.Frame, index: usize, heading: []const u8, width: f32) !Rect {
-        const column = Rect{ .key = self.key.indexed(index), .style = try widgets.withWidth(context, &style.preview_part_column, width) };
-        _ = try column.open(context);
-        try widgets.boxedText(context, column.key.indexed(1), heading, &style.preview_part_heading, &style.preview_part_heading_text);
+    /// The caller draws the rows and closes it; `heading` and `hint`, which may be empty, are in English.
+    pub fn openColumn(self: Grid, context: *ui.Frame, index: usize, heading: []const u8, hint: []const u8, width: f32) !GridColumn {
+        const key = self.line.key.indexed(index);
+        const column: GridColumn = .{
+            .block = .{ .key = key, .style = try widgets.withWidth(context, &style.section_block, width) },
+            .card = .{ .key = key.indexed(2), .style = &style.preview_parts },
+            .row_width = width - LIST_SURROUND,
+        };
+        _ = try column.block.open(context);
+        try widgets.cardHeading(context, key.indexed(1), heading, hint);
+        _ = try column.card.open(context);
         return column;
     }
 
     pub fn close(self: Grid, context: *ui.Frame) !void {
-        try cardOf(self.key).close(context);
+        try self.line.close(context);
         try self.side.close(context);
     }
 
     /// What `column_count` columns have between them.
     pub fn columnRoom(bench: *const Bench, column_count: usize) f32 {
-        const padding = comptime style.preview_parts.padding.?;
-        return bench.side_width - padding.left() - padding.right() - style.preview_parts.gap.? * @as(f32, @floatFromInt(column_count - 1));
+        return bench.side_width - style.COLUMN_GAP * @as(f32, @floatFromInt(column_count - 1));
     }
+};
 
-    fn cardOf(key: ui.Key) Rect {
-        return .{ .key = key, .style = &style.preview_parts };
+/// One of the grid's lists, in a card under its heading.
+pub const GridColumn = struct {
+    block: Rect,
+    card: Rect,
+    row_width: f32,
+
+    pub fn close(self: GridColumn, context: *ui.Frame) !void {
+        try self.card.close(context);
+        try self.block.close(context);
     }
 };
 
@@ -199,7 +216,7 @@ pub fn Picker(comptime Kind: type) type {
     return struct {
         part_key: ui.Key,
         selected: Kind,
-        /// The part whose row was lit last frame, lit on the stage too.
+        /// The part whose row was lit last frame, lit on the preview too.
         lit: ?Kind = null,
 
         const Self = @This();
@@ -208,6 +225,8 @@ pub fn Picker(comptime Kind: type) type {
         pub const Group = struct {
             /// English.
             heading: []const u8,
+            /// Beside the heading, in English; empty for none.
+            hint: []const u8 = "",
             parts: []const Kind,
         };
 
@@ -250,31 +269,31 @@ pub fn Picker(comptime Kind: type) type {
             context.requestRedraw();
         }
 
-        /// The parts under the stage, a column per group, each picked by its name; ends the bench's preview side.
+        /// The parts under the preview, a column per group, each picked by its name; ends the bench's preview side.
         pub fn grid(self: *Self, window: *Window, context: *ui.Frame, bench: *const Bench, groups: []const Group, looks: *const Looks) !void {
-            const card: Grid = try .open(context, bench, self.part_key.indexed(GRID_INDEX));
+            const lists: Grid = try .open(context, bench, self.part_key.indexed(GRID_INDEX));
             const widths = try columnWidths(context, bench, groups);
             var lit_part: ?Kind = null;
             for (groups, widths, GRID_INDEX..) |group, width, index| {
-                lit_part = try self.gridColumn(window, context, card, index, group, width, looks) orelse lit_part;
+                lit_part = try self.gridColumn(window, context, lists, index, group, width, looks) orelse lit_part;
             }
-            try card.close(context);
+            try lists.close(context);
             self.light(context, lit_part);
         }
 
         /// One of grid's columns, for a tab that draws the others itself; returns the part under the cursor.
-        /// `index`: unique in `card`, and clear of the parts' own numbers.
-        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, card: Grid, index: usize, group: Group, width: f32, looks: *const Looks) !?Kind {
-            const column = try card.openColumn(context, index, group.heading, width);
+        /// `index`: unique in `lists`, and clear of the parts' own numbers.
+        pub fn gridColumn(self: *Self, window: *Window, context: *ui.Frame, lists: Grid, index: usize, group: Group, width: f32, looks: *const Looks) !?Kind {
+            const column = try lists.openColumn(context, index, group.heading, group.hint, width);
             var lit_part: ?Kind = null;
             for (group.parts) |part| {
-                if (try self.gridRow(window, context, part, looks.get(part), width)) lit_part = part;
+                if (try self.gridRow(window, context, part, looks.get(part), column.row_width)) lit_part = part;
             }
             try column.close(context);
             return lit_part;
         }
 
-        /// Lights `part` on the stage from the next frame.
+        /// Lights `part` on the preview from the next frame.
         pub fn light(self: *Self, context: *ui.Frame, part: ?Kind) void {
             if (part == self.lit) return;
             self.lit = part;
@@ -318,7 +337,7 @@ pub fn Picker(comptime Kind: type) type {
             var widest: f32 = 0;
             for (groups, widths) |group, *width| {
                 width.* = 0;
-                for (group.parts) |part| width.* = @max(width.*, @ceil(try widgets.textWidth(context, lang.text(part.label()), &style.part_row_label_selected)) + ROW_SURROUND);
+                for (group.parts) |part| width.* = @max(width.*, @ceil(try widgets.textWidth(context, lang.text(part.label()), &style.part_row_label_selected)) + ROW_SURROUND + LIST_SURROUND);
                 total += width.*;
                 widest = @max(widest, width.*);
             }
@@ -332,11 +351,11 @@ pub fn Picker(comptime Kind: type) type {
     };
 }
 
-/// How wide the stage and the grid under it are.
+/// How wide the preview and the lists under it are.
 fn sideWidth(window: *const Window) f32 {
-    return window.widgets.pageWidth() - settingsWidth(window) - style.PREVIEW_BENCH_GAP;
+    return window.widgets.pageWidth() - settingsWidth(window) - style.COLUMN_GAP;
 }
 
 fn settingsWidth(window: *const Window) f32 {
-    return std.math.clamp(window.widgets.pageWidth() - style.PREVIEW_MIN_WIDTH - style.PREVIEW_BENCH_GAP, style.INSPECTOR_MIN_WIDTH, style.INSPECTOR_WIDTH);
+    return std.math.clamp(window.widgets.pageWidth() - style.PREVIEW_MIN_WIDTH - style.COLUMN_GAP, style.INSPECTOR_MIN_WIDTH, style.INSPECTOR_WIDTH);
 }

@@ -45,7 +45,7 @@ pub fn width(context: *ui.Frame) !f32 {
 /// `list_width`: what `width` returned this frame.
 pub fn show(window: *Window, context: *ui.Frame, list_width: f32) !void {
     const key: ui.Key = .str("knots.text_list");
-    const column = Rect{ .key = key, .style = try widgets.withWidth(context, &style.text_list_column, list_width) };
+    const column = Rect{ .key = key, .style = try widgets.withWidth(context, &style.section_block_fill, list_width) };
     _ = try column.open(context);
     try masterSwitch(window, context);
     const card = Rect{ .key = key.indexed(1), .style = &style.text_list };

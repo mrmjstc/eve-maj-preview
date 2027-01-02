@@ -10,8 +10,6 @@ const Rect = ui.component.Rect;
 const Scene = preview_scene.Scene;
 const Window = window_mod.Window;
 
-/// Less than a whole tab's preview has, to leave a small one its size.
-pub const SCENE_MARGIN: f32 = 8;
 /// Keys what's under a notice, past what widgets.noticeWithButton keys under the notice's own key.
 const UNDER_NOTICE_INDEX = 1000;
 
@@ -51,7 +49,7 @@ pub const PreviewCard = struct {
         const scene: Scene = .{
             .box = .{ .key = key.indexed(1), .style = scene_style },
             .room = room,
-            .margin = SCENE_MARGIN,
+            .margin = preview_scene.MARGIN,
         };
         _ = try scene.box.open(context);
         return .{ .section = section, .frame = frame, .scene = scene };

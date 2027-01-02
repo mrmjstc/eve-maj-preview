@@ -7,6 +7,8 @@ const window_mod = @import("../window.zig");
 const Rect = ui.component.Rect;
 const Window = window_mod.Window;
 
+/// Between a scene's edges and what it previews; kept small so the picture stays large.
+pub const MARGIN: f32 = 8;
 /// A small thumbnail or panel is enlarged no more than this.
 pub const MAX_ENLARGEMENT: f32 = 1.6;
 /// Keys what's drawn in every scene, past what a tab keys under the scene's own key.

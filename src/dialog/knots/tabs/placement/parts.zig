@@ -7,10 +7,10 @@ pub const Picker = preview_bench.Picker(Part);
 /// Marks New Thumbnails and the places they would take.
 pub const NEW_SPOT_COLOR: u32 = 0xFF7FB3D9;
 
-const THUMBNAIL_GROUP: Picker.Group = .{ .heading = "THUMBNAILS", .parts = &.{ .dragging, .snapping, .new_thumbnails } };
+const THUMBNAIL_GROUP: Picker.Group = .{ .heading = "Thumbnails", .parts = &.{ .dragging, .snapping, .new_thumbnails } };
 /// The tab lists the spaces themselves under this heading, each of them picking the one part.
-pub const SPACE_GROUP: Picker.Group = .{ .heading = "SPACES, HIGHER ONES WIN", .parts = &.{.space} };
-pub const PANEL_GROUP: Picker.Group = .{ .heading = "PANELS", .parts = &.{.panel_snapping} };
+pub const SPACE_GROUP: Picker.Group = .{ .heading = "Spaces", .hint = "Higher ones win.", .parts = &.{.space} };
+pub const PANEL_GROUP: Picker.Group = .{ .heading = "Panels", .parts = &.{.panel_snapping} };
 
 pub const Part = enum {
     dragging,
@@ -31,14 +31,14 @@ pub const Part = enum {
         };
     }
 
-    /// English.
+    /// English; empty for a space, as space_settings describes the built-in ones.
     pub fn description(self: Part) []const u8 {
         return switch (self) {
             .dragging => "Put thumbnails where you want them.",
             .snapping => "How thumbnails line up as you drag them.",
             .new_thumbnails => "Where characters with no saved position go.",
-            .space => "Arranges the thumbnails of the groups it holds.",
-            .panel_snapping => "How the Client List and the other panels line up as you drag them.",
+            .space => "",
+            .panel_snapping => "How panels line up as you drag them.",
         };
     }
 };
