@@ -293,8 +293,6 @@ pub const card_text: Style = .{ .width = .grow(), .wrap = true, .foreground = .{
 /// A row's label over its hint.
 pub const row_text: Style = .{ .direction = .column };
 pub const row_hint: Style = hint.with(.{ .foreground = .{ .color = ROW_HINT_TEXT } });
-/// row_hint as wide as its words, among other things on its line.
-pub const row_hint_short: Style = .{ .font_size = .xs, .foreground = .{ .color = ROW_HINT_TEXT } };
 pub const row_hint_warning: Style = hint.with(.{ .foreground = .{ .color = ERROR } });
 /// Around a glyph before a row's label, set in from the row's hover fill and a little off the label.
 pub const row_glyph_box: Style = .{ .padding = .xy(4, 0) };
@@ -1298,7 +1296,7 @@ pub const bench_head: Style = section.with(.{ .direction = .row, .@"align" = .st
 /// A head card's fields, side by side or, in a narrow window, one under the other.
 pub const bench_head_fields: Style = .{ .width = .grow(), .direction = .row, .@"align" = .start, .gap = 14 };
 pub const bench_head_fields_stacked: Style = bench_head_fields.with(.{ .direction = .column, .@"align" = .stretch, .gap = 10 });
-/// The box around a name that's a head card's only field.
+/// Around a head card's name box, which would otherwise stretch across the card.
 pub const bench_head_name: Style = .{ .width = .{ .kind = .grow, .max = 260 } };
 /// Details narrower than this stack their head card's fields.
 pub const MIN_HEAD_FIELDS_WIDTH = 560;
@@ -1360,13 +1358,6 @@ pub const alert_table_scroll: ScrollPane = .{
     .scrolling = &table_rows.with(.{ .height = .grow() }),
     .content = table_scroll.content,
 };
-/// The chat rules' table over what the selected one listens for, which scroll together.
-pub const alert_rules_column: Style = .{ .height = .grow(), .direction = .column };
-pub const alert_rules_scroll: ScrollPane = .{
-    .pane = &table_rows.with(.{ .height = .grow() }),
-    .scrolling = &table_rows.with(.{ .height = .grow(), .padding = .init(0, ROW_SCROLLBAR_GUTTER, 0, 0) }),
-    .content = &page_column,
-};
 pub const alert_header: Style = table_header;
 /// Set apart from the rows of the category above it.
 pub const alert_header_next: Style = table_header.with(.{ .height = .fixed(38), .padding = .init(10, ROW_INSET, 0, ROW_INSET) });
@@ -1379,18 +1370,26 @@ pub const alert_row_selected: Style = alert_row.with(.{ .background = .{ .color 
 pub const ALERT_COLUMN_WIDTH = 60;
 /// A checkbox under its column's heading.
 pub const alert_cell: Style = .{ .width = .fixed(ALERT_COLUMN_WIDTH), .direction = .row, .justify = .center, .@"align" = .center };
-pub const ALERT_DELETE_WIDTH = ROW_DELETE_SIZE;
-/// Around a chat rule's delete button, and over it in the table's headings.
-pub const alert_delete_cell: Style = .{ .width = .fixed(ALERT_DELETE_WIDTH), .direction = .row, .justify = .end };
 /// Without a fill of its own, as the whole row lights instead.
 pub const alert_name_button: Style = part_row_button.with(.{ .height = .fixed(24), .padding = .xy(ROW_INSET, 0) });
 pub const alert_name: Style = .{ .foreground = .{ .color = TEXT_SECONDARY } };
 pub const alert_name_selected: Style = .{ .font = FONT_SEMIBOLD, .foreground = .{ .color = TEXT } };
 pub const alert_name_off: Style = .{ .foreground = .{ .color = MUTED } };
-/// Beside the picture of the selected alert.
-pub const alert_head_text: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
-pub const alert_head_title: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
+/// A game event's name and controls; padded less than a head card with boxes in it.
+pub const alert_event_head: Style = bench_head.with(.{ .@"align" = .center, .padding = .xy(SECTION_EDGE + CARD_BORDER_WIDTH, 6) });
+/// A chat rule's fields over what it listens for.
+pub const alert_rule_head: Style = bench_head.with(.{ .direction = .column, .@"align" = .stretch, .gap = 10 });
 pub const alert_head_name: Style = heading.with(.{ .width = .grow(), .wrap = true });
+/// An alert's Test button and Enabled switch, as tall as a box so they line up with one.
+pub const alert_head_controls: Style = .{ .height = .fixed(CONTROL_HEIGHT), .direction = .row, .@"align" = .center, .gap = 12 };
+/// Level with the boxes beside it, which are under their labels.
+pub const alert_head_controls_lowered: Style = alert_head_controls.with(.{ .height = .fixed(CONTROL_HEIGHT + 19), .padding = .init(19, 0, 0, 0) });
+/// Around a preview's text, and the picture where that's beside it.
+pub const alert_preview: Style = .{ .width = .grow(), .direction = .column, .padding = .xy(ROW_INSET, 8) };
+/// A preview's caption over its text.
+pub const alert_preview_words: Style = .{ .width = .grow(), .direction = .column, .gap = 8 };
+/// An alert's text boxes over its placeholders.
+pub const alert_texts: Style = .{ .width = .grow(), .direction = .column, .gap = 6 };
 /// A text box, after its state's name where the alert has two.
 pub const alert_text_line: Style = .{ .width = .grow(), .direction = .row, .@"align" = .center, .gap = 8 };
 /// What a Sound File row holds besides the file's name: its insets, the Browse and × buttons and the gaps.

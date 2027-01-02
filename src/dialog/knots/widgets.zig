@@ -276,7 +276,7 @@ pub const Bench = struct {
     pub fn openDetail(self: *Bench, context: *ui.Frame) !void {
         // A card under the list is a section of its own, which would otherwise take the details' text.
         self.widgets.search.resumeSection(self.row.key.hash());
-        const detail = try self.widgets.openScrollPane(context, self.row.key.indexed(1), style.list_bench_detail);
+        const detail = try self.widgets.openScrollPane(context, self.detailKey(), style.list_bench_detail);
         self.widgets.open.detail_pane = detail.pane.key;
         self.detail = detail;
     }
@@ -285,6 +285,15 @@ pub const Bench = struct {
         self.widgets.open.detail_pane = null;
         if (self.detail) |detail| try detail.close(context);
         try self.row.close(context);
+    }
+
+    /// Call when another item is picked, so its details start with what it's called.
+    pub fn scrollDetailToTop(self: Bench, context: *ui.Frame) void {
+        if (context.ui().state.get(.scroll, self.detailKey().hash())) |scroll| scroll.offset = .{ 0, 0 };
+    }
+
+    fn detailKey(self: Bench) ui.Key {
+        return self.row.key.indexed(1);
     }
 };
 
@@ -810,10 +819,14 @@ pub const Widgets = struct {
 
     /// The row at the top of openBench's details holding the item's fields, stacked where they'd be too narrow side by side; the caller closes it.
     pub fn openHeadFields(self: *const Widgets, context: *ui.Frame, key: ui.Key) !Rect {
-        const is_stacked = self.open.page_width < style.MIN_HEAD_FIELDS_WIDTH;
-        const fields = Rect{ .key = key, .style = if (is_stacked) &style.bench_head_fields_stacked else &style.bench_head_fields };
+        const fields = Rect{ .key = key, .style = if (self.areHeadFieldsStacked()) &style.bench_head_fields_stacked else &style.bench_head_fields };
         _ = try fields.open(context);
         return fields;
+    }
+
+    /// Whether openHeadFields puts its fields under each other.
+    pub fn areHeadFieldsStacked(self: *const Widgets) bool {
+        return self.open.page_width < style.MIN_HEAD_FIELDS_WIDTH;
     }
 
     /// A label over its control over `hint`, or over what warnRow said; the caller adds the control and closes it.
@@ -840,6 +853,13 @@ pub const Widgets = struct {
         const column = Rect{ .key = key, .style = try withWidth(context, &style.roster_column, self.carried.roster_width) };
         _ = try column.open(context);
         return column;
+    }
+
+    /// How wide a line under a roster row's name can be beside `badge`, already translated or empty, and the delete button.
+    pub fn rosterDetailRoom(self: *const Widgets, context: *ui.Frame, badge: []const u8) !f32 {
+        const gap = comptime style.roster_row.gap.?;
+        const room = self.carried.roster_width - rosterRowWidth(0, 0);
+        return if (badge.len > 0) room - gap - try textWidth(context, badge, &style.roster_badge) else room;
     }
 
     /// A list in its own card, whose rows scroll above its add buttons.

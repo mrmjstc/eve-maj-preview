@@ -30,6 +30,7 @@
 - Hiding the Intel Panel or Alert History no longer turns it off in the settings
 - Settings window: Map & Intel is now two tabs, Map and Intel; Show Past Borders is now Neighboring Systems, Live Stats is Live Data, and Kill Lifetime is Keep Kills For
 - Settings window: the Alerts tab's Game Events and Chat Events are now Game Alerts and Chat Alerts
+- Settings window: chat alerts are picked from a list, and each says in a sentence what it listens for
 - Settings window: ore prices are on the General tab, and Exclude Weapons is on the Taking Damage and Attacked by Player game events
 - Settings window: each character, hotkey group, window filter and chat alert has its own remove button on its row
 - Settings window: a hotkey group's member list scrolls on its own and shows more characters at once

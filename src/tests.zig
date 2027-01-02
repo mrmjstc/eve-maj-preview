@@ -73,6 +73,7 @@ test {
     _ = @import("dialog/knots/session.zig");
     _ = @import("dialog/knots/space_hues.zig");
     _ = @import("dialog/knots/status.zig");
+    _ = @import("dialog/knots/tabs/alerts/listening.zig");
     _ = @import("dialog/knots/tabs/hotkeys/keyboard.zig");
     _ = @import("dialog/knots/tabs/placement/destination.zig");
     _ = @import("dialog/tools/region_math.zig");

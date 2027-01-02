@@ -84,3 +84,11 @@ pub const Subject = union(enum) {
 pub fn ruleAt(window: *Window, index: usize) RuleRef {
     return window.session.profile().item("chat_alerts", index);
 }
+
+/// The rule with its lists as they're typed, which the boxes only save once left; they're in the frame's arena.
+pub fn ruleAsTyped(window: *Window, context: *ui.Frame, index: usize) !config.ChatAlert {
+    const rule = ruleAt(window, index);
+    var typed = rule.target.*;
+    inline for (.{ "channels", "keywords", "exclude" }) |field| @field(typed, field) = try window.bind.liveText(context, rule, field);
+    return typed;
+}

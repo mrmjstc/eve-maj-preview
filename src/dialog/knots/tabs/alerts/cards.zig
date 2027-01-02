@@ -8,7 +8,6 @@ const theme = @import("../../../../panels/theme.zig");
 const style = @import("../../style.zig");
 const widgets = @import("../../widgets.zig");
 const subject_mod = @import("subject.zig");
-const triggers = @import("triggers.zig");
 const picture = @import("../thumbnails/picture.zig");
 const lang = @import("../../../../lang/lang.zig");
 const window_mod = @import("../../window.zig");
@@ -18,29 +17,26 @@ const Button = ui.component.Button;
 const Subject = subject_mod.Subject;
 const Window = window_mod.Window;
 
-/// `page_name`: tells the cards' keys from the other page's, which the search draws in the same frame.
-pub fn show(window: *Window, context: *ui.Frame, comptime page_name: []const u8, subject: Subject) !void {
-    const alert = subject.alert(window);
-    const kind = subject.kind(window);
-    var columns = try window.widgets.openNarrowColumns(context, .str("knots.alerts.columns:" ++ page_name));
-    const seen = try window.widgets.openNamedCard(context, "What You See:" ++ page_name, "What You See", .{});
-    try whatYouSee(window, context, alert, kind);
-    try seen.close(context);
-    switch (subject) {
-        .event => |event| try triggers.show(window, context, event),
-        .rule => {},
-    }
-    try columns.next(context);
-    const timing = try window.widgets.openNamedCard(context, "When:" ++ page_name, "When", .{});
-    try when(window, context, subject, alert);
-    try timing.close(context);
-    const heard = try window.widgets.openNamedCard(context, "What You Hear:" ++ page_name, "What You Hear", .{});
-    try whatYouHear(window, context, subject, alert);
-    try heard.close(context);
-    try columns.close(context);
+/// `page_name`, here and below: tells the card's keys from the other page's, which the search draws in the same frame.
+pub fn whatYouSee(window: *Window, context: *ui.Frame, comptime page_name: []const u8, subject: Subject) !void {
+    const card = try window.widgets.openNamedCard(context, "What You See:" ++ page_name, "What You See", .{});
+    try seenRows(window, context, subject.alert(window), subject.kind(window));
+    try card.close(context);
 }
 
-fn whatYouSee(window: *Window, context: *ui.Frame, alert: AlertRef, kind: notification.Kind) !void {
+pub fn when(window: *Window, context: *ui.Frame, comptime page_name: []const u8, subject: Subject) !void {
+    const card = try window.widgets.openNamedCard(context, "When:" ++ page_name, "When", .{});
+    try timingRows(window, context, subject, subject.alert(window));
+    try card.close(context);
+}
+
+pub fn whatYouHear(window: *Window, context: *ui.Frame, comptime page_name: []const u8, subject: Subject) !void {
+    const card = try window.widgets.openNamedCard(context, "What You Hear:" ++ page_name, "What You Hear", .{});
+    try heardRows(window, context, subject, subject.alert(window));
+    try card.close(context);
+}
+
+fn seenRows(window: *Window, context: *ui.Frame, alert: AlertRef, kind: notification.Kind) !void {
     window.widgets.describeRow("On thumbnails and in the Client List.");
     try window.bind.toggle(context, alert, "show_text", "Show Text");
     const shown_text = try widgets.openGroup(context, ui.Key.str("knots.alerts.text").indexed(alert.index), alert.get("show_text"));
@@ -84,7 +80,7 @@ fn textColors(window: *Window, context: *ui.Frame, alert: AlertRef) !void {
     try colors.close(context);
 }
 
-fn when(window: *Window, context: *ui.Frame, subject: Subject, alert: AlertRef) !void {
+fn timingRows(window: *Window, context: *ui.Frame, subject: Subject, alert: AlertRef) !void {
     window.widgets.describeRow("0 keeps it until dismissed.");
     try window.bind.number(context, alert, "duration_ms", "Duration", .{ .shows_seconds = true, .unit = "s" });
     switch (subject) {
@@ -105,7 +101,7 @@ fn when(window: *Window, context: *ui.Frame, subject: Subject, alert: AlertRef) 
     try window.bind.toggle(context, alert, "suppress_when_clicked", "Suppress After Click");
 }
 
-fn whatYouHear(window: *Window, context: *ui.Frame, subject: Subject, alert: AlertRef) !void {
+fn heardRows(window: *Window, context: *ui.Frame, subject: Subject, alert: AlertRef) !void {
     window.widgets.describeRow("Reads the text out.");
     if (try window.bind.toggleWithLink(context, alert, "tts_enabled", "Speak Aloud", "Voice \u{203A}")) window.widgets.requestPlace(context, .{ .page = .alert_options });
     window.widgets.describeRow("A WAV or MP3 file.");
