@@ -292,7 +292,7 @@ fn drawTextBox(bitmap: *const OverlayBitmap, writer: *Writer, tooltip: *const te
     if (tooltip.aside.length > 0) {
         writer.select(text.small_font);
         const aside = tooltip.aside.slice();
-        writer.draw(aside, right - writer.width(aside), look.centredTop(.{ .left = left, .top = top, .right = right, .bottom = top + text.name_height }, text.small_height), colors.muted);
+        writer.draw(aside, right - writer.width(aside), look.centeredTop(.{ .left = left, .top = top, .right = right, .bottom = top + text.name_height }, text.small_height), colors.muted);
     }
 
     writer.select(text.name_font);

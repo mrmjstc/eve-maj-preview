@@ -246,9 +246,9 @@ pub const Regions = struct {
     /// Whether `system` lies outside them with a gate into them, so it can be peered through.
     pub fn isJustPast(self: *const Regions, system: SystemIndex) bool {
         if (self.contains(universe.systemInfo(system).region)) return false;
-        var links = universe.neighbours(system);
-        while (links.next()) |neighbour| {
-            if (self.contains(universe.systemInfo(neighbour).region)) return true;
+        var links = universe.neighbors(system);
+        while (links.next()) |neighbor| {
+            if (self.contains(universe.systemInfo(neighbor).region)) return true;
         }
         return false;
     }
@@ -527,9 +527,9 @@ const OwnGates = struct {
     fn crossings(self: OwnGates, box: Rect) usize {
         const node = &self.layout.nodes[self.index.toInt()];
         var count: usize = 0;
-        var links = universe.neighbours(node.system);
-        while (links.next()) |neighbour| {
-            const other = &self.layout.nodes[(self.layout.nodeOf(neighbour) orelse continue).toInt()];
+        var links = universe.neighbors(node.system);
+        while (links.next()) |neighbor| {
+            const other = &self.layout.nodes[(self.layout.nodeOf(neighbor) orelse continue).toInt()];
             count += @intFromBool(segmentCrosses(box, .{ .x = node.x, .y = node.y }, .{ .x = other.x, .y = other.y }));
         }
         return count;
@@ -931,14 +931,14 @@ pub const Layout = struct {
         var count: usize = 0;
         const system = self.nodes[from.toInt()].system;
         const info = universe.systemInfo(system);
-        var links = universe.neighbours(system);
-        while (links.next()) |neighbour| {
+        var links = universe.neighbors(system);
+        while (links.next()) |neighbor| {
             if (count == MAX_LINKS) break;
-            const other = universe.systemInfo(neighbour);
+            const other = universe.systemInfo(neighbor);
             var delta: Vector = .{ @floatFromInt(@as(i32, other.x) - info.x), @floatFromInt(@as(i32, other.y) - info.y) };
             if (self.system_map != null or self.gathered_spread != null) {
                 // Gates further out than a system map shows aren't drawn, and a spread map's exits are counted below.
-                const shown = self.nodeOf(neighbour) orelse continue;
+                const shown = self.nodeOf(neighbor) orelse continue;
                 delta = vectorOfPoint(self.points[shown.toInt()]) - vectorOfPoint(self.points[from.toInt()]);
             }
             if (lengthOf(delta) == 0) continue;
@@ -1119,8 +1119,8 @@ pub const Layout = struct {
         // The same spread in another area stretches its dividers with it.
         if (self.gathered_spread == null or self.gathered_spread != last_spread) self.has_traced_dividers = false;
         for (0..self.node_count) |index| {
-            var links = universe.neighbours(self.nodes[index].system);
-            while (links.next()) |neighbour| self.addGate(.fromInt(index), neighbour);
+            var links = universe.neighbors(self.nodes[index].system);
+            while (links.next()) |neighbor| self.addGate(.fromInt(index), neighbor);
         }
         if (self.gathered_spread != null) self.aimExits();
         self.sortLabelOrder();
@@ -1243,12 +1243,12 @@ pub const Layout = struct {
             var member_count: usize = 1;
             var next: usize = 0;
             while (next < member_count) : (next += 1) {
-                var links = universe.neighbours(members[next]);
-                while (links.next()) |neighbour| {
-                    if (!is_gathered.isSet(neighbour.toInt()) or is_grouped.isSet(neighbour.toInt())) continue;
-                    if (universe.systemInfo(neighbour).region != region) continue;
-                    members[member_count] = neighbour;
-                    is_grouped.set(neighbour.toInt());
+                var links = universe.neighbors(members[next]);
+                while (links.next()) |neighbor| {
+                    if (!is_gathered.isSet(neighbor.toInt()) or is_grouped.isSet(neighbor.toInt())) continue;
+                    if (universe.systemInfo(neighbor).region != region) continue;
+                    members[member_count] = neighbor;
+                    is_grouped.set(neighbor.toInt());
                     member_count += 1;
                 }
             }
@@ -1298,15 +1298,15 @@ pub const Layout = struct {
         for (members) |system| {
             const info = universe.systemInfo(system);
             own_bounds.include(.{ .x = info.x, .y = info.y });
-            var links = universe.neighbours(system);
-            while (links.next()) |neighbour| {
-                const from = (self.nodeOf(neighbour) orelse continue).toInt();
+            var links = universe.neighbors(system);
+            while (links.next()) |neighbor| {
+                const from = (self.nodeOf(neighbor) orelse continue).toInt();
                 const from_point = vectorOfPoint(self.points[from]);
                 // Outward from the middle of the gate's region, since CCP's own directions between regions follow New Eden's layout, not this map's.
                 const from_group = self.node_groups[from];
                 // A piece reached through another heads away from all the regions, as from that piece's middle it can point back over them.
                 const middle = if (from_group < self.regions.count) self.region_bounds[from_group].center() else shown.center();
-                const outward = unitOr(from_point - middle, stepToward(universe.systemInfo(neighbour), info));
+                const outward = unitOr(from_point - middle, stepToward(universe.systemInfo(neighbor), info));
                 offset_sum += from_point + outward * @as(Vector, @splat(BORDER_REACH)) - vectorOfPoint(.{ .x = info.x, .y = info.y });
                 direction += outward;
                 crossing_count += 1;
@@ -1593,17 +1593,17 @@ pub const Layout = struct {
         }
     }
 
-    fn addGate(self: *Layout, index: NodeIndex, neighbour: SystemIndex) void {
+    fn addGate(self: *Layout, index: NodeIndex, neighbor: SystemIndex) void {
         const system = self.nodes[index.toInt()].system;
         const info = universe.systemInfo(system);
-        const other = universe.systemInfo(neighbour);
-        const second = self.nodeOf(neighbour) orelse {
+        const other = universe.systemInfo(neighbor);
+        const second = self.nodeOf(neighbor) orelse {
             // Out of a border system or a system map, they lead further out than was asked for.
-            if (self.system_map == null and !self.isBorder(index)) self.addExit(index, neighbour, info, other);
+            if (self.system_map == null and !self.isBorder(index)) self.addExit(index, neighbor, info, other);
             return;
         };
         // Each gate is seen from both ends, so only the lower system's end adds it.
-        if (neighbour.toInt() < system.toInt() or self.edge_count == MAX_EDGES) return;
+        if (neighbor.toInt() < system.toInt() or self.edge_count == MAX_EDGES) return;
         const kind: GateKind = if (other.region != info.region) .between_regions else if (other.constellation == info.constellation) .within_constellation else .within_region;
         self.edges[self.edge_count] = .{ .first_index = index, .second_index = second, .kind = kind };
         self.edge_count += 1;
@@ -2011,7 +2011,7 @@ fn unitOr(vector: Vector, fallback: Vector) Vector {
 }
 
 fn gateCount(system: SystemIndex) usize {
-    var links = universe.neighbours(system);
+    var links = universe.neighbors(system);
     var count: usize = 0;
     while (links.next() != null) count += 1;
     return count;
@@ -2181,9 +2181,9 @@ test "every region's systems and gates fit their arrays, and stay inside the are
         for (layout.nodes[0..layout.node_count]) |node| {
             try testing.expect(node.x >= TEST_AREA.left and node.x < TEST_AREA.right);
             try testing.expect(node.y >= TEST_AREA.top and node.y < TEST_AREA.bottom);
-            var links = universe.neighbours(node.system);
-            while (links.next()) |neighbour| {
-                if (universe.systemInfo(neighbour).region == region) gate_count += 1 else exit_count += 1;
+            var links = universe.neighbors(node.system);
+            while (links.next()) |neighbor| {
+                if (universe.systemInfo(neighbor).region == region) gate_count += 1 else exit_count += 1;
             }
         }
         try testing.expect(gate_count / 2 <= MAX_REGION_EDGES);
@@ -2577,9 +2577,9 @@ test "every region's border systems at the most jumps show, with every gate amon
 
         var gate_count: usize = 0;
         for (layout.nodes[0..layout.node_count]) |node| {
-            var links = universe.neighbours(node.system);
-            while (links.next()) |neighbour| {
-                if (layout.nodeOf(neighbour) != null) gate_count += 1;
+            var links = universe.neighbors(node.system);
+            while (links.next()) |neighbor| {
+                if (layout.nodeOf(neighbor) != null) gate_count += 1;
             }
         }
         try testing.expectEqual(gate_count / 2, layout.edge_count);
@@ -2745,9 +2745,9 @@ test "no gate between two neighbouring regions runs through a system it doesn't 
     for (0..universe.SYSTEM_COUNT) |system_index| {
         const system: SystemIndex = .fromInt(system_index);
         const region = universe.systemInfo(system).region;
-        var links = universe.neighbours(system);
-        while (links.next()) |neighbour| {
-            const other = universe.systemInfo(neighbour).region;
+        var links = universe.neighbors(system);
+        while (links.next()) |neighbor| {
+            const other = universe.systemInfo(neighbor).region;
             if (other.toInt() <= region.toInt() or is_checked[region.toInt()][other.toInt()]) continue;
             is_checked[region.toInt()][other.toInt()] = true;
             var regions: Regions = .one(region);
@@ -3200,10 +3200,10 @@ test "a portal points between its system's gates, once a hub, and only for a sys
     try testing.expectEqual(1, layout.portal_count);
     const step = layout.portal_steps[0];
     const info = universe.systemInfo(obe);
-    var links = universe.neighbours(obe);
-    while (links.next()) |neighbour| {
+    var links = universe.neighbors(obe);
+    while (links.next()) |neighbor| {
         // Pointing at a gate would draw the stub over it.
-        try testing.expect(@reduce(.Add, stepToward(info, universe.systemInfo(neighbour)) * step) < 0.95);
+        try testing.expect(@reduce(.Add, stepToward(info, universe.systemInfo(neighbor)) * step) < 0.95);
     }
     layout.build(.one(try regionNamed("Domain")), TEST_AREA);
     try testing.expectEqual(0, layout.portal_count);

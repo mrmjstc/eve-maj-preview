@@ -130,12 +130,12 @@ fn fillPixmaps(pixmaps: *[PIXMAP_BYTES]u8) void {
     for (PIXMAP_SIZES) |size| {
         const image = pixmaps[offset..][0 .. @as(usize, size) * size * 4];
         offset += image.len;
-        if (size >= app_mark.FULL_SIZE) centre(image, size, &full_mark, app_mark.FULL_SIZE) else centre(image, size, &mark, app_mark.SIZE);
+        if (size >= app_mark.FULL_SIZE) center(image, size, &full_mark, app_mark.FULL_SIZE) else center(image, size, &mark, app_mark.SIZE);
     }
 }
 
 /// `image` is `size` square and at least `mark_size` wide.
-fn centre(image: []u8, size: usize, mark: []const u32, mark_size: usize) void {
+fn center(image: []u8, size: usize, mark: []const u32, mark_size: usize) void {
     const margin = (size - mark_size) / 2;
     for (mark, 0..) |pixel, index| {
         const x = margin + index % mark_size;

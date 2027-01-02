@@ -276,11 +276,11 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
 /// `room`: caps wider than it are drawn compact.
 fn cycleKey(context: *ui.Frame, key: ui.Key, direction: []const u8, keys: config.KeyList, room: f32) !void {
     if (keys.isEmpty()) return;
-    const labelled = Rect{ .key = key, .style = &style.cycle_key };
-    _ = try labelled.open(context);
+    const labeled = Rect{ .key = key, .style = &style.cycle_key };
+    _ = try labeled.open(context);
     try context.e(Text{ .selectable = false, .key = key.indexed(1), .content = lang.text(direction), .style = &style.muted_text });
     try hotkey.showCombo(context, key.indexed(2), keys.slice()[0], room);
-    try labelled.close(context);
+    try labeled.close(context);
 }
 
 /// As many of `members` as fit between the group's name and its keys, then how many more there are.

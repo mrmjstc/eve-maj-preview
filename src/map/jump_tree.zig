@@ -52,11 +52,11 @@ pub const JumpTree = struct {
             var end = tree.row_ends[row_index - 1];
             // A row starts in the order of the systems it's reached from, which already leaves most gates uncrossed.
             for (tree.row(row_index - 1)) |system| {
-                var links = universe.neighbours(system);
-                while (links.next()) |neighbour| {
-                    if (is_taken.isSet(neighbour.toInt())) continue;
-                    is_taken.set(neighbour.toInt());
-                    tree.systems[end] = neighbour;
+                var links = universe.neighbors(system);
+                while (links.next()) |neighbor| {
+                    if (is_taken.isSet(neighbor.toInt())) continue;
+                    is_taken.set(neighbor.toInt());
+                    tree.systems[end] = neighbor;
                     end += 1;
                 }
             }
@@ -137,7 +137,7 @@ const Rows = struct {
 
     /// The systems in the row at `row_index`, which may be off either end, that `system` has gates to.
     fn linksInto(self: *const Rows, system: SystemIndex, row_index: i32) Links {
-        return .{ .rows = self, .neighbours = universe.neighbours(system), .row_index = row_index };
+        return .{ .rows = self, .neighbors = universe.neighbors(system), .row_index = row_index };
     }
 
     /// How many more gates would cross, or pass a system in their own row, if two systems side by side traded places; below 0 for fewer.
@@ -159,9 +159,9 @@ const Rows = struct {
         const direction = self.positionOf(other) - self.positionOf(system);
         var cost: i32 = 0;
         var links = self.linksInto(system, self.row_of[system.toInt()]);
-        while (links.next()) |neighbour| {
-            if (neighbour == other) continue;
-            cost -= std.math.sign(self.positionOf(neighbour) - self.positionOf(system)) * direction;
+        while (links.next()) |neighbor| {
+            if (neighbor == other) continue;
+            cost -= std.math.sign(self.positionOf(neighbor) - self.positionOf(system)) * direction;
         }
         return cost;
     }
@@ -243,8 +243,8 @@ const Rows = struct {
         var link_count: f32 = 0;
         for ([_]i32{ other_row, self.row_of[system.toInt()] }) |row_index| {
             var links = self.linksInto(system, row_index);
-            while (links.next()) |neighbour| {
-                sum += self.shareAlong(neighbour);
+            while (links.next()) |neighbor| {
+                sum += self.shareAlong(neighbor);
                 link_count += 1;
             }
         }
@@ -267,7 +267,7 @@ const Rows = struct {
                 }
                 var along = self.linksInto(left, @intCast(row_index));
                 // Each gate along the row is seen from both ends, so only its left end counts it.
-                while (along.next()) |neighbour| total += @intCast(@max(0, self.positionOf(neighbour) - self.positionOf(left) - 1));
+                while (along.next()) |neighbor| total += @intCast(@max(0, self.positionOf(neighbor) - self.positionOf(left) - 1));
             }
         }
         return total;
@@ -278,12 +278,12 @@ const Rows = struct {
 const Links = struct {
     /// Borrowed; outlives the links.
     rows: *const Rows,
-    neighbours: universe.Neighbours,
+    neighbors: universe.Neighbors,
     row_index: i32,
 
     fn next(self: *Links) ?SystemIndex {
-        while (self.neighbours.next()) |neighbour| {
-            if (self.rows.row_of[neighbour.toInt()] == self.row_index) return neighbour;
+        while (self.neighbors.next()) |neighbor| {
+            if (self.rows.row_of[neighbor.toInt()] == self.row_index) return neighbor;
         }
         return null;
     }
@@ -389,9 +389,9 @@ fn spaceRows(tree: *const JumpTree, width: f32, row_height: f32, columns: *[MAX_
             for (tree.row(row_index), wanted[0 .. end - start], start..) |system, *column, index| {
                 var sum: f32 = 0;
                 var link_count: f32 = 0;
-                var links = universe.neighbours(system);
-                while (links.next()) |neighbour| {
-                    const other = index_of[neighbour.toInt()];
+                var links = universe.neighbors(system);
+                while (links.next()) |neighbor| {
+                    const other = index_of[neighbor.toInt()];
                     // A gate along the row would pull its own ends together rather than line the rows up.
                     if (other == MAX_SYSTEMS or (other >= start and other < end)) continue;
                     sum += columns[other];

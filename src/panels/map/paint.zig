@@ -213,7 +213,7 @@ pub const Painter = struct {
         writer.select(fonts.heading_font);
         look.drawTitleCard(canvas, theme, box, accent);
         const x = box.left + look.TITLE_PADDING_X;
-        const y = look.centredTop(box, fonts.heading_height);
+        const y = look.centeredTop(box, fonts.heading_height);
         const room = box.right - look.TITLE_PADDING_X - look.CHEVRON_OFFSET - x;
         look.drawChevron(canvas, theme, x + @min(writer.width(title.slice()), room) + look.CHEVRON_OFFSET, y + @divTrunc(fonts.heading_height, 2), self.state.is_picking_region or self.state.hasSystemMap());
         _ = writer.drawFitted(title.slice(), x, y, theme.colors.title, room);
@@ -335,7 +335,7 @@ pub const Painter = struct {
         look.drawSearchCard(bitmap.canvas(), theme, box, is_open, if (is_lit) theme.accentOr(self.config.accent_color) else null);
 
         writer.select(text.name_font);
-        const y = look.centredTop(box, text.name_height);
+        const y = look.centeredTop(box, text.name_height);
         const left = box.left + look.SEARCH_TEXT_INSET;
         const right = box.right - look.TOGGLE_PADDING_X;
         const open = if (self.state.search) |*shown| shown else {
@@ -493,7 +493,7 @@ pub const Painter = struct {
             const label_color = segmented.labelColor(theme, self.segmentState(segment, picked_segment), accent);
             // Centred, as each segment is sized for its label as if picked.
             const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
-            writer.draw(label, label_x, look.centredTop(box, name_height), label_color);
+            writer.draw(label, label_x, look.centeredTop(box, name_height), label_color);
         }
         if (chrome.span_bar.width() > 0) {
             for (look.SPAN_ORDER, chrome.spans.values) |span, box| {
@@ -501,13 +501,13 @@ pub const Painter = struct {
                 writer.select(if (state == .picked) fonts.strong_font else fonts.chrome.name_font);
                 const label = text_mod.spanLabel(span);
                 const label_x = box.left + @divTrunc(box.width() - writer.width(label), 2);
-                writer.draw(label, label_x, look.centredTop(box, name_height), segmented.labelColor(theme, state, accent));
+                writer.draw(label, label_x, look.centeredTop(box, name_height), segmented.labelColor(theme, state, accent));
             }
         }
         writer.select(fonts.chrome.name_font);
         for (look.TOGGLE_ORDER, chrome.toggles.values) |toggle, box| {
             const is_lit = self.isToggleOn(toggle) or self.state.isHovered(.toggle, toggle);
-            writer.draw(text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, look.centredTop(box, name_height), if (is_lit) theme.colors.text else theme.colors.muted);
+            writer.draw(text_mod.toggleLabel(toggle), box.left + look.TOGGLE_PADDING_X + look.TOGGLE_MARK_ROOM, look.centeredTop(box, name_height), if (is_lit) theme.colors.text else theme.colors.muted);
         }
     }
 

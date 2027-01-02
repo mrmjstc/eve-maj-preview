@@ -24,22 +24,22 @@ pub fn roundCorners(pixels: []u8, width: u32, height: u32, radius: u32) void {
     }
 }
 
-/// Greys top-down straight RGBA above its bottom `coloured_rows`, like a bar filling upwards.
-pub fn greyAboveBottom(pixels: []u8, width: u32, coloured_rows: u32) void {
+/// Greys top-down straight RGBA above its bottom `colored_rows`, like a bar filling upwards.
+pub fn grayAboveBottom(pixels: []u8, width: u32, colored_rows: u32) void {
     const row_bytes = @as(usize, width) * 4;
     std.debug.assert(pixels.len % row_bytes == 0);
-    const grey_rows = pixels.len / row_bytes -| coloured_rows;
-    toGrey(pixels[0 .. grey_rows * row_bytes]);
+    const gray_rows = pixels.len / row_bytes -| colored_rows;
+    toGray(pixels[0 .. gray_rows * row_bytes]);
 }
 
 /// Each straight RGBA pixel to its luma, keeping its alpha.
-pub fn toGrey(pixels: []u8) void {
+pub fn toGray(pixels: []u8) void {
     std.debug.assert(pixels.len % 4 == 0);
     for (0..pixels.len / 4) |i| {
         const pixel = pixels[i * 4 ..][0..4];
         // Rec. 709's luma weights, out of 256.
-        const grey: u8 = @intCast((@as(u32, pixel[0]) * 54 + @as(u32, pixel[1]) * 183 + @as(u32, pixel[2]) * 19) >> 8);
-        @memset(pixel[0..3], grey);
+        const gray: u8 = @intCast((@as(u32, pixel[0]) * 54 + @as(u32, pixel[1]) * 183 + @as(u32, pixel[2]) * 19) >> 8);
+        @memset(pixel[0..3], gray);
     }
 }
 
@@ -115,18 +115,18 @@ pub fn halvedArgb(pixels: []const u8, width: u32, out: []u32) void {
         const x = index % out_width * 2;
         const y = index / out_width * 2;
         var alpha_sum: u32 = 0;
-        var colour_sums: [3]u32 = @splat(0);
+        var color_sums: [3]u32 = @splat(0);
         for ([_][2]usize{ .{ 0, 0 }, .{ 1, 0 }, .{ 0, 1 }, .{ 1, 1 } }) |step| {
             const source = pixels[((y + step[1]) * width + x + step[0]) * 4 ..][0..4];
             alpha_sum += source[3];
-            for (&colour_sums, source[0..3]) |*sum, channel| sum.* += @as(u32, channel) * source[3];
+            for (&color_sums, source[0..3]) |*sum, channel| sum.* += @as(u32, channel) * source[3];
         }
         if (alpha_sum == 0) {
             pixel.* = 0;
             continue;
         }
         var argb: u32 = (alpha_sum + 2) / 4 << 24;
-        for (colour_sums, [_]u5{ 16, 8, 0 }) |sum, shift| argb |= (sum + alpha_sum / 2) / alpha_sum << shift;
+        for (color_sums, [_]u5{ 16, 8, 0 }) |sum, shift| argb |= (sum + alpha_sum / 2) / alpha_sum << shift;
         pixel.* = argb;
     }
 }
@@ -175,22 +175,22 @@ test "roundCorners with a radius of 0 changes nothing" {
     try testing.expectEqualSlices(u8, &solidPixels(4), &pixels);
 }
 
-test "toGrey turns a pixel into its luma and keeps its alpha" {
+test "toGray turns a pixel into its luma and keeps its alpha" {
     var pixels = [_]u8{ 255, 0, 0, 200 };
-    toGrey(&pixels);
+    toGray(&pixels);
     try testing.expectEqualSlices(u8, &.{ 53, 53, 53, 200 }, &pixels);
 }
 
-test "greyAboveBottom greys only the rows above the coloured ones" {
+test "grayAboveBottom greys only the rows above the coloured ones" {
     // One pixel wide, three rows, top to bottom.
     var pixels = [_]u8{ 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255 };
-    greyAboveBottom(&pixels, 1, 1);
+    grayAboveBottom(&pixels, 1, 1);
     try testing.expectEqualSlices(u8, &.{ 53, 53, 53, 255, 53, 53, 53, 255, 255, 0, 0, 255 }, &pixels);
 }
 
-test "greyAboveBottom with every row coloured changes nothing" {
+test "grayAboveBottom with every row coloured changes nothing" {
     var pixels = [_]u8{ 10, 200, 30, 255, 10, 200, 30, 255 };
-    greyAboveBottom(&pixels, 1, 5);
+    grayAboveBottom(&pixels, 1, 5);
     try testing.expectEqualSlices(u8, &.{ 10, 200, 30, 255, 10, 200, 30, 255 }, &pixels);
 }
 

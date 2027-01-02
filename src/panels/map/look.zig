@@ -593,14 +593,14 @@ pub const Chrome = struct {
         const toggle_width = segmented.barWidth(&toggle_widths, TOGGLE_GAP, TOGGLE_DIVIDER_ROOM);
 
         // Centred alone, the span bar hanging off its right, so showing it moves neither bar.
-        const metric_centred = body.left + @divTrunc(body.width() - metric_width, 2);
-        const toggle_centred = body.left + @divTrunc(body.width() - toggle_width, 2);
+        const metric_centered = body.left + @divTrunc(body.width() - metric_width, 2);
+        const toggle_centered = body.left + @divTrunc(body.width() - toggle_width, 2);
         const legend_right = if (text.legend_width > 0) left + text.legend_width + CARD_GAP else left;
         // Moved left rather than pushing the legends up a row; a control's width stays free before the zoom controls, as bars close to them look misplaced.
         const right_limit = areas.zoomStack().left - CARD_GAP - areas.card_height;
-        const is_centred = @min(metric_centred, toggle_centred) >= legend_right and @max(metric_centred + metric_width + span_room, toggle_centred + toggle_width) <= right_limit;
-        const metric_left = if (is_centred) metric_centred else left;
-        const toggle_left = if (is_centred) toggle_centred else left;
+        const is_centered = @min(metric_centered, toggle_centered) >= legend_right and @max(metric_centered + metric_width + span_room, toggle_centered + toggle_width) <= right_limit;
+        const metric_left = if (is_centered) metric_centered else left;
+        const toggle_left = if (is_centered) toggle_centered else left;
 
         const metric_bottom = body.bottom - CARD_MARGIN;
         chrome.metric_bar = .{
@@ -701,7 +701,7 @@ pub fn listRowHeight(line_height: i32) i32 {
 }
 
 /// The top of a line `height` tall, centred in `box`.
-pub fn centredTop(box: Rect, height: i32) i32 {
+pub fn centeredTop(box: Rect, height: i32) i32 {
     return box.top + @divTrunc(box.height() - height, 2);
 }
 
@@ -1494,9 +1494,9 @@ test "the toggle bar sits on the metric bar clear of the zoom controls, with Fol
 
 test "the bottom bars are centred with room to spare, and keep to the left together without it" {
     const wide: Areas = .init(sized(1000, 700), 22, false);
-    const centred: Chrome = .init(wide, testChromeText(80));
-    try testing.expect(@abs(wide.body.right - centred.toggle_bar.right - centred.toggle_bar.left) <= 1);
-    try testing.expect(@abs(wide.body.right - centred.metric_bar.right - centred.metric_bar.left) <= 1);
+    const centered: Chrome = .init(wide, testChromeText(80));
+    try testing.expect(@abs(wide.body.right - centered.toggle_bar.right - centered.toggle_bar.left) <= 1);
+    try testing.expect(@abs(wide.body.right - centered.metric_bar.right - centered.metric_bar.left) <= 1);
     const narrow: Chrome = .init(.init(sized(300, 700), 22, false), testChromeText(80));
     try testing.expectEqual(CARD_MARGIN, narrow.toggle_bar.left);
     try testing.expectEqual(CARD_MARGIN, narrow.metric_bar.left);
@@ -1611,7 +1611,7 @@ test "a fading line is gone at each of the canvas's edges, and all there well in
 }
 
 test "a centred line with an odd gap left sits a pixel nearer the top" {
-    try testing.expectEqual(13, centredTop(.{ .left = 0, .top = 10, .right = 50, .bottom = 21 }, 4));
+    try testing.expectEqual(13, centeredTop(.{ .left = 0, .top = 10, .right = 50, .bottom = 21 }, 4));
 }
 
 test "only EVE's theme cuts an icon button's bottom right corner" {

@@ -56,7 +56,7 @@ pub const Cards = struct {
         const text = self.chrome;
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
-        const header_top = look.centredTop(card.header, text.name_height);
+        const header_top = look.centeredTop(card.header, text.name_height);
         if (card.hasTabs()) {
             for (std.enums.values(look.CardTab), card.tabs.values) |tab, box| {
                 const is_picked = tab == card.tab;
@@ -94,7 +94,7 @@ pub const Cards = struct {
         const text = self.chrome;
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
-        const header_top = look.centredTop(card.header, text.name_height);
+        const header_top = look.centeredTop(card.header, text.name_height);
         for (std.enums.values(wormholes.Hub), card.tabs.values) |hub, box| {
             const is_picked = hub == self.state.wormhole_hub;
             writer.select(if (is_picked) self.strong_font else text.name_font);
@@ -114,7 +114,7 @@ pub const Cards = struct {
         }
         for (card.rows[0..card.row_count], 0..) |box, row_index| {
             const item = self.state.wormholeEntryAt(row_index) orelse break;
-            const top = look.centredTop(box, text.name_height);
+            const top = look.centeredTop(box, text.name_height);
             const connection = &listed.connections[item.index];
             var detail_buffer: [DETAIL_TEXT_MAX]u8 = undefined;
             const detail = std.mem.print(&detail_buffer, "{s}  {d}h", .{ text_mod.shipSizeShort(connection.ship_size), connection.remaining_hours }) catch unreachable;
@@ -134,14 +134,14 @@ pub const Cards = struct {
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
         writer.select(self.strong_font);
-        writer.draw("Sov timers", left, look.centredTop(card.header, text.name_height), writer.theme.colors.text);
+        writer.draw("Sov timers", left, look.centeredTop(card.header, text.name_height), writer.theme.colors.text);
         writer.select(text.name_font);
         if (card.is_collapsed) return;
         const campaigns = scene.shownCampaigns(self.config) orelse return;
         for (card.rows[0..card.row_count], 0..) |box, row_index| {
             const entry = self.state.timerEntryAt(row_index) orelse break;
             const campaign = &campaigns.slice()[entry.index];
-            const top = look.centredTop(box, text.name_height);
+            const top = look.centeredTop(box, text.name_height);
             const timer = text_mod.timerText(campaign, scene.now_seconds);
             self.drawPlaceRow(writer, left, right, top, .{
                 .system = campaign.system,
@@ -160,12 +160,12 @@ pub const Cards = struct {
         const left = card.box.left + look.INTEL_PADDING_X;
         const right = card.box.right - look.INTEL_PADDING_X;
         writer.select(self.strong_font);
-        writer.draw("Pinned", left, look.centredTop(card.header, text.name_height), writer.theme.colors.text);
+        writer.draw("Pinned", left, look.centeredTop(card.header, text.name_height), writer.theme.colors.text);
         writer.select(text.name_font);
         if (card.is_collapsed) return;
         for (card.rows[0..card.row_count], 0..) |box, row_index| {
             const system = self.state.pinnedEntryAt(row_index) orelse break;
-            self.drawPlaceRow(writer, left, right, look.centredTop(box, text.name_height), .{
+            self.drawPlaceRow(writer, left, right, look.centeredTop(box, text.name_height), .{
                 .system = system,
                 .place = universe.regionName(universe.systemInfo(system).region),
             });
@@ -183,10 +183,10 @@ pub const Cards = struct {
         var title_buffer: [panel_chrome.MAX_TEXT_LENGTH]u8 = undefined;
         const title = std.mem.print(&title_buffer, "Route to {s}", .{universe.systemName(routes.to)}) catch unreachable;
         writer.select(self.strong_font);
-        _ = writer.drawFitted(title, left, look.centredTop(card.header, text.name_height), writer.theme.colors.text, right - look.HEADER_GLYPH_ROOM - left);
+        _ = writer.drawFitted(title, left, look.centeredTop(card.header, text.name_height), writer.theme.colors.text, right - look.HEADER_GLYPH_ROOM - left);
         writer.select(text.name_font);
         for (card.rows[0..card.row_count], routes.slice()[0..card.row_count]) |box, *route| {
-            const top = look.centredTop(box, text.name_height);
+            const top = look.centeredTop(box, text.name_height);
             var detail_buffer: [ROUTE_DETAIL_MAX]u8 = undefined;
             const detail = std.mem.print(&detail_buffer, "{d} jumps, {d} kills", .{ route.jumps, route.kills_last_hour }) catch unreachable;
             const detail_width = writer.width(detail);

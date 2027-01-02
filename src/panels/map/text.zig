@@ -1123,7 +1123,7 @@ test "a region's tooltip counts what's in jump range only while one shows" {
 test "a system's tooltip names the storm over it and how it stands" {
     const storms: Storms = try .parse(testing.allocator, STORM_REPLY);
     const center = storms.storms[0].center;
-    var links = universe.neighbours(center);
+    var links = universe.neighbors(center);
     try testing.expectEqualStrings("Gamma Ray, centered here, reported 17h ago", systemTooltip(&DEFAULT_COLORS, .{ .system = center, .storms = &storms }).line(3));
     try testing.expectEqualStrings("Gamma Ray core, centered on OEG-K9", systemTooltip(&DEFAULT_COLORS, .{ .system = links.next().?, .storms = &storms }).line(3));
     try testing.expectEqual(3, systemTooltip(&DEFAULT_COLORS, .{ .system = universe.findSystem("Jita").?, .storms = &storms }).line_count);

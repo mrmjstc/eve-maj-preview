@@ -45,11 +45,11 @@ pub fn unpackFull() !FullMark {
     return mark;
 }
 
-/// Grey above its bottom `coloured_rows`; doesn't log.
-pub fn unpackSplash(mark: *SplashMark, coloured_rows: u32) !void {
+/// Grey above its bottom `colored_rows`; doesn't log.
+pub fn unpackSplash(mark: *SplashMark, colored_rows: u32) !void {
     const pixels = std.mem.sliceAsBytes(mark);
     try unpackInto(PACKED_SPLASH, pixels);
-    rgba.greyAboveBottom(pixels, SPLASH_SIZE, coloured_rows);
+    rgba.grayAboveBottom(pixels, SPLASH_SIZE, colored_rows);
     // Its BGRA bytes read as 0xAARRGGBB on a little-endian machine.
     rgba.toPremultipliedBgra(pixels);
 }
@@ -62,7 +62,7 @@ pub fn unpackWindowIcon(icon: *WindowIcon) !void {
 }
 
 /// The rows unpackSplash colours in, from the bottom up, as `fraction` goes from 0 to 1.
-pub fn splashColouredRows(fraction: f32) u32 {
+pub fn splashColoredRows(fraction: f32) u32 {
     return @intFromFloat(@round(std.math.clamp(fraction, 0, 1) * SPLASH_SIZE));
 }
 

@@ -381,9 +381,9 @@ fn dropResult(position: [2]f32, chip_size: [2]f32, stage_size: [2]f32, scale: f3
 }
 
 fn zoneFor(position: [2]f32, chip_size: [2]f32, stage_size: [2]f32) types.TextPosition {
-    const centre = [2]f32{ position[0] + chip_size[0] / 2, position[1] + chip_size[1] / 2 };
-    const column: u8 = if (centre[0] < stage_size[0] / 3) 0 else if (centre[0] < stage_size[0] * 2 / 3) 1 else 2;
-    const row: u8 = if (centre[1] < stage_size[1] / 3) 0 else if (centre[1] < stage_size[1] * 2 / 3) 1 else 2;
+    const center = [2]f32{ position[0] + chip_size[0] / 2, position[1] + chip_size[1] / 2 };
+    const column: u8 = if (center[0] < stage_size[0] / 3) 0 else if (center[0] < stage_size[0] * 2 / 3) 1 else 2;
+    const row: u8 = if (center[1] < stage_size[1] / 3) 0 else if (center[1] < stage_size[1] * 2 / 3) 1 else 2;
     // TextPosition's tags run in reading order, three to a row.
     return @fromBackingInt(@intCast(row * 3 + column));
 }

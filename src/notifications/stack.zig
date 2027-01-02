@@ -65,7 +65,7 @@ pub const NotificationStack = struct {
     /// Bumped on every change, so a render can tell the entries changed without reading text that may since have been freed.
     revision: u32 = 0,
     /// Suppressed attempts don't update this, so throttle_ms anchors to the last one actually displayed.
-    last_shown_by_type: std.enums.EnumArray(notification.Kind, clock.Ticks) = .initFill(.{}),
+    last_shown_by_type: std.EnumArray(notification.Kind, clock.Ticks) = .initFill(.{}),
     /// Only followFlash writes it.
     was_flashing: bool = false,
 

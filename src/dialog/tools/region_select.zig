@@ -91,7 +91,7 @@ pub const Labels = struct {
     height_prefix: [FIELD_PREFIX_SIZE]u8 = fixedText(FIELD_PREFIX_SIZE, "H"),
 };
 
-pub const Status = enum { success, cancelled, too_small };
+pub const Status = enum { success, canceled, too_small };
 
 /// What a selection shows and starts from.
 pub const StartOptions = struct {
@@ -696,8 +696,8 @@ pub const Overlay = struct {
         self.window.releasePointer();
     }
 
-    fn finish(self: *Overlay, is_cancelled: bool) void {
-        if (is_cancelled) self.session.field_focus = null else self.commitField();
+    fn finish(self: *Overlay, is_canceled: bool) void {
+        if (is_canceled) self.session.field_focus = null else self.commitField();
         self.window.hide();
         self.session.is_dragging = false;
 
@@ -706,8 +706,8 @@ pub const Overlay = struct {
 
         if (self.session.on_finished) |callback| callback();
 
-        if (is_cancelled) {
-            self.report(.cancelled, EMPTY_RECT);
+        if (is_canceled) {
+            self.report(.canceled, EMPTY_RECT);
             return;
         }
 

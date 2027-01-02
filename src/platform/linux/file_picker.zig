@@ -7,7 +7,7 @@ const Request = file_picker.Request;
 /// Far past any path a picker prints.
 const MAX_OUTPUT_BYTES = 64 * 1024;
 /// Both pickers exit with this when the user cancels.
-const CANCELLED_EXIT_CODE = 1;
+const CANCELED_EXIT_CODE = 1;
 
 const Program = enum { kdialog, zenity };
 
@@ -33,7 +33,7 @@ pub fn show(allocator: std.mem.Allocator, io: std.Io, request: Request) !?[]cons
             .exited => |exit_code| exit_code,
             else => return error.PickerFailed,
         };
-        if (code == CANCELLED_EXIT_CODE) return null;
+        if (code == CANCELED_EXIT_CODE) return null;
         if (code != 0) return error.PickerFailed;
         const path = std.mem.trimEnd(u8, result.stdout, "\r\n");
         if (path.len == 0) return null;

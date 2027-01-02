@@ -51,7 +51,7 @@ const LESSER_HUE_COST: f32 = 0.1;
 const FACTION_LEEWAY: f32 = 1.5;
 const DEFAULT_MAP_COLORS: MapColors = .{};
 /// What systems without a holder's colour are shown in, until the user changes them.
-const MAP_GREYS = [_]u32{ DEFAULT_MAP_COLORS.quiet_color, DEFAULT_MAP_COLORS.other_holder_color };
+const MAP_GRAYS = [_]u32{ DEFAULT_MAP_COLORS.quiet_color, DEFAULT_MAP_COLORS.other_holder_color };
 
 const FactionColor = struct { id: u32, color: u32 };
 
@@ -127,13 +127,13 @@ const TakenColor = struct {
 
 /// Picks alliances' colours one after another, each near its logo's but apart from those already on the map.
 pub const Picker = struct {
-    taken: [MAP_GREYS.len + FACTION_COLORS.len + MAX_ALLIANCES]TakenColor = undefined,
+    taken: [MAP_GRAYS.len + FACTION_COLORS.len + MAX_ALLIANCES]TakenColor = undefined,
     taken_count: usize = 0,
 
     /// Keeps clear of the colours `holder_ids` are shown in already; an alliance `colors` doesn't list has none yet.
     pub fn init(holder_ids: []const u32, colors: *const LogoColors) Picker {
         var picker: Picker = .{};
-        for (MAP_GREYS) |grey| picker.take(grey, 1);
+        for (MAP_GRAYS) |gray| picker.take(gray, 1);
         for (holder_ids) |id| {
             if (factionColor(id)) |faction_color| {
                 picker.take(faction_color, FACTION_LEEWAY);
@@ -290,7 +290,7 @@ pub fn logoHues(pixels: []const u8) LogoHues {
         var best_bin: usize = 0;
         var best: HueBin = .{};
         for (0..HUE_BINS) |bin| {
-            const sum = neighbourhoodSum(&bins, bin);
+            const sum = neighborhoodSum(&bins, bin);
             if (sum.weight <= best.weight) continue;
             best = sum;
             best_bin = bin;
@@ -299,7 +299,7 @@ pub fn logoHues(pixels: []const u8) LogoHues {
         if (best.weight == 0 or (logo.count > 0 and share < MIN_HUE_SHARE)) break;
         logo.hues[logo.count] = .{ .lab = .{ .l = best.sum_l / best.weight, .a = best.sum_a / best.weight, .b = best.sum_b / best.weight }, .share = share };
         logo.count += 1;
-        for (neighbourhood(best_bin)) |bin| bins[bin] = .{};
+        for (neighborhood(best_bin)) |bin| bins[bin] = .{};
     }
     return logo;
 }
@@ -337,13 +337,13 @@ fn hueBin(lab: Oklab) usize {
 }
 
 /// `bin` and the bins either side of it, wrapping round the hue circle.
-fn neighbourhood(bin: usize) [3]usize {
+fn neighborhood(bin: usize) [3]usize {
     return .{ (bin + HUE_BINS - 1) % HUE_BINS, bin, (bin + 1) % HUE_BINS };
 }
 
-fn neighbourhoodSum(bins: *const [HUE_BINS]HueBin, bin: usize) HueBin {
+fn neighborhoodSum(bins: *const [HUE_BINS]HueBin, bin: usize) HueBin {
     var sum: HueBin = .{};
-    for (neighbourhood(bin)) |index| {
+    for (neighborhood(bin)) |index| {
         sum.weight += bins[index].weight;
         sum.sum_l += bins[index].sum_l;
         sum.sum_a += bins[index].sum_a;
@@ -391,8 +391,8 @@ test "the hue covering most of a logo comes before a smaller one" {
 }
 
 test "a grey or see-through logo has no colour to pick" {
-    const grey = testLogo(.{ 128, 128, 128, 255 }, 32, .{ 255, 255, 255, 255 });
-    try testing.expectEqual(0, logoHues(&grey).count);
+    const gray = testLogo(.{ 128, 128, 128, 255 }, 32, .{ 255, 255, 255, 255 });
+    try testing.expectEqual(0, logoHues(&gray).count);
     const clear = testLogo(.{ 255, 0, 0, 0 }, TEST_PIXEL_COUNT, .{ 255, 0, 0, 0 });
     try testing.expectEqual(0, logoHues(&clear).count);
 }
@@ -413,7 +413,7 @@ test "alliances with the same logo, or none, get colours that can be told apart"
     for (&picked, 0..) |*shade, index| shade.* = picker.pick(if (index < 4) logo.slice() else &.{});
     for (picked, 0..) |shade, index| {
         for (picked[0..index]) |other| try testing.expect(distanceBetween(shade, other) > 0.06);
-        for (MAP_GREYS) |grey| try testing.expect(distanceBetween(shade, grey) > 0.06);
+        for (MAP_GRAYS) |gray| try testing.expect(distanceBetween(shade, gray) > 0.06);
     }
 }
 

@@ -57,6 +57,10 @@ MAX_COMMENT_LENGTH = 150
 # §3: American spellings of words this codebase's comments use. Capitalised ones are left alone past a comment's first
 # word, since they name something: a setting (Blank Color) or a type (Center). So are parts of an identifier or a path.
 AMERICAN_WORD = re.compile(r"(?<![\w.])(?:(?:color|gray|center|neighbor|favorite)(?:s|ed|ing|ful|less|ish|hood)?|behaviors?|(?:label|cancel|travel|model)(?:ed|ing))(?!\w|\.\w)")
+# §3: British spellings in a name, except one from win32.zig, which keeps Windows' own (ERROR_CANCELLED).
+BRITISH_NAME = re.compile(r"(?<!\bwin32\.)\b\w*?(?:colour|grey|centre|centring|neighbour|favourite|behaviour|labelled|labelling|cancelled|cancelling|travelled|modelled)\w*", re.I)
+# §6: std's enum containers under the longer of their two names.
+LONG_ENUM_CONTAINER = re.compile(r"\bstd\.enums\.(Enum(?:Array|Map|Set))\b")
 # §6: deprecated std methods and builtin declarations, which std_deprecations can't find by path, and what replaces each.
 DEPRECATED_STD = {
     r"\.getLastOrNull\(\)": ".last()",
@@ -356,7 +360,7 @@ def check_method_order(s):
 
 
 def check_names(s):
-    """§2: case, abbreviations, units, booleans, counts, and names that clash."""
+    """§2: case, abbreviations, units, booleans, counts, and names that clash; §3: British names."""
     lines, codes, path = s.lines, s.codes, s.path
     is_schema_file = path.startswith(SCHEMA_FILES)
 
@@ -413,6 +417,14 @@ def check_names(s):
         m = re.search(r"\bfn (get[A-Z]\w*)\(", code)
         if m and "extern" not in code:
             s.add(i, "get-prefix", f"function '{m.group(1)}': name it for what it returns, without get (§2)")
+
+    # Once per name: a rename fixes every use.
+    british_names = set()
+    for i, code in enumerate([] if is_schema_file else codes):
+        for name in BRITISH_NAME.findall(code):
+            if name not in british_names:
+                british_names.add(name)
+                s.add(i, "british-name", f"'{name}': names in code are spelled the American way (§3)")
 
     # _mod only when the bare stem would clash.
     for i, line in enumerate(lines):
@@ -788,6 +800,9 @@ def check_idioms(s):
             s.add(i, "index-return", f"'{lookup.group(1)}' returns a place as a bare ?{lookup.group(2)}: give the index its own type, enum({lookup.group(2)}) {{ _ }} with fromInt and toInt (§6)")
         if re.search(r"\[@backingInt\(", code):
             s.add(i, "enum-index", "key the array by the enum with std.EnumArray, unless it's laid out by position (§6)")
+        found = LONG_ENUM_CONTAINER.search(code)
+        if found:
+            s.add(i, "enum-container", f"std.{found.group(1)}, its shorter name (§6)")
         reported = False
         for pattern, replacement in DEPRECATED_STD.items():
             found = re.search(r"(?<![\w.])" + pattern, code)

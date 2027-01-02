@@ -112,9 +112,9 @@ pub const Overview = struct {
         for (0..universe.SYSTEM_COUNT) |index| {
             const system: universe.SystemIndex = .fromInt(index);
             const region = universe.systemInfo(system).region;
-            var links = universe.neighbours(system);
-            while (links.next()) |neighbour| {
-                const other = universe.systemInfo(neighbour).region;
+            var links = universe.neighbors(system);
+            while (links.next()) |neighbor| {
+                const other = universe.systemInfo(neighbor).region;
                 if (other.toInt() > region.toInt()) self.addLink(region, other);
             }
         }

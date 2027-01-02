@@ -85,9 +85,9 @@ const Shape = struct {
             if (info.region != region) continue;
             // Also takes the square of a system with no gates inside its region.
             shape.takeLine(cellOf(info), cellOf(info));
-            var links = universe.neighbours(.fromInt(index));
-            while (links.next()) |neighbour| {
-                const other = universe.systemInfo(neighbour);
+            var links = universe.neighbors(.fromInt(index));
+            while (links.next()) |neighbor| {
+                const other = universe.systemInfo(neighbor);
                 if (other.region == region) shape.takeLine(cellOf(info), cellOf(other));
             }
         }
@@ -162,11 +162,11 @@ const Packer = struct {
         for (0..universe.SYSTEM_INDEX_COUNT) |index| {
             const info = universe.systemInfo(.fromInt(index));
             const first_slot = std.mem.findScalar(RegionIndex, regions, info.region) orelse continue;
-            var links = universe.neighbours(.fromInt(index));
-            while (links.next()) |neighbour| {
-                const other = universe.systemInfo(neighbour);
+            var links = universe.neighbors(.fromInt(index));
+            while (links.next()) |neighbor| {
+                const other = universe.systemInfo(neighbor);
                 // Each gate is seen from both ends, so only the lower system's end adds it.
-                if (neighbour.toInt() < index or other.region == info.region or packer.gate_count == MAX_GATES) continue;
+                if (neighbor.toInt() < index or other.region == info.region or packer.gate_count == MAX_GATES) continue;
                 const second_slot = std.mem.findScalar(RegionIndex, regions, other.region) orelse continue;
                 packer.gates[packer.gate_count] = .{ .first_slot = first_slot, .second_slot = second_slot, .apart = vectorOf(cellOf(other) - cellOf(info)) };
                 packer.gate_count += 1;
@@ -386,8 +386,8 @@ test "the gates among the regions with the most fit their array" {
     var gate_counts: [universe.REGION_COUNT]usize = @splat(0);
     for (0..universe.SYSTEM_COUNT) |index| {
         const region = universe.systemInfo(.fromInt(index)).region;
-        var links = universe.neighbours(.fromInt(index));
-        while (links.next()) |neighbour| gate_counts[region.toInt()] += @intFromBool(universe.systemInfo(neighbour).region != region);
+        var links = universe.neighbors(.fromInt(index));
+        while (links.next()) |neighbor| gate_counts[region.toInt()] += @intFromBool(universe.systemInfo(neighbor).region != region);
     }
     std.mem.sort(usize, &gate_counts, {}, std.sort.desc(usize));
     var end_count: usize = 0;
@@ -415,9 +415,9 @@ test "neighbouring regions keep clear of each other, on roughly the sides they l
     var is_checked: [universe.REGION_COUNT][universe.REGION_COUNT]bool = @splat(@splat(false));
     for (0..universe.SYSTEM_COUNT) |index| {
         const region = universe.systemInfo(.fromInt(index)).region;
-        var links = universe.neighbours(.fromInt(index));
-        while (links.next()) |neighbour| {
-            const other = universe.systemInfo(neighbour).region;
+        var links = universe.neighbors(.fromInt(index));
+        while (links.next()) |neighbor| {
+            const other = universe.systemInfo(neighbor).region;
             if (other.toInt() <= region.toInt() or is_checked[region.toInt()][other.toInt()]) continue;
             is_checked[region.toInt()][other.toInt()] = true;
             const regions = [_]RegionIndex{ region, other };
