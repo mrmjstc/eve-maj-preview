@@ -1308,8 +1308,6 @@ pub const bench_head_fields_stacked: Style = bench_head_fields.with(.{ .directio
 pub const bench_head_short: Style = bench_head.with(.{ .@"align" = .end });
 /// A name among bench_head_short's parts.
 pub const bench_head_name: Style = .{ .width = .{ .kind = .grow, .max = 260 } };
-/// What's said of the item after its name, in line with the name's box.
-pub const bench_head_summary: Style = .{ .width = .grow(), .height = .fixed(CONTROL_HEIGHT), .direction = .row, .@"align" = .center, .gap = 12 };
 /// Details narrower than this stack their head card's fields.
 pub const MIN_HEAD_FIELDS_WIDTH = 560;
 /// widgets.openField's label over its control over its hint.

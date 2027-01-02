@@ -141,8 +141,9 @@ fn groupRow(window: *Window, context: *ui.Frame, group: *const config.HotkeyGrou
     var row: roster_mod.Row = try .open(&window.widgets, context, GROUP_ROW_KEY.indexed(index), index == window.kept.hotkey_groups.selected.index, lifted_style);
     if (row.is_picked) window.kept.hotkey_groups.selected.index = index;
     row.detail = if (group.temporary_membership) lang.text("Temporary") else try loggedInCount(context.arena(), group.characters.items, logged_in_names);
+    try row.showGrip(context);
     const has_keys = !group.backward_key.isEmpty() or !group.forward_key.isEmpty();
-    try row.close(context, try groupName(window, context, index), 0, .{
+    try row.close(context, try groupName(window, context, index), style.ROSTER_GRIP_WIDTH, .{
         .text = if (has_keys) "" else lang.text("No keys"),
         .keys = firstKey(group.backward_key),
         .more_keys = firstKey(group.forward_key),
@@ -179,7 +180,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     }
 }
 
-/// The group's name and cycle keys; returns whether removing the group was confirmed.
+/// The group's name; returns whether removing the group was confirmed.
 fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, group: GroupRef) !bool {
     const arena = context.arena();
     const card = Rect{ .key = .str("knots.group.head"), .style = &style.bench_head_short };
@@ -193,12 +194,7 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, group: Gro
     try name_box.close(context);
     carryToSpaces(profile, name_before, group.get("name"));
 
-    const summary = Rect{ .key = .str("knots.group.cycle_keys"), .style = &style.bench_head_summary };
-    _ = try summary.open(context);
-    try showCycleKey(context, .str("knots.group.cycle_keys.back"), "Back", group.get("backward_key"), null);
-    try showCycleKey(context, .str("knots.group.cycle_keys.forward"), "Forward", group.get("forward_key"), null);
-    try summary.close(context);
-
+    try context.e(Rect{ .key = .str("knots.group.head_spacer"), .style = &style.spacer });
     const is_removed = try window.widgets.deleteButton(context, .str("knots.group.remove"), try lang.format(arena, REMOVE_FORMAT, .{ .name = try groupName(window, context, group.index) }));
     try card.close(context);
     return is_removed;
