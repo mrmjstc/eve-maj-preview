@@ -134,19 +134,18 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     const character = profile.item("characters", index);
     const is_removed = try identity(window, context, profile, character, logged_in_names);
 
-    if (window.session.global().get("simple_mode")) {
-        // The rest is in columns with nothing for the right one.
-        try thumbnail(window, context, character, true);
-    } else {
-        var columns = try window.widgets.openColumns(context, .str("knots.character.columns"));
-        try thumbnail(window, context, character, false);
-        try columns.next(context);
+    const is_simple_mode = window.session.global().get("simple_mode");
+    var columns = try window.widgets.openColumns(context, .str("knots.character.columns"));
+    try thumbnail(window, context, character, is_simple_mode);
+    try columns.next(context);
+    try directHotkey(window, context, character);
+    if (!is_simple_mode) {
         try windowPosition(window, context, character);
         const exceptions = try window.widgets.openCard(context, "Exceptions", .{ .hint = "What this client skips, even when it's on for the others." });
         try toggles(window, context, character, &EXCEPTION_FLAGS);
         try exceptions.close(context);
-        try columns.close(context);
     }
+    try columns.close(context);
 
     if (is_removed) {
         profile.remove("characters", index);
@@ -154,7 +153,7 @@ fn detail(window: *Window, context: *ui.Frame, profile: ProfileRef, logged_in_na
     }
 }
 
-/// The character's face, names and hotkey; returns whether removing the character was confirmed.
+/// The character's face and names; returns whether removing the character was confirmed.
 fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character: CharacterRef, logged_in_names: []const []const u8) !bool {
     const arena = context.arena();
     const name = try arena.dupe(u8, character.get("name"));
@@ -169,20 +168,26 @@ fn identity(window: *Window, context: *ui.Frame, profile: ProfileRef, character:
     const display_field = try window.widgets.openField(context, .str("knots.character.display_name"), "Display Name", "Shown on the thumbnail and spoken.");
     try window.bind.textBox(context, character, "display_name", "Same as character name");
     try display_field.close(context);
-    try window.hotkey.describeRow(context, &.{character.get("hotkey")}, "");
-    const hotkey_field = try window.widgets.openField(context, .str("knots.character.hotkey"), "Direct Hotkey", "Brings this client to the front.");
-    try window.hotkey.field(context, character, "hotkey");
-    try hotkey_field.close(context);
     try fields.close(context);
 
     const shown_name = try rosterName(window, context, character.index);
+    const remove_box = Rect{ .key = .str("knots.character.remove_box"), .style = try removeBoxStyle(context) };
+    _ = try remove_box.open(context);
     const is_removed = try window.widgets.deleteButton(context, .str("knots.character.remove"), try lang.format(arena, "Remove {name}", .{ .name = shown_name }));
+    try remove_box.close(context);
     try card.close(context);
 
     const name_box = bind.boxKey(character, "name");
     const taken = try characterNames(arena, profile.target.characters.items);
     if (try window.suggest.openClients(window.session, context, name_box, window.bind.typedText(name_box), taken)) |picked| character.set("name", picked);
     return is_removed;
+}
+
+/// Starts below a field's label, so the button in it is level with the field's box, as on the Hotkey Groups tab.
+fn removeBoxStyle(context: *ui.Frame) !*const ui.Style {
+    const lowered = try context.arena().create(ui.Style);
+    lowered.* = .{ .padding = .init(try widgets.lineHeight(context, &style.field_label) + style.field.gap.?, 0, 0, 0) };
+    return lowered;
 }
 
 /// Borrows each name from `characters`.
@@ -202,6 +207,15 @@ fn thumbnail(window: *Window, context: *ui.Frame, character: CharacterRef, is_si
     try pictureChoice(window, context, character);
     try colors(window, context, character);
     try toggles(window, context, character, &HIDE_FLAGS);
+    try card.close(context);
+}
+
+fn directHotkey(window: *Window, context: *ui.Frame, character: CharacterRef) !void {
+    const card = try window.widgets.openNamedCard(context, "Keys:character", "Keys", .{});
+    try window.hotkey.describeRow(context, &.{character.get("hotkey")}, "Brings this client to the front.");
+    const row = try window.widgets.openWrappingBinding(context, .str("knots.character.hotkey"), "Direct Hotkey");
+    try window.hotkey.field(context, character, "hotkey");
+    try row.close(context);
     try card.close(context);
 }
 
