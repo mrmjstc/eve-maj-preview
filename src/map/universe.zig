@@ -98,12 +98,12 @@ pub const MapPoint = struct { x: i32, y: i32 };
 pub const Position = struct { x: f32, y: f32, z: f32 };
 
 /// A system's gate neighbours.
-pub const Neighbours = struct {
+pub const Neighbors = struct {
     /// Into New Eden's links, then sample_systems.LINKS.
     next_link: usize,
     end: usize,
 
-    pub fn next(self: *Neighbours) ?SystemIndex {
+    pub fn next(self: *Neighbors) ?SystemIndex {
         if (self.next_link == self.end) return null;
         defer self.next_link += 1;
         if (self.next_link >= LINK_COUNT) return .fromInt(SYSTEM_COUNT + sample_systems.LINKS[self.next_link - LINK_COUNT]);
@@ -229,7 +229,7 @@ pub fn systemPosition(system: SystemIndex) Position {
     };
 }
 
-pub fn neighbours(system: SystemIndex) Neighbours {
+pub fn neighbors(system: SystemIndex) Neighbors {
     if (system.toInt() >= SYSTEM_COUNT) {
         const offsets = sample_systems.LINK_OFFSETS[system.toInt() - SYSTEM_COUNT ..][0..2];
         return .{ .next_link = LINK_COUNT + offsets[0], .end = LINK_COUNT + offsets[1] };
@@ -261,11 +261,11 @@ pub fn measureDistancesFrom(starts: []const SystemIndex, max_jumps: u8, blocked:
         const system = queue[head];
         const jumps = distances[system.toInt()];
         if (jumps >= max_jumps) break;
-        var links = neighbours(system);
-        while (links.next()) |neighbour| {
-            if (distances[neighbour.toInt()] != UNREACHED or blocked.isSet(neighbour.toInt())) continue;
-            distances[neighbour.toInt()] = jumps + 1;
-            queue[tail] = neighbour;
+        var links = neighbors(system);
+        while (links.next()) |neighbor| {
+            if (distances[neighbor.toInt()] != UNREACHED or blocked.isSet(neighbor.toInt())) continue;
+            distances[neighbor.toInt()] = jumps + 1;
+            queue[tail] = neighbor;
             tail += 1;
         }
     }
@@ -363,11 +363,11 @@ test "a system's record reads its region, constellation and security" {
     try testing.expect(jita.x != 0 or jita.y != 0);
 }
 
-test "neighbours lists a system's gates" {
-    var links = neighbours(findSystem("Jita").?);
+test "a system's gates lead to its neighbours" {
+    var links = neighbors(findSystem("Jita").?);
     var has_perimeter = false;
-    while (links.next()) |neighbour| {
-        if (std.mem.eql(u8, systemName(neighbour), "Perimeter")) has_perimeter = true;
+    while (links.next()) |neighbor| {
+        if (std.mem.eql(u8, systemName(neighbor), "Perimeter")) has_perimeter = true;
     }
     try testing.expect(has_perimeter);
 }
@@ -439,9 +439,9 @@ test "the made-up systems' gates run both ways and join them all" {
     for (std.enums.values(sample_systems.System)) |made_up| {
         const system = sampleSystem(made_up);
         try testing.expect(distances[system.toInt()] != UNREACHED);
-        var links = neighbours(system);
-        while (links.next()) |neighbour| {
-            var back = neighbours(neighbour);
+        var links = neighbors(system);
+        while (links.next()) |neighbor| {
+            var back = neighbors(neighbor);
             const leads_back = while (back.next()) |other| {
                 if (other == system) break true;
             } else false;

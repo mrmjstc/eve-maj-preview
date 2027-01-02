@@ -93,7 +93,7 @@ pub const Region = struct {
         const space_id = self.target_space_id orelse return false;
         self.target_space_id = null;
         switch (result) {
-            .cancelled => return true,
+            .canceled => return true,
             .too_small => {
                 status.show(.info, "Selection too small: drag a larger area.", .{});
                 return true;

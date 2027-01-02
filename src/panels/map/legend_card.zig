@@ -24,7 +24,7 @@ pub fn draw(bitmap: *const OverlayBitmap, writer: *Writer, card: *const look.Leg
     const text = fonts.chrome;
     look.drawLegendCard(bitmap.canvas(), writer.theme, card, is_header_hovered);
     writer.select(fonts.strong_font);
-    writer.draw(TITLE, card.header.left + look.LEGEND_PADDING_X, look.centredTop(card.header, text.name_height), writer.theme.colors.text);
+    writer.draw(TITLE, card.header.left + look.LEGEND_PADDING_X, look.centeredTop(card.header, text.name_height), writer.theme.colors.text);
     if (card.is_collapsed) return;
     const row_height = text.name_height + look.LEGEND_ROW_GAP;
     var y = card.header.bottom;

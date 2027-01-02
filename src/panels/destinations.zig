@@ -441,7 +441,7 @@ pub const Destinations = struct {
         self.showWaiting(sending_text, now_ms);
     }
 
-    // Apart from startSend so a test can reach it without the feed, whose thread links curl.
+    /// Kept out of startSend, so a test can call it without linking curl, which the feed's thread needs.
     fn refusesWhileSpreading(self: *Destinations, now_ms: u64) bool {
         if (self.spread == null) return false;
         self.showFailureText(.print("Characters are still being spread: try again shortly", .{}), now_ms);

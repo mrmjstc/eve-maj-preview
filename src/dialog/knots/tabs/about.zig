@@ -43,10 +43,10 @@ fn brand(window: *Window, context: *ui.Frame) !void {
     const section = Rect{ .key = .src(@src()), .style = &style.section };
     _ = try section.open(context);
     if (window.images.image(.logo, .src(@src()), &style.logo)) |logo| {
-        const centre = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .justify = .center, .padding = .init(0, 0, 4, 0) } };
-        _ = try centre.open(context);
+        const center = Rect{ .key = .src(@src()), .style = &.{ .width = .grow(), .justify = .center, .padding = .init(0, 0, 4, 0) } };
+        _ = try center.open(context);
         try context.e(logo);
-        try centre.close(context);
+        try center.close(context);
     }
     try window.widgets.paragraph(context, .str("knots.about.description"), "A modern, lightweight window preview tool for EVE Online, built with Zig.");
     try versionFact(window, context);

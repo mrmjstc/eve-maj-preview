@@ -159,17 +159,17 @@ test "a storm's zones run out from its centre by gate jumps" {
 test "a gate's mark is the core's where the core covers both ends, and none past the storm" {
     const parsed: Storms = try .parse(testing.allocator, REPLY);
     const storm = &parsed.storms[0];
-    var links = universe.neighbours(storm.center);
+    var links = universe.neighbors(storm.center);
     const next = links.next().?;
     try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = true }, parsed.edgeMark(storm.center, next).?);
 
     var distances: universe.Distances = undefined;
     universe.measureDistances(storm.center, 4, &distances);
     const third = std.mem.findScalar(u8, &distances, 3).?;
-    var outward = universe.neighbours(.fromInt(third));
-    while (outward.next()) |neighbour| {
-        if (distances[neighbour.toInt()] == 4) try testing.expect(parsed.edgeMark(.fromInt(third), neighbour) == null);
-        if (distances[neighbour.toInt()] == 2) try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = false }, parsed.edgeMark(.fromInt(third), neighbour).?);
+    var outward = universe.neighbors(.fromInt(third));
+    while (outward.next()) |neighbor| {
+        if (distances[neighbor.toInt()] == 4) try testing.expect(parsed.edgeMark(.fromInt(third), neighbor) == null);
+        if (distances[neighbor.toInt()] == 2) try testing.expectEqual(EdgeMark{ .kind = .gamma, .is_core = false }, parsed.edgeMark(.fromInt(third), neighbor).?);
     }
 }
 

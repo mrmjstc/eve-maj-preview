@@ -190,7 +190,7 @@ pub const Section = struct {
 
     pub fn close(self: Section, context: *ui.Frame) !void {
         self.widgets.open.section = null;
-        self.widgets.open.last_labelled_row = null;
+        self.widgets.open.last_labeled_row = null;
         try self.card.close(context);
         try self.block.close(context);
     }
@@ -204,7 +204,7 @@ pub const Subsection = struct {
     card: Rect,
 
     pub fn close(self: Subsection, context: *ui.Frame) !void {
-        self.widgets.open.last_labelled_row = null;
+        self.widgets.open.last_labeled_row = null;
         try self.card.close(context);
         try self.block.close(context);
     }
@@ -433,7 +433,7 @@ const Open = struct {
     /// Aligned rows drawn so far in the open section; every one after the first gets a divider above it.
     section_row_count: usize = 0,
     /// The row just drawn, if it has a label, for a hintText after it to explain; else null.
-    last_labelled_row: ?ui.Key = null,
+    last_labeled_row: ?ui.Key = null,
     /// Settings rows opened and not yet closed; never above 1, since the fields below hold one row's state.
     row_depth: usize = 0,
     /// Whether the settings row being drawn is lit; see isRowLit.
@@ -627,7 +627,7 @@ pub const Widgets = struct {
         // Among aligned rows it's divided and labelled like a row; detail panes divide their groups and share their label column themselves.
         const is_among_rows = self.modes.is_aligned;
         if (is_among_rows and self.nextRowHasDivider()) try self.separator(context, key.indexed(3));
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         const row = Rect{ .key = key, .style = &style.field_group };
         _ = try row.open(context);
         const shown = lang.text(label);
@@ -649,7 +649,7 @@ pub const Widgets = struct {
 
     /// A rule where no row divider falls, e.g. between unaligned rows or before a subheading.
     pub fn separator(self: *Widgets, context: *ui.Frame, key: ui.Key) !void {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         try context.e(Rect{ .key = key, .style = &style.separator });
     }
 
@@ -742,7 +742,7 @@ pub const Widgets = struct {
         const card = Rect{ .key = key.indexed(4), .style = &style.section };
         _ = try card.open(context);
         self.open.section_row_count = 0;
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         return .{ .widgets = self, .block = block, .card = card };
     }
 
@@ -1046,13 +1046,13 @@ pub const Widgets = struct {
 
     /// A run of settings that dims, and takes no clicks or keyboard focus, while `is_enabled` is false.
     pub fn openGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         return openAnyGroup(context, key, &style.group, is_enabled);
     }
 
     /// openGroup around a run of subsections, spaced like them and veiled in the background's colour between their cards.
     pub fn openSubsectionGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         var group = try openAnyGroup(context, key, &style.subsection_group, is_enabled);
         group.veil = &style.group_veil_background;
         return group;
@@ -1060,7 +1060,7 @@ pub const Widgets = struct {
 
     /// Like openGroup, filling the rest of a filling tab's section.
     pub fn openFillGroup(self: *Widgets, context: *ui.Frame, key: ui.Key, is_enabled: bool) !Group {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         return openAnyGroup(context, key, &style.group_fill, is_enabled);
     }
 
@@ -1107,14 +1107,14 @@ pub const Widgets = struct {
 
     /// Text in the hint style that always shows, inset to start where rows' labels do.
     pub fn paragraph(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         self.search.captureText(lang.text(content));
         try boxedText(context, key, content, &style.hint_box, &style.hint);
     }
 
     /// On the previous row's label, else a paragraph; `content` must outlive the frame.
     pub fn hintText(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        const row = self.open.last_labelled_row orelse return self.paragraph(context, key, content);
+        const row = self.open.last_labeled_row orelse return self.paragraph(context, key, content);
         self.search.captureText(lang.text(content));
         const row_id = row.hash();
         if (!self.carried.row_hints.append(row_id, content)) return;
@@ -1124,13 +1124,13 @@ pub const Widgets = struct {
 
     /// A warning above a tab's sections, e.g. that it needs another setting turned on.
     pub fn notice(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8) !void {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         try boxedText(context, key, content, &style.notice, &style.notice_text);
     }
 
     /// notice with a button that opens `target`, which turns on what the notice says is off.
     pub fn noticeWithButton(self: *Widgets, context: *ui.Frame, key: ui.Key, content: []const u8, button_label: []const u8, target: Place) !void {
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         const inset = Rect{ .key = key.indexed(3), .style = &style.fill_tab_inset };
         if (self.open.is_in_filling_tab) _ = try inset.open(context);
         const box = Rect{ .key = key, .style = &style.notice_with_button };
@@ -1158,7 +1158,7 @@ pub const Widgets = struct {
         self.search.captureText(lang.text(content));
         try boxedText(context, key, content, &style.subheading_box, &style.subheading);
         self.open.section_row_count = 0;
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
     }
 
     /// Returns whether the user moved it this frame.
@@ -1280,7 +1280,7 @@ pub const Widgets = struct {
         _ = try card.open(context);
         self.open.section = id;
         self.open.section_row_count = 0;
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         return .{ .widgets = self, .block = block, .card = card, .picked = picked };
     }
 
@@ -1388,7 +1388,7 @@ pub const Widgets = struct {
 
     /// Inside a tooltip when last frame gave the row a hint.
     fn rowLabel(self: *Widgets, context: *ui.Frame, row_key: ui.Key, label_key: ui.Key, shown: []const u8, label_style: *const ui.Style) !void {
-        self.open.last_labelled_row = row_key;
+        self.open.last_labeled_row = row_key;
         self.open.row_label = if (self.modes.row_group) |group| try joinedName(context, group, shown) else shown;
         const label = Text{ .selectable = false, .key = label_key, .content = shown, .style = label_style };
         const hint = self.carried.row_hints_before.find(row_key.hash()) orelse return context.e(label);
@@ -1478,7 +1478,7 @@ pub const Widgets = struct {
         if (divider) |rect| _ = try rect.open(context);
 
         // A row without a label leaves nothing for a hint after it to sit on.
-        self.open.last_labelled_row = null;
+        self.open.last_labeled_row = null;
         const ui_state = context.ui();
         _ = try ui_state.state.getOrCreate(.measured, ui_state.allocator, key.hash());
         // Rows in a disabled group are inert, so they don't light up or take label clicks.

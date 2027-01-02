@@ -44,7 +44,7 @@ pub const Alert = struct {
 
     /// A const, not a fn: evaluated once instead of per comptime Wire field default, which exceeded the branch quota.
     pub const defaults_by_type = blk: {
-        var map: std.enums.EnumArray(notification.Kind, Alert) = .initFill(.{});
+        var map: std.EnumArray(notification.Kind, Alert) = .initFill(.{});
         for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, defaultFor(notification_type));
         break :blk map;
     };
@@ -68,7 +68,7 @@ pub const Alert = struct {
 };
 
 pub const Alerts = struct {
-    map: std.enums.EnumArray(notification.Kind, Alert) = Alert.defaults_by_type,
+    map: std.EnumArray(notification.Kind, Alert) = Alert.defaults_by_type,
 
     pub fn get(self: *const Alerts, notification_type: notification.Kind) Alert {
         return self.map.get(notification_type);
@@ -90,11 +90,11 @@ pub const Alerts = struct {
     }
 
     pub const Wire = struct {
-        map: std.enums.EnumArray(notification.Kind, Alert.Wire) = default_wire_map,
+        map: std.EnumArray(notification.Kind, Alert.Wire) = default_wire_map,
 
         const default_wire_map = blk: {
             @setEvalBranchQuota(10_000_000);
-            var map: std.enums.EnumArray(notification.Kind, Alert.Wire) = .initFill(.{});
+            var map: std.EnumArray(notification.Kind, Alert.Wire) = .initFill(.{});
             for (std.enums.values(notification.Kind)) |notification_type| map.set(notification_type, wire.encode(Alert, Alert.defaults_by_type.get(notification_type)));
             break :blk map;
         };

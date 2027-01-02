@@ -380,13 +380,13 @@ fn regroupFromViews(arena: std.mem.Allocator, root: *Value) !void {
 fn alertsFromThumbnail(arena: std.mem.Allocator, root: *Value) !void {
     const old = values.get(root.object.get("thumbnail"), "notifications") orelse return;
     if (old != .object) return;
-    const behaviour = try sectionObject(arena, root, "notifications") orelse return;
+    const behavior = try sectionObject(arena, root, "notifications") orelse return;
     // Looked up after making notifications, which can move it.
     const thumbnail = root.object.getPtr("thumbnail") orelse return;
     const alert_text = try objectIn(arena, &thumbnail.object, "alertText") orelse return;
     var it = old.object.iterator();
     while (it.next()) |entry| {
-        const section = if (isAlertTextKey(entry.key_ptr.*)) alert_text else behaviour;
+        const section = if (isAlertTextKey(entry.key_ptr.*)) alert_text else behavior;
         if (section.get(entry.key_ptr.*) == null) try section.put(arena, entry.key_ptr.*, entry.value_ptr.*);
     }
     _ = thumbnail.object.orderedRemove("notifications");
